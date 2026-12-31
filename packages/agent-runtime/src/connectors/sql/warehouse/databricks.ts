@@ -8,12 +8,13 @@
 import { randomUUID } from 'node:crypto'
 import { changingInDatabricks, databricksVersion, grantFrom, RIGHTS_IN_DATABRICKS } from '@nexgile/agent-ontology/from-sql'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
-import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
+import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge, tooSlow } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
 import type { DatabaseSecret } from '../secret.ts'
 import { MOST_SECONDS, type SettingsOf } from '../settings.ts'
+import { databricksBytes } from '../stated.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { afterSending, beforeAsking, endLater, keptFor, labelParts, looked, wokenUp } from './asked.ts'
@@ -172,6 +173,17 @@ export class Databricks implements Warehouse {
     return { ...answer, used: { statedBytes: null, readBytes: sending.isCounted ? await this.readBytes(id, signal) : null, ms } }
   }
 
+  /** The plan is made by the warehouse itself, which has to be awake for it. */
+  async estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    const sending: Sending = { rows: 10, timeoutMs: OWN_MS, withinMs: OWN_MS + WAKE_WITHIN_MS, label, isCounted: false }
+    const begin = performance.now()
+    await this.wake(sending, signal)
+    this.wokenMs += performance.now() - begin
+    const { rows } = await this.run({ ...made, text: `explain cost ${made.text}` }, sending, signal)
+    this.around.kept.set('awake', this.now)
+    return databricksBytes(rows.map(([line]) => line ?? '').join('\n'))
+  }
+
   back({ kind }: TableColumn): ((text: string) => string) | null {
     return kind === 'moment' ? clockOfMicros : null
   }
@@ -206,6 +218,12 @@ export class Databricks implements Warehouse {
     }
     await this.lines(`drop table ${name}`, [], signal)
     return true
+  }
+
+  async change(statement: string, signal: AbortSignal): Promise<void> {
+    const sending: Sending = { rows: 10, timeoutMs: MAX_CHANGE_MS, withinMs: MAX_CHANGE_MS + WAKE_WITHIN_MS, label: this.nobody, isCounted: false }
+    await this.wake(sending, signal)
+    await this.run({ text: statement, values: [] }, sending, signal, true)
   }
 
   private get nobody(): ReadLabel {

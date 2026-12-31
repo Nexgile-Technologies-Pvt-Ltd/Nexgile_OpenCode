@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import type { StudioTestCase, StudioTests, StudioTestSet } from '@nexgile/platform-client'
+import type { StudioSetWithRelease, StudioTestCase, StudioTests, StudioTestSet } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
@@ -18,6 +18,7 @@ import { formOf } from '../reading-form'
 import { SetForm } from '../SetForm'
 import { SetPage } from '../SetPage'
 import { fieldsOf } from '../values'
+import { whatRuns } from '../WithRelease'
 import { AT, looked, OLIVIA, read, REFUND_MODEL, set, SET, settled, tests } from './made-up'
 
 setupI18n()
@@ -96,8 +97,8 @@ describe('all tests of a project', () => {
 })
 
 describe('one set', () => {
-  const show = (more: Partial<StudioTestSet> = {}, may: Partial<Pick<ComponentProps<typeof SetPage>, 'mayEdit' | 'mayDecide' | 'list' | 'search' | 'hrefOf'>> = {}) =>
-    whole(html(<SetPage {...shared} set={set(more)} testedTitle="When a refund is allowed" fields={fields} list={null} search="" onSearch={() => {}} mayEdit mayDecide version={3} onChanged={() => {}} onSay={() => {}} onDeleted={() => {}} {...may} />))
+  const show = (more: Partial<StudioTestSet> = {}, may: Partial<Pick<ComponentProps<typeof SetPage>, 'mayEdit' | 'mayDecide' | 'list' | 'search' | 'hrefOf' | 'hasQuality'>> = {}) =>
+    whole(html(<SetPage {...shared} set={set(more)} testedTitle="When a refund is allowed" fields={fields} list={null} search="" onSearch={() => {}} mayEdit mayDecide hasQuality version={3} onChanged={() => {}} onSay={() => {}} onDeleted={() => {}} {...may} />))
   const lists = (page: string) => [...page.matchAll(/data-case-list="(\w+)"/g)].map(([, name]) => name)
   const buttons = (page: string) => ['add-file', 'edit-set', 'delete-set', 'lock'].filter((name) => page.includes(`data-${name}=""`))
 
@@ -141,8 +142,36 @@ describe('one set', () => {
     expect(buttons(show({ isThere: false }, { mayDecide: false }))).toEqual([])
     expect(words(show({ owner: null }))).toContain('Nobody answers its questions.')
   })
-  test('the cases of a workflow run in a Runtime', () => {
-    expect(words(show({ tests: { kind: 'workflow', id: 'refund' }, results: null, locked: 2 }))).toMatch(/run in a Runtime.*2 cases are locked\./)
+  test('the cases of a workflow run in a Runtime: with the switch off only the locked ones, and with it the page asks which', () => {
+    const flow = { tests: { kind: 'workflow' as const, id: 'refund' }, results: null, locked: 2 }
+    const off = show(flow, { hasQuality: false })
+    expect(words(off)).toMatch(/Studio itself runs only the cases of rules\. The locked cases of this set run in a Runtime, with the tests of a release\..*2 cases are locked\./)
+    expect(off).not.toContain('data-tests-part="release"')
+    const on = show(flow)
+    expect(on).toContain('data-tests-part="release"')
+    expect(on).not.toContain('data-tests-part="results"')
+    // what somebody said while the switch was on goes on, so the page goes on saying it
+    expect(show({ ...flow, allWithRelease: true }, { hasQuality: false })).toContain('data-tests-part="release"')
+    // a rule has both: what comes out here, and what runs with a release
+    expect([show(), show({}, { hasQuality: false })].map((page) => [...page.matchAll(/data-tests-part="(\w+)"/g)].map(([, name]) => name))).toEqual([['results', 'release', 'lock'], ['results', 'lock']])
+  })
+  test('one sentence says which cases run with a release, for each kind of set', () => {
+    const says = (value: Partial<StudioSetWithRelease>, { isOfRuns = false, isAll = false } = {}) =>
+      whatRuns(i18n.t.bind(i18n) as never, { ready: 0, locked: 0, open: 0, noRoom: 0, notThere: 0, ifAll: null, times: 3, inAll: 0, last: null, ...value }, { isOfRuns, isAll })
+    expect(says({})).toBe('No case of this set is ready, so none runs.')
+    expect(says({ ready: 88 })).toBe('None of its 88 ready cases runs, because none is locked.')
+    expect(says({ ready: 1 })).toBe('Its ready case does not run, because it is not locked.')
+    expect(says({ ready: 100, locked: 12 })).toBe('The 12 locked cases run. The other 88 that are ready do not.')
+    expect(says({ ready: 2, locked: 1 })).toBe('The locked case runs. The other one that is ready does not.')
+    expect(says({ ready: 12, locked: 12 })).toBe('All 12 ready cases run.')
+    expect(says({ ready: 100, locked: 12, open: 88 }, { isAll: true })).toBe('All 100 ready cases run.')
+    // the rest has a sentence of its own: no room, or not in the newest version
+    expect(says({ ready: 2_100, locked: 10, open: 1_990, noRoom: 100 }, { isAll: true })).toBe('2,000 of its cases run.')
+    expect(says({ ready: 5, locked: 1, notThere: 4 })).toBe('1 of its cases runs.')
+    expect(says({}, { isOfRuns: true })).toBe('No run of this set is a row of the project yet, so none runs.')
+    expect(says({ ready: 35, locked: 5, open: 30 }, { isOfRuns: true })).toBe('All 35 runs of this set that are in the project run again.')
+    expect(says({ ready: 1, open: 1 }, { isOfRuns: true })).toBe('The run of this set that is in the project runs again.')
+    expect(says({ ready: 35, open: 30, notThere: 5 }, { isOfRuns: true })).toBe('30 of its cases run.')
   })
 })
 

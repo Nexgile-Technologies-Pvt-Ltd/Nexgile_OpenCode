@@ -23,9 +23,9 @@ export async function refreshDefaultSessionModels(this: SessionManager, sessionI
       managedModel: defaults?.model,
     })
     if (!context.connection || !context.resolvedModel) continue
-    const settings = getManagedSettings()
+    const settings = getManagedSettings(managed.id)
     const model = !isAutoModel(context.resolvedModel) && !isModelAllowed(settings, context.resolvedModel)
-      ? getAllowedConnectionModel(context.connection) : context.resolvedModel
+      ? getAllowedConnectionModel(context.connection, managed.id) : context.resolvedModel
     if (!model) continue
     const key = `${context.connection.slug}:${model}`
     if (applied.get(managed) === key && managed.model === model) continue

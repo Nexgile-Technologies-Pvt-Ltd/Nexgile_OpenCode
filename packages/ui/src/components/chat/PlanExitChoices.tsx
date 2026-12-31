@@ -200,10 +200,12 @@ interface PlanExitChoicesProps {
   reviewOpen?: boolean
   onToggleReview?: () => void
   onChoose?: (choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
+  /** False for a person who may answer with a review, but not let the plan be carried out: only Review is offered */
+  mayProceed?: boolean
   className?: string
 }
 
-export function PlanExitChoices({ decision, active, comments = [], feedback = '', reviewOpen = false, onToggleReview, onChoose, className, busy = false }: PlanExitChoicesProps) {
+export function PlanExitChoices({ decision, active, comments = [], feedback = '', reviewOpen = false, onToggleReview, onChoose, mayProceed = true, className, busy = false }: PlanExitChoicesProps) {
   const { t } = useTranslation()
   const [pending, setPending] = React.useState<PlanExitChoice | null>(null)
 
@@ -219,7 +221,7 @@ export function PlanExitChoices({ decision, active, comments = [], feedback = ''
 
   return (
     <div role="group" aria-label={t('plan.exit.label')} className={cn('flex flex-wrap items-center justify-end gap-1.5', className)}>
-      <button
+      {mayProceed && <button
         type="button"
         data-plan-exit-choice="fresh"
         disabled={pending !== null || busy}
@@ -227,7 +229,7 @@ export function PlanExitChoices({ decision, active, comments = [], feedback = ''
         className={cn(button, 'text-secondary hover:bg-fill-hover')}
       >
         {t('plan.exit.fresh')}
-      </button>
+      </button>}
       <button
         type="button"
         data-plan-exit-choice="refine"
@@ -240,7 +242,7 @@ export function PlanExitChoices({ decision, active, comments = [], feedback = ''
         {comments.length > 0 && <CommentCount count={comments.length} label={t('plan.exit.commentsWaiting', { count: comments.length })} />}
         <ChevronDown aria-hidden className={cn('size-3.5 opacity-80 transition-transform', reviewOpen && 'rotate-180')} />
       </button>
-      <button
+      {mayProceed && <button
         type="button"
         data-plan-exit-choice="implement"
         disabled={pending !== null || busy}
@@ -250,7 +252,7 @@ export function PlanExitChoices({ decision, active, comments = [], feedback = ''
       >
         {t('plan.exit.proceed')}
         {comments.length > 0 && <CommentCount count={comments.length} label={t('plan.exit.commentsWithProceed', { count: comments.length })} />}
-      </button>
+      </button>}
     </div>
   )
 }

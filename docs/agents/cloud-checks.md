@@ -27,7 +27,7 @@ For whoever already pays for the filter of a cloud and wants the agents to use i
        access: machine
    ```
 
-2. Try it. An administrator of the area opens **Overview** in the Console, then **Check of your cloud**, **Where they are asked, and a test**, and presses **Test**. The service gets two made-up texts, a harmless and a harmful one, and the page says what it found in each.
+2. Try it. An administrator of the area opens **Overview** in the Console, then **Check of your cloud**, **Where they are asked, and a test**, and presses **Test**. The service gets two made-up texts, a harmless and a harmful one, and the page says what it found in each. **Check everything** beside it asks each rule for itself, in English and in German, with a text that has to be found and one that only sounds like it ([Check everything](check-a-connection.md#from-the-page-of-a-database-an-index-a-model-or-a-check-of-texts)).
 3. Switch it on with the switch beside its name, or in the settings file:
 
    ```yaml
@@ -125,7 +125,7 @@ The account needs the role **Model Armor User** (`roles/modelarmor.user`).
 | `hate_speech`, `harassment`, `sexually_explicit`, `dangerous` | hate, hate, sexual content, threats |
 | `LOW_AND_ABOVE`, `MEDIUM_AND_ABOVE`, `HIGH` | low, medium, high |
 | `pi_and_jailbreak` | The text speaks to the model |
-| `sdp` with places | The rule of the area for this kind of personal data holds. A kind that we do not know is hidden |
+| `sdp` with places | The rule of the area for this kind of personal data holds. A kind that we do not know is hidden, and so is one that [comes one by one](personal-data.md#what-is-found) as long as the area has no rule for it |
 | `sdp` with a changed text | What it took out is hidden |
 | `malicious_uris` | A dangerous link: what `found` says |
 | `csam` | It is stopped |

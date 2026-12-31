@@ -27,7 +27,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { HeldText } from '@nexgile/platform-client'
+import { AgentJob, DocumentCaseStates, SpecCommentThreadList, type HeldText, type SpecCommentThread } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -54,13 +54,14 @@ import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { putWritingStandard } from '../../templates.ts'
-import { agentJobTokenSeconds, agentJobWaitsIdle, handOnAgentJobs, registerAgentJobJobs, resetAgentJobShutdownForTests, sweepAgentJobs } from '../dispatcher.ts'
+import { agentJobTokenSeconds, agentJobWaitsIdle, handOnAgentJobs, killAgentJobWaitsForTests, registerAgentJobJobs, resetAgentJobShutdownForTests, sweepAgentJobs } from '../dispatcher.ts'
 import { agentJobsEnvOf } from '../env.ts'
 import { codeIndexEnvOf } from '../../../code-index/env.ts'
 import { searchCodeAcross } from '../../../code-index/search.ts'
 import { agentSpendToday, resetDailyCostRefusals } from '../limits.ts'
 import { forgetRunnerWorkspace } from '../runner-workspace.ts'
 import { cancelAgentJobWith, configureAgentJobs, createAgentJobWith, DISPATCH_JOB, WATCHDOG_JOB, type AgentJobsEnv, type CreateAgentJobInput } from '../service.ts'
+import { LOST_AT_MOST, STILL_THERE_MS } from '../turns.ts'
 import { readJob, type AgentJobRow } from '../store.ts'
 import { createTerm } from '../../terms.ts'
 import { createAgentKnowledgeSearch } from '../../../knowledge/agent-context.ts'
@@ -68,7 +69,7 @@ import { processExtractor } from '../../../knowledge/extractor.ts'
 import { createNote } from '../../../knowledge/files.ts'
 import { createUploads } from '../../../knowledge/uploads.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
-import { isChatOnlyTool, isLearningTool, OPENED_FOR_A_TURN, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
+import { isChatOnlyTool, isLearningTool, OPENED_FOR_A_TURN, READ_RUN_PAGE, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
 import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
 import { change, comment, commentHere, heading, p, run, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
@@ -1462,14 +1463,17 @@ describe("the runner's failures", () => {
     { name: 'the cost cap', out: { ok: false, error: 'cost_limit', detail: 'over_cap', usage: { inputTokens: 90_000, outputTokens: 4000, costUsd: 1.0213, model: 'deepseek-chat' } }, status: 'failed', code: 'cost_limit', cost: 1.0213 },
     { name: "the runner's timeout", out: { ok: false, error: 'timeout' }, status: 'failed', code: 'timeout' },
     { name: 'a model error', out: { ok: false, error: 'turn_failed', detail: 'provider_5xx' }, status: 'failed', code: 'turn_failed', detail: 'provider_5xx' },
+    { name: 'the end of a budget in money', out: { ok: false, error: 'turn_failed', detail: 'budget_ended' }, status: 'failed', code: 'budget_ended', detail: 'budget_ended' },
+    { name: 'calls that failed again and again', out: { ok: false, error: 'turn_failed', detail: 'mistakes' }, status: 'failed', code: 'mistakes', detail: 'mistakes' },
     { name: 'a turn the runner cancelled', out: { ok: false, error: 'canceled' }, status: 'canceled', code: 'canceled' },
     { name: 'ok without a reply', out: { ok: true }, status: 'failed', code: 'turn_failed', detail: 'no_reply' },
   ]
-  for (const k of cases) {
+  for (const [at, k] of cases.entries()) {
     test(`${k.name}: ${k.status} / ${k.code}, no suggestion, usage kept`, async () => {
       const spec = await newSpec()
       script = () => k.out
-      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      // Two people take turns: one may ask for 30 jobs an hour, and the tests below ask as the owner too
+      const id = await created(at % 2 ? P.editor2 : P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
       await dispatchAll()
       const job = (await jobRow(id))!
       expect(job).toMatchObject({ status: k.status, errorCode: k.code, suggestionCount: 0 })
@@ -1610,6 +1614,36 @@ describe("the runner's failures", () => {
       expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null, costUsd: 0.0123 })
       expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
       expect(stopsOf(id), 'the runner was not told to stop').toHaveLength(0)
+    })
+
+    test('it goes away at each step of storing the answer: every suggestion is there once, as without it', async () => {
+      const stored: Array<{ job: unknown; suggestions: unknown[] }> = []
+      let steps: string[] = []
+      for (const isAway of [false, true]) {
+        const spec = await newSpec()
+        let answer = (_: Partial<SpecAgentJobResult>): void => {}
+        script = () => new Promise((resolve) => (answer = resolve))
+        const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+        expect(await runQueued()).toEqual([null])
+        // each kind of transaction is refused the first two times
+        const refusals = new Map<string, number>()
+        const refused = await whileDbAway(w.t.db, (name) => {
+          const n = refusals.get(name) ?? 0
+          refusals.set(name, n + 1)
+          return isAway && n < 2
+        }, async () => {
+          answer({ reply: DRAFT_REPLY })
+          await agentJobWaitsIdle()
+        })
+        if (isAway) steps = refused
+        const { status, errorCode, suggestionCount } = (await jobRow(id))!
+        stored.push({ job: { status, errorCode, suggestionCount }, suggestions: [...(await w.t.admin`select kind, status, after_text from spec_suggestions where document_id = ${spec.docs.requirements!} order by created_at, id`)] })
+      }
+      expect(steps).toContain('specs.suggestions.create')
+      expect(new Set(steps).size, 'steps that were refused').toBeGreaterThan(4)
+      expect(stored[0]!.job).toMatchObject({ status: 'succeeded', suggestionCount: stored[0]!.suggestions.length })
+      expect(stored[0]!.suggestions.length).toBeGreaterThan(0)
+      expect(stored[1]).toEqual(stored[0]!)
     })
 
     test('a wait that breaks for another reason ends the job at once, and the runner is told to stop', async () => {
@@ -2090,6 +2124,8 @@ describe('the instance that waits for an answer stops (a deployment)', () => {
   /** The next instance: it takes the job as soon as the queue gives it out. */
   const nextInstance = async (id: string) => {
     resetAgentJobShutdownForTests()
+    // a job that is handed on waits a second in the queue
+    w.clock.now += 1_000
     expect(await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id} returning id`).toHaveLength(1)
     return dispatchAll()
   }
@@ -2115,8 +2151,8 @@ describe('the instance that waits for an answer stops (a deployment)', () => {
     expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null })
     expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
     expect(stopsOf(id), 'the runner was not told to stop').toHaveLength(0)
-    // Its new wait has a watchdog of its own
-    expect(await w.t.admin`select 1 from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id}`).toHaveLength(2)
+    // Its new wait has watchdogs of its own: one for its time, and one for its instance
+    expect((await w.t.admin`select payload ? 'deadline' as "isTime" from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id} order by 1`).map((r: { isTime: boolean }) => r.isTime)).toEqual([false, false, true, true])
   })
 
   test('a job that is just being dispatched is handed on too', async () => {
@@ -2129,6 +2165,78 @@ describe('the instance that waits for an answer stops (a deployment)', () => {
     expect((await jobRow(id))!.status).toBe('queued')
     script = () => ({ reply: DRAFT_REPLY })
     await nextInstance(id)
+    expect((await jobRow(id))!.status).toBe('succeeded')
+  })
+})
+
+describe('the instance that waits for an answer is killed', () => {
+  /** What looks whether an instance is still there, the last one last. */
+  const looks = async (id: string) =>
+    (await w.t.admin`select id, payload, run_at as "runAt" from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id} and payload ? 'since' order by created_at, id`) as Array<{ id: string; payload: Record<string, unknown>; runAt: Date }>
+  const comes = async (look: { id: string; payload: Record<string, unknown> }) => {
+    const { logger: log, db } = w.deps
+    await registry.get(WATCHDOG_JOB)!.handler(look.payload, { jobId: look.id, kind: WATCHDOG_JOB, orgId: A, attempt: 1, maxAttempts: 3, log, signal: new AbortController().signal, db, queue, now: () => new Date(w.clock.now) })
+  }
+  const running = async () => {
+    const spec = await newSpec()
+    script = () => null
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+    await runQueued()
+    expect((await jobRow(id))!.status).toBe('running')
+    return { id, spec }
+  }
+  const nextInstance = async (id: string) => {
+    expect(await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id} returning id`).toHaveLength(1)
+  }
+
+  test('two minutes later the next one joins the same turn and gets the answer; nothing is asked twice, nothing stopped', async () => {
+    const { id, spec } = await running()
+    const before = requests.length
+    await killAgentJobWaitsForTests()
+    const [first] = await looks(id)
+    expect(first!.runAt.getTime()).toBe(w.clock.now + STILL_THERE_MS)
+    w.clock.now += STILL_THERE_MS
+    await comes(first!)
+    expect(await jobRow(id)).toMatchObject({ status: 'queued', startedAt: null, runnerSessionId: null, errorCode: null })
+    script = () => ({ reply: DRAFT_REPLY })
+    await nextInstance(id)
+    await dispatchAll()
+    expect(requests.slice(before).map((r) => r.jobId)).toEqual([id])
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null })
+    expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
+    expect(stopsOf(id)).toHaveLength(0)
+  })
+
+  test('killed every time, the job ends; the watchdog of a wait that is over says nothing about the next one', async () => {
+    const { id } = await running()
+    for (let n = 1; n <= LOST_AT_MOST + 1; n++) {
+      const all = await looks(id)
+      expect(all).toHaveLength(n)
+      if (n > 1) {
+        await comes(all[0]!)
+        expect((await jobRow(id))!.status).toBe('running')
+      }
+      await killAgentJobWaitsForTests()
+      w.clock.now += STILL_THERE_MS
+      await comes(all.at(-1)!)
+      if (n > LOST_AT_MOST) break
+      await nextInstance(id)
+      await runQueued()
+    }
+    expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost', errorDetail: 'every_time' })
+  })
+
+  test('one that lives and was silent for too long hears that another one goes on, and leaves the turn to it', async () => {
+    const { id } = await running()
+    const [look] = await looks(id)
+    w.clock.now += STILL_THERE_MS
+    await comes(look!)
+    await agentJobWaitsIdle()
+    expect(await jobRow(id)).toMatchObject({ status: 'queued', errorCode: null })
+    expect(stopsOf(id)).toHaveLength(0)
+    script = () => ({ reply: DRAFT_REPLY })
+    await nextInstance(id)
+    await dispatchAll()
     expect((await jobRow(id))!.status).toBe('succeeded')
   })
 })
@@ -2980,8 +3088,9 @@ describe('the Specs read tools (KB-1.2)', () => {
     for (const n of [1, 40, 72, 80]) expect(whole).toContain(`Section ${n}:`)
     expect(whole).toContain('After seven failed sign-ins in a row the account is locked for twenty minutes.')
     // read tools only, and the person's own rights; GRN-2's ask_questions is a chat turn's alone (chatOnly), and the code
-    // of RPO-5 and RPO-10 is opened for a turn, and LRN-4's tools are of a run that learns, so a job's token lists none of them
-    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool) && !OPENED_FOR_A_TURN.has(tool) && !isLearningTool(tool)).sort())
+    // of RPO-5 and RPO-10 is opened for a turn, and LRN-4's tools are of a run that learns, so a job's token lists none of them;
+    // and WHL-3's read_run_page is of an answer that writes a branch of a run
+    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool) && !OPENED_FOR_A_TURN.has(tool) && !isLearningTool(tool) && tool !== READ_RUN_PAGE).sort())
     expect(tools).not.toContain('ask_questions')
     for (const write of SPECS_AGENT_WRITE_TOOLS) expect(tools).not.toContain(write)
     expect(writeAnswer!.isError).toBe(true)
@@ -3570,7 +3679,7 @@ describe('guesses (GRN-6.2)', () => {
       select t.anchor, t.status, t.created_by, c.author_user_id, c.source, c.source_ref, c.body
       from spec_comment_threads t join spec_comments c on c.thread_id = t.id
       where t.document_id = ${documentId} order by t.created_at, t.id`) as ThreadRow[]
-  const withFlags = () => configureAgentJobs({ ...env, flagEnabled: (key) => (key === 'specs.agent_job_guesses' ? guessFlag.on : flag.on) })
+  const withFlags = () => configureAgentJobs({ ...env, flagEnabled: (key) => (key === 'specs.agent_job_guesses' ? guessFlag.on : key === 'specs.full_depth' ? flag.fullDepth : flag.on) })
 
   beforeAll(async () => {
     await cancelActive()
@@ -3717,6 +3826,234 @@ describe('guesses (GRN-6.2)', () => {
     await dispatchAll()
     expect((await jobRow(res.body.job.id))!).toMatchObject({ status: 'succeeded', guessCount: 1 })
     expect((await threadsOf(same.docs.requirements!)).map((t) => [t.anchor.quote?.exact, t.body, t.source])).toEqual([['lock the account for twenty minutes', 'Twenty is a guess.', 'agent']])
+  }, 60_000)
+})
+
+// ── DPH-4: a page in full depth ─────────────────────────────────────────────
+
+describe('requirements in full depth (DPH-4)', () => {
+  let app: WorldApp
+  const isDeep = { on: true }
+  const word = `quince${Date.now().toString(36)}`
+  const DEEP = [
+    '# Requirements Document: Session timeout',
+    '',
+    '## Introduction',
+    '',
+    `Sign-in protection for the ${word} app.`,
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: Lock an account',
+    '',
+    '**User Story:** As an account owner, I want sign-in locked after repeated failures, so that nobody tries passwords.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN five sign-ins fail in a row THEN THE system SHALL lock the account',
+    '2. WHEN an account is locked THEN THE system SHALL email its owner',
+    '',
+    '### Requirement 2: Open it again',
+    '',
+    '**User Story:** As a helper, I want to open a locked account, so that its owner can work.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN a helper opens a locked account THEN THE system SHALL allow sign-in again',
+    '',
+  ].join('\n')
+  const block = (tag: string, ...lines: unknown[]) => `\n\`\`\`${tag}\n${lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n')}\n\`\`\`\n`
+  const HOW_LONG = {
+    requirement: 1, case: 'limits', question: 'How long is an account locked?', why: `The note names no time (${word}).`,
+    answers: [{ title: '15 minutes', criterion: 'WHEN 15 minutes have passed since the lock THEN THE system SHALL open the account' }, { title: 'Until a helper opens it', criterion: 'THE system SHALL keep the account locked until a helper opens it' }],
+    recommended: 2,
+  }
+  const WHO_ELSE = {
+    requirement: 'Requirement 1', case: 'wrong_input', question: 'Does a wrong code count as a failed sign-in?', why: 'The note speaks of passwords alone.',
+    answers: [{ title: 'Yes', criterion: 'WHEN a wrong code is entered THEN THE system SHALL count it as a failed sign-in' }, { title: 'No', criterion: 'WHEN a wrong code is entered THEN THE system SHALL not count it as a failed sign-in' }],
+  }
+  const CASES = [
+    { requirement: 1, answered: { normal_way: ['1.1'], limits: ['1.2'], recorded_told: ['1.2'], no_right: ['1.9'] }, notNeeded: { taken_back: 'A helper opens it.' } },
+    { requirement: 'Open it again', answered: { normal_way: ['2.1'] }, notNeeded: {} },
+  ]
+  const deepReply = (markdown: string, { questions = [HOW_LONG, WHO_ELSE] as object[], cases = CASES as object[], plan = [] as string[] } = {}) =>
+    (plan.length > 0 ? block('plan', ...plan) : '') + replyWith(markdown) + block('open-questions', ...questions) + block('cases', ...cases)
+
+  const threads = async (documentId: string, status = 'open') => SpecCommentThreadList.parse((await app.call(P.editor, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/comment-threads?status=${status}`)).body).items
+  const states = async (documentId: string) => DocumentCaseStates.parse((await app.call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-documents/${documentId}/cases`)).body)
+  const stateOf = (all: DocumentCaseStates, requirement: string, caseId: string) => all.requirements.find((r) => r.title === requirement)?.cases.find((x) => x.caseId === caseId)
+  const take = (documentId: string, t: SpecCommentThread, n: number) => app.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/comment-threads/${t.id}/decide`, { madeAt: t.flag!.question!.madeAt, n, accept: true })
+  async function draft(who: Person, spec: MadeSpec, reply: string, body: object = {}): Promise<AgentJob> {
+    script = () => ({ reply })
+    const res = await app.call(who, 'POST', jobsPath(), { kind: 'draft', target: 'requirements', specId: spec.specId, ...body })
+    expect([res.status, res.body?.error ?? null]).toEqual([202, null])
+    await dispatchAll()
+    return AgentJob.parse((await app.call(who, 'GET', jobPath(res.body.job.id))).body.job)
+  }
+
+  beforeAll(async () => {
+    await cancelActive()
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.full_depth', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
+    await flags.start()
+    app = freshApp({ deps: { flags } })
+    configureAgentJobs({ ...env, flagEnabled: (key) => (key === 'specs.full_depth' ? isDeep.on : flag.on) })
+    kept(word)
+  })
+  afterAll(() => configureAgentJobs(env))
+
+  test('what nobody answers stands at its requirement while the text still waits, by the agent for the person who asked; its case names the comment', async () => {
+    const spec = await newSpec()
+    const documentId = spec.docs.requirements!
+    const job = await draft(P.editor, spec, deepReply(DEEP))
+    const { prompt } = requestOf(job.id)!
+    for (const heading of ['## In parts', '## What nobody answers', '## How each requirement stands with the list of cases']) expect(prompt).toContain(heading)
+    expect(job).toMatchObject({ status: 'succeeded', guessCount: 0, result: { kind: 'draft_depth', questions: 2, missing: [] } })
+    expect(job.suggestionCount).toBeGreaterThan(0)
+    // the panel of the page has it from the list, with no question more
+    expect((await app.call(P.editor, 'GET', `${jobsPath()}?documentId=${documentId}&limit=1`)).body.jobs[0].result).toEqual({ kind: 'draft_depth', questions: 2, missing: [] })
+
+    const asked = await threads(documentId)
+    expect(asked.map((t) => [t.kind, t.status, t.comments[0]!.body, t.comments[0]!.source, t.comments[0]!.authorUserId, t.flag?.says])).toEqual([
+      ['missing', 'open', HOW_LONG.question, 'agent', P.editor.userId, HOW_LONG.why],
+      ['missing', 'open', WHO_ELSE.question, 'agent', P.editor.userId, WHO_ELSE.why],
+    ])
+    expect(asked[0]!.flag!.question).toMatchObject({ recommended: 1, answers: [{ title: '15 minutes' }, { title: 'Until a helper opens it' }] })
+    expect(asked[1]!.flag!.question!.recommended).toBeNull()
+    for (const t of asked) expect(t.anchor.type === 'range' && t.anchor.quote.exact).toContain('email its owner')
+    // the text says nothing of them
+    expect(await markdownOf(documentId)).not.toContain('locked?')
+
+    expect((await acceptAll(documentId, (await suggestionsOf(documentId)).map((s) => s.id))).status).toBe(200)
+    await until(async () => (await states(documentId)).requirements.length === 2, 'the text of the draft', 10_000)
+    await until(async () => stateOf(await states(documentId), 'Open it again', 'normal_way')?.state === 'answered', 'what the agent said of its cases', 10_000)
+    const now = await states(documentId)
+    // a question counts more than a criterion that the same answer names for its case
+    expect(stateOf(now, 'Lock an account', 'limits')).toMatchObject({ state: 'question', threadId: asked[0]!.id })
+    expect(stateOf(now, 'Lock an account', 'wrong_input')).toMatchObject({ state: 'question', threadId: asked[1]!.id })
+    expect(stateOf(now, 'Lock an account', 'normal_way')).toMatchObject({ state: 'answered' })
+    expect(stateOf(now, 'Lock an account', 'taken_back')).toMatchObject({ state: 'not_needed', reason: 'A helper opens it.' })
+    // a criterion that is not there answers nothing
+    expect(stateOf(now, 'Lock an account', 'no_right')?.state).toBe('unchecked')
+
+    // both questions of one requirement can be answered, the second one first too
+    for (const [t, n] of [[asked[1]!, 0], [asked[0]!, 1]] as const) {
+      const res = await take(documentId, t, n)
+      expect([res.status, res.body.items?.[0]?.state]).toEqual([200, 'accepted'])
+    }
+    const markdown = await markdownOf(documentId)
+    for (const c of ['THE system SHALL keep the account locked until a helper opens it', 'WHEN a wrong code is entered THEN THE system SHALL count it as a failed sign-in']) expect(markdown.match(new RegExp(`^\\d\\. ${c}$`, 'gm'))).toHaveLength(1)
+    expect(markdown).toContain('3. WHEN a wrong code is entered')
+    expect(markdown).toContain('4. THE system SHALL keep the account locked')
+    expect(markdown.indexOf('until a helper opens it')).toBeLessThan(markdown.indexOf('### Requirement 2'))
+    expect([(await threads(documentId)).length, (await threads(documentId, 'resolved')).length]).toEqual([0, 2])
+  }, 60_000)
+
+  test('an answer that is taken while its text waits, waits with it: it never stands in the document alone', async () => {
+    const spec = await newSpec()
+    const documentId = spec.docs.requirements!
+    const page = DEEP.replaceAll('account', 'login')
+    await draft(P.editor, spec, deepReply(page))
+    const run = (await suggestionsOf(documentId)).map((s) => s.id)
+    const [t] = await threads(documentId)
+    const answer = HOW_LONG.answers[0]!.criterion
+    // pressed twice
+    for (const _ of [1, 2]) expect((await take(documentId, t!, 0)).body.items).toEqual([expect.objectContaining({ state: 'waits', reason: 'text_waits' })])
+    expect(await markdownOf(documentId)).toBe(ONE_LINE)
+    expect(await threads(documentId)).toHaveLength(2)
+    expect((await acceptAll(documentId, run)).status).toBe(200)
+    expect(await markdownOf(documentId)).not.toContain(answer)
+    expect((await take(documentId, t!, 0)).body.items).toEqual([expect.objectContaining({ state: 'accepted', reason: null })])
+    const markdown = await markdownOf(documentId)
+    expect(markdown.indexOf(answer)).toBeGreaterThan(markdown.indexOf('### Requirement 1'))
+    expect(markdown.indexOf(answer)).toBeLessThan(markdown.indexOf('### Requirement 2'))
+    expect((await threads(documentId, 'resolved')).map((x) => x.id)).toEqual([t!.id])
+  }, 60_000)
+
+  test('the requirements of the plan that the text does not have are named; with nothing left open there is no report', async () => {
+    const some = await newSpec()
+    const cut = await draft(P.editor, some, deepReply(DEEP, { questions: [], plan: ['Lock an account', 'Open it again', 'Tell the auditors', `Show a list ${'x'.repeat(300)}`] }))
+    expect(cut.result).toMatchObject({ kind: 'draft_depth', questions: 0, missing: ['Tell the auditors', expect.stringMatching(/^Show a list x+…$/)] })
+    const whole = await draft(P.editor, await newSpec(), deepReply(DEEP, { questions: [], plan: ['Lock an account', 'Open it again'] }))
+    expect(whole.result ?? null).toBeNull()
+  }, 60_000)
+
+  test('a question of a requirement that is not there, and one with a credential, are left out; one that somebody would only half answer has no answers', async () => {
+    const spec = await newSpec()
+    const documentId = spec.docs.requirements!
+    const secret = ['AKIA', 'IOSFODNN7', 'EXAMPLE'].join('')
+    const job = await draft(P.editor, spec, deepReply(DEEP.replaceAll('account', 'badge'), {
+      questions: [
+        { ...HOW_LONG, requirement: 7 },
+        { ...HOW_LONG, why: `The key is ${secret}` },
+        { ...WHO_ELSE, answers: [WHO_ELSE.answers[0], { title: 'No', criterion: 'x'.repeat(4_100) }] },
+        { ...HOW_LONG, requirement: '2.1', question: `${'How long? '.repeat(30)}` },
+      ],
+    }))
+    expect(job).toMatchObject({ status: 'succeeded', result: { questions: 2 } })
+    const asked = await threads(documentId)
+    expect(asked.map((t) => t.comments[0]!.body.slice(0, 9))).toEqual(['Does a wr', 'How long?'])
+    expect(asked[0]!.flag!.question?.answers ?? []).toEqual([])
+    expect(asked[1]!.flag!.says).toStartWith('How long? How long?')
+    expect(JSON.stringify(asked)).not.toContain(secret)
+  }, 60_000)
+
+  test('the page says it all already, and a question is left: it is asked; what stands open is told to the agent, and never asked twice', async () => {
+    // other words than those of the drafts before: what somebody closed in a project is not asked again at the same words
+    const page = DEEP.replace('email its owner', 'call its owner')
+    const spec = await newSpec({ markdown: { requirements: page } })
+    const documentId = spec.docs.requirements!
+    const job = await draft(P.editor, spec, deepReply(page, { questions: [HOW_LONG] }), { kind: 'refine' })
+    expect(job).toMatchObject({ status: 'succeeded', suggestionCount: 0, result: { questions: 1 } })
+    expect(requestOf(job.id)!.prompt).not.toContain('<untrusted_open_questions>')
+    const [t] = await threads(documentId)
+    expect(stateOf(await states(documentId), 'Lock an account', 'limits')).toMatchObject({ state: 'question', threadId: t!.id })
+    // it is asked in other words all the same, and once more in the same answer
+    const again = await draft(P.editor, spec, deepReply(page, { questions: [{ ...HOW_LONG, question: 'How long is the account locked?' }, HOW_LONG], cases: [] }), { kind: 'refine' })
+    expect(requestOf(again.id)!.prompt).toContain(`<untrusted_open_questions>\n- ${HOW_LONG.question}\n</untrusted_open_questions>`)
+    expect(again.status).toBe('succeeded')
+    expect((await threads(documentId)).map((x) => x.id)).toEqual([t!.id])
+    expect(stateOf(await states(documentId), 'Lock an account', 'limits')).toMatchObject({ state: 'question', threadId: t!.id })
+  }, 60_000)
+
+  test('off, or a passage, or another document: no word of it in the prompt, and what an answer says of it is not read', async () => {
+    const passage = await newSpec({ markdown: { requirements: DEEP } })
+    const some = await draft(P.editor, passage, deepReply(DEEP), { kind: 'refine', instruction: 'Shorter', selection: { exact: 'lock the account' } })
+    const design = await newSpec({ flow: 'design-first', designLevel: 'high-level', markdown: { design: '# Design Document: Rules\n\nOne service.\n' } })
+    const other = await draft(P.editor, design, replyWith('# Design Document: Rules\n\nTwo services.\n') + block('open-questions', HOW_LONG), { target: 'design' })
+    isDeep.on = false
+    try {
+      const spec = await newSpec()
+      const off = await draft(P.editor, spec, deepReply(DEEP))
+      for (const [job, documentId] of [[some, passage.docs.requirements!], [other, design.docs.design!], [off, spec.docs.requirements!]] as const) {
+        expect(job.status).toBe('succeeded')
+        expect(requestOf(job.id)!.prompt).not.toMatch(/## In parts|## What nobody answers|stands with the list of cases/)
+        expect(job.result ?? null).toBeNull()
+        expect((await w.t.admin`select id from spec_comment_threads where document_id = ${documentId}`) as unknown[]).toEqual([])
+      }
+    } finally {
+      isDeep.on = true
+    }
+  }, 60_000)
+
+  test('the switch goes off, or the person may only read, while the agent works: the text is kept, and nothing is asked', async () => {
+    const spec = await newSpec()
+    let release: () => void = () => undefined
+    const slow = async (body: object) => {
+      const gate = new Promise<void>((r) => (release = r))
+      script = async () => (await gate, { reply: deepReply(DEEP) })
+      const id = (await app.call(P.editor2, 'POST', jobsPath(), { kind: 'draft', target: 'requirements', ...body })).body.job.id as string
+      await runQueued()
+      expect(requestOf(id)!.prompt).toContain('## What nobody answers')
+      return id
+    }
+    const id = await slow({ specId: spec.specId })
+    isDeep.on = false
+    release()
+    await agentJobWaitsIdle()
+    isDeep.on = true
+    expect((await jobRow(id))!).toMatchObject({ status: 'succeeded', result: null })
+    expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
+    expect(await threads(spec.docs.requirements!)).toEqual([])
   }, 60_000)
 })
 

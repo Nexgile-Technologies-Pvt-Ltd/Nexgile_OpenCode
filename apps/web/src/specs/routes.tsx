@@ -21,6 +21,7 @@ import { SpecsPageContext } from './areas/places'
 import { lazyPage } from './components/lazy-page'
 import { SpecsPageBoundary } from './components/SpecsPageBoundary'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
+import { HeaderSearch } from './search/HeaderSearch'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
@@ -46,10 +47,14 @@ const LibrarySkillPage = lazyPage(() => import('./skills-library/LibrarySkillPag
 const SkillsLibraryPage = lazyPage(() => import('./skills-library/SkillsLibraryPage'))
 const StandardsPage = lazyPage(() => import('./standards/StandardsPage'))
 const OdditiesPage = lazyPage(() => import('./open-points/OdditiesPage'))
+const OutsideActionsPage = lazyPage(() => import('./outside-actions/OutsideActionsPage'))
+const OutsideListPage = lazyPage(() => import('./outside-actions/OutsideListPage'))
 const OpenPointPage = lazyPage(() => import('./open-points/OpenPointPage'))
+const SeveralAnswersPage = lazyPage(() => import('./agent/several/SeveralAnswersPage'))
 const DifferencePage = lazyPage(() => import('./differences/DifferencePage'))
 const DifferencesPage = lazyPage(() => import('./differences/DifferencesPage'))
 const OpenPointsPage = lazyPage(() => import('./open-points/OpenPointsPage'))
+const RuleReasonsPage = lazyPage(() => import('./rule-reasons/RuleReasonsPage'))
 const CheckProgressPage = lazyPage(() => import('./rule-checks/CheckProgressPage'))
 const InterviewPage = lazyPage(() => import('./expert-interviews/InterviewPage'))
 const RuleChecksPage = lazyPage(() => import('./rule-checks/RuleChecksPage'))
@@ -125,6 +130,7 @@ const RecoveryPage = lazyPage(() => import('./recovery/RecoveryPage'))
 const RunReportPage = lazyPage(() => import('./recovery/RunReportPage'))
 const OldSystemPage = lazyPage(() => import('./old-system/OldSystemPage'))
 const WordChangesPage = lazyPage(() => import('./word-changes/WordChangesPage'))
+const VerdictFilePage = lazyPage(() => import('./rule-samples/verdicts/VerdictFilePage'))
 const PlacesPage = lazyPage(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazyPage(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazyPage(() => import('./compare-systems/ComparisonPage'))
@@ -155,8 +161,8 @@ const KnowledgeFilePage = lazyPage(() => import('./knowledge/KnowledgeFilePage')
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
 /**
- * The area: SPC-14's search box above pages that do not place it in their own layout,
- * then the page. AGT-1: the agent drawer beside a project's pages (it stays while the person moves between them; at
+ * The area: SPC-14's search box above pages that do not place it in their own layout, or in the window's header
+ * (`HeaderSearch`), then the page. AGT-1: the agent drawer beside a project's pages (it stays while the person moves between them; at
  * 1280 px and wider the page narrows beside it).
  */
 export function SpecsArea({ params }: ShellPageProps) {
@@ -167,6 +173,7 @@ export function SpecsArea({ params }: ShellPageProps) {
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="relative flex min-h-full min-w-0" data-specs-area="">
+        {route.page !== 'search' && <HeaderSearch projectKey={'key' in route ? route.key : null} />}
         <SpecsPageContext.Provider value={route.page}>
           <SpecsPageBoundary key={'key' in route ? route.key : 'organisation'} route={route} above={<>
             <SideSheetHost />
@@ -324,7 +331,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
     case 'pastWork':
       return <PastWorkPage key={`${route.key}/past-work`} projectKey={route.key} />
     case 'item':
-      return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+      // one page for all: it goes from one to the next (EAS-3)
+      return <WorkItemPage key={`${route.key}/item`} projectKey={route.key} itemKey={route.itemKey} />
     case 'itemRun':
       return <CloudRunPage key={`${route.key}/${route.itemKey}/${route.runId}`} projectKey={route.key} itemKey={route.itemKey} runId={route.runId} />
     case 'tests':
@@ -357,6 +365,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
       return <SecurityFindingPage key={`${route.key}/security/${route.findingId}`} projectKey={route.key} findingId={route.findingId} />
     case 'ruleChecks':
       return <RuleChecksPage key={`${route.key}/checks`} projectKey={route.key} />
+    case 'ruleReasons':
+      return <RuleReasonsPage key={`${route.key}/requirements/reasons`} projectKey={route.key} />
     case 'ruleCheckProgress':
       return <CheckProgressPage key={`${route.key}/checks/progress`} projectKey={route.key} />
     case 'expertInterview':
@@ -377,12 +387,19 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'oddities':
       return <OdditiesPage key={`${route.key}/oddities`} projectKey={route.key} />
+    case 'outsideActions':
+      return <OutsideActionsPage key={`${route.key}/actions`} projectKey={route.key} />
+    case 'outsideList':
+      return <OutsideListPage key={`${route.key}/actions/${route.listId}`} projectKey={route.key} listId={route.listId} />
     case 'differences':
       return <DifferencesPage key={`${route.key}/differences`} projectKey={route.key} />
+    case 'severalAnswers':
+      return <SeveralAnswersPage key={`${route.key}/answers/${route.severalId}`} projectKey={route.key} severalId={route.severalId} />
     case 'difference':
       return <DifferencePage key={`${route.key}/differences/${route.number}`} projectKey={route.key} number={route.number} />
     case 'openPoint':
-      return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
+      // one page for all: it goes from one to the next (EAS-3)
+      return <OpenPointPage key={`${route.key}/open-point`} projectKey={route.key} number={route.number} />
     case 'parity':
       return <ParityPage key={`${route.key}/parity`} projectKey={route.key} />
     case 'merge':
@@ -398,6 +415,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
     case 'oldSystem':
       // before the switch the long recovery runs are the page of an old system
       return <OldSystemPage key={`${route.key}/old-system`} projectKey={route.key} />
+    case 'verdictFile':
+      return <VerdictFilePage key={`${route.key}/old-system/verdicts/${route.fileId}`} projectKey={route.key} sampleId={route.sampleId} fileId={route.fileId} />
     case 'wordChanges':
       return <WordChangesPage key={`${route.key}/old-system/words`} projectKey={route.key} />
     case 'sharedRequirements':

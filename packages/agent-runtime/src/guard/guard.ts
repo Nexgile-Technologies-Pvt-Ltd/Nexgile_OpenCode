@@ -5,14 +5,17 @@
  *
  * Nothing of a text is kept here. The values that are hidden go to `values`, and whoever calls this decides where that is.
  */
-import { severerOf, type Severity, severityOfHarm, severityOfMark, severityOfRule, severityOfValue } from '@nexgile/agent-spec/content-rules'
-import type { ContentAllowed, ContentAnswer, ContentPlace, Json, PersonalWord } from '../contracts/index.ts'
+import { severerOf, type Severity, severityOfHarm, severityOfRule } from '@nexgile/agent-spec/content-rules'
+import { CONTENT_MEANINGS, type ContentAllowed, type ContentAnswer, type ContentChecks, type ContentPlace, type Json, type PersonalWord } from '../contracts/index.ts'
 import { CheckAway } from '../content-checks/check-away.ts'
 import { createContentChecks } from '../content-checks/checks.ts'
 import { type SaysTopics, tryFit } from '../content-checks/alone/try-fit.ts'
 import { answerFor, languageOf } from '../content-checks/harm/says.ts'
 import type { CaseRef, HiddenValues } from '../content-checks/hidden-values.ts'
 import type { MeaningFinder } from '../content-checks/meaning/finder.ts'
+import { badnessOfMark, badnessOfValue, ruleOfFollow } from '../content-checks/follows.ts'
+import { JUDGED_CHECK } from '../content-checks/judged/index.ts'
+import { allowedOf } from '../content-checks/note.ts'
 import type { OutsideCheck } from '../content-checks/outside-checks.ts'
 import { settledBySentence } from '../content-checks/settled-answer.ts'
 import { putValues, signsIn } from '../content-checks/signs.ts'
@@ -71,13 +74,13 @@ export interface GuardOptions {
 
 export const GUARD_RESULTS = ['go_on', 'changed', 'ask_a_person', 'blocked'] as const
 export type GuardResult = (typeof GUARD_RESULTS)[number]
-/** What was found: a value, a sign of a hidden order, a subject that can hurt, a rule for tools, and so on. `stop`: somebody has stopped the area. */
-export const GUARD_FINDS = ['value', 'order', 'topic', 'harm', 'server', 'off_topic', 'no_sense', 'tool', 'sign', 'depth', 'stop'] as const
+/** What was found: a value, a sign of a hidden order, a subject that can hurt, a sentence against a rule in words, a rule for tools, and so on. `stop`: somebody has stopped the area. */
+export const GUARD_FINDS = ['value', 'order', 'topic', 'harm', 'rule', 'server', 'off_topic', 'no_sense', 'tool', 'sign', 'depth', 'stop'] as const
 export type GuardFindWhat = (typeof GUARD_FINDS)[number]
 
 export interface GuardFind {
   what: GuardFindWhat
-  /** Of a value `iban`, of an order `speaks_to_model`, of harm `violence`, of a tool `more_than`. */
+  /** Of a value `iban`, of an order `speaks_to_model`, of harm `violence`, of a rule in words `promises-return` or `own`, of a tool `more_than`. */
   kind: string
   /** Of the rule that somebody has written, of the topic, of the server, or of the policy whose rule holds a tool. Null: it has none. */
   name: string | null
@@ -132,13 +135,17 @@ class Finds {
 
   addAnswer({ found, harms = [], checks = [], marks, refusedBy, gaps }: Omit<ContentAnswer, 'value' | 'verdict'>, policy: ContentPolicy, at: (path: string) => string): void {
     const places = (paths: readonly string[]) => [...new Set(paths.map(at))]
-    for (const { kind, by, rule, count, paths } of found) this.add({ what: 'value', kind, name: by ?? null, rule: rule as GuardFind['rule'], severity: severityOfValue(kind, rule), count, at: places(paths) })
+    for (const { kind, by, rule, count, paths } of found) this.add({ what: 'value', kind, name: by ?? null, rule: rule as GuardFind['rule'], severity: badnessOfValue(policy, kind, rule, by), count, at: places(paths) })
     for (const { harm, level, rule, count, paths } of harms) this.add({ what: 'harm', kind: harm, name: null, rule: rule as GuardFind['rule'], severity: severityOfHarm(level), count, at: places(paths) })
     for (const { kind, by, count, paths } of marks) {
       const then = kind === 'topic' ? (policy.topics.find(({ name }) => name === by)?.then ?? 'note') : policy.marks[kind]
-      this.add({ what: kind === 'topic' ? 'topic' : 'order', kind, name: by ?? null, rule: then === 'approval' ? 'ask' : then, severity: severityOfMark(kind), count, at: places(paths) })
+      this.add({ what: kind === 'topic' ? 'topic' : 'order', kind, name: by ?? null, rule: then === 'approval' ? 'ask' : then, severity: badnessOfMark(policy, kind, by), count, at: places(paths) })
     }
-    for (const { check, says } of checks) this.add({ what: 'server', kind: 'server', name: check, rule: says, severity: severityOfRule(says), count: 1, at: [] })
+    for (const { check, says, judged } of checks) {
+      const rule = ruleOfFollow(says) as GuardFind['rule']
+      if (judged) this.add({ what: 'rule', kind: judged.question ?? 'own', name: check, rule, severity: judged.severity, count: 1, at: places([judged.path]) })
+      else this.add({ what: 'server', kind: 'server', name: check, rule, severity: severityOfRule(says), count: 1, at: [] })
+    }
     if (refusedBy && !checks.some(({ check, says }) => check === refusedBy.name && says === 'refuse')) this.add({ what: 'server', kind: 'server', name: refusedBy.name, rule: 'refuse', severity: 'high', count: 1, at: [] })
     for (const { kind, paths } of gaps) if (kind === 'too_deep') this.add({ what: 'depth', kind, name: null, rule: 'refuse', severity: 'high', count: 1, at: places(paths) })
   }
@@ -170,6 +177,9 @@ class Guarding {
   private refused = false
   private holdsOrder: boolean
 
+  /** For what needs only the values of the talk. */
+  private readonly checks: ContentChecks
+
   constructor(
     private readonly call: GuardCall,
     private readonly options: GuardOptions,
@@ -177,6 +187,7 @@ class Guarding {
   ) {
     this.allowed = (call.allowed ?? []).filter((one): one is ContentAllowed => !one.startsWith('tool:') && one !== 'order')
     this.holdsOrder = call.holdsOrder === true
+    this.checks = createContentChecks({ values: options.values, policyOf: () => policy })
   }
 
   async answer(): Promise<GuardAnswer> {
@@ -204,12 +215,13 @@ class Guarding {
     return checked as T
   }
 
-  /** The names and addresses that this talk has hidden so far, by their signs. A single word is no name wherever it stands: `Will`, `Rose`. */
+  /** The names, addresses and whatever else only its meaning gives away that this talk has hidden so far, by their signs. A single word is no name wherever it stands: `Will`, `Rose`. */
   private async names(): Promise<NamesOfTalk> {
     const all = await this.options.values.allOf(this.options.ref)
     return new Map([...all].flatMap(([sign, value]): Array<[string, PersonalWord]> => {
-      const is = signsIn(sign)[0]?.kind
-      return (is === 'name' || is === 'address' || is === 'user_name') && (is === 'user_name' || /\p{L}[\s,]+\S*\p{L}/u.test(value)) ? [[sign, { value, is }]] : []
+      const kind = signsIn(sign)[0]?.kind
+      const is = CONTENT_MEANINGS.find((one) => one === kind)
+      return is !== undefined && (is === 'user_name' || /\p{L}[\s,]+\S*\p{L}/u.test(value)) ? [[sign, { value, is }]] : []
     }))
   }
 
@@ -232,7 +244,7 @@ class Guarding {
   private asks({ found, harms = [], checks = [] }: Omit<ContentAnswer, 'value' | 'verdict'>): void {
     const values = found.filter(({ rule }) => rule === 'ask').map(({ kind, by }) => (kind === 'own' ? `own:${by!}` : kind))
     const hurt = harms.filter(({ rule }) => rule === 'ask').map(({ harm }) => `harm:${harm}`)
-    const servers = checks.filter(({ says }) => says === 'ask').map(({ check }) => `check:${check}`)
+    const servers = checks.filter(({ says }) => says === 'ask').map(allowedOf)
     for (const one of [...values, ...hurt, ...servers]) this.wants.add(one)
   }
 
@@ -312,14 +324,15 @@ class Guarding {
     const { name, values, onlyReads = false } = this.call.tool!
     const { ref } = this.options
     const at = (path: string): string => `/tool/values${path}`
-    const wanted = await this.mended(values ?? {})
+    const { inputs } = await this.checks.daysInSigns!({ ...ref, value: { text: '', inputs: [await this.mended<Json>(values ?? {})] } })
+    const wanted = inputs[0]!
     const looked = await this.lookedAll(wanted, async () => {
       const checked = await this.look<Json>('to_system', wanted, at)
       return this.refused ? null : { checked }
     }, ({ checked }) => checked)
     if (looked === null) return this.end(null)
     const { checked } = looked
-    const { value, unknown } = await createContentChecks({ values: this.options.values, policyOf: () => this.policy }).reveal({ ...ref, value: checked })
+    const { value, unknown } = await this.checks.reveal({ ...ref, value: checked })
     if (unknown.length > 0) {
       const at0 = [...new Set(unknown.map(({ path }) => at(path)))]
       this.finds.add({ what: 'sign', kind: 'not_known', name: null, rule: 'refuse', severity: 'high', count: unknown.length, at: at0 })
@@ -350,7 +363,7 @@ class Guarding {
   private async reply(): Promise<GuardAnswer> {
     const { text = '', isBeginning = false, restore = false } = this.call
     const { ref, outside = [] } = this.options
-    const written = await this.mended(text)
+    const { text: written } = await this.checks.daysInSigns!({ ...ref, value: { text: await this.mended(text), inputs: [] } })
     const settled = isBeginning ? settledBySentence(written, { policy: this.policy, outside, areaId: ref.areaId }) : null
     if (isBeginning && (settled === null || settled === 0)) return this.end({ text: '' }, undefined, { settled: 0 })
     const said = settled === null ? written : written.slice(0, settled)
@@ -376,10 +389,13 @@ class Guarding {
     if (given === null) return { ...base, result: 'blocked', given: null, says: says ?? this.saysWhy(language), asks: null }
     if (wants.size > 0) {
       const names = (what: GuardFindWhat) => finds.names(what, 'ask').join(', ')
+      const askingServers = finds.names('server', 'ask')
       const about = [
         ...(finds.has('value', 'ask') ? [saysAsk('values', names('value'), language)] : []),
         ...(finds.has('harm', 'ask') && [...wants].some((one) => one.startsWith('harm:')) ? [saysAsk('hurts', names('harm'), language)] : []),
-        ...(finds.has('server', 'ask') ? [saysAsk('server', names('server'), language)] : []),
+        ...(finds.has('rule', 'ask') ? [saysAsk('rule', names('rule'), language)] : []),
+        ...(askingServers.includes(JUDGED_CHECK) ? [saysAsk('not_judged', '', language)] : []),
+        ...(askingServers.some((name) => name !== JUDGED_CHECK) ? [saysAsk('server', askingServers.filter((name) => name !== JUDGED_CHECK).join(', '), language)] : []),
         ...this.questions,
       ]
       // what the area has written for somebody who writes such words is for the user, whatever a person decides

@@ -4,6 +4,7 @@
     "noEmit": true,
     "declaration": false,
     "declarationMap": false,
+    "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,

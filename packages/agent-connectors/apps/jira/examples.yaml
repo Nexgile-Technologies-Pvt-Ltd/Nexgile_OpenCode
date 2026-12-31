@@ -113,6 +113,78 @@ choices:
   label:
     - asks: [ { request: { method: GET, path: /label, query: { startAt: "0", maxResults: "100" } }, answer: { maxResults: 100, startAt: 0, total: 2, isLast: true, values: [ shop, urgent ] } } ]
       gives: [ { value: shop, title: shop }, { value: urgent, title: urgent } ]
+  board:
+    - asks:
+        - request: { method: GET, path: /board, query: { startAt: "0", maxResults: "50" } }
+          answer:
+            total: 3
+            isLast: true
+            values:
+              - { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } }
+              - { id: 2, name: Everything, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } }
+              - { id: 3, name: Help desk board, type: kanban, location: { projectId: 10016, displayName: Help desk (HELP), projectName: Help desk, projectKey: HELP, avatarURI: "", name: Help desk (HELP) } }
+      gives: [ { value: Payments board, title: Payments board, about: PAY }, { value: Everything, title: Everything, about: PAY }, { value: Help desk board, title: Help desk board, about: HELP } ]
+    - within: { project: HELP }
+      asks:
+        - request: { method: GET, path: /board, query: { projectKeyOrId: HELP, startAt: "0", maxResults: "50" } }
+          answer:
+            total: 2
+            isLast: true
+            values:
+              - { id: 2, name: Everything, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } }
+              - { id: 3, name: Help desk board, type: kanban, location: { projectId: 10016, displayName: Help desk (HELP), projectName: Help desk, projectKey: HELP, avatarURI: "", name: Help desk (HELP) } }
+      gives: [ { value: Everything, title: Everything, about: PAY }, { value: Help desk board, title: Help desk board, about: HELP } ]
+  sprint:
+    - within: { board: "1" }
+      asks:
+        - request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+          answer:
+            total: 2
+            isLast: true
+            values:
+              - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+              - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      gives: [ { value: Sprint 14, title: Sprint 14, about: running }, { value: Sprint 15, title: Sprint 15, about: planned } ]
+  version:
+    - within: { project: PAY }
+      asks:
+        - request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+          answer:
+            total: 3
+            isLast: true
+            values:
+              - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+              - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+              - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      gives: [ { value: "1.0", title: "1.0", about: released }, { value: "1.1", title: "1.1", about: open } ]
+  relation:
+    - asks:
+        - request: { method: GET, path: /issueLinkType }
+          answer:
+            issueLinkTypes:
+              - { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+              - { id: "10001", name: Duplicate, inward: is duplicated by, outward: duplicates }
+              - { id: "10003", name: Relates, inward: relates to, outward: relates to }
+      gives:
+        - { value: blocks, title: blocks, about: Blocks }
+        - { value: is blocked by, title: is blocked by, about: Blocks }
+        - { value: duplicates, title: duplicates, about: Duplicate }
+        - { value: is duplicated by, title: is duplicated by, about: Duplicate }
+        - { value: relates to, title: relates to, about: Relates }
+  project-kind:
+    - asks: [ { request: { method: GET, path: /project/type/accessible }, answer: [ { key: software }, { key: business }, { key: service_desk } ] } ]
+      gives:
+        - { value: scrum, title: Scrum }
+        - { value: kanban, title: Kanban }
+        - { value: basic, title: Software development without a board of sprints }
+        - { value: scrum-of-company, title: "Scrum, with the settings of the company" }
+        - { value: kanban-of-company, title: "Kanban, with the settings of the company" }
+        - { value: project-management, title: Project management }
+        - { value: task-tracking, title: Task tracking }
+        - { value: process-control, title: Process control }
+        - { value: it-service, title: IT service }
+        - { value: customer-service, title: Service for customers }
+        - { value: service, title: Service in general }
 account:
   request: { method: GET, path: /myself }
   answer: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
@@ -1201,6 +1273,2424 @@ actions:
       status: 204
       output: {}
       look: { request: { method: GET, path: /attachment/10019 }, status: 404, answer: { errorMessages: [ The attachment with id '10019' does not exist ], errors: {} }, output: {} }
+  list-boards:
+    - input: { project: PAY }
+      request: { method: GET, path: /board, query: { projectKeyOrId: PAY, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 2
+        isLast: true
+        values:
+          - { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } }
+          - { id: 2, name: Everything, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } }
+      output: [ { board: "1", name: Payments board, kind: scrum, project: PAY, projectName: Payments }, { board: "2", name: Everything, kind: scrum, project: PAY, projectName: Payments } ]
+    - title: Nothing fits
+      input: { project: PAY, kind: kanban }
+      request: { method: GET, path: /board, query: { projectKeyOrId: PAY, type: kanban, startAt: "0", maxResults: "50" } }
+      answer: { total: 0, isLast: true, values: [] }
+      output: []
+  read-board:
+    - input: { board: "1" }
+      request: { method: GET, path: /board/1 }
+      answer: { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } }
+      output:
+        board: "1"
+        name: Payments board
+        kind: scrum
+        project: PAY
+        projectName: Payments
+        projects: [ { project: PAY, name: Payments } ]
+        columns:
+          - { column: To Do, states: [ To Do ], least: null, most: null }
+          - { column: In Progress, states: [ In Progress, Waiting for customer ], least: null, most: null }
+          - { column: Done, states: [ Done ], least: null, most: null }
+        points: Story points
+      then:
+        - request: { method: GET, path: /board/1/configuration }
+          answer:
+            id: 1
+            name: Payments board
+            type: scrum
+            location: { type: project, key: PAY, id: "10012" }
+            columnConfig: { columns: [ { name: To Do, statuses: [ { id: "10006" } ] }, { name: In Progress, statuses: [ { id: "10007" }, { id: "10011" } ] }, { name: Done, statuses: [ { id: "10008" } ] } ], constraintType: none }
+            estimation: { type: field, field: { fieldId: customfield_10053, displayName: Story points } }
+        - request: { method: GET, path: /status }
+          answer:
+            - { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+            - { description: "", name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+            - { description: "", name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+            - { description: "", name: Waiting for customer, id: "10011", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+        - { request: { method: GET, path: /board/1/project, query: { startAt: "0", maxResults: "50" } }, answer: { total: 1, isLast: true, values: [ { id: "10012", key: PAY, name: Payments, style: classic } ] } }
+  list-sprints:
+    - input: { board: "1", state: [ running, planned ] }
+      request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+      answer:
+        total: 2
+        isLast: true
+        values:
+          - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+          - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      output:
+        - { sprint: "12", name: Sprint 14, goal: Shops can pay, state: running, startsAt: "2027-03-20T11:00:01.000Z", endsAt: "2027-04-03T11:00:01.000Z", closedAt: null, board: "1" }
+        - { sprint: "13", name: Sprint 15, goal: null, state: planned, startsAt: null, endsAt: null, closedAt: null, board: "1" }
+    - title: Nothing fits
+      input: { board: "2", state: [ closed ] }
+      request: { method: GET, path: /board/2/sprint, query: { state: closed, startAt: "0", maxResults: "50" } }
+      answer: { total: 0, isLast: true, values: [] }
+      output: []
+  read-sprint:
+    - input: { sprint: "12" }
+      request: { method: GET, path: /sprint/12 }
+      answer: { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+      output:
+        sprint: "12"
+        name: Sprint 14
+        goal: Shops can pay
+        state: running
+        startsAt: "2027-03-20T11:00:01.000Z"
+        endsAt: "2027-04-03T11:00:01.000Z"
+        closedAt: null
+        board: "1"
+        counts: { all: 1, done: 0, open: 1, points: "0", pointsDone: "0" }
+        issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", kind: Bug, state: To Do, stage: open, assignee: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", assigneeName: Mia Member, points: null, isDone: false } ]
+      then:
+        - request: { method: GET, path: /board/1/configuration }
+          answer:
+            id: 1
+            name: Payments board
+            type: scrum
+            location: { type: project, key: PAY, id: "10012" }
+            columnConfig: { columns: [ { name: To Do, statuses: [ { id: "10006" } ] }, { name: In Progress, statuses: [ { id: "10007" }, { id: "10011" } ] }, { name: Done, statuses: [ { id: "10008" } ] } ], constraintType: none }
+            estimation: { type: field, field: { fieldId: customfield_10053, displayName: Story points } }
+        - request: { method: GET, path: /sprint/12/issue, query: { fields: "summary,issuetype,status,priority,assignee,labels,parent,duedate,project,customfield_10053", maxResults: "100" } }
+          answer:
+            issues:
+              - id: "10002"
+                key: PAY-2
+                fields:
+                  summary: "A payment over 1,000 € fails"
+                  issuetype: { id: "10003", description: "", name: Bug, subtask: false }
+                  status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                  priority: { id: "50411", name: High }
+                  assignee: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+                  labels: [ shop, urgent ]
+                  parent:
+                    id: "10001"
+                    key: PAY-1
+                    fields:
+                      summary: Payments for shops
+                      status: { description: "", name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10001", description: "", name: Epic, subtask: false }
+                  duedate: "2027-04-06"
+                  project: { id: "10012", key: PAY, name: Payments, style: classic }
+                  customfield_10053: null
+            isLast: true
+  find-issues-on-board:
+    - input: { board: "1", where: backlog }
+      request: { method: GET, path: /board/1/configuration }
+      answer:
+        id: 1
+        name: Payments board
+        type: scrum
+        location: { type: project, key: PAY, id: "10012" }
+        columnConfig: { columns: [ { name: To Do, statuses: [ { id: "10006" } ] }, { name: In Progress, statuses: [ { id: "10007" }, { id: "10011" } ] }, { name: Done, statuses: [ { id: "10008" } ] } ], constraintType: none }
+        estimation: { type: field, field: { fieldId: customfield_10053, displayName: Story points } }
+      output:
+        - issue: PAY-3
+          title: Pay with an invoice
+          kind: Story
+          state: To Do
+          stage: open
+          assignee: null
+          assigneeName: null
+          points: "5"
+          priority: Medium
+          labels: []
+          due: null
+          parent: PAY-1
+          sprint: null
+          isFlagged: false
+          link: "https://acme.atlassian.net/browse/PAY-3"
+          more: {}
+      then:
+        - request: { method: GET, path: /board/1/backlog, query: { fields: "summary,issuetype,status,priority,assignee,labels,parent,duedate,project,sprint,flagged,resolution,created,updated,customfield_10053", maxResults: "100" } }
+          answer:
+            issues:
+              - id: "10003"
+                key: PAY-3
+                fields:
+                  summary: Pay with an invoice
+                  issuetype: { id: "10002", description: "", name: Story, subtask: false }
+                  status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                  priority: { id: "36440", name: Medium }
+                  assignee: null
+                  labels: []
+                  parent:
+                    id: "10001"
+                    key: PAY-1
+                    fields:
+                      summary: Payments for shops
+                      status: { description: "", name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10001", description: "", name: Epic, subtask: false }
+                  duedate: null
+                  project: { id: "10012", key: PAY, name: Payments, style: classic }
+                  resolution: null
+                  created: "2027-03-15T11:00:01.000+0000"
+                  updated: "2027-03-30T11:00:01.000+0000"
+                  customfield_10053: 5
+            isLast: true
+    - title: Nothing fits
+      input: { board: "1", words: umbrella }
+      request: { method: GET, path: /board/1/configuration }
+      answer:
+        id: 1
+        name: Payments board
+        type: scrum
+        location: { type: project, key: PAY, id: "10012" }
+        columnConfig: { columns: [ { name: To Do, statuses: [ { id: "10006" } ] }, { name: In Progress, statuses: [ { id: "10007" }, { id: "10011" } ] }, { name: Done, statuses: [ { id: "10008" } ] } ], constraintType: none }
+        estimation: { type: field, field: { fieldId: customfield_10053, displayName: Story points } }
+      output: []
+      then:
+        - request:
+            method: GET
+            path: /board/1/issue
+            query: { fields: "summary,issuetype,status,priority,assignee,labels,parent,duedate,project,sprint,flagged,resolution,created,updated,customfield_10053", jql: "text ~ \"umbrella\"", maxResults: "100" }
+          answer: { issues: [], isLast: true }
+  make-sprint:
+    - input: { board: "1", name: Sprint 16, goal: Invoices without mistakes, startsAt: "2027-04-19T07:00:00Z", endsAt: "2027-04-30T15:00:00Z" }
+      request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+      answer:
+        total: 2
+        isLast: true
+        values:
+          - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+          - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      output: { sprint: "14", name: Sprint 16, goal: Invoices without mistakes, state: planned, startsAt: "2027-04-19T07:00:00.000Z", endsAt: "2027-04-30T15:00:00.000Z", closedAt: null, board: "1" }
+      then:
+        - request: { method: POST, path: /sprint, body: { name: Sprint 16, goal: Invoices without mistakes, startDate: "2027-04-19T07:00:00Z", endDate: "2027-04-30T15:00:00Z", originBoardId: 1 } }
+          status: 201
+          answer: { id: 14, state: future, name: Sprint 16, startDate: "2027-04-19T07:00:00.000Z", endDate: "2027-04-30T15:00:00.000Z", originBoardId: 1, goal: Invoices without mistakes }
+      written: { board: "1", begunAt: "2027-03-30T11:00:01.000Z" }
+      look:
+        request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+        answer:
+          total: 3
+          isLast: true
+          values:
+            - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+            - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+            - { id: 14, state: future, name: Sprint 16, startDate: "2027-04-19T07:00:00.000Z", endDate: "2027-04-30T15:00:00.000Z", originBoardId: 1, goal: Invoices without mistakes }
+        known: { board: "1", begunAt: "2027-03-30T11:00:01.000Z" }
+        output: { sprint: "14", name: Sprint 16, goal: Invoices without mistakes, state: planned, startsAt: "2027-04-19T07:00:00.000Z", endsAt: "2027-04-30T15:00:00.000Z", closedAt: null, board: "1" }
+    - title: "Once more, after its answer was lost"
+      input: { board: "1", name: Sprint 16, goal: Invoices without mistakes, startsAt: "2027-04-19T07:00:00Z", endsAt: "2027-04-30T15:00:00Z" }
+      request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+      answer:
+        total: 2
+        isLast: true
+        values:
+          - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+          - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      output: { sprint: "14", name: Sprint 16, goal: Invoices without mistakes, state: planned, startsAt: "2027-04-19T07:00:00.000Z", endsAt: "2027-04-30T15:00:00.000Z", closedAt: null, board: "1" }
+      then:
+        - request: { method: POST, path: /sprint, body: { name: Sprint 16, goal: Invoices without mistakes, startDate: "2027-04-19T07:00:00Z", endDate: "2027-04-30T15:00:00Z", originBoardId: 1 } }
+          status: 201
+          answer: { id: 14, state: future, name: Sprint 16, startDate: "2027-04-19T07:00:00.000Z", endDate: "2027-04-30T15:00:00.000Z", originBoardId: 1, goal: Invoices without mistakes }
+      known: { board: "1", begunAt: "2027-03-30T11:00:01.000Z" }
+  change-sprint:
+    - input: { sprint: "13", goal: Cards of all banks }
+      request: { method: GET, path: /sprint/13 }
+      answer: { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      output:
+        sprint: "13"
+        name: Sprint 15
+        goal: Cards of all banks
+        state: planned
+        startsAt: null
+        endsAt: null
+        closedAt: null
+        board: "1"
+        before: { sprint: "13", name: Sprint 15, goal: null, state: planned, startsAt: null, endsAt: null, closedAt: null, board: "1" }
+      then: [ { request: { method: POST, path: /sprint/13, body: { goal: Cards of all banks } }, answer: { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: Cards of all banks }, repeats: true } ]
+      written: { sprint: "13", before: { sprint: "13", name: Sprint 15, goal: null, state: planned, startsAt: null, endsAt: null, closedAt: null, board: "1" } }
+      look:
+        request: { method: GET, path: /sprint/13 }
+        answer: { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: Cards of all banks }
+        known: { sprint: "13", before: { sprint: "13", name: Sprint 15, goal: null, state: planned, startsAt: null, endsAt: null, closedAt: null, board: "1" } }
+        output:
+          sprint: "13"
+          name: Sprint 15
+          goal: Cards of all banks
+          state: planned
+          startsAt: null
+          endsAt: null
+          closedAt: null
+          board: "1"
+          before: { sprint: "13", name: Sprint 15, goal: null, state: planned, startsAt: null, endsAt: null, closedAt: null, board: "1" }
+    - title: "Once more, after its answer was lost"
+      input: { sprint: "13", goal: Cards of all banks }
+      request: { method: GET, path: /sprint/13 }
+      answer: { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      output:
+        sprint: "13"
+        name: Sprint 15
+        goal: Cards of all banks
+        state: planned
+        startsAt: null
+        endsAt: null
+        closedAt: null
+        board: "1"
+        before: { sprint: "13", name: Sprint 15, goal: null, state: planned, startsAt: null, endsAt: null, closedAt: null, board: "1" }
+      then: [ { request: { method: POST, path: /sprint/13, body: { goal: Cards of all banks } }, answer: { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: Cards of all banks }, repeats: true } ]
+      known: { sprint: "13", before: { sprint: "13", name: Sprint 15, goal: null, state: planned, startsAt: null, endsAt: null, closedAt: null, board: "1" } }
+  start-sprint:
+    - input: { board: Payments board, sprint: Sprint 15, startsAt: "2027-03-30T11:00:00Z", endsAt: "2027-04-13T11:00:00Z" }
+      request: { method: GET, path: /board, query: { name: Payments board, startAt: "0", maxResults: "50" } }
+      answer: { total: 1, isLast: true, values: [ { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } } ] }
+      output: { sprint: "13", name: Sprint 15, goal: null, state: running, startsAt: "2027-03-30T11:00:00.000Z", endsAt: "2027-04-13T11:00:00.000Z", closedAt: null, board: "1" }
+      then:
+        - request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+          answer: { total: 1, isLast: true, values: [ { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" } ] }
+        - request: { method: POST, path: /sprint/13, body: { state: active, startDate: "2027-03-30T11:00:00Z", endDate: "2027-04-13T11:00:00Z" } }
+          answer: { id: 13, state: active, name: Sprint 15, startDate: "2027-03-30T11:00:00.000Z", endDate: "2027-04-13T11:00:00.000Z", originBoardId: 1, goal: "" }
+      written: { sprint: "13" }
+      look:
+        request: { method: GET, path: /sprint/13 }
+        answer: { id: 13, state: active, name: Sprint 15, startDate: "2027-03-30T11:00:00.000Z", endDate: "2027-04-13T11:00:00.000Z", originBoardId: 1, goal: "" }
+        known: { sprint: "13" }
+        output: { sprint: "13", name: Sprint 15, goal: null, state: running, startsAt: "2027-03-30T11:00:00.000Z", endsAt: "2027-04-13T11:00:00.000Z", closedAt: null, board: "1" }
+    - title: "Once more, after its answer was lost"
+      input: { board: Payments board, sprint: Sprint 15, startsAt: "2027-03-30T11:00:00Z", endsAt: "2027-04-13T11:00:00Z" }
+      request: { method: GET, path: /sprint/13 }
+      answer: { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      output: { sprint: "13", name: Sprint 15, goal: null, state: running, startsAt: "2027-03-30T11:00:00.000Z", endsAt: "2027-04-13T11:00:00.000Z", closedAt: null, board: "1" }
+      then:
+        - request: { method: POST, path: /sprint/13, body: { state: active, startDate: "2027-03-30T11:00:00Z", endDate: "2027-04-13T11:00:00Z" } }
+          answer: { id: 13, state: active, name: Sprint 15, startDate: "2027-03-30T11:00:00.000Z", endDate: "2027-04-13T11:00:00.000Z", originBoardId: 1, goal: "" }
+      known: { sprint: "13" }
+  close-sprint:
+    - input: { board: Payments board, sprint: Sprint 14, openTo: Sprint 15 }
+      request: { method: GET, path: /board, query: { name: Payments board, startAt: "0", maxResults: "50" } }
+      answer: { total: 1, isLast: true, values: [ { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } } ] }
+      output:
+        sprint: "12"
+        name: Sprint 14
+        goal: Shops can pay
+        state: closed
+        startsAt: "2027-03-20T11:00:01.000Z"
+        endsAt: "2027-04-03T11:00:01.000Z"
+        closedAt: "2027-03-30T11:00:01.000Z"
+        board: "1"
+        openTo: Sprint 15
+        done: 0
+        moved: 1
+        toBacklog: 0
+        issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, became: moved, reason: null } ]
+      then:
+        - request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+          answer:
+            total: 2
+            isLast: true
+            values:
+              - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+              - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+        - request: { method: GET, path: /board, query: { name: Payments board, startAt: "0", maxResults: "50" } }
+          answer:
+            total: 1
+            isLast: true
+            values: [ { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } } ]
+        - request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+          answer:
+            total: 2
+            isLast: true
+            values:
+              - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+              - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+        - request: { method: GET, path: /board/1/configuration }
+          answer:
+            id: 1
+            name: Payments board
+            type: scrum
+            location: { type: project, key: PAY, id: "10012" }
+            columnConfig: { columns: [ { name: To Do, statuses: [ { id: "10006" } ] }, { name: In Progress, statuses: [ { id: "10007" }, { id: "10011" } ] }, { name: Done, statuses: [ { id: "10008" } ] } ], constraintType: none }
+            estimation: { type: field, field: { fieldId: customfield_10053, displayName: Story points } }
+        - request: { method: GET, path: /sprint/12/issue, query: { fields: "summary,issuetype,status,priority,assignee,labels,parent,duedate,project,customfield_10053", maxResults: "100" } }
+          answer:
+            issues:
+              - id: "10002"
+                key: PAY-2
+                fields:
+                  summary: "A payment over 1,000 € fails"
+                  issuetype: { id: "10003", description: "", name: Bug, subtask: false }
+                  status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                  priority: { id: "50411", name: High }
+                  assignee: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+                  labels: [ shop, urgent ]
+                  parent:
+                    id: "10001"
+                    key: PAY-1
+                    fields:
+                      summary: Payments for shops
+                      status: { description: "", name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10001", description: "", name: Epic, subtask: false }
+                  duedate: "2027-04-06"
+                  project: { id: "10012", key: PAY, name: Payments, style: classic }
+                  customfield_10053: null
+            isLast: true
+        - { request: { method: GET, path: /sprint/12 }, answer: { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay } }
+        - request: { method: POST, path: /sprint/12, body: { state: closed } }
+          answer: { id: 12, state: closed, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", completeDate: "2027-03-30T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+        - { request: { method: POST, path: /sprint/13/issue, body: { issues: [ PAY-2 ] } }, status: 204, repeats: true, takes: [ 400, 403, 404 ] }
+      written:
+        sprint: "12"
+        next: 13
+        nextName: Sprint 15
+        issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, isDone: false, isPart: false } ]
+        made:
+          sprint: "12"
+          name: Sprint 14
+          goal: Shops can pay
+          state: closed
+          startsAt: "2027-03-20T11:00:01.000Z"
+          endsAt: "2027-04-03T11:00:01.000Z"
+          closedAt: "2027-03-30T11:00:01.000Z"
+          board: "1"
+          openTo: Sprint 15
+          done: 0
+          moved: 1
+          toBacklog: 0
+          issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, became: moved, reason: null } ]
+      look:
+        request: { method: GET, path: /sprint/12 }
+        answer: { id: 12, state: closed, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", completeDate: "2027-03-30T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+        known:
+          sprint: "12"
+          next: 13
+          nextName: Sprint 15
+          issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, isDone: false, isPart: false } ]
+          made:
+            sprint: "12"
+            name: Sprint 14
+            goal: Shops can pay
+            state: closed
+            startsAt: "2027-03-20T11:00:01.000Z"
+            endsAt: "2027-04-03T11:00:01.000Z"
+            closedAt: "2027-03-30T11:00:01.000Z"
+            board: "1"
+            openTo: Sprint 15
+            done: 0
+            moved: 1
+            toBacklog: 0
+            issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, became: moved, reason: null } ]
+        output:
+          sprint: "12"
+          name: Sprint 14
+          goal: Shops can pay
+          state: closed
+          startsAt: "2027-03-20T11:00:01.000Z"
+          endsAt: "2027-04-03T11:00:01.000Z"
+          closedAt: "2027-03-30T11:00:01.000Z"
+          board: "1"
+          openTo: Sprint 15
+          done: 0
+          moved: 1
+          toBacklog: 0
+          issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, became: moved, reason: null } ]
+    - title: "Once more, after its answer was lost"
+      input: { board: Payments board, sprint: Sprint 14, openTo: Sprint 15 }
+      request: { method: GET, path: /sprint/12 }
+      answer: { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+      output:
+        sprint: "12"
+        name: Sprint 14
+        goal: Shops can pay
+        state: closed
+        startsAt: "2027-03-20T11:00:01.000Z"
+        endsAt: "2027-04-03T11:00:01.000Z"
+        closedAt: "2027-03-30T11:00:01.000Z"
+        board: "1"
+        openTo: Sprint 15
+        done: 0
+        moved: 1
+        toBacklog: 0
+        issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, became: moved, reason: null } ]
+      then:
+        - request: { method: POST, path: /sprint/12, body: { state: closed } }
+          answer: { id: 12, state: closed, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", completeDate: "2027-03-30T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+        - { request: { method: POST, path: /sprint/13/issue, body: { issues: [ PAY-2 ] } }, status: 204, repeats: true, takes: [ 400, 403, 404 ] }
+      known: { sprint: "12", next: 13, nextName: Sprint 15, issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, isDone: false, isPart: false } ] }
+      written:
+        sprint: "12"
+        next: 13
+        nextName: Sprint 15
+        issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, isDone: false, isPart: false } ]
+        made:
+          sprint: "12"
+          name: Sprint 14
+          goal: Shops can pay
+          state: closed
+          startsAt: "2027-03-20T11:00:01.000Z"
+          endsAt: "2027-04-03T11:00:01.000Z"
+          closedAt: "2027-03-30T11:00:01.000Z"
+          board: "1"
+          openTo: Sprint 15
+          done: 0
+          moved: 1
+          toBacklog: 0
+          issues: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do, became: moved, reason: null } ]
+  delete-sprint:
+    - input: { sprint: "13" }
+      request: { method: GET, path: /sprint/13 }
+      answer: { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      output: {}
+      then: [ { request: { method: DELETE, path: /sprint/13 }, status: 204 } ]
+      written: { sprint: "13" }
+      look: { request: { method: GET, path: /sprint/13 }, status: 404, answer: { errorMessages: [ Sprint does not exist. ], errors: {} }, known: { sprint: "13" }, output: {} }
+    - title: "Once more, after its answer was lost"
+      input: { sprint: "13" }
+      request: { method: GET, path: /sprint/13 }
+      answer: { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      output: {}
+      then: [ { request: { method: DELETE, path: /sprint/13 }, status: 204 } ]
+      known: { sprint: "13" }
+  move-to-sprint:
+    - input: { board: Payments board, sprint: Sprint 15, issues: [ PAY-3 ] }
+      request: { method: GET, path: /board, query: { name: Payments board, startAt: "0", maxResults: "50" } }
+      answer: { total: 1, isLast: true, values: [ { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } } ] }
+      output: { sprint: "13", name: Sprint 15, issues: [ PAY-3 ] }
+      then:
+        - request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+          answer:
+            total: 2
+            isLast: true
+            values:
+              - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+              - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+        - { request: { method: POST, path: /sprint/13/issue, body: { issues: [ PAY-3 ] } }, status: 204, repeats: true }
+      written: { sprint: "13", name: Sprint 15 }
+      look:
+        request: { method: GET, path: /sprint/13/issue, query: { fields: project, jql: "issuekey IN (\"PAY-3\")", maxResults: "100" } }
+        answer: { issues: [ { id: "10003", key: PAY-3, fields: { project: { id: "10012", key: PAY, name: Payments, style: classic } } } ], isLast: true }
+        known: { sprint: "13", name: Sprint 15 }
+        output: { sprint: "13", name: Sprint 15, issues: [ PAY-3 ] }
+    - title: "Once more, after its answer was lost"
+      input: { board: Payments board, sprint: Sprint 15, issues: [ PAY-3 ] }
+      request: { method: GET, path: /board, query: { name: Payments board, startAt: "0", maxResults: "50" } }
+      answer: { total: 1, isLast: true, values: [ { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } } ] }
+      output: { sprint: "13", name: Sprint 15, issues: [ PAY-3 ] }
+      then:
+        - request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+          answer:
+            total: 2
+            isLast: true
+            values:
+              - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+              - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+        - { request: { method: POST, path: /sprint/13/issue, body: { issues: [ PAY-3 ] } }, status: 204, repeats: true }
+      known: { sprint: "13", name: Sprint 15 }
+  move-to-backlog:
+    - input: { issues: [ PAY-2 ] }
+      request: { method: POST, path: /backlog/issue, body: { issues: [ PAY-2 ] } }
+      status: 204
+      repeats: true
+      output: { issues: [ PAY-2 ] }
+      written: { isBegun: true }
+      look:
+        request: { method: GET, path: /field }
+        answer:
+          - { id: summary, key: summary, name: Summary, custom: false, orderable: true, navigable: true, searchable: true, clauseNames: [ summary ], schema: { type: string, system: summary } }
+          - id: customfield_10020
+            key: customfield_10020
+            name: Sprint
+            custom: true
+            orderable: true
+            navigable: true
+            searchable: true
+            clauseNames: [ "cf[10020]", Sprint ]
+            schema: { type: array, items: json, custom: "com.pyxis.greenhopper.jira:gh-sprint", customId: 10020 }
+        then:
+          - request: { method: POST, path: /issue/bulkfetch, body: { issueIdsOrKeys: [ PAY-2 ], fields: [ customfield_10020 ] } }
+            answer: { issues: [ { id: "10002", key: PAY-2, fields: { customfield_10020: null } } ], issueErrors: [] }
+        known: { isBegun: true }
+        output: { issues: [ PAY-2 ] }
+    - title: "Once more, after its answer was lost"
+      input: { issues: [ PAY-2 ] }
+      request: { method: POST, path: /backlog/issue, body: { issues: [ PAY-2 ] } }
+      status: 204
+      repeats: true
+      output: { issues: [ PAY-2 ] }
+      known: { isBegun: true }
+  list-kinds-of-link:
+    - input: {}
+      request: { method: GET, path: /issueLinkType }
+      answer:
+        issueLinkTypes:
+          - { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+          - { id: "10001", name: Duplicate, inward: is duplicated by, outward: duplicates }
+          - { id: "10003", name: Relates, inward: relates to, outward: relates to }
+      output: [ { kind: Blocks, relation: blocks, otherWay: is blocked by }, { kind: Duplicate, relation: duplicates, otherWay: is duplicated by }, { kind: Relates, relation: relates to, otherWay: relates to } ]
+    - { title: Links are turned off, input: {}, request: { method: GET, path: /issueLinkType }, answer: { issueLinkTypes: [] }, output: [] }
+  read-links:
+    - input: { issue: PAY-2 }
+      request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+      answer:
+        id: "10002"
+        key: PAY-2
+        fields:
+          project: { id: "10012", key: PAY, name: Payments, style: classic }
+          issuelinks:
+            - id: "10013"
+              type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+              outwardIssue:
+                id: "10003"
+                key: PAY-3
+                fields:
+                  summary: Pay with an invoice
+                  status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                  priority: { id: "36440", name: Medium }
+                  issuetype: { id: "10002", description: "", name: Story, subtask: false }
+      output:
+        links: [ { link: "10013", relation: blocks, issue: PAY-3, title: Pay with an invoice, state: To Do } ]
+        pages: [ { link: page-10022, relation: null, title: How a payment is made, url: "https://docs.acme.test/payments", about: null } ]
+      then:
+        - request: { method: GET, path: /issue/PAY-2/remotelink }
+          answer: [ { id: 10022, globalId: nexgile-2d99c9b578f03a69da6eeb6c86fd0660, application: {}, object: { url: "https://docs.acme.test/payments", title: How a payment is made, status: {} } } ]
+  link-issues:
+    - input: { issue: PAY-2, relation: relates to, other: PAY-4 }
+      request: { method: GET, path: /issueLinkType }
+      answer:
+        issueLinkTypes:
+          - { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+          - { id: "10001", name: Duplicate, inward: is duplicated by, outward: duplicates }
+          - { id: "10003", name: Relates, inward: relates to, outward: relates to }
+      output: { link: "10022", issue: PAY-2, relation: relates to, other: PAY-4, isNew: true }
+      then:
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            fields:
+              project: { id: "10012", key: PAY, name: Payments, style: classic }
+              issuelinks:
+                - id: "10013"
+                  type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+                  outwardIssue:
+                    id: "10003"
+                    key: PAY-3
+                    fields:
+                      summary: Pay with an invoice
+                      status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10002", description: "", name: Story, subtask: false }
+        - request: { method: GET, path: /issue/PAY-4, query: { fields: "project,issuelinks" } }
+          answer: { id: "10004", key: PAY-4, fields: { project: { id: "10012", key: PAY, name: Payments, style: classic }, issuelinks: [] } }
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            fields:
+              project: { id: "10012", key: PAY, name: Payments, style: classic }
+              issuelinks:
+                - id: "10013"
+                  type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+                  outwardIssue:
+                    id: "10003"
+                    key: PAY-3
+                    fields:
+                      summary: Pay with an invoice
+                      status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10002", description: "", name: Story, subtask: false }
+        - { request: { method: POST, path: /issueLink, body: { type: { name: Relates }, inwardIssue: { key: PAY-2 }, outwardIssue: { key: PAY-4 } } }, status: 201, takes: [ 400, 401, 404 ] }
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            fields:
+              project: { id: "10012", key: PAY, name: Payments, style: classic }
+              issuelinks:
+                - id: "10013"
+                  type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+                  outwardIssue:
+                    id: "10003"
+                    key: PAY-3
+                    fields:
+                      summary: Pay with an invoice
+                      status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10002", description: "", name: Story, subtask: false }
+                - id: "10022"
+                  type: { id: "10003", name: Relates, inward: relates to, outward: relates to }
+                  outwardIssue:
+                    id: "10004"
+                    key: PAY-4
+                    fields:
+                      summary: Clean up the old checkout
+                      status: { description: "", name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10004", description: "", name: Task, subtask: false }
+      written: { isNew: true }
+      look:
+        request: { method: GET, path: /issueLinkType }
+        answer:
+          issueLinkTypes:
+            - { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+            - { id: "10001", name: Duplicate, inward: is duplicated by, outward: duplicates }
+            - { id: "10003", name: Relates, inward: relates to, outward: relates to }
+        then:
+          - request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+            answer:
+              id: "10002"
+              key: PAY-2
+              fields:
+                project: { id: "10012", key: PAY, name: Payments, style: classic }
+                issuelinks:
+                  - id: "10013"
+                    type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+                    outwardIssue:
+                      id: "10003"
+                      key: PAY-3
+                      fields:
+                        summary: Pay with an invoice
+                        status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                        priority: { id: "36440", name: Medium }
+                        issuetype: { id: "10002", description: "", name: Story, subtask: false }
+                  - id: "10022"
+                    type: { id: "10003", name: Relates, inward: relates to, outward: relates to }
+                    outwardIssue:
+                      id: "10004"
+                      key: PAY-4
+                      fields:
+                        summary: Clean up the old checkout
+                        status: { description: "", name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+                        priority: { id: "36440", name: Medium }
+                        issuetype: { id: "10004", description: "", name: Task, subtask: false }
+          - request: { method: GET, path: /issue/PAY-4, query: { fields: "project,issuelinks" } }
+            answer:
+              id: "10004"
+              key: PAY-4
+              fields:
+                project: { id: "10012", key: PAY, name: Payments, style: classic }
+                issuelinks:
+                  - id: "10022"
+                    type: { id: "10003", name: Relates, inward: relates to, outward: relates to }
+                    inwardIssue:
+                      id: "10002"
+                      key: PAY-2
+                      fields:
+                        summary: "A payment over 1,000 € fails"
+                        status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                        priority: { id: "50411", name: High }
+                        issuetype: { id: "10003", description: "", name: Bug, subtask: false }
+        known: { isNew: true }
+        output: { link: "10022", issue: PAY-2, relation: relates to, other: PAY-4, isNew: true }
+    - title: "Once more, after its answer was lost"
+      input: { issue: PAY-2, relation: relates to, other: PAY-4 }
+      request: { method: GET, path: /issueLinkType }
+      answer:
+        issueLinkTypes:
+          - { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+          - { id: "10001", name: Duplicate, inward: is duplicated by, outward: duplicates }
+          - { id: "10003", name: Relates, inward: relates to, outward: relates to }
+      output: { link: "10022", issue: PAY-2, relation: relates to, other: PAY-4, isNew: true }
+      then:
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            fields:
+              project: { id: "10012", key: PAY, name: Payments, style: classic }
+              issuelinks:
+                - id: "10013"
+                  type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+                  outwardIssue:
+                    id: "10003"
+                    key: PAY-3
+                    fields:
+                      summary: Pay with an invoice
+                      status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10002", description: "", name: Story, subtask: false }
+        - request: { method: GET, path: /issue/PAY-4, query: { fields: "project,issuelinks" } }
+          answer: { id: "10004", key: PAY-4, fields: { project: { id: "10012", key: PAY, name: Payments, style: classic }, issuelinks: [] } }
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            fields:
+              project: { id: "10012", key: PAY, name: Payments, style: classic }
+              issuelinks:
+                - id: "10013"
+                  type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+                  outwardIssue:
+                    id: "10003"
+                    key: PAY-3
+                    fields:
+                      summary: Pay with an invoice
+                      status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10002", description: "", name: Story, subtask: false }
+        - { request: { method: POST, path: /issueLink, body: { type: { name: Relates }, inwardIssue: { key: PAY-2 }, outwardIssue: { key: PAY-4 } } }, status: 201, takes: [ 400, 401, 404 ] }
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            fields:
+              project: { id: "10012", key: PAY, name: Payments, style: classic }
+              issuelinks:
+                - id: "10013"
+                  type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+                  outwardIssue:
+                    id: "10003"
+                    key: PAY-3
+                    fields:
+                      summary: Pay with an invoice
+                      status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10002", description: "", name: Story, subtask: false }
+                - id: "10022"
+                  type: { id: "10003", name: Relates, inward: relates to, outward: relates to }
+                  outwardIssue:
+                    id: "10004"
+                    key: PAY-4
+                    fields:
+                      summary: Clean up the old checkout
+                      status: { description: "", name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+                      priority: { id: "36440", name: Medium }
+                      issuetype: { id: "10004", description: "", name: Task, subtask: false }
+      known: { isNew: true }
+  link-page:
+    - input: { issue: PAY-2, url: "https://docs.acme.test/payments", title: How a payment is made, about: With the limits of each bank }
+      request: { method: GET, path: /issue/PAY-2/remotelink }
+      answer: []
+      output: { link: page-10022, issue: PAY-2, url: "https://docs.acme.test/payments", title: How a payment is made, isNew: true }
+      then:
+        - request:
+            method: POST
+            path: /issue/PAY-2/remotelink
+            body: { globalId: nexgile-2d99c9b578f03a69da6eeb6c86fd0660, object: { url: "https://docs.acme.test/payments", title: How a payment is made, summary: With the limits of each bank } }
+          status: 201
+          answer: { id: 10022 }
+          repeats: true
+      written: { isNew: true }
+      look:
+        request: { method: GET, path: /issue/PAY-2/remotelink }
+        answer: [ { id: 10022, globalId: nexgile-2d99c9b578f03a69da6eeb6c86fd0660, application: {}, object: { url: "https://docs.acme.test/payments", title: How a payment is made, summary: With the limits of each bank, status: {} } } ]
+        known: { isNew: true }
+        output: { link: page-10022, issue: PAY-2, url: "https://docs.acme.test/payments", title: How a payment is made, isNew: true }
+    - title: "Once more, after its answer was lost"
+      input: { issue: PAY-2, url: "https://docs.acme.test/payments", title: How a payment is made, about: With the limits of each bank }
+      request: { method: GET, path: /issue/PAY-2/remotelink }
+      answer: []
+      output: { link: page-10022, issue: PAY-2, url: "https://docs.acme.test/payments", title: How a payment is made, isNew: true }
+      then:
+        - request:
+            method: POST
+            path: /issue/PAY-2/remotelink
+            body: { globalId: nexgile-2d99c9b578f03a69da6eeb6c86fd0660, object: { url: "https://docs.acme.test/payments", title: How a payment is made, summary: With the limits of each bank } }
+          status: 201
+          answer: { id: 10022 }
+          repeats: true
+      known: { isNew: true }
+  remove-link:
+    - input: { issue: PAY-2, link: "10013" }
+      request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+      answer:
+        id: "10002"
+        key: PAY-2
+        fields:
+          project: { id: "10012", key: PAY, name: Payments, style: classic }
+          issuelinks:
+            - id: "10013"
+              type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+              outwardIssue:
+                id: "10003"
+                key: PAY-3
+                fields:
+                  summary: Pay with an invoice
+                  status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                  priority: { id: "36440", name: Medium }
+                  issuetype: { id: "10002", description: "", name: Story, subtask: false }
+      output: {}
+      then: [ { request: { method: DELETE, path: /issueLink/10013 }, status: 204, takes: [ 400, 401, 404 ] } ]
+      look:
+        request: { method: GET, path: /issue/PAY-2, query: { fields: "project,issuelinks" } }
+        answer: { id: "10002", key: PAY-2, fields: { project: { id: "10012", key: PAY, name: Payments, style: classic }, issuelinks: [] } }
+        output: {}
+  read-work-logs:
+    - input: { issue: PAY-2 }
+      request: { method: GET, path: /issue/PAY-2/worklog, query: { startAt: "0", maxResults: "100" } }
+      answer:
+        total: 1
+        worklogs:
+          - author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+            comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: Found the cause } ] } ] }
+            created: "2027-03-30T11:00:01.000+0000"
+            updated: "2027-03-30T11:00:01.000+0000"
+            started: "2027-03-29T08:00:00.000+0000"
+            timeSpent: "2h 30m"
+            timeSpentSeconds: 9000
+            id: "10022"
+            issueId: "10002"
+      output:
+        - log: "10022"
+          by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+          byName: Mia Member
+          time: "2h 30m"
+          minutes: 150
+          startedAt: "2027-03-29T08:00:00.000Z"
+          text: Found the cause
+          madeAt: "2027-03-30T11:00:01.000Z"
+          changedAt: "2027-03-30T11:00:01.000Z"
+    - { title: Nobody has written any, input: { issue: PAY-3 }, request: { method: GET, path: /issue/PAY-3/worklog, query: { startAt: "0", maxResults: "100" } }, answer: { total: 0, worklogs: [] }, output: [] }
+  write-work-log:
+    - input: { issue: PAY-2, time: "2h 30m", startedAt: "2027-03-29T08:00:00Z", text: "Found **the cause**" }
+      request:
+        method: POST
+        path: /issue/PAY-2/worklog
+        query: { adjustEstimate: auto }
+        body:
+          timeSpentSeconds: 9000
+          started: "2027-03-29T08:00:00.000+0000"
+          comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "Found " }, { type: text, text: the cause, marks: [ { type: strong } ] } ] } ] }
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+      status: 201
+      answer:
+        author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+        comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "Found " }, { type: text, text: the cause, marks: [ { type: strong } ] } ] } ] }
+        created: "2027-03-30T11:00:01.000+0000"
+        updated: "2027-03-30T11:00:01.000+0000"
+        started: "2027-03-29T08:00:00.000+0000"
+        timeSpent: "2h 30m"
+        timeSpentSeconds: 9000
+        id: "10022"
+        issueId: "10002"
+      takes: [ 400, 401, 404 ]
+      output:
+        issue: PAY-2
+        log: "10022"
+        by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+        byName: Mia Member
+        time: "2h 30m"
+        minutes: 150
+        startedAt: "2027-03-29T08:00:00.000Z"
+        text: "Found **the cause**"
+        madeAt: "2027-03-30T11:00:01.000Z"
+        changedAt: "2027-03-30T11:00:01.000Z"
+      written: { seconds: 9000, at: 1806307200000 }
+      look:
+        request: { method: GET, path: /issue/PAY-2/worklog, query: { startedAfter: "1806307199999", startedBefore: "1806307200001", expand: properties, startAt: "0", maxResults: "100" } }
+        answer:
+          total: 1
+          worklogs:
+            - author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+              comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "Found " }, { type: text, text: the cause, marks: [ { type: strong } ] } ] } ] }
+              created: "2027-03-30T11:00:01.000+0000"
+              updated: "2027-03-30T11:00:01.000+0000"
+              started: "2027-03-29T08:00:00.000+0000"
+              timeSpent: "2h 30m"
+              timeSpentSeconds: 9000
+              id: "10022"
+              issueId: "10002"
+              properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+        known: { seconds: 9000, at: 1806307200000 }
+        output:
+          issue: PAY-2
+          log: "10022"
+          by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+          byName: Mia Member
+          time: "2h 30m"
+          minutes: 150
+          startedAt: "2027-03-29T08:00:00.000Z"
+          text: "Found **the cause**"
+          madeAt: "2027-03-30T11:00:01.000Z"
+          changedAt: "2027-03-30T11:00:01.000Z"
+    - title: "Once more, after its answer was lost"
+      input: { issue: PAY-2, time: "2h 30m", startedAt: "2027-03-29T08:00:00Z", text: "Found **the cause**" }
+      request:
+        method: POST
+        path: /issue/PAY-2/worklog
+        query: { adjustEstimate: auto }
+        body:
+          timeSpentSeconds: 9000
+          started: "2027-03-29T08:00:00.000+0000"
+          comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "Found " }, { type: text, text: the cause, marks: [ { type: strong } ] } ] } ] }
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+      status: 201
+      answer:
+        author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+        comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "Found " }, { type: text, text: the cause, marks: [ { type: strong } ] } ] } ] }
+        created: "2027-03-30T11:00:01.000+0000"
+        updated: "2027-03-30T11:00:01.000+0000"
+        started: "2027-03-29T08:00:00.000+0000"
+        timeSpent: "2h 30m"
+        timeSpentSeconds: 9000
+        id: "10022"
+        issueId: "10002"
+      takes: [ 400, 401, 404 ]
+      output:
+        issue: PAY-2
+        log: "10022"
+        by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+        byName: Mia Member
+        time: "2h 30m"
+        minutes: 150
+        startedAt: "2027-03-29T08:00:00.000Z"
+        text: "Found **the cause**"
+        madeAt: "2027-03-30T11:00:01.000Z"
+        changedAt: "2027-03-30T11:00:01.000Z"
+      known: { seconds: 9000, at: 1806307200000 }
+  change-work-log:
+    - input: { issue: PAY-2, log: "10022", time: "3h" }
+      request: { method: GET, path: /issue/PAY-2/worklog/10022 }
+      answer:
+        author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+        comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: Found the cause } ] } ] }
+        created: "2027-03-30T11:00:01.000+0000"
+        updated: "2027-03-30T11:00:01.000+0000"
+        started: "2027-03-29T08:00:00.000+0000"
+        timeSpent: "2h 30m"
+        timeSpentSeconds: 9000
+        id: "10022"
+        issueId: "10002"
+      output:
+        issue: PAY-2
+        log: "10022"
+        by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+        byName: Mia Member
+        time: "3h"
+        minutes: 180
+        startedAt: "2027-03-29T08:00:00.000Z"
+        text: Found the cause
+        madeAt: "2027-03-30T11:00:01.000Z"
+        changedAt: "2027-03-30T11:00:01.000Z"
+        before:
+          log: "10022"
+          by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+          byName: Mia Member
+          time: "2h 30m"
+          minutes: 150
+          startedAt: "2027-03-29T08:00:00.000Z"
+          text: Found the cause
+          madeAt: "2027-03-30T11:00:01.000Z"
+          changedAt: "2027-03-30T11:00:01.000Z"
+      then:
+        - request: { method: GET, path: /myself }
+          answer: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test, locale: en_US, groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } }
+        - request: { method: PUT, path: /issue/PAY-2/worklog/10022, query: { adjustEstimate: auto }, body: { timeSpentSeconds: 10800 } }
+          answer:
+            author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+            comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: Found the cause } ] } ] }
+            created: "2027-03-30T11:00:01.000+0000"
+            updated: "2027-03-30T11:00:01.000+0000"
+            started: "2027-03-29T08:00:00.000+0000"
+            timeSpent: "3h"
+            timeSpentSeconds: 10800
+            id: "10022"
+            issueId: "10002"
+          repeats: true
+          takes: [ 400, 401, 404 ]
+      written:
+        before:
+          log: "10022"
+          by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+          byName: Mia Member
+          time: "2h 30m"
+          minutes: 150
+          startedAt: "2027-03-29T08:00:00.000Z"
+          text: Found the cause
+          madeAt: "2027-03-30T11:00:01.000Z"
+          changedAt: "2027-03-30T11:00:01.000Z"
+      look:
+        request: { method: GET, path: /issue/PAY-2/worklog/10022 }
+        answer:
+          author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+          comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: Found the cause } ] } ] }
+          created: "2027-03-30T11:00:01.000+0000"
+          updated: "2027-03-30T11:00:01.000+0000"
+          started: "2027-03-29T08:00:00.000+0000"
+          timeSpent: "3h"
+          timeSpentSeconds: 10800
+          id: "10022"
+          issueId: "10002"
+        then:
+          - request: { method: GET, path: /myself }
+            answer: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test, locale: en_US, groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } }
+        known:
+          before:
+            log: "10022"
+            by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+            byName: Mia Member
+            time: "2h 30m"
+            minutes: 150
+            startedAt: "2027-03-29T08:00:00.000Z"
+            text: Found the cause
+            madeAt: "2027-03-30T11:00:01.000Z"
+            changedAt: "2027-03-30T11:00:01.000Z"
+        output:
+          issue: PAY-2
+          log: "10022"
+          by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+          byName: Mia Member
+          time: "3h"
+          minutes: 180
+          startedAt: "2027-03-29T08:00:00.000Z"
+          text: Found the cause
+          madeAt: "2027-03-30T11:00:01.000Z"
+          changedAt: "2027-03-30T11:00:01.000Z"
+          before:
+            log: "10022"
+            by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+            byName: Mia Member
+            time: "2h 30m"
+            minutes: 150
+            startedAt: "2027-03-29T08:00:00.000Z"
+            text: Found the cause
+            madeAt: "2027-03-30T11:00:01.000Z"
+            changedAt: "2027-03-30T11:00:01.000Z"
+    - title: "Once more, after its answer was lost"
+      input: { issue: PAY-2, log: "10022", time: "3h" }
+      request: { method: GET, path: /issue/PAY-2/worklog/10022 }
+      answer:
+        author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+        comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: Found the cause } ] } ] }
+        created: "2027-03-30T11:00:01.000+0000"
+        updated: "2027-03-30T11:00:01.000+0000"
+        started: "2027-03-29T08:00:00.000+0000"
+        timeSpent: "2h 30m"
+        timeSpentSeconds: 9000
+        id: "10022"
+        issueId: "10002"
+      output:
+        issue: PAY-2
+        log: "10022"
+        by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+        byName: Mia Member
+        time: "3h"
+        minutes: 180
+        startedAt: "2027-03-29T08:00:00.000Z"
+        text: Found the cause
+        madeAt: "2027-03-30T11:00:01.000Z"
+        changedAt: "2027-03-30T11:00:01.000Z"
+        before:
+          log: "10022"
+          by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+          byName: Mia Member
+          time: "2h 30m"
+          minutes: 150
+          startedAt: "2027-03-29T08:00:00.000Z"
+          text: Found the cause
+          madeAt: "2027-03-30T11:00:01.000Z"
+          changedAt: "2027-03-30T11:00:01.000Z"
+      then:
+        - request: { method: GET, path: /myself }
+          answer: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test, locale: en_US, groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } }
+        - request: { method: PUT, path: /issue/PAY-2/worklog/10022, query: { adjustEstimate: auto }, body: { timeSpentSeconds: 10800 } }
+          answer:
+            author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+            comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: Found the cause } ] } ] }
+            created: "2027-03-30T11:00:01.000+0000"
+            updated: "2027-03-30T11:00:01.000+0000"
+            started: "2027-03-29T08:00:00.000+0000"
+            timeSpent: "3h"
+            timeSpentSeconds: 10800
+            id: "10022"
+            issueId: "10002"
+          repeats: true
+          takes: [ 400, 401, 404 ]
+      known:
+        before:
+          log: "10022"
+          by: "712020:94cc3837-2c52-4155-aa63-73a2e911983e"
+          byName: Mia Member
+          time: "2h 30m"
+          minutes: 150
+          startedAt: "2027-03-29T08:00:00.000Z"
+          text: Found the cause
+          madeAt: "2027-03-30T11:00:01.000Z"
+          changedAt: "2027-03-30T11:00:01.000Z"
+  delete-work-log:
+    - input: { issue: PAY-2, log: "10022" }
+      request: { method: GET, path: /issue/PAY-2/worklog/10022 }
+      answer:
+        author: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+        comment: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: Found the cause } ] } ] }
+        created: "2027-03-30T11:00:01.000+0000"
+        updated: "2027-03-30T11:00:01.000+0000"
+        started: "2027-03-29T08:00:00.000+0000"
+        timeSpent: "2h 30m"
+        timeSpentSeconds: 9000
+        id: "10022"
+        issueId: "10002"
+      output: {}
+      then:
+        - request: { method: GET, path: /myself }
+          answer: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test, locale: en_US, groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } }
+        - { request: { method: DELETE, path: /issue/PAY-2/worklog/10022, query: { adjustEstimate: auto } }, status: 204, takes: [ 400, 401, 404 ] }
+      look: { request: { method: GET, path: /issue/PAY-2/worklog/10022 }, status: 404, answer: { errorMessages: [ "Cannot find worklog with id: '10022'." ], errors: {} }, output: {} }
+  list-watchers:
+    - input: { issue: PAY-2 }
+      request: { method: GET, path: /issue/PAY-2/watchers }
+      answer: { watchCount: 1, watchers: [ { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", displayName: Eddie Editor, emailAddress: editor@acme.test } ] }
+      output: { count: 1, watchers: [ { person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", name: Eddie Editor } ], votes: 0, voters: [] }
+      then: [ { request: { method: GET, path: /issue/PAY-2/votes }, answer: { votes: 0, voters: [] } } ]
+  add-watcher:
+    - input: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      request: { method: POST, path: /issue/PAY-2/watchers, body: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      status: 204
+      repeats: true
+      takes: [ 400, 401, 404 ]
+      output: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      written: { person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      look:
+        request: { method: GET, path: /issue/PAY-2/watchers }
+        answer: { watchCount: 1, watchers: [ { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", displayName: Eddie Editor, emailAddress: editor@acme.test } ] }
+        known: { person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+        output: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+    - title: "Once more, after its answer was lost"
+      input: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      request: { method: POST, path: /issue/PAY-2/watchers, body: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      status: 204
+      repeats: true
+      takes: [ 400, 401, 404 ]
+      output: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      known: { person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+  remove-watcher:
+    - input: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      request: { method: DELETE, path: /issue/PAY-2/watchers, query: { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" } }
+      status: 204
+      repeats: true
+      takes: [ 400, 401, 404 ]
+      output: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      written: { person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      look:
+        request: { method: GET, path: /issue/PAY-2/watchers }
+        answer: { watchCount: 0, watchers: [] }
+        known: { person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+        output: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+    - title: "Once more, after its answer was lost"
+      input: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      request: { method: DELETE, path: /issue/PAY-2/watchers, query: { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" } }
+      status: 204
+      repeats: true
+      takes: [ 400, 401, 404 ]
+      output: { issue: PAY-2, person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      known: { person: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+  tell-about-issue:
+    - input: { issue: PAY-2, text: It is repaired. Please look at it., people: [ "712020:791c608e-cda1-44b4-a106-e1cfad95285f" ] }
+      request: { method: GET, path: /issue/PAY-2, query: { fields: "summary,project,assignee,reporter" } }
+      answer:
+        id: "10002"
+        key: PAY-2
+        fields:
+          summary: "A payment over 1,000 € fails"
+          project: { id: "10012", key: PAY, name: Payments, style: classic }
+          assignee: { accountId: "712020:94cc3837-2c52-4155-aa63-73a2e911983e", displayName: Mia Member, emailAddress: member@acme.test }
+          reporter: { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", displayName: Eddie Editor, emailAddress: editor@acme.test }
+      output: { issue: PAY-2, people: [ Eddie Editor ] }
+      then:
+        - request: { method: GET, path: /user, query: { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" } }
+          answer: { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", displayName: Eddie Editor, emailAddress: editor@acme.test }
+        - request:
+            method: POST
+            path: /issue/PAY-2/notify
+            body: { subject: "PAY-2: A payment over 1,000 € fails", textBody: It is repaired. Please look at it., to: { users: [ { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" } ] } }
+          status: 204
+  make-issues:
+    - input:
+        project: PAY
+        issues: [ { kind: Task, title: Ask the bank for its limits }, { kind: Bug, title: The receipt has no date, text: "Since **Monday**.", priority: High, labels: [ shop ], fields: [ { field: Severity, value: High } ] } ]
+      request: { method: GET, path: /issue/createmeta/PAY/issuetypes, query: { startAt: "0", maxResults: "200" } }
+      answer:
+        total: 5
+        issueTypes:
+          - { id: "10001", description: "", name: Epic, subtask: false }
+          - { id: "10002", description: "", name: Story, subtask: false }
+          - { id: "10003", description: "", name: Bug, subtask: false }
+          - { id: "10004", description: "", name: Task, subtask: false }
+          - { id: "10005", description: "", name: Sub-task, subtask: true }
+      takes: [ 400, 404 ]
+      output:
+        made: 2
+        there: 0
+        refused: 0
+        issues:
+          - { number: 1, title: Ask the bank for its limits, issue: PAY-5, link: "https://acme.atlassian.net/browse/PAY-5", isNew: true, reason: null }
+          - { number: 2, title: The receipt has no date, issue: PAY-6, link: "https://acme.atlassian.net/browse/PAY-6", isNew: true, reason: null }
+      then:
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes/10004, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 17
+            fields:
+              - required: true
+                schema: { type: issuetype, system: issuetype }
+                name: Issue Type
+                key: issuetype
+                fieldId: issuetype
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10004", description: "", name: Task, subtask: false } ]
+              - required: true
+                schema: { type: project, system: project }
+                name: Project
+                key: project
+                fieldId: project
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10012", key: PAY, name: Payments, style: classic } ]
+              - { required: true, schema: { type: string, system: summary }, name: Summary, key: summary, fieldId: summary, hasDefaultValue: false, operations: [ set ] }
+              - { required: false, schema: { type: string, system: description }, name: Description, key: description, fieldId: description, hasDefaultValue: false, operations: [ set ] }
+              - { required: true, schema: { type: user, system: reporter }, name: Reporter, key: reporter, fieldId: reporter, hasDefaultValue: true, operations: [ set ] }
+              - required: false
+                schema: { type: priority, system: priority }
+                name: Priority
+                key: priority
+                hasDefaultValue: true
+                operations: [ set ]
+                allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                fieldId: priority
+              - { required: false, schema: { type: array, items: string, system: labels }, name: Labels, key: labels, hasDefaultValue: false, operations: [ set ], fieldId: labels }
+              - { required: false, schema: { type: user, system: assignee }, name: Assignee, key: assignee, hasDefaultValue: true, operations: [ set ], fieldId: assignee }
+              - { required: false, schema: { type: date, system: duedate }, name: Due date, key: duedate, hasDefaultValue: false, operations: [ set ], fieldId: duedate }
+              - { required: false, schema: { type: issuelink, system: parent }, name: Parent, key: parent, hasDefaultValue: false, operations: [ set ], fieldId: parent }
+              - required: false
+                schema: { type: array, items: component, system: components }
+                name: Components
+                key: components
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                fieldId: components
+              - required: false
+                schema: { type: string, custom: "com.atlassian.jira.plugin.system.customfieldtypes:textfield", customId: 10051 }
+                name: Customer
+                key: customfield_10051
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10051
+              - required: false
+                schema: { type: option-with-child, custom: "com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect", customId: 10052 }
+                name: Machine
+                key: customfield_10052
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "590", value: Printer, children: [ { id: "14559", value: Laser }, { id: "61577", value: Ink } ] }, { id: "29140", value: Scanner, children: [] } ]
+                fieldId: customfield_10052
+              - required: false
+                schema: { type: string, custom: "com.atlassian.jira.plugin.system.customfieldtypes:textarea", customId: 10054 }
+                name: Release notes
+                key: customfield_10054
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10054
+              - required: false
+                schema: { type: user, custom: "com.atlassian.jira.plugin.system.customfieldtypes:userpicker", customId: 10055 }
+                name: Reviewer
+                key: customfield_10055
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10055
+              - required: false
+                schema: { type: array, items: option, custom: "com.atlassian.jira.plugin.system.customfieldtypes:multiselect", customId: 10056 }
+                name: Regions
+                key: customfield_10056
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "34299", value: Nord }, { id: "48771", value: "Süd" }, { id: "16806", value: West } ]
+                fieldId: customfield_10056
+              - required: false
+                schema: { type: array, items: version, system: fixVersions }
+                name: Fix versions
+                key: fixVersions
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10019", name: "1.0" }, { id: "10020", name: "1.1" } ]
+                fieldId: fixVersions
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 5
+            issueTypes:
+              - { id: "10001", description: "", name: Epic, subtask: false }
+              - { id: "10002", description: "", name: Story, subtask: false }
+              - { id: "10003", description: "", name: Bug, subtask: false }
+              - { id: "10004", description: "", name: Task, subtask: false }
+              - { id: "10005", description: "", name: Sub-task, subtask: true }
+          takes: [ 400, 404 ]
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes/10003, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 18
+            fields:
+              - required: true
+                schema: { type: issuetype, system: issuetype }
+                name: Issue Type
+                key: issuetype
+                fieldId: issuetype
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10003", description: "", name: Bug, subtask: false } ]
+              - required: true
+                schema: { type: project, system: project }
+                name: Project
+                key: project
+                fieldId: project
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10012", key: PAY, name: Payments, style: classic } ]
+              - { required: true, schema: { type: string, system: summary }, name: Summary, key: summary, fieldId: summary, hasDefaultValue: false, operations: [ set ] }
+              - { required: false, schema: { type: string, system: description }, name: Description, key: description, fieldId: description, hasDefaultValue: false, operations: [ set ] }
+              - { required: true, schema: { type: user, system: reporter }, name: Reporter, key: reporter, fieldId: reporter, hasDefaultValue: true, operations: [ set ] }
+              - required: false
+                schema: { type: priority, system: priority }
+                name: Priority
+                key: priority
+                hasDefaultValue: true
+                operations: [ set ]
+                allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                fieldId: priority
+              - { required: false, schema: { type: array, items: string, system: labels }, name: Labels, key: labels, hasDefaultValue: false, operations: [ set ], fieldId: labels }
+              - { required: false, schema: { type: user, system: assignee }, name: Assignee, key: assignee, hasDefaultValue: true, operations: [ set ], fieldId: assignee }
+              - { required: false, schema: { type: date, system: duedate }, name: Due date, key: duedate, hasDefaultValue: false, operations: [ set ], fieldId: duedate }
+              - { required: false, schema: { type: issuelink, system: parent }, name: Parent, key: parent, hasDefaultValue: false, operations: [ set ], fieldId: parent }
+              - required: false
+                schema: { type: array, items: component, system: components }
+                name: Components
+                key: components
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                fieldId: components
+              - required: false
+                schema: { type: option, custom: "com.atlassian.jira.plugin.system.customfieldtypes:select", customId: 10050 }
+                name: Severity
+                key: customfield_10050
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "63379", value: Low }, { id: "50411", value: High }, { id: "17021", value: Critical } ]
+                fieldId: customfield_10050
+              - required: false
+                schema: { type: string, custom: "com.atlassian.jira.plugin.system.customfieldtypes:textfield", customId: 10051 }
+                name: Customer
+                key: customfield_10051
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10051
+              - required: false
+                schema: { type: option-with-child, custom: "com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect", customId: 10052 }
+                name: Machine
+                key: customfield_10052
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "590", value: Printer, children: [ { id: "14559", value: Laser }, { id: "61577", value: Ink } ] }, { id: "29140", value: Scanner, children: [] } ]
+                fieldId: customfield_10052
+              - required: false
+                schema: { type: string, custom: "com.atlassian.jira.plugin.system.customfieldtypes:textarea", customId: 10054 }
+                name: Release notes
+                key: customfield_10054
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10054
+              - required: false
+                schema: { type: user, custom: "com.atlassian.jira.plugin.system.customfieldtypes:userpicker", customId: 10055 }
+                name: Reviewer
+                key: customfield_10055
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10055
+              - required: false
+                schema: { type: array, items: option, custom: "com.atlassian.jira.plugin.system.customfieldtypes:multiselect", customId: 10056 }
+                name: Regions
+                key: customfield_10056
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "34299", value: Nord }, { id: "48771", value: "Süd" }, { id: "16806", value: West } ]
+                fieldId: customfield_10056
+              - required: false
+                schema: { type: array, items: version, system: fixVersions }
+                name: Fix versions
+                key: fixVersions
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10019", name: "1.0" }, { id: "10020", name: "1.1" } ]
+                fieldId: fixVersions
+        - request:
+            method: POST
+            path: /issue/bulk
+            body:
+              issueUpdates:
+                - { fields: { project: { key: PAY }, issuetype: { id: "10004" }, summary: Ask the bank for its limits }, properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ], place: 0 } } ] }
+                - fields:
+                    project: { key: PAY }
+                    issuetype: { id: "10003" }
+                    summary: The receipt has no date
+                    priority: { id: "50411" }
+                    labels: [ shop ]
+                    customfield_10050: { id: "50411" }
+                    description: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "Since " }, { type: text, text: Monday, marks: [ { type: strong } ] }, { type: text, text: "." } ] } ] }
+                  properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ], place: 1 } } ]
+          status: 201
+          answer: { issues: [ { id: "10008", key: PAY-5 }, { id: "10009", key: PAY-6 } ], errors: [] }
+          takes: [ 400 ]
+      written:
+        attempts: [ "${run.attempt}" ]
+        begunAt: "2027-03-30T11:00:01.000Z"
+        made: { "0056e209ff6339ac": PAY-5, "29470956c1b29e85": PAY-6 }
+        answer:
+          made: 2
+          there: 0
+          refused: 0
+          issues:
+            - { number: 1, title: Ask the bank for its limits, issue: PAY-5, link: "https://acme.atlassian.net/browse/PAY-5", isNew: true, reason: null }
+            - { number: 2, title: The receipt has no date, issue: PAY-6, link: "https://acme.atlassian.net/browse/PAY-6", isNew: true, reason: null }
+      look:
+        request: { method: GET, path: /issue/PAY-6, query: { fields: project } }
+        answer: { id: "10009", key: PAY-6, fields: { project: { id: "10012", key: PAY, name: Payments, style: classic } } }
+        known:
+          attempts: [ "${run.attempt}" ]
+          begunAt: "2027-03-30T11:00:01.000Z"
+          made: { "0056e209ff6339ac": PAY-5, "29470956c1b29e85": PAY-6 }
+          answer:
+            made: 2
+            there: 0
+            refused: 0
+            issues:
+              - { number: 1, title: Ask the bank for its limits, issue: PAY-5, link: "https://acme.atlassian.net/browse/PAY-5", isNew: true, reason: null }
+              - { number: 2, title: The receipt has no date, issue: PAY-6, link: "https://acme.atlassian.net/browse/PAY-6", isNew: true, reason: null }
+        output:
+          made: 2
+          there: 0
+          refused: 0
+          issues:
+            - { number: 1, title: Ask the bank for its limits, issue: PAY-5, link: "https://acme.atlassian.net/browse/PAY-5", isNew: true, reason: null }
+            - { number: 2, title: The receipt has no date, issue: PAY-6, link: "https://acme.atlassian.net/browse/PAY-6", isNew: true, reason: null }
+    - title: "Once more, after its answer was lost"
+      input:
+        project: PAY
+        issues: [ { kind: Task, title: Ask the bank for its limits }, { kind: Bug, title: The receipt has no date, text: "Since **Monday**.", priority: High, labels: [ shop ], fields: [ { field: Severity, value: High } ] } ]
+      request: { method: GET, path: /issue/createmeta/PAY/issuetypes, query: { startAt: "0", maxResults: "200" } }
+      answer:
+        total: 5
+        issueTypes:
+          - { id: "10001", description: "", name: Epic, subtask: false }
+          - { id: "10002", description: "", name: Story, subtask: false }
+          - { id: "10003", description: "", name: Bug, subtask: false }
+          - { id: "10004", description: "", name: Task, subtask: false }
+          - { id: "10005", description: "", name: Sub-task, subtask: true }
+      takes: [ 400, 404 ]
+      output:
+        made: 2
+        there: 0
+        refused: 0
+        issues:
+          - { number: 1, title: Ask the bank for its limits, issue: PAY-5, link: "https://acme.atlassian.net/browse/PAY-5", isNew: true, reason: null }
+          - { number: 2, title: The receipt has no date, issue: PAY-6, link: "https://acme.atlassian.net/browse/PAY-6", isNew: true, reason: null }
+      then:
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes/10004, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 17
+            fields:
+              - required: true
+                schema: { type: issuetype, system: issuetype }
+                name: Issue Type
+                key: issuetype
+                fieldId: issuetype
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10004", description: "", name: Task, subtask: false } ]
+              - required: true
+                schema: { type: project, system: project }
+                name: Project
+                key: project
+                fieldId: project
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10012", key: PAY, name: Payments, style: classic } ]
+              - { required: true, schema: { type: string, system: summary }, name: Summary, key: summary, fieldId: summary, hasDefaultValue: false, operations: [ set ] }
+              - { required: false, schema: { type: string, system: description }, name: Description, key: description, fieldId: description, hasDefaultValue: false, operations: [ set ] }
+              - { required: true, schema: { type: user, system: reporter }, name: Reporter, key: reporter, fieldId: reporter, hasDefaultValue: true, operations: [ set ] }
+              - required: false
+                schema: { type: priority, system: priority }
+                name: Priority
+                key: priority
+                hasDefaultValue: true
+                operations: [ set ]
+                allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                fieldId: priority
+              - { required: false, schema: { type: array, items: string, system: labels }, name: Labels, key: labels, hasDefaultValue: false, operations: [ set ], fieldId: labels }
+              - { required: false, schema: { type: user, system: assignee }, name: Assignee, key: assignee, hasDefaultValue: true, operations: [ set ], fieldId: assignee }
+              - { required: false, schema: { type: date, system: duedate }, name: Due date, key: duedate, hasDefaultValue: false, operations: [ set ], fieldId: duedate }
+              - { required: false, schema: { type: issuelink, system: parent }, name: Parent, key: parent, hasDefaultValue: false, operations: [ set ], fieldId: parent }
+              - required: false
+                schema: { type: array, items: component, system: components }
+                name: Components
+                key: components
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                fieldId: components
+              - required: false
+                schema: { type: string, custom: "com.atlassian.jira.plugin.system.customfieldtypes:textfield", customId: 10051 }
+                name: Customer
+                key: customfield_10051
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10051
+              - required: false
+                schema: { type: option-with-child, custom: "com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect", customId: 10052 }
+                name: Machine
+                key: customfield_10052
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "590", value: Printer, children: [ { id: "14559", value: Laser }, { id: "61577", value: Ink } ] }, { id: "29140", value: Scanner, children: [] } ]
+                fieldId: customfield_10052
+              - required: false
+                schema: { type: string, custom: "com.atlassian.jira.plugin.system.customfieldtypes:textarea", customId: 10054 }
+                name: Release notes
+                key: customfield_10054
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10054
+              - required: false
+                schema: { type: user, custom: "com.atlassian.jira.plugin.system.customfieldtypes:userpicker", customId: 10055 }
+                name: Reviewer
+                key: customfield_10055
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10055
+              - required: false
+                schema: { type: array, items: option, custom: "com.atlassian.jira.plugin.system.customfieldtypes:multiselect", customId: 10056 }
+                name: Regions
+                key: customfield_10056
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "34299", value: Nord }, { id: "48771", value: "Süd" }, { id: "16806", value: West } ]
+                fieldId: customfield_10056
+              - required: false
+                schema: { type: array, items: version, system: fixVersions }
+                name: Fix versions
+                key: fixVersions
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10019", name: "1.0" }, { id: "10020", name: "1.1" } ]
+                fieldId: fixVersions
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 5
+            issueTypes:
+              - { id: "10001", description: "", name: Epic, subtask: false }
+              - { id: "10002", description: "", name: Story, subtask: false }
+              - { id: "10003", description: "", name: Bug, subtask: false }
+              - { id: "10004", description: "", name: Task, subtask: false }
+              - { id: "10005", description: "", name: Sub-task, subtask: true }
+          takes: [ 400, 404 ]
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes/10003, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 18
+            fields:
+              - required: true
+                schema: { type: issuetype, system: issuetype }
+                name: Issue Type
+                key: issuetype
+                fieldId: issuetype
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10003", description: "", name: Bug, subtask: false } ]
+              - required: true
+                schema: { type: project, system: project }
+                name: Project
+                key: project
+                fieldId: project
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10012", key: PAY, name: Payments, style: classic } ]
+              - { required: true, schema: { type: string, system: summary }, name: Summary, key: summary, fieldId: summary, hasDefaultValue: false, operations: [ set ] }
+              - { required: false, schema: { type: string, system: description }, name: Description, key: description, fieldId: description, hasDefaultValue: false, operations: [ set ] }
+              - { required: true, schema: { type: user, system: reporter }, name: Reporter, key: reporter, fieldId: reporter, hasDefaultValue: true, operations: [ set ] }
+              - required: false
+                schema: { type: priority, system: priority }
+                name: Priority
+                key: priority
+                hasDefaultValue: true
+                operations: [ set ]
+                allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                fieldId: priority
+              - { required: false, schema: { type: array, items: string, system: labels }, name: Labels, key: labels, hasDefaultValue: false, operations: [ set ], fieldId: labels }
+              - { required: false, schema: { type: user, system: assignee }, name: Assignee, key: assignee, hasDefaultValue: true, operations: [ set ], fieldId: assignee }
+              - { required: false, schema: { type: date, system: duedate }, name: Due date, key: duedate, hasDefaultValue: false, operations: [ set ], fieldId: duedate }
+              - { required: false, schema: { type: issuelink, system: parent }, name: Parent, key: parent, hasDefaultValue: false, operations: [ set ], fieldId: parent }
+              - required: false
+                schema: { type: array, items: component, system: components }
+                name: Components
+                key: components
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                fieldId: components
+              - required: false
+                schema: { type: option, custom: "com.atlassian.jira.plugin.system.customfieldtypes:select", customId: 10050 }
+                name: Severity
+                key: customfield_10050
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "63379", value: Low }, { id: "50411", value: High }, { id: "17021", value: Critical } ]
+                fieldId: customfield_10050
+              - required: false
+                schema: { type: string, custom: "com.atlassian.jira.plugin.system.customfieldtypes:textfield", customId: 10051 }
+                name: Customer
+                key: customfield_10051
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10051
+              - required: false
+                schema: { type: option-with-child, custom: "com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect", customId: 10052 }
+                name: Machine
+                key: customfield_10052
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "590", value: Printer, children: [ { id: "14559", value: Laser }, { id: "61577", value: Ink } ] }, { id: "29140", value: Scanner, children: [] } ]
+                fieldId: customfield_10052
+              - required: false
+                schema: { type: string, custom: "com.atlassian.jira.plugin.system.customfieldtypes:textarea", customId: 10054 }
+                name: Release notes
+                key: customfield_10054
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10054
+              - required: false
+                schema: { type: user, custom: "com.atlassian.jira.plugin.system.customfieldtypes:userpicker", customId: 10055 }
+                name: Reviewer
+                key: customfield_10055
+                hasDefaultValue: false
+                operations: [ set ]
+                fieldId: customfield_10055
+              - required: false
+                schema: { type: array, items: option, custom: "com.atlassian.jira.plugin.system.customfieldtypes:multiselect", customId: 10056 }
+                name: Regions
+                key: customfield_10056
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "34299", value: Nord }, { id: "48771", value: "Süd" }, { id: "16806", value: West } ]
+                fieldId: customfield_10056
+              - required: false
+                schema: { type: array, items: version, system: fixVersions }
+                name: Fix versions
+                key: fixVersions
+                hasDefaultValue: false
+                operations: [ set ]
+                allowedValues: [ { id: "10019", name: "1.0" }, { id: "10020", name: "1.1" } ]
+                fieldId: fixVersions
+        - request: { method: POST, path: /search/jql, body: { jql: "creator = currentUser() AND created >= \"-63m\" ORDER BY created DESC", fields: [ summary ], maxResults: 100, properties: [ nexgile ] } }
+          answer: { issues: [], isLast: true }
+          prepares: true
+          repeats: true
+        - request: { method: POST, path: /search/jql, body: { jql: "project = \"PAY\" ORDER BY key DESC", fields: [ summary ], maxResults: 1 } }
+          answer: { issues: [ { id: "10004", key: PAY-4, fields: { summary: Clean up the old checkout } } ], isLast: false, nextPageToken: MHwxMDAwNHwxOWFjYWE5NS1mOGI0LTQxZWEtYWVjNS1kZTM4NWRkZjZjODJ8MQ }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /issue/bulkfetch
+            body:
+              issueIdsOrKeys:
+                - PAY-5
+                - PAY-6
+                - PAY-7
+                - PAY-8
+                - PAY-9
+                - PAY-10
+                - PAY-11
+                - PAY-12
+                - PAY-13
+                - PAY-14
+                - PAY-15
+                - PAY-16
+                - PAY-17
+                - PAY-18
+                - PAY-19
+                - PAY-20
+                - PAY-21
+                - PAY-22
+                - PAY-23
+                - PAY-24
+                - PAY-25
+                - PAY-26
+                - PAY-27
+                - PAY-28
+                - PAY-29
+                - PAY-30
+                - PAY-31
+                - PAY-32
+                - PAY-33
+                - PAY-34
+                - PAY-35
+                - PAY-36
+                - PAY-37
+                - PAY-38
+                - PAY-39
+                - PAY-40
+                - PAY-41
+                - PAY-42
+                - PAY-43
+                - PAY-44
+                - PAY-45
+                - PAY-46
+                - PAY-47
+                - PAY-48
+                - PAY-49
+                - PAY-50
+                - PAY-51
+                - PAY-52
+                - PAY-53
+                - PAY-54
+                - PAY-55
+                - PAY-56
+                - PAY-57
+                - PAY-58
+                - PAY-59
+                - PAY-60
+                - PAY-61
+                - PAY-62
+                - PAY-63
+                - PAY-64
+                - PAY-65
+                - PAY-66
+                - PAY-67
+                - PAY-68
+                - PAY-69
+                - PAY-70
+                - PAY-71
+                - PAY-72
+                - PAY-73
+                - PAY-74
+                - PAY-75
+                - PAY-76
+                - PAY-77
+                - PAY-78
+                - PAY-79
+                - PAY-80
+                - PAY-81
+                - PAY-82
+                - PAY-83
+                - PAY-84
+                - PAY-85
+                - PAY-86
+                - PAY-87
+                - PAY-88
+                - PAY-89
+                - PAY-90
+                - PAY-91
+                - PAY-92
+                - PAY-93
+                - PAY-94
+                - PAY-95
+                - PAY-96
+                - PAY-97
+                - PAY-98
+                - PAY-99
+                - PAY-100
+                - PAY-101
+                - PAY-102
+                - PAY-103
+                - PAY-104
+              fields: [ summary ]
+              properties: [ nexgile ]
+          answer: { issues: [], issueErrors: [] }
+        - request:
+            method: POST
+            path: /issue/bulk
+            body:
+              issueUpdates:
+                - { fields: { project: { key: PAY }, issuetype: { id: "10004" }, summary: Ask the bank for its limits }, properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ], place: 0 } } ] }
+                - fields:
+                    project: { key: PAY }
+                    issuetype: { id: "10003" }
+                    summary: The receipt has no date
+                    priority: { id: "50411" }
+                    labels: [ shop ]
+                    customfield_10050: { id: "50411" }
+                    description: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "Since " }, { type: text, text: Monday, marks: [ { type: strong } ] }, { type: text, text: "." } ] } ] }
+                  properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ], place: 1 } } ]
+          status: 201
+          answer: { issues: [ { id: "10008", key: PAY-5 }, { id: "10009", key: PAY-6 } ], errors: [] }
+          takes: [ 400 ]
+      known: { attempts: [ "${run.attempt}" ], begunAt: "2027-03-30T10:00:01.000Z", made: {} }
+      written:
+        attempts: [ "${run.attempt}" ]
+        begunAt: "2027-03-30T11:00:01.000Z"
+        made: { "0056e209ff6339ac": PAY-5, "29470956c1b29e85": PAY-6 }
+        answer:
+          made: 2
+          there: 0
+          refused: 0
+          issues:
+            - { number: 1, title: Ask the bank for its limits, issue: PAY-5, link: "https://acme.atlassian.net/browse/PAY-5", isNew: true, reason: null }
+            - { number: 2, title: The receipt has no date, issue: PAY-6, link: "https://acme.atlassian.net/browse/PAY-6", isNew: true, reason: null }
+  list-versions:
+    - input: { project: PAY, state: open }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output: [ { version: "10020", name: "1.1", about: Invoices, state: open, startsOn: null, releasesOn: "2027-04-13", isLate: false } ]
+    - title: A project without versions
+      input: { project: HELP }
+      request: { method: GET, path: /project/HELP/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer: { total: 0, isLast: true, values: [] }
+      output: []
+  make-version:
+    - input: { project: PAY, name: "1.2", about: Payments by card, releasesOn: "2027-05-14" }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output: { project: PAY, version: "10022", name: "1.2", about: Payments by card, state: open, startsOn: null, releasesOn: "2027-05-14", isLate: false }
+      then:
+        - request: { method: GET, path: /project/PAY }
+          answer:
+            id: "10012"
+            key: PAY
+            name: Payments
+            style: classic
+            description: ""
+            lead: { accountId: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", displayName: Jira Author, emailAddress: jira-author@fabrikam.test }
+            components: []
+            issueTypes:
+              - { id: "10001", description: "", name: Epic, subtask: false }
+              - { id: "10002", description: "", name: Story, subtask: false }
+              - { id: "10003", description: "", name: Bug, subtask: false }
+              - { id: "10004", description: "", name: Task, subtask: false }
+              - { id: "10005", description: "", name: Sub-task, subtask: true }
+            versions: []
+        - request: { method: POST, path: /version, body: { projectId: 10012, name: "1.2", description: Payments by card, releaseDate: "2027-05-14" } }
+          status: 201
+          answer: { id: "10022", description: Payments by card, name: "1.2", archived: false, released: false, releaseDate: "2027-05-14", overdue: false, projectId: 10012 }
+          takes: [ 404 ]
+      written: { isNew: true }
+      look:
+        request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+        answer:
+          total: 4
+          isLast: true
+          values:
+            - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+            - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+            - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+            - { id: "10022", description: Payments by card, name: "1.2", archived: false, released: false, releaseDate: "2027-05-14", overdue: false, projectId: 10012 }
+        known: { isNew: true }
+        output: { project: PAY, version: "10022", name: "1.2", about: Payments by card, state: open, startsOn: null, releasesOn: "2027-05-14", isLate: false }
+    - title: "Once more, after its answer was lost"
+      input: { project: PAY, name: "1.2", about: Payments by card, releasesOn: "2027-05-14" }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output: { project: PAY, version: "10022", name: "1.2", about: Payments by card, state: open, startsOn: null, releasesOn: "2027-05-14", isLate: false }
+      then:
+        - request: { method: GET, path: /project/PAY }
+          answer:
+            id: "10012"
+            key: PAY
+            name: Payments
+            style: classic
+            description: ""
+            lead: { accountId: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", displayName: Jira Author, emailAddress: jira-author@fabrikam.test }
+            components: []
+            issueTypes:
+              - { id: "10001", description: "", name: Epic, subtask: false }
+              - { id: "10002", description: "", name: Story, subtask: false }
+              - { id: "10003", description: "", name: Bug, subtask: false }
+              - { id: "10004", description: "", name: Task, subtask: false }
+              - { id: "10005", description: "", name: Sub-task, subtask: true }
+            versions: []
+        - request: { method: POST, path: /version, body: { projectId: 10012, name: "1.2", description: Payments by card, releaseDate: "2027-05-14" } }
+          status: 201
+          answer: { id: "10022", description: Payments by card, name: "1.2", archived: false, released: false, releaseDate: "2027-05-14", overdue: false, projectId: 10012 }
+          takes: [ 404 ]
+      known: { isNew: true }
+  change-version:
+    - input: { project: PAY, version: "10020", releasesOn: "2027-04-23" }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output:
+        version: "10020"
+        name: "1.1"
+        about: Invoices
+        state: open
+        startsOn: null
+        releasesOn: "2027-04-23"
+        isLate: false
+        before: { version: "10020", name: "1.1", about: Invoices, state: open, startsOn: null, releasesOn: "2027-04-13", isLate: false }
+      then:
+        - request: { method: PUT, path: /version/10020, body: { releaseDate: "2027-04-23" } }
+          answer: { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-23", overdue: false, projectId: 10012 }
+          repeats: true
+          takes: [ 400, 401, 404 ]
+      written: { version: "10020", before: { version: "10020", name: "1.1", about: Invoices, state: open, startsOn: null, releasesOn: "2027-04-13", isLate: false } }
+      look:
+        request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+        answer:
+          total: 3
+          isLast: true
+          values:
+            - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+            - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+            - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-23", overdue: false, projectId: 10012 }
+        known: { version: "10020", before: { version: "10020", name: "1.1", about: Invoices, state: open, startsOn: null, releasesOn: "2027-04-13", isLate: false } }
+        output:
+          version: "10020"
+          name: "1.1"
+          about: Invoices
+          state: open
+          startsOn: null
+          releasesOn: "2027-04-23"
+          isLate: false
+          before: { version: "10020", name: "1.1", about: Invoices, state: open, startsOn: null, releasesOn: "2027-04-13", isLate: false }
+    - title: "Once more, after its answer was lost"
+      input: { project: PAY, version: "10020", releasesOn: "2027-04-23" }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output:
+        version: "10020"
+        name: "1.1"
+        about: Invoices
+        state: open
+        startsOn: null
+        releasesOn: "2027-04-23"
+        isLate: false
+        before: { version: "10020", name: "1.1", about: Invoices, state: open, startsOn: null, releasesOn: "2027-04-13", isLate: false }
+      then:
+        - request: { method: PUT, path: /version/10020, body: { releaseDate: "2027-04-23" } }
+          answer: { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-23", overdue: false, projectId: 10012 }
+          repeats: true
+          takes: [ 400, 401, 404 ]
+      known: { version: "10020", before: { version: "10020", name: "1.1", about: Invoices, state: open, startsOn: null, releasesOn: "2027-04-13", isLate: false } }
+  release-version:
+    - input: { project: PAY, version: "1.1", day: "2027-03-30" }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output:
+        project: PAY
+        version: "10020"
+        name: "1.1"
+        releasedOn: "2027-03-30"
+        open: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do }, { issue: PAY-3, title: Pay with an invoice, state: To Do } ]
+        movedTo: null
+      then:
+        - request: { method: POST, path: /search/jql, body: { jql: "project = \"PAY\" AND fixVersion = 10020 AND resolution IS EMPTY ORDER BY key ASC", fields: [ summary, status ], maxResults: 100 } }
+          answer:
+            issues:
+              - { id: "10002", key: PAY-2, fields: { summary: "A payment over 1,000 € fails", status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } } } }
+              - { id: "10003", key: PAY-3, fields: { summary: Pay with an invoice, status: { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } } } }
+            isLast: true
+          prepares: true
+          repeats: true
+        - request: { method: PUT, path: /version/10020, body: { released: true, releaseDate: "2027-03-30" } }
+          answer: { id: "10020", description: Invoices, name: "1.1", archived: false, released: true, releaseDate: "2027-03-30", projectId: 10012 }
+          repeats: true
+          takes: [ 400, 401, 404 ]
+      written: { version: "10020", next: null, open: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do }, { issue: PAY-3, title: Pay with an invoice, state: To Do } ], day: "2027-03-30" }
+      look:
+        request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+        answer:
+          total: 3
+          isLast: true
+          values:
+            - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+            - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+            - { id: "10020", description: Invoices, name: "1.1", archived: false, released: true, releaseDate: "2027-03-30", projectId: 10012 }
+        known: { version: "10020", next: null, open: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do }, { issue: PAY-3, title: Pay with an invoice, state: To Do } ], day: "2027-03-30" }
+        output:
+          project: PAY
+          version: "10020"
+          name: "1.1"
+          releasedOn: "2027-03-30"
+          open: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do }, { issue: PAY-3, title: Pay with an invoice, state: To Do } ]
+          movedTo: null
+    - title: "Once more, after its answer was lost"
+      input: { project: PAY, version: "1.1", day: "2027-03-30" }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output:
+        project: PAY
+        version: "10020"
+        name: "1.1"
+        releasedOn: "2027-03-30"
+        open: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do }, { issue: PAY-3, title: Pay with an invoice, state: To Do } ]
+        movedTo: null
+      then:
+        - request: { method: PUT, path: /version/10020, body: { released: true, releaseDate: "2027-03-30" } }
+          answer: { id: "10020", description: Invoices, name: "1.1", archived: false, released: true, releaseDate: "2027-03-30", projectId: 10012 }
+          repeats: true
+          takes: [ 400, 401, 404 ]
+      known: { version: "10020", next: null, open: [ { issue: PAY-2, title: "A payment over 1,000 € fails", state: To Do }, { issue: PAY-3, title: Pay with an invoice, state: To Do } ], day: "2027-03-30" }
+  reopen-version:
+    - input: { project: PAY, version: "10019" }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output: { version: "10019", name: "1.0", project: PAY }
+      then:
+        - request: { method: PUT, path: /version/10019, body: { released: false } }
+          answer: { id: "10019", description: Cards, name: "1.0", archived: false, released: false, releaseDate: "2027-01-29", overdue: true, projectId: 10012 }
+          repeats: true
+          takes: [ 400, 401, 404 ]
+      written: { version: "10019" }
+      look:
+        request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+        answer:
+          total: 3
+          isLast: true
+          values:
+            - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+            - { id: "10019", description: Cards, name: "1.0", archived: false, released: false, releaseDate: "2027-01-29", overdue: true, projectId: 10012 }
+            - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+        known: { version: "10019" }
+        output: { version: "10019", name: "1.0", project: PAY }
+    - title: "Once more, after its answer was lost"
+      input: { project: PAY, version: "10019" }
+      request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+      answer:
+        total: 3
+        isLast: true
+        values:
+          - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+          - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+          - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      output: { version: "10019", name: "1.0", project: PAY }
+      then:
+        - request: { method: PUT, path: /version/10019, body: { released: false } }
+          answer: { id: "10019", description: Cards, name: "1.0", archived: false, released: false, releaseDate: "2027-01-29", overdue: true, projectId: 10012 }
+          repeats: true
+          takes: [ 400, 401, 404 ]
+      known: { version: "10019" }
+  list-components:
+    - input: { project: PAY }
+      request: { method: GET, path: /project/PAY/components }
+      answer: [ { id: "39399", name: Checkout, assigneeType: PROJECT_DEFAULT, project: PAY, projectId: 10012 }, { id: "47107", name: Invoices, assigneeType: PROJECT_DEFAULT, project: PAY, projectId: 10012 } ]
+      output: [ { component: Checkout, about: null, lead: null, leadName: null }, { component: Invoices, about: null, lead: null, leadName: null } ]
+    - { title: A project without parts, input: { project: HELP }, request: { method: GET, path: /project/HELP/components }, answer: [], output: [] }
+  list-kinds-of-issue:
+    - input: { project: HELP }
+      request: { method: GET, path: /project/HELP, query: { expand: issueTypes } }
+      answer:
+        id: "10016"
+        key: HELP
+        name: Help desk
+        style: classic
+        description: ""
+        lead: { accountId: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", displayName: Jira Author, emailAddress: jira-author@fabrikam.test }
+        components: []
+        issueTypes: [ { id: "10009", description: "", name: Incident, subtask: false }, { id: "10010", description: "", name: Service request, subtask: false } ]
+        versions: []
+      output: [ { kind: Incident, about: null, isPart: false }, { kind: Service request, about: null, isPart: false } ]
+    - { title: Nothing can be made there, input: { project: HELP }, request: { method: GET, path: /project/HELP, query: { expand: issueTypes } }, answer: { id: "10001", key: HELP, name: Help desk, issueTypes: [] }, output: [] }
+  list-states:
+    - input: {}
+      request: { method: GET, path: /status }
+      answer:
+        - { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+        - { description: "", name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+        - { description: "", name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+        - { description: "", name: Waiting for customer, id: "10011", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+      output: [ { state: To Do, stage: open }, { state: In Progress, stage: doing }, { state: Done, stage: done }, { state: Waiting for customer, stage: doing } ]
+    - title: A project without types
+      input: { project: HELP }
+      request: { method: GET, path: /status }
+      answer:
+        - { description: "", name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+        - { description: "", name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+        - { description: "", name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+        - { description: "", name: Waiting for customer, id: "10011", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+      output: []
+      then: [ { request: { method: GET, path: /project/HELP/statuses }, answer: [] } ]
+  list-results:
+    - input: {}
+      request: { method: GET, path: /resolution/search, query: { startAt: "0", maxResults: "50" } }
+      answer:
+        total: 4
+        isLast: true
+        values:
+          - { id: "10000", description: "", default: false, name: Done }
+          - { id: "10001", description: "", default: false, name: "Won't Do" }
+          - { id: "10002", description: "", default: false, name: Duplicate }
+          - { id: "10003", description: "", default: false, name: Cannot Reproduce }
+      output: [ { result: Done, about: null }, { result: "Won't Do", about: null }, { result: Duplicate, about: null }, { result: Cannot Reproduce, about: null } ]
+    - { title: Nobody has set up any, input: {}, request: { method: GET, path: /resolution/search, query: { startAt: "0", maxResults: "50" } }, answer: { total: 0, isLast: true, values: [] }, output: [] }
+  make-project:
+    - input: { project: SHOP, name: Shop, kind: scrum, about: The new shop, lead: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      request: { method: GET, path: /project/SHOP, query: { expand: "description,lead" } }
+      status: 404
+      answer: { errorMessages: [ "No project could be found with key 'SHOP'." ], errors: {} }
+      takes: [ 404 ]
+      output: { project: SHOP, name: Shop, about: The new shop, lead: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", leadName: Eddie Editor, newIssuesGoTo: nobody }
+      then:
+        - { request: { method: GET, path: /project/type/accessible }, answer: [ { key: software }, { key: business }, { key: service_desk } ] }
+        - request:
+            method: POST
+            path: /project
+            body:
+              key: SHOP
+              name: Shop
+              projectTypeKey: software
+              projectTemplateKey: "com.pyxis.greenhopper.jira:gh-simplified-agility-scrum"
+              assigneeType: UNASSIGNED
+              description: The new shop
+              leadAccountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f"
+          status: 201
+          answer: { id: 10022, key: SHOP }
+          takes: [ 403 ]
+        - request: { method: GET, path: /project/SHOP, query: { expand: "description,lead" } }
+          answer:
+            id: "10022"
+            key: SHOP
+            name: Shop
+            style: classic
+            description: The new shop
+            lead: { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", displayName: Eddie Editor, emailAddress: editor@acme.test }
+            assigneeType: UNASSIGNED
+            components: []
+            issueTypes: [ { name: Epic, subtask: false }, { name: Story, subtask: false }, { name: Bug, subtask: false }, { name: Task, subtask: false }, { name: Sub-task, subtask: true } ]
+            versions: []
+          takes: [ 404 ]
+      written: { project: SHOP }
+      look:
+        request: { method: GET, path: /project/SHOP, query: { expand: "description,lead" } }
+        answer:
+          id: "10022"
+          key: SHOP
+          name: Shop
+          style: classic
+          description: The new shop
+          lead: { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", displayName: Eddie Editor, emailAddress: editor@acme.test }
+          assigneeType: UNASSIGNED
+          components: []
+          issueTypes: [ { name: Epic, subtask: false }, { name: Story, subtask: false }, { name: Bug, subtask: false }, { name: Task, subtask: false }, { name: Sub-task, subtask: true } ]
+          versions: []
+        known: { project: SHOP }
+        output: { project: SHOP, name: Shop, about: The new shop, lead: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", leadName: Eddie Editor, newIssuesGoTo: nobody }
+    - title: "Once more, after its answer was lost"
+      input: { project: SHOP, name: Shop, kind: scrum, about: The new shop, lead: "712020:791c608e-cda1-44b4-a106-e1cfad95285f" }
+      request: { method: GET, path: /project/SHOP, query: { expand: "description,lead" } }
+      status: 404
+      answer: { errorMessages: [ "No project could be found with key 'SHOP'." ], errors: {} }
+      takes: [ 404 ]
+      output: { project: SHOP, name: Shop, about: The new shop, lead: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", leadName: Eddie Editor, newIssuesGoTo: nobody }
+      then:
+        - { request: { method: GET, path: /project/type/accessible }, answer: [ { key: software }, { key: business }, { key: service_desk } ] }
+        - request:
+            method: POST
+            path: /project
+            body:
+              key: SHOP
+              name: Shop
+              projectTypeKey: software
+              projectTemplateKey: "com.pyxis.greenhopper.jira:gh-simplified-agility-scrum"
+              assigneeType: UNASSIGNED
+              description: The new shop
+              leadAccountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f"
+          status: 201
+          answer: { id: 10022, key: SHOP }
+          takes: [ 403 ]
+        - request: { method: GET, path: /project/SHOP, query: { expand: "description,lead" } }
+          answer:
+            id: "10022"
+            key: SHOP
+            name: Shop
+            style: classic
+            description: The new shop
+            lead: { accountId: "712020:791c608e-cda1-44b4-a106-e1cfad95285f", displayName: Eddie Editor, emailAddress: editor@acme.test }
+            assigneeType: UNASSIGNED
+            components: []
+            issueTypes: [ { name: Epic, subtask: false }, { name: Story, subtask: false }, { name: Bug, subtask: false }, { name: Task, subtask: false }, { name: Sub-task, subtask: true } ]
+            versions: []
+          takes: [ 404 ]
+      known: { project: SHOP }
+  change-project:
+    - input: { project: PAY, about: Everything about payments }
+      request: { method: GET, path: /project/PAY, query: { expand: "description,lead" } }
+      answer:
+        id: "10012"
+        key: PAY
+        name: Payments
+        style: classic
+        description: ""
+        lead: { accountId: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", displayName: Jira Author, emailAddress: jira-author@fabrikam.test }
+        components: []
+        issueTypes:
+          - { id: "10001", description: "", name: Epic, subtask: false }
+          - { id: "10002", description: "", name: Story, subtask: false }
+          - { id: "10003", description: "", name: Bug, subtask: false }
+          - { id: "10004", description: "", name: Task, subtask: false }
+          - { id: "10005", description: "", name: Sub-task, subtask: true }
+        versions: []
+      takes: [ 404 ]
+      output:
+        project: PAY
+        name: Payments
+        about: Everything about payments
+        lead: null
+        leadName: null
+        newIssuesGoTo: nobody
+        before: { project: PAY, name: Payments, about: null, lead: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", leadName: Jira Author, newIssuesGoTo: null }
+      then:
+        - request: { method: PUT, path: /project/PAY, body: { description: Everything about payments } }
+          answer:
+            id: "10012"
+            key: PAY
+            name: Payments
+            style: classic
+            description: Everything about payments
+            assigneeType: UNASSIGNED
+            components: []
+            issueTypes: [ { name: Epic, subtask: false }, { name: Story, subtask: false }, { name: Bug, subtask: false }, { name: Task, subtask: false }, { name: Sub-task, subtask: true } ]
+            versions:
+              - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+              - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+              - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+          repeats: true
+          takes: [ 403 ]
+        - request: { method: GET, path: /project/PAY, query: { expand: "description,lead" } }
+          answer:
+            id: "10012"
+            key: PAY
+            name: Payments
+            style: classic
+            description: Everything about payments
+            assigneeType: UNASSIGNED
+            components: []
+            issueTypes: [ { name: Epic, subtask: false }, { name: Story, subtask: false }, { name: Bug, subtask: false }, { name: Task, subtask: false }, { name: Sub-task, subtask: true } ]
+            versions:
+              - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+              - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+              - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+          takes: [ 404 ]
+      written: { before: { project: PAY, name: Payments, about: null, lead: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", leadName: Jira Author, newIssuesGoTo: null }, data: { description: Everything about payments } }
+      look:
+        request: { method: GET, path: /project/PAY, query: { expand: "description,lead" } }
+        answer:
+          id: "10012"
+          key: PAY
+          name: Payments
+          style: classic
+          description: Everything about payments
+          assigneeType: UNASSIGNED
+          components: []
+          issueTypes: [ { name: Epic, subtask: false }, { name: Story, subtask: false }, { name: Bug, subtask: false }, { name: Task, subtask: false }, { name: Sub-task, subtask: true } ]
+          versions:
+            - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+            - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+            - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+        known: { before: { project: PAY, name: Payments, about: null, lead: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", leadName: Jira Author, newIssuesGoTo: null }, data: { description: Everything about payments } }
+        output:
+          project: PAY
+          name: Payments
+          about: Everything about payments
+          lead: null
+          leadName: null
+          newIssuesGoTo: nobody
+          before: { project: PAY, name: Payments, about: null, lead: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", leadName: Jira Author, newIssuesGoTo: null }
+    - title: "Once more, after its answer was lost"
+      input: { project: PAY, about: Everything about payments }
+      request: { method: GET, path: /project/PAY, query: { expand: "description,lead" } }
+      answer:
+        id: "10012"
+        key: PAY
+        name: Payments
+        style: classic
+        description: ""
+        lead: { accountId: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", displayName: Jira Author, emailAddress: jira-author@fabrikam.test }
+        components: []
+        issueTypes:
+          - { id: "10001", description: "", name: Epic, subtask: false }
+          - { id: "10002", description: "", name: Story, subtask: false }
+          - { id: "10003", description: "", name: Bug, subtask: false }
+          - { id: "10004", description: "", name: Task, subtask: false }
+          - { id: "10005", description: "", name: Sub-task, subtask: true }
+        versions: []
+      takes: [ 404 ]
+      output:
+        project: PAY
+        name: Payments
+        about: Everything about payments
+        lead: null
+        leadName: null
+        newIssuesGoTo: nobody
+        before: { project: PAY, name: Payments, about: null, lead: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", leadName: Jira Author, newIssuesGoTo: null }
+      then:
+        - request: { method: PUT, path: /project/PAY, body: { description: Everything about payments } }
+          answer:
+            id: "10012"
+            key: PAY
+            name: Payments
+            style: classic
+            description: Everything about payments
+            assigneeType: UNASSIGNED
+            components: []
+            issueTypes: [ { name: Epic, subtask: false }, { name: Story, subtask: false }, { name: Bug, subtask: false }, { name: Task, subtask: false }, { name: Sub-task, subtask: true } ]
+            versions:
+              - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+              - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+              - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+          repeats: true
+          takes: [ 403 ]
+        - request: { method: GET, path: /project/PAY, query: { expand: "description,lead" } }
+          answer:
+            id: "10012"
+            key: PAY
+            name: Payments
+            style: classic
+            description: Everything about payments
+            assigneeType: UNASSIGNED
+            components: []
+            issueTypes: [ { name: Epic, subtask: false }, { name: Story, subtask: false }, { name: Bug, subtask: false }, { name: Task, subtask: false }, { name: Sub-task, subtask: true } ]
+            versions:
+              - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+              - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+              - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+          takes: [ 404 ]
+      known: { before: { project: PAY, name: Payments, about: null, lead: "712020:8ed337ba-e44b-4b5f-adec-0e700ebc0720", leadName: Jira Author, newIssuesGoTo: null }, data: { description: Everything about payments } }
 starts:
   issue-made:
     - input: { project: PAY, kind: Bug }
@@ -1396,6 +3886,60 @@ starts:
         isInternal: false
         onlyFor: null
         link: https://acme.atlassian.net/browse/HELP-1?focusedCommentId=10019
+  sprint-began-or-ended:
+    - input: { board: "1", change: ended }
+      event: { body: { timestamp: 1806402000000, webhookEvent: sprint_closed, sprint: { id: 12, name: Sprint 14, state: closed } } }
+      ask:
+        before:
+          - request: { method: GET, path: /board/1 }
+            answer: { id: 1, name: Payments board, type: scrum, location: { projectId: 10012, displayName: Payments (PAY), projectName: Payments, projectKey: PAY, avatarURI: "", name: Payments (PAY) } }
+        request: { method: GET, path: /board/1/sprint, query: { state: "active,future", startAt: "0", maxResults: "50" } }
+        answer: { total: 1, isLast: true, values: [ { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" } ] }
+        then:
+          - request: { method: GET, path: /sprint/12 }
+            answer: { id: 12, state: closed, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", completeDate: "2027-03-30T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+            takes: [ 404 ]
+        nothing:
+          total: 2
+          isLast: true
+          values:
+            - { id: 12, state: active, name: Sprint 14, startDate: "2027-03-20T11:00:01.000Z", endDate: "2027-04-03T11:00:01.000Z", originBoardId: 1, goal: Shops can pay }
+            - { id: 13, state: future, name: Sprint 15, originBoardId: 1, goal: "" }
+      remembered: { board: 1, states: { "12": active, "13": future } }
+      remember: { board: 1, states: { "13": future } }
+      output:
+        sprint: "12"
+        name: Sprint 14
+        goal: Shops can pay
+        state: closed
+        startsAt: "2027-03-20T11:00:01.000Z"
+        endsAt: "2027-04-03T11:00:01.000Z"
+        closedAt: "2027-03-30T11:00:01.000Z"
+        board: "1"
+        change: ended
+        at: "2027-03-30T11:00:01.000Z"
+  version-released:
+    - input: { project: PAY }
+      event: { body: { timestamp: 1806402000000, webhookEvent: "jira:version_released", version: { id: "10020", name: "1.1", released: true } } }
+      ask:
+        request: { method: GET, path: /project/PAY/version, query: { orderBy: sequence, startAt: "0", maxResults: "50" } }
+        answer:
+          total: 3
+          isLast: true
+          values:
+            - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+            - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+            - { id: "10020", description: Invoices, name: "1.1", archived: false, released: true, releaseDate: "2027-03-30", projectId: 10012 }
+        nothing:
+          total: 3
+          isLast: true
+          values:
+            - { id: "10018", name: "0.9", archived: true, released: true, releaseDate: "2026-09-11", projectId: 10012 }
+            - { id: "10019", description: Cards, name: "1.0", archived: false, released: true, releaseDate: "2027-01-29", projectId: 10012 }
+            - { id: "10020", description: Invoices, name: "1.1", archived: false, released: false, releaseDate: "2027-04-13", overdue: false, projectId: 10012 }
+      remembered: { project: PAY, open: [ "10020" ], last: 10020 }
+      remember: { project: PAY, open: [], last: 10020 }
+      output: { project: PAY, version: "10020", name: "1.1", about: Invoices, state: released, startsOn: null, releasesOn: "2027-03-30", isLate: false, releasedOn: "2027-03-30", at: "2027-03-30T11:00:01.000Z" }
 tasks:
   - { language: en, text: report a bug, finds: make-issue }
   - { language: de, text: einen Fehler melden, finds: make-issue }
@@ -1419,3 +3963,17 @@ tasks:
   - { language: de, text: Bildschirmfoto hochladen, finds: add-file }
   - { language: en, text: find the account of a colleague, finds: find-people }
   - { language: de, text: welche Projekte gibt es, finds: find-projects }
+  - { language: en, text: which sprint is running, finds: list-sprints }
+  - { language: de, text: welche Boards gibt es, finds: list-boards }
+  - { language: en, text: start the next sprint, finds: start-sprint }
+  - { language: de, text: Sprint abschließen, finds: close-sprint }
+  - { language: en, text: what is in the backlog of a board, finds: find-issues-on-board }
+  - { language: de, text: Tickets in den Sprint nehmen, finds: move-to-sprint }
+  - { language: en, text: this issue blocks that one, finds: link-issues }
+  - { language: de, text: Stunden buchen, finds: write-work-log }
+  - { language: en, text: log time on a ticket, finds: write-work-log }
+  - { language: en, text: release a version, finds: release-version }
+  - { language: de, text: neue Version planen, finds: make-version }
+  - { language: en, text: make many issues at once, finds: make-issues }
+  - { language: de, text: neues Projekt für ein Team, finds: make-project }
+  - { language: en, text: tell the watchers about an issue, finds: tell-about-issue }

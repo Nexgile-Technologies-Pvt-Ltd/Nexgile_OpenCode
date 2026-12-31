@@ -8,10 +8,12 @@
  * - Spell Check (on/off)
  * - Send Message Key (Enter or ⌘+Enter)
  * - Suggest next message (the grey guess in the empty message box after a reply)
+ * - Hints for a first message (EVR-6), where its switch is on
  */
 
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
+import { useFeatureOn } from '@/host'
 import { useInputSettings } from '@/hooks/useInputSettings'
 import { useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
@@ -41,7 +43,8 @@ export const meta: DetailsPageMeta = {
 export default function InputSettingsPage() {
   const { t } = useTranslation()
 
-  const { autoCapitalisation, spellCheck, sendMessageKey } = useInputSettings()
+  const { autoCapitalisation, spellCheck, sendMessageKey, promptHints } = useInputSettings()
+  const hasPromptHints = useFeatureOn('cloud.prompt_hints')
 
   // Suggest next message (default on)
   const [promptSuggestions, setPromptSuggestions] = useState(true)
@@ -71,6 +74,11 @@ export default function InputSettingsPage() {
 
   const handleSpellCheckChange = useCallback(async (enabled: boolean) => {
     try { await window.electronAPI.setSpellCheck(enabled) }
+    catch (error) { toast.error(error instanceof Error ? error.message : String(error)) }
+  }, [])
+
+  const handlePromptHintsChange = useCallback(async (enabled: boolean) => {
+    try { await window.electronAPI.setPromptHints(enabled) }
     catch (error) { toast.error(error instanceof Error ? error.message : String(error)) }
   }, [])
 
@@ -121,6 +129,12 @@ export default function InputSettingsPage() {
             checked={spellCheck}
             onCheckedChange={handleSpellCheckChange}
           />
+          {hasPromptHints && <SettingsToggle
+            label={t("settings.input.promptHints")}
+            description={t("settings.input.promptHintsDesc")}
+            checked={promptHints}
+            onCheckedChange={handlePromptHintsChange}
+          />}
         </SettingsCard>
       </SettingsSection>
 

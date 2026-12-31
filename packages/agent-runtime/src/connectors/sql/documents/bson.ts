@@ -6,6 +6,12 @@ import { type Doc, Exact, exactNumber, floatNumber, pathOf, type Value } from '.
 /** Every answer is read with these. */
 export const AS_KEPT = { promoteValues: false, promoteLongs: false, promoteBuffers: false, bsonRegExp: true } as const satisfies FindOptions
 
+/** The number of an error. It comes in the form of the answer that was asked for. */
+export function codeOf(error: unknown): unknown {
+  const { code } = error as { code?: unknown }
+  return code instanceof Int32 ? code.value : code
+}
+
 /** The parts of a field, as far as MongoDB can be asked for it. */
 export function fieldOf(column: string): string[] {
   const path = pathOf(column)

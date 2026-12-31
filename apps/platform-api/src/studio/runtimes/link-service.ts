@@ -24,7 +24,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkUse, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkUse, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -33,10 +33,11 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { hashOfCode } from '../../signed-link/pairing.ts'
+import { hashOfCode, isMakerHere } from '../../signed-link/pairing.ts'
 import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.ts'
 import { LinkSignals } from '../../signed-link/signals.ts'
 import { keepCase, titleOf } from '../case-tests/service.ts'
+import { keepPart, readPart } from '../tests/runs/service.ts'
 import { readFiles } from '../projects/store.ts'
 import type { ContentRulesForRuntimes } from '../content-rules/for-runtimes.ts'
 import type { MailDesignsForRuntimes } from '../mail-designs/for-runtimes.ts'
@@ -44,6 +45,8 @@ import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
 import { isFileOfTry } from '../tries/service.ts'
+import { packageOfTry } from '../pick-model/keeper.ts'
+import { tryOfOrder } from '../pick-model/store.ts'
 import { improvingGoesOn, storeGroupsProgress, storeImproveProgress } from '../improve/told.ts'
 import { goingOn, storeRoundProgress } from '../rounds/told.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
@@ -164,11 +167,11 @@ export class StudioLinkService {
       async (tx) => {
         const [found] = await tx.named('studio.link.by_code')<{ orgId: string; id: string; name: string; organization: string; again: boolean }>`
           select r.org_id as "orgId", r.id, r.name, o.name as organization, r.public_key is not null as again from studio_runtimes r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and ${isMakerHere(tx)} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         await tx.named('studio.link.pair')`
-          update studio_runtimes set code_hash = null, code_expires_at = null, public_key = ${body.publicKey}, paired_at = ${at}, taken_back_at = null, version = ${body.version},
+          update studio_runtimes set code_hash = null, code_expires_at = null, code_made_by = null, public_key = ${body.publicKey}, paired_at = ${at}, taken_back_at = null, version = ${body.version},
             link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null, keeps_back = null, console_address = null
           where org_id = ${found.orgId} and id = ${found.id}`
         await forgetNow(tx, found.orgId, found.id)
@@ -533,6 +536,23 @@ export class StudioLinkService {
     return { problem }
   }
 
+  /** A part of a set of tests out of real runs (EVA-6). */
+  async caseSets(me: SignedIn, sent: StudioLinkCaseSet): Promise<StudioLinkCaseTaken> {
+    const { auditSink: audit, db, logger, now, places, takesCases } = this.deps
+    if (!takesCases?.(me.orgId)) throw new ApiError('feature_disabled', 'Studio takes no tests out of real cases for now.', { details: { flag: 'studio.gaps.qua' } })
+    const read = await places.hold({ orgId: me.orgId, userId: null }, () => readPart(sent))
+    const problem = await db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return keepPart({ audit, now }, tx, me.runtimeId, sent, read)
+      },
+      { name: 'studio.link.case_sets' },
+    )
+    logger.info('A Runtime sent a part of a set of tests out of real runs', { event: 'studio.link.case_set', org_id: me.orgId, runtime_id: me.runtimeId, cases: sent.rows.length, is_last: sent.isLast, result: problem ?? 'kept' })
+    return { problem }
+  }
+
   /** The tests of a package, because the models of an area there are other ones now. */
   async tests(me: SignedIn, wanted: StudioLinkTestsWanted): Promise<StudioLinkTestsTaken> {
     const { db, logger, places, testsWanted } = this.deps
@@ -557,13 +577,18 @@ export class StudioLinkService {
 
   /** The draft that an order is about, as an archive without a signature. 404 when nobody waits for the order any more, and when it is about none. */
   async package(me: SignedIn, orderId: string): Promise<Uint8Array> {
-    const files = await this.withOrderOf(me, orderId, 'studio.link.package', async (tx, runtimeId) => {
+    const draft = await this.withOrderOf(me, orderId, 'studio.link.package', async (tx, runtimeId) => {
       const [order] = await tx.named('studio.link.package')<{ projectId: string; version: number }>`
         select project_id as "projectId", project_version as version from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} and state = 'taken' and kind <> 'judge'`
-      return order ? readFiles(tx, order.projectId, order.version) : null
+      return order ? { files: await readFiles(tx, order.projectId, order.version), tried: await tryOfOrder(tx, orderId) } : null
     })
-    if (!files) throw new ApiError('not_found', 'Nobody waits for this order any more.')
-    return packageReading().pack(files)
+    if (!draft) throw new ApiError('not_found', 'Nobody waits for this order any more.')
+    const { files, tried } = draft
+    if (!tried) return packageReading().pack(files)
+    // the tests of one agent with another model (BLD-2): nothing of it is saved, and the person has seen that the package can be read
+    const changed = await this.deps.places.hold({ orgId: me.orgId, userId: null }, () => packageOfTry(files, tried))
+    if (!changed) throw new ApiError('unavailable', 'This package could not be read. Try again in a moment.', { details: { reason: 'reading_unavailable' } })
+    return packageReading().pack(changed)
   }
 
   /** A file with which somebody tries a draft in this Runtime. 404 when nobody waits for the try any more, when it does not name the file, and when that is deleted. */

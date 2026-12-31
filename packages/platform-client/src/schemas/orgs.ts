@@ -125,6 +125,10 @@ export type RefuseSecretFilesSettings = z.infer<typeof RefuseSecretFilesSettings
 export const KeepRecordingsSettings = z.strictObject({ enabled: z.boolean() })
 export type KeepRecordingsSettings = z.infer<typeof KeepRecordingsSettings>
 
+/** BIG-3: whether the pages of a spec that the agent wrote are accepted one by one, and never many with one press (off in a new organisation). */
+export const AcceptOneByOneSettings = z.strictObject({ enabled: z.boolean() })
+export type AcceptOneByOneSettings = z.infer<typeof AcceptOneByOneSettings>
+
 /** OLD-8: whether the owners may bring the data of real people into tests; no until one of them says so (docs/specs/test-data.md). */
 export const RealTestDataSettings = z.strictObject({ enabled: z.boolean() })
 export type RealTestDataSettings = z.infer<typeof RealTestDataSettings>
@@ -324,6 +328,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: RefuseSecretFilesSettings,
     response: RefuseSecretFilesSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.acceptOneByOne.get': defineRoute({
+    id: 'orgs.acceptOneByOne.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/accept-one-by-one',
+    params: OrgParams,
+    response: AcceptOneByOneSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.acceptOneByOne.set': defineRoute({
+    id: 'orgs.acceptOneByOne.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/accept-one-by-one',
+    params: OrgParams,
+    body: AcceptOneByOneSettings,
+    response: AcceptOneByOneSettings,
     auth: 'session',
     scope: 'org',
   }),

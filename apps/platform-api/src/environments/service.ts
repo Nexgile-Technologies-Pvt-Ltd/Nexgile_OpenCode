@@ -8,6 +8,7 @@ import { readOrganisationEnvironment, sameRepository } from '@nexgile/shared/env
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
 import { repositoriesOf } from '../modules/runners/store.ts'
+import { letOldCopiesGo } from './copy.ts'
 import { startBuild, wantBuild, type BuildAsker } from './due.ts'
 import type { EnvironmentsEnv } from './env.ts'
 import { putRepositories, readBuildOfNumber, readEnvironmentRow, type BuildRow, type EnvironmentRow } from './store.ts'
@@ -58,7 +59,7 @@ export async function createEnvironment(env: EnvironmentsEnv, tx: OrgTx, by: Env
   const same = await tx.named('environments.same')<{ id: string; isSame: boolean }>`
     select e.id, e.folder = ${folder} and array(select er.repository_id from environment_repositories er where er.org_id = e.org_id and er.environment_id = e.id order by er.repository_id)
         = array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(repositoryIds)}::text::jsonb) order by value::uuid) as "isSame"
-    from environments e where e.org_id = ${tx.orgId} and e.deleted_at is null`
+    from environments e where e.org_id = ${tx.orgId} and e.deleted_at is null and not e.is_trial`
   const there = same.find((e) => e.isSame)
   if (there) throw conflict('exists', folder === '' ? 'There is an environment of the same repositories already.' : 'There is an environment of this folder already.', { environmentId: there.id })
   if (same.length >= ENVIRONMENTS_LIMITS.perOrg) throw conflict('too_many', `An organisation has at most ${ENVIRONMENTS_LIMITS.perOrg} environments.`, { max: ENVIRONMENTS_LIMITS.perOrg })
@@ -89,7 +90,7 @@ export async function updateEnvironment(env: EnvironmentsEnv, tx: OrgTx, by: Env
   if (changed.includes('description')) await putRepositories(tx, e.id, await repositoriesNamed(tx, body.description!))
   const timeZone = body.timeZone ?? e.timeZone
   await tx.named('environments.update')`
-    update environments set name = ${body.name === undefined ? e.name : body.name}, description = ${body.description ?? e.description}, resource_class = ${body.resourceClass ?? e.resourceClass}, time_zone = ${timeZone},
+    update environments set name = ${changed.includes('name') ? tx.fragment`${body.name ?? null}` : tx.fragment`name`}, description = ${body.description ?? e.description}, resource_class = ${body.resourceClass ?? e.resourceClass}, time_zone = ${timeZone},
       next_night_at = ${changed.includes('time_zone') && e.nextNightAt ? nextNight(e.id, timeZone, at) : e.nextNightAt}, version = version + 1, changed_at = ${at}
     where org_id = ${tx.orgId} and id = ${e.id}`
   if (changed.includes('description')) await wantBuild(tx, e.id, { cause: 'description', repositoryId: null, path: null, commit: null }, at)
@@ -129,9 +130,43 @@ export async function stopBuild(env: EnvironmentsEnv, tx: OrgTx, by: Environment
   return (await readBuildOfNumber(tx, e.id, number, { whole: true }))!
 }
 
+/**
+ * "Use this version again": new workspaces start from this build until somebody takes the pin out, however many newer ones are good. Its copy has to
+ * be there still; from then on it stays. Both rows are locked, so that the clean-up cannot take it at the same moment.
+ */
+export async function pinBuild(env: EnvironmentsEnv, tx: OrgTx, by: EnvironmentActor, environmentId: string, number: number): Promise<EnvironmentRow> {
+  const at = new Date(env.now())
+  const e = await locked(tx, environmentId)
+  if (e.pinnedNumber === number) return e
+  const [build] = await tx.named('environments.pin_build')<{ state: string; copyState: string | null }>`
+    select state, copy_state as "copyState" from environment_builds where org_id = ${tx.orgId} and environment_id = ${e.id} and number = ${number} for update`
+  if (!build) throw new ApiError('not_found')
+  if (build.state !== 'good') throw conflict('not_good', `Version ${number} did not go well, so nothing can start from it.`, { number })
+  if (build.copyState !== 'kept') throw conflict('copy_gone', `Version ${number} is not kept any more, so nothing can start from it.`, { number })
+  await tx.named('environments.pin')`
+    update environments set pinned_number = ${number}, pinned_by = ${by.userId}, pinned_at = ${at}, version = version + 1, changed_at = ${at} where org_id = ${tx.orgId} and id = ${e.id}`
+  await env.audit.record({
+    action: 'environment.version_pinned', orgId: tx.orgId, ...auditOf(by), target: { type: 'environment', id: e.id }, outcome: 'success', details: { number, ...(e.pinnedNumber ? { before: e.pinnedNumber } : {}) },
+  }, tx)
+  return (await readEnvironmentRow(tx, e.id))!
+}
+
+/** New workspaces start from the newest good build again. The copy of the one that was pinned goes when it is none of those that stay. */
+export async function unpinBuild(env: EnvironmentsEnv, tx: OrgTx, by: EnvironmentActor, environmentId: string): Promise<EnvironmentRow> {
+  const at = new Date(env.now())
+  const e = await locked(tx, environmentId)
+  if (e.pinnedNumber === null) return e
+  await tx.named('environments.unpin')`
+    update environments set pinned_number = null, pinned_by = null, pinned_at = null, version = version + 1, changed_at = ${at} where org_id = ${tx.orgId} and id = ${e.id}`
+  await letOldCopiesGo(tx, e.id)
+  await env.audit.record({ action: 'environment.version_unpinned', orgId: tx.orgId, ...auditOf(by), target: { type: 'environment', id: e.id }, outcome: 'success', details: { number: e.pinnedNumber } }, tx)
+  return (await readEnvironmentRow(tx, e.id))!
+}
+
 async function locked(tx: OrgTx, environmentId: string): Promise<EnvironmentRow> {
   const e = await readEnvironmentRow(tx, environmentId, { lock: true })
-  if (!e) throw new ApiError('not_found')
+  // the hidden one of a proposal is changed only by its proposal
+  if (!e || e.isTrial) throw new ApiError('not_found')
   return e
 }
 

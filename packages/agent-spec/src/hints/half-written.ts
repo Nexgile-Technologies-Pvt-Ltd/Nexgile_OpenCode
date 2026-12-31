@@ -2,7 +2,7 @@
  * What a half-written file says, in the shape that the list of places (`../places`) needs. A field with a wrong value is left out, so that
  * the rest of the file still says which steps and which fields there are.
  */
-import type { TemplateOfAgent } from '../schema/agents.ts'
+import type { DataOfAgent, TemplateOfAgent } from '../schema/agents.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { Json } from '../schema/values.ts'
@@ -18,6 +18,14 @@ const texts = (value: unknown): string[] => listOf(value).filter((one) => typeof
 /** The templates that an agent fills. */
 export const templatesOf = (value: unknown): TemplateOfAgent[] =>
   listOf(fieldsOf(value).templates).map(fieldsOf).map(({ name, with: given }) => ({ template: '', name: textOf(name), with: fieldsOf(given) as Record<string, Json> }))
+
+/** The same for the files of JSON. */
+export const dataFilesOf = (value: unknown): DataOfAgent[] =>
+  listOf(fieldsOf(value).data).map(fieldsOf).map(({ id, name, shape, with: given }) => ({ id: textOf(id), name: textOf(name), shape: dataOf(shape) ?? objectOf(null), ...(isFields(given) && { with: given as Record<string, Json> }) }))
+
+/** What a test expects in single variants of a table. */
+export const variantsInTest = (value: unknown): { but: Record<string, { output: string[] }> } =>
+  ({ but: Object.fromEntries(Object.entries(fieldsOf(fieldsOf(value).but)).map(([id, one]) => [id, { output: listOf(fieldsOf(one).output).map(textOf) }])) })
 
 /** The fields of these names that are texts. */
 const onlyTexts = (value: Fields, ...names: string[]): Record<string, string> => Object.fromEntries(names.flatMap((name) => (typeof value[name] === 'string' ? [[name, value[name]]] : [])))
@@ -97,6 +105,8 @@ function stepOf(value: Fields, name: string): Step {
       // whether it is a PDF says what it gives
       step.name = textOf(value.name)
       for (const name of ['template', 'content', 'rows', 'as']) if (typeof step[name] !== 'string') delete step[name]
+      if (dataOf(value.shape)) step.shape = dataOf(value.shape)
+      else delete step.shape
       break
     case 'remember':
       step.name = textOf(value.name)
@@ -135,6 +145,8 @@ function stepOf(value: Fields, name: string): Step {
       if (typeof value.package === 'string') step.expects = { input: objectOf(takes), output: objectOf(gives) }
       else delete step.package
       step.workflow = textOf(value.workflow)
+      if (isFields(value.connections)) step.connections = Object.fromEntries(Object.entries(value.connections).filter(([, key]) => typeof key === 'string'))
+      else delete step.connections
       break
     }
     case 'code':

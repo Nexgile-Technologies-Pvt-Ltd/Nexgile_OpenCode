@@ -2,7 +2,7 @@
  * What programs do with the memory of agents (REM-4, docs/agents/memory.md): they add entries about a person, a customer, a case or the area, find them,
  * change them and delete them, with an access key that can do nothing else. For which kinds of owners a key may do what, it says itself.
  */
-import { type EntriesQuestion, type EntryForProgram, type EntryOwner, isOwnerRight, MOST_KEY, MOST_OWNER, MOST_SENT, MOST_SOURCE, MOST_TEXT, type NotKept, type ProgramEntry, type Sent } from '@nexgile/agent-runtime/agent-memory'
+import { type EntriesQuestion, type EntryForProgram, type EntryOwner, isOwnerRight, type MemoryGrant, MOST_KEY, MOST_OWNER, MOST_SENT, MOST_SOURCE, MOST_TEXT, type NotKept, type ProgramEntry, type Sent } from '@nexgile/agent-runtime/agent-memory'
 import { z } from 'zod'
 import type { Caller, KeyCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -18,7 +18,10 @@ const MOST_BYTES = 4_000_000
 
 const READS = { kind: 'memory', does: 'read' } as const
 const WRITES = { kind: 'memory', does: 'write' } as const
-const keyOf = (caller: Caller): KeyCaller & { memory: NonNullable<KeyCaller['memory']> } => caller as KeyCaller & { memory: NonNullable<KeyCaller['memory']> }
+const keyOf = (caller: Caller): KeyCaller & { memory: MemoryGrant } => {
+  const key = caller as KeyCaller & { memory: NonNullable<KeyCaller['memory']> }
+  return { ...key, memory: { ...key.memory, name: key.name } }
+}
 const actorOf = ({ id }: KeyCaller): { kind: 'access_key'; id: string } => ({ kind: 'access_key', id })
 
 // ── what a program sends ─────────────────────────────────────────────────────
@@ -126,7 +129,7 @@ const ownerOf = ({ kind, value }: EntryForProgram['owner']): z.input<typeof Entr
 const shown = ({ memory, number, owner, ...one }: EntryForProgram): z.input<typeof Entry> => ({ ...one, id: id({ memory, number }), owner: ownerOf(owner) })
 
 /** Why it was not kept, in words that help whoever writes the program. */
-function words(runtime: Runtime, area: string, why: NotKept, { owner, kind }: Pick<ProgramEntry, 'owner' | 'kind'>): string {
+function words(runtime: Runtime, area: string, why: NotKept, { owner, kind }: Pick<ProgramEntry, 'owner' | 'kind'>, { write }: Pick<MemoryGrant, 'write'>): string {
   const known = runtime.programMemories.kindsOf(area)
   switch (why) {
     case 'hidden': return 'The text has a sign in it that stands for a hidden value. Send the text as it is in your system.'
@@ -136,7 +139,7 @@ function words(runtime: Runtime, area: string, why: NotKept, { owner, kind }: Pi
     case 'too_long': return `The text is longer than ${MOST_TEXT} characters. Send what is worth knowing in the next case, one thing for each entry.`
     case 'kind': return `This area has no entries of the kind "${kind}". It has ${known.entries.join(', ')}.`
     case 'owner': return `This area does not know whom "${owner.kind}" means. It knows ${known.owners.map(({ name }) => name).join(', ')}.`
-    case 'no_right': return `This access key may not write about "${owner.kind}".`
+    case 'no_right': return write.includes(owner.kind) ? `This access key may not have entries of the kind "${kind}".` : `This access key may not write about "${owner.kind}".`
     case 'future': return 'It is so only from a later time on. Send it then.'
     case 'over': return 'The time until which it holds is over.'
     case 'twice': return 'The same key of the same source stands in this request before.'
@@ -148,13 +151,13 @@ function words(runtime: Runtime, area: string, why: NotKept, { owner, kind }: Pi
   }
 }
 
-function resultOf(runtime: Runtime, area: string, sent: Sent, entry: Pick<ProgramEntry, 'owner' | 'kind'> & { key: string | null }): z.input<typeof Result> {
+function resultOf(runtime: Runtime, area: string, sent: Sent, entry: Pick<ProgramEntry, 'owner' | 'kind'> & { key: string | null }, grant: Pick<MemoryGrant, 'write'>): z.input<typeof Result> {
   const { is, hidden } = sent
   return {
     is, key: entry.key, hidden,
     entry: is === 'waits' || is === 'refused' ? null : { id: id(sent.entry), version: sent.entry.version },
     why: is === 'refused' ? sent.why : null,
-    message: is === 'refused' ? words(runtime, area, sent.why, entry) : null,
+    message: is === 'refused' ? words(runtime, area, sent.why, entry, grant) : null,
   }
 }
 
@@ -210,12 +213,12 @@ export const memoryEntryRoutes = [
         if (!read.success) {
           const message = read.error.issues.slice(0, 5).map((issue) => `${issue.path.length > 0 ? `"${issue.path.map(String).join('.')}"` : 'The entry'} ${issue.message}`).join('. ')
           answers[at] = { is: 'refused', key: ofEntry, entry: null, hidden: [], why: 'invalid', message: `${message}.` }
-        } else if (read.data.text.length > MOST_TEXT) answers[at] = { is: 'refused', key: ofEntry, entry: null, hidden: [], why: 'too_long', message: words(runtime, area, 'too_long', read.data) }
+        } else if (read.data.text.length > MOST_TEXT) answers[at] = { is: 'refused', key: ofEntry, entry: null, hidden: [], why: 'too_long', message: words(runtime, area, 'too_long', read.data, key.memory) }
         else right.push({ at, entry: { ...read.data, at: read.data.at ?? null, until: read.data.until ?? null } })
       }
       const sent = right.length === 0 ? [] : await runtime.programMemories.put(area, actorOf(key), key.memory, right.map(({ entry }) => entry))
-      if (sent.length === entries.length && sent.every((one) => one.is === 'refused' && one.why === 'no_right')) throw new HttpError('forbidden', words(runtime, area, 'no_right', right[0]!.entry))
-      for (const [place, one] of sent.entries()) answers[right[place]!.at] = resultOf(runtime, area, one, right[place]!.entry)
+      if (sent.length === entries.length && sent.every((one) => one.is === 'refused' && one.why === 'no_right')) throw new HttpError('forbidden', words(runtime, area, 'no_right', right[0]!.entry, key.memory))
+      for (const [place, one] of sent.entries()) answers[right[place]!.at] = resultOf(runtime, area, one, right[place]!.entry, key.memory)
       const count = (is: Sent['is']): number => answers.filter((one) => one?.is === is).length
       runtime.log.info('memory_sent_by_program', { area, by: key.id, entries: entries.length, kept: count('kept'), changed: count('changed'), known: count('known'), waiting: count('waits'), refused: count('refused') })
       return { entries: answers.map((one) => one!) }
@@ -240,9 +243,10 @@ export const memoryEntryRoutes = [
     }),
     answer: z.object({ entries: z.array(Entry), next: z.string().nullable() }),
     async handle({ runtime, area, caller, query: { kind, source, key, after, limit, ...about } }) {
-      const { memory } = keyOf(caller)
+      const program = keyOf(caller)
+      const { memory } = program
       if (about.owner !== undefined) await runtime.areaSettings.look()
-      const found = await runtime.programMemories.list(area, memory, { ...askedAbout(runtime, area, { memory }, about), kind: kind ?? null, source: source ?? null, key: key ?? null }, { after: after ?? null, limit })
+      const found = await runtime.programMemories.list(area, actorOf(program), memory, { ...askedAbout(runtime, area, { memory }, about), kind: kind ?? null, source: source ?? null, key: key ?? null }, { after: after ?? null, limit })
       const page = found.slice(0, limit)
       const last = page.at(-1)
       return { entries: page.map(shown), next: last && found.length > limit ? entryCursor(last.writtenAt, last) : null }
@@ -264,9 +268,10 @@ export const memoryEntryRoutes = [
       without: z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many', 'service_away']).nullable(),
     }),
     async handle({ runtime, area, caller, query: { search, limit, ...about } }) {
-      const { memory } = keyOf(caller)
+      const key = keyOf(caller)
+      const { memory } = key
       await runtime.areaSettings.look()
-      const { entries, more, without } = await runtime.programMemories.find(area, memory, search, askedAbout(runtime, area, { memory }, about), limit)
+      const { entries, more, without } = await runtime.programMemories.find(area, actorOf(key), memory, search, askedAbout(runtime, area, { memory }, about), limit)
       return { entries: entries.map(({ found, likeness, ...one }) => ({ ...shown(one), found, likeness })), more, without }
     },
   }),
@@ -286,9 +291,9 @@ export const memoryEntryRoutes = [
       })),
     }),
     async handle({ runtime, area, caller, params: { entry } }) {
-      const found = await runtime.programMemories.get(area, keyOf(caller).memory, entry)
+      const found = await runtime.programMemories.get(area, actorOf(keyOf(caller)), keyOf(caller).memory, entry)
       if (!found) throw new HttpError('not_found', NOT_THERE)
-      return { ...shown(found.entry), versions: found.versions }
+      return { ...shown(found.entry), versions: found.versions.map(({ saidKind: _, ...version }) => version) }
     },
   }),
   route({
@@ -314,7 +319,7 @@ export const memoryEntryRoutes = [
       if (deed === 'of_an_agent') throw new HttpError('forbidden', 'An agent remembers this by itself. A program changes only what programs have sent.', { reason: 'of_an_agent' })
       if (deed === 'no_right') throw new HttpError('forbidden', 'This access key may read this entry, and not change it.')
       if (deed.is === 'changed') runtime.log.info('memory_changed_by_program', { area, by: key.id, entry: id(entry) })
-      return resultOf(runtime, area, deed, { owner: { kind: '', value: '' }, kind: to.kind ?? '', key: null })
+      return resultOf(runtime, area, deed, { owner: { kind: '', value: '' }, kind: to.kind ?? '', key: null }, key.memory)
     },
   }),
   route({

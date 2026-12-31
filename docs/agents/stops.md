@@ -11,7 +11,7 @@ An operator can stop one run, one agent, one workflow, every run of one [release
 
 An action that is at the business system when the stop comes is not cut off, because then nobody would know whether it happened. It comes to its end there, and is written down as done, failed or unknown. Nothing comes after it.
 
-A stop holds from the moment its row is in the database. The Runtime asks for it **before each step, each call of a tool and each call of a model**, and keeps no answer. When the database does not answer, nothing begins: silence is never a yes.
+A stop holds from the moment its row is in the database. The Runtime asks for it **before each step, each call of a tool, each call of a model and each page of a scan on which it looks for more than the printed words**, and keeps no answer. When the database does not answer, nothing begins: silence is never a yes.
 
 ## How to stop something
 

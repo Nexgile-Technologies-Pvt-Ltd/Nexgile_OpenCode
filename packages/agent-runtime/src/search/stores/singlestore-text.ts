@@ -31,9 +31,9 @@ const KINDS: Readonly<Record<string, FieldKind>> = {
 /** `tinyint(1)` is what `bool` becomes. */
 export const kindOfColumn = (type: string, whole: string): FieldKind => (/^tinyint\(1\)/i.test(whole) ? 'yes' : (KINDS[type.toLowerCase()] ?? 'other'))
 
+export const versionOf = async (line: SqlLine, signal: AbortSignal): Promise<unknown> => (await line.rows('select @@memsql_version as version', [], signal))[0]?.version
 export async function check(line: SqlLine, signal: AbortSignal): Promise<void> {
-  const [row] = await line.rows('select @@memsql_version as version', [], signal)
-  const [first = 0, second = 0] = String(row?.version).split('.').map(Number)
+  const [first = 0, second = 0] = String(await versionOf(line, signal)).split('.').map(Number)
   if (first < FIRST[0] || (first === FIRST[0] && second < FIRST[1])) throw new StoreProblem('cannot', `This is ${TITLE} ${first}.${second}. The version ${FIRST.join('.')} or a later one is needed.`)
 }
 

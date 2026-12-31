@@ -35,6 +35,7 @@ The criterion stays marked in the text while its map is open. The numbers are dr
 - **The meeting** opens at the words that were said, with who said them and at what time. **Play from 12:36** plays the recording from
   there, for whoever may hear it. When the recording is no longer kept, the words stay and the sheet says so
   ([knowledge.md](knowledge.md#recorded-meetings)).
+- **The theme** says what people wrote, up to three messages in their own words, each with the way to the message.
 - **The code** opens at its lines, with what stands there now when a push changed them.
 - **The test** shows its last run: the result, who recorded it, what was found and the evidence. **Open the run** leads there.
 - **What is missing** is a box with a dashed border and one button, for whoever may do it:
@@ -73,6 +74,8 @@ connected to any of it; when some of its requirements have a test and others do 
   asked for it; the design; the work items and the pull requests with their commit; each test with its last result, its date and its
   version; and what is missing. It never says that something is built in code that was read before the text changed: that stands among
   what is missing, until somebody says that the lines do what the text says now ([rule-evidence.md](rule-evidence.md)).
+- **Not what was only compared**: the map shows a ticket that fits a rule with its number, "94 of 100", before anybody looked at it
+  ([Why the rules are as they are](rule-evidence.md#why-the-rules-are-as-they-are)). The file names it once a person kept it as the reason.
 - **For a rule that an old handbook was compared with** ([old-specs.md](old-specs.md#where-code-and-handbook-differ)) it has the words of the handbook
   with their file and place, whether they say the same, and, where they do not, what a person decided: which of the two is right, who said so, when, and
   why. A difference that nobody decided yet stands among what is missing. A handbook that the person may not open is written without its name.

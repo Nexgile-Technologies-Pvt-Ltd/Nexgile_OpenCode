@@ -4,12 +4,12 @@
  * all six (`bun run test:libraries`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as yaml from 'js-yaml'
 import { INSTALL_LINES, PROGRAM_LIBRARIES } from '../../packages/agent-spec/src/program-libraries/index.ts'
-import { buildLibrary, readmeFor } from '../libraries/build.ts'
+import { buildLibrary, readmeFor, unixPath } from '../libraries/build.ts'
 import { checkLibrary, type Packed, readmeProblems, readPacked } from '../libraries/check.ts'
 import { ENVIRONMENT, whyNot, WORKFLOW } from '../libraries/gate.ts'
 import { goodRun, MadeUpGitHub, type RunOnGitHub } from '../libraries/made-up/github.ts'
@@ -20,6 +20,10 @@ const libraryOf = (id: string): Library => LIBRARIES.find((one) => one.id === id
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 const textOf = (one: Uint8Array | undefined): string => new TextDecoder().decode(one)
 const LICENCE = readFileSync(join(REPOSITORY, 'LICENSE'), 'utf8')
+
+test('a path of Windows for the gpg that comes with Git for Windows', () => {
+  expect(['C:\\Users\\RUNNER~1\\Temp\\nexgile libraries\\keys', 'd:/a/_temp', '/tmp/keys', 'keys\\one', 'c:'].map(unixPath)).toEqual(['/c/Users/RUNNER~1/Temp/nexgile libraries/keys', '/d/a/_temp', '/tmp/keys', 'keys/one', 'c:'])
+})
 
 describe('a version', () => {
   test('is written as each registry wants it', () => {
@@ -91,6 +95,16 @@ describe('the packages of npm, built', () => {
 
   test.each(['npm-runtime', 'npm-adk'])('%s holds what the list says, and nothing is wrong with it', (id) => {
     expect(after(id, () => {})).toEqual([])
+  })
+
+  // the packages of these need Maven and uv, so their list is held beside the sources here: a new file that it does not name would stop the release
+  test.each([
+    ['maven-runtime', 'src/main/java/com/nexgile/runtime', '-sources.jar', 'com/nexgile/runtime/'],
+    ['pypi-runtime', 'src/nexgile_runtime', '.whl', 'nexgile_runtime/'],
+  ])('%s: the list names every source file, and no other', (id, from, ending, at) => {
+    const library = libraryOf(id)
+    const named = library.holds[ending]!.filter((file) => file.startsWith(at) && file !== at).map((file) => file.slice(at.length))
+    expect(named.sort()).toEqual(readdirSync(join(folderOf(library), from)).filter((file) => /\.(java|py|typed)$/.test(file)).sort())
   })
 
   test('the library for programs is small: no other package, no tests, 200 KB at most', () => {

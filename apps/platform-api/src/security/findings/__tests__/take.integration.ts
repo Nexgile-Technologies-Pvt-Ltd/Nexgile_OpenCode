@@ -3,6 +3,7 @@
  * Run by `bun run test:platform security/findings/__tests__/take` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { CODE_FINDING_LIMITS } from '@nexgile/platform-client'
 import type { IncomingFinding } from '../types.ts'
 import { DAY, findingsWorld, type FindingsWorld, OURS, PLATFORM, scan, SONAR, weakFile } from './world.ts'
 import { addFindings } from '../take.ts'
@@ -63,8 +64,8 @@ describe('a finding', () => {
   test('keeps only the first signs of a key, in every text and in the print', async () => {
     const key = ['AKIA', 'QWERTYUIOPASDFGH'].join('')
     const lines = ['const mail = connect({', `  key: '${key}',`, '})']
-    await w.take([{ cwe: [798], severity: 'high', title: `Key ${key} in a test file`, description: `It is ${key}`, steps: [`Uses ${key}`], proposal: `Remove ${key}`, rule: `secret ${key}`, path: 'test/mail.ts', startLine: 2, code: { startLine: 1, lines } }])
-    const everything = JSON.stringify([await w.rows(), await w.w.t.admin`select * from security_finding_places`, await w.w.t.admin`select * from security_finding_events`, await w.w.t.admin`select * from audit_events where action = 'security.findings_taken'`])
+    await w.take([{ cwe: [798], severity: 'high', title: `Key ${key} in a test file`, description: `It is ${key}`, steps: [`Uses ${key}`], proposal: `Remove ${key}`, rule: `secret ${key}`, path: 'test/mail.ts', startLine: 2, code: { startLine: 1, lines }, key: `at ${key}`, dependency: { ecosystem: 'npm', name: `from ${key}`, version: key, fixedIn: key }, advisories: [key] }], { source: { kind: 'scanner', name: `Tool ${key}`, ref: key } })
+    const everything = JSON.stringify([await w.rows(), await w.w.t.admin`select * from security_finding_places`, await w.w.t.admin`select * from security_finding_events`, await w.w.t.admin`select * from security_takes`, await w.w.t.admin`select * from audit_events where action = 'security.findings_taken'`])
     expect(everything).toContain('AKIA…')
     expect(everything).not.toContain('QWERTY')
   })
@@ -217,6 +218,11 @@ describe('taking in', () => {
     await expect(take(await w.newRepository('acme/imported', { provider: 'import' }))).rejects.toMatchObject({ code: 'not_found' })
     await w.w.t.admin`update repositories set removed_at = now() where id = ${w.repository}`
     await expect(take(w.repository)).rejects.toMatchObject({ code: 'not_found' })
+    expect(await w.rows()).toEqual([])
+  })
+
+  test('is refused as a whole when it is more than one take-in holds', async () => {
+    await expect(w.take(Array.from({ length: CODE_FINDING_LIMITS.perTake + 1 }, (_, i) => one({ path: `src/${i}.ts` })))).rejects.toMatchObject({ code: 'limit_reached' })
     expect(await w.rows()).toEqual([])
   })
 

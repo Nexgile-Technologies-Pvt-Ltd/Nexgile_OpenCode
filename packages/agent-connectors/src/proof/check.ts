@@ -35,6 +35,8 @@ export interface Made {
   attemptId: string
   key: string | null
   memory: JsonObject | null
+  /** What was shown before the yes, for so long as nobody has seen an answer: whoever asks once more needs the same yes. */
+  agreed?: Json
   /** What goes along, in base64, for so long as nobody has seen an answer: whoever asks once more has to send the same. */
   files?: ReadonlyArray<Omit<OwnFile, 'data'> & { data: string }>
 }
@@ -499,6 +501,11 @@ export class Check {
     const began = this.clock()
     for (let time = 0; ; time++) {
       const outcome = await this.patiently(() => this.doors.read(this.callOf(action, input, limit)))
+      // a question for the end of something that is not over yet: it is asked again, as in a run
+      if (outcome.kind !== 'done' && outcome.code === 'still_at_work' && this.asked - began < patience) {
+        await this.waitsForIt(time)
+        continue
+      }
       if (outcome.kind !== 'done') return this.judge(outcome, action)
       this.sees(outcome.output)
       const wrong = unlike(outcome.output, wanted) ?? (holds === undefined || (await holdsWords(outcome, holds)) ? null : 'file')
@@ -521,9 +528,12 @@ export class Check {
     // nobody can lose what stands here
     this.made.push(made)
     await this.keep()
-    const judged = await this.changes(action, input, how, call)
+    const judged = await this.changes(action, input, how, call, async (agreed) => {
+      made.agreed = agreed
+      await this.keep()
+    })
     if (judged.end === 'done') {
-      Object.assign(made, { output: judged.output as Json, isDone: true, at: addressIn(judged.output), files: undefined })
+      Object.assign(made, { output: judged.output as Json, isDone: true, at: addressIn(judged.output), files: undefined, agreed: undefined })
       this.countMade++
       this.owns(judged.output, input)
       if (isNothing(this.backOf(made))) this.made.pop()
@@ -532,11 +542,12 @@ export class Check {
     return judged
   }
 
-  private async changes(action: string, input: JsonObject, { has, isUnseen }: StepHow = {}, call = this.callOf(action, input)): Promise<Judged> {
+  private async changes(action: string, input: JsonObject, { has, isUnseen }: StepHow = {}, call = this.callOf(action, input), agrees?: (to: Json) => Promise<void>): Promise<Judged> {
     const description = this.actionOf(action)
     if (description.shows) {
       const shown = await this.patiently(() => this.doors.shows(call))
       if (shown.kind !== 'done') return this.judge(shown, action)
+      await agrees?.(shown.output)
       call = { ...call, agreed: shown.output }
     }
     let isOpen = false
@@ -857,8 +868,10 @@ export class Check {
       }
     }
     if (!made.isDone) {
-      const { repeat } = this.actionOf(made.action)
-      const call = this.callWith(made.action, made.input, { attemptId: made.attemptId, key: made.key, known: made.memory })
+      const { repeat, shows } = this.actionOf(made.action)
+      // the end came before the yes, so nobody has asked for it
+      if (shows && made.agreed === undefined) return 'never'
+      const call = { ...this.callWith(made.action, made.input, { attemptId: made.attemptId, key: made.key, known: made.memory }), ...(made.agreed !== undefined && { agreed: made.agreed }) }
       const patience = Date.parse(made.asked) + Math.max(this.lateOf(made.action), 10_000) - this.now().getTime()
       let found = repeat === 'look' ? await this.lookedFor(call, patience) : null
       // the system says that it cannot tell yet, because its search does not know what is new
@@ -866,12 +879,14 @@ export class Check {
         await this.waitsForIt(time)
         found = await this.lookedFor(call, 0)
       }
+      // a part of it may be there, and only who has made the rest knows all that has to go
+      const isPart = found?.kind === 'not_found' && found.goesOn === true && made.memory !== null
       // whoever knows our key gives the same answer once more
-      const again = repeat === 'key' ? await this.patiently(() => this.doors.write(call)) : null
-      if (found?.kind === 'not_found') return 'never'
+      const again = repeat === 'key' || isPart ? await this.patiently(() => this.doors.write(call)) : null
+      if (found?.kind === 'not_found' && !isPart) return 'never'
       const output = found?.kind === 'found' ? found.output : again?.kind === 'done' ? again.output : null
       if (output === null) return 'left'
-      Object.assign(made, { output, isDone: true, at: addressIn(output) })
+      Object.assign(made, { output, isDone: true, at: addressIn(output), agreed: undefined })
       this.countMade++
       this.owns(output, made.input)
     }

@@ -2,9 +2,9 @@
  * safeFetch (PLT-06 step 2): every refused range (IPv4, IPv6, IPv4-mapped and NAT64 forms), the allowed CIDRs, a host
  * name with one bad address among good ones, schemes and user info, redirects (refused by default; followed and
  * checked hop by hop when the caller allows them, HND-06), the size cap and the timeout; SAG-04's PUT,
- * `sensitiveHeaders` and `readBody: false`.
+ * `sensitiveHeaders` and `readBody: false`; DOR-2's `pinned`: the address that was looked at is the one that is called.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { blockedRange, checkTarget, embeddedIpv4, parseCidr, safeFetch, SafeFetchError } from '../safe-fetch.ts'
 
 async function reason(p: Promise<unknown>): Promise<string> {
@@ -69,6 +69,20 @@ describe('blockedRange', () => {
       ['::10.1.2.3', 'ipv4-mapped-private'],
       ['64:ff9b::192.168.0.1', 'ipv4-mapped-private'],
       ['64:ff9b::a9fe:a9fe', 'ipv4-mapped-link-local'],
+      // LST-5: as `new URL` and a resolver may write them
+      ['::7f00:1', 'ipv4-mapped-loopback'],
+      ['::a9fe:a9fe', 'ipv4-mapped-link-local'],
+      ['0:0:0:0:0:ffff:7f00:1', 'ipv4-mapped-loopback'],
+      ['0000:0000:0000:0000:0000:0000:0000:0001', 'loopback'],
+      ['0:0:0:0:0:0:0:0', 'unspecified'],
+      ['::ffff:0:10.1.2.3', 'ipv4-mapped-private'],
+      ['2002:7f00:1::', 'ipv4-mapped-loopback'],
+      ['2002:a9fe:a9fe::1', 'ipv4-mapped-link-local'],
+      ['64:ff9b:1::a00:1', 'local-nat64'],
+      ['2001:0:53aa:64c::1', 'teredo'],
+      ['fe80::1%eth0', 'link-local'],
+      ['::1%lo', 'loopback'],
+      ['2002:808:808::1', null],
       ['::ffff:8.8.8.8', null],
       ['2606:4700:4700::1111', null],
       ['2a00:1450:4001:82a::200e', null],
@@ -76,6 +90,8 @@ describe('blockedRange', () => {
     for (const [a, want] of cases) expect([a, blockedRange(a)]).toEqual([a, want])
     expect(embeddedIpv4('::ffff:c0a8:0101')).toBe('192.168.1.1')
     expect(embeddedIpv4('2001:db8::1')).toBeNull()
+    expect(embeddedIpv4('::1')).toBeNull()
+    expect(embeddedIpv4('127.0.0.1')).toBeNull()
   })
 
   test('allowed CIDRs win over a refused range (IPv4, IPv6 and the mapped form), and only for their addresses', () => {
@@ -110,6 +126,8 @@ describe('checkTarget and safeFetch', () => {
     expect(await reason(checkTarget('https://[::1]:8443'))).toBe('address_blocked:loopback')
     expect(await reason(checkTarget('https://[::ffff:169.254.169.254]'))).toBe('address_blocked:ipv4-mapped-link-local')
     expect(await reason(checkTarget('https://0x7f000001'))).toBe('address_blocked:loopback')
+    expect(await reason(checkTarget('https://[::127.0.0.1]'))).toBe('address_blocked:ipv4-mapped-loopback')
+    expect(await reason(checkTarget('https://[2002:a9fe:a9fe::]/latest/meta-data'))).toBe('address_blocked:ipv4-mapped-link-local')
     expect(await reason(checkTarget('https://gitlab.example.com', { resolve: resolveTo('10.0.0.5') }))).toBe('address_blocked:private')
     expect(await reason(checkTarget('https://gitlab.example.com', { resolve: resolveTo('8.8.8.8', '192.168.0.10') }))).toBe('address_blocked:private')
     expect(await reason(checkTarget('https://gitlab.example.com', { resolve: resolveTo('8.8.8.8', '2606:4700::1') }))).toBe('ok')
@@ -312,5 +330,62 @@ describe('checkTarget and safeFetch', () => {
     expect(await reason(safeFetch('https://x.example', { resolve: resolveTo('8.8.8.8'), timeoutMs: 80, fetch: hang }))).toBe('timeout')
     expect(performance.now() - started).toBeLessThan(1000)
     expect(await reason(safeFetch('https://x.example', { resolve: resolveTo('8.8.8.8'), fetch: async () => Promise.reject(new TypeError('ECONNREFUSED')) }))).toBe('network')
+  })
+})
+
+describe('pinned (DOR-2)', () => {
+  const proxies = ['HTTPS_PROXY', 'https_proxy'] as const
+  const before = proxies.map((name) => process.env[name])
+  beforeEach(() => {
+    for (const name of proxies) delete process.env[name]
+  })
+  afterEach(() => {
+    for (const [i, name] of proxies.entries()) {
+      if (before[i] === undefined) delete process.env[name]
+      else process.env[name] = before[i]
+    }
+  })
+  const called: Array<{ url: string; host: string | undefined; name: string | undefined }> = []
+  beforeEach(() => void (called.length = 0))
+  /** Answers at each address as `at` says: a status, or the code of an error. */
+  const net = (at: Record<string, number | string>) => async (url: string, init: RequestInit) => {
+    called.push({ url, host: (init.headers as Record<string, string> | undefined)?.Host, name: (init as { tls?: { serverName?: string } }).tls?.serverName })
+    const answers = at[new URL(url).hostname]
+    if (typeof answers === 'number') return new Response('ok', { status: answers })
+    throw Object.assign(new Error('no way'), { code: answers })
+  }
+
+  test('the call goes to the address that was looked at, with the name for the server and its certificate', async () => {
+    let looked = 0
+    const resolve = async () => (looked++ === 0 ? ['93.184.216.34'] : ['127.0.0.1'])
+    const got = await safeFetch('https://ci.example.com:8443/a?b=c', { method: 'POST', body: '{}', headers: { 'x-a': '1' }, pinned: true, resolve, fetch: net({ '93.184.216.34': 204 }) })
+    expect([got.status, looked]).toEqual([204, 1])
+    expect(called).toEqual([{ url: 'https://93.184.216.34:8443/a?b=c', host: 'ci.example.com:8443', name: 'ci.example.com' }])
+  })
+
+  test('the next address only when no connection was made: nothing is sent twice', async () => {
+    const resolve = resolveTo('2606:2800:220:1::1', '93.184.216.34', '93.184.216.35')
+    const go = (at: Record<string, number | string>) => reason(safeFetch('https://ci.example.com/', { method: 'POST', body: '{}', pinned: true, resolve, fetch: net(at) }))
+    expect(await go({ '93.184.216.34': 'ConnectionRefused', '93.184.216.35': 200 })).toBe('ok')
+    expect(called.map((c) => new URL(c.url).hostname)).toEqual(['93.184.216.34', '93.184.216.35'])
+    called.length = 0
+    expect(await go({ '93.184.216.34': 'ECONNRESET', '93.184.216.35': 200 })).toBe('network')
+    expect(called.length).toBe(1)
+    called.length = 0
+    expect(await go({ '93.184.216.34': 'ConnectionRefused', '93.184.216.35': 'ConnectionRefused', '[2606:2800:220:1::1]': 200 })).toBe('ok')
+    expect(called.at(-1)!.url).toBe('https://[2606:2800:220:1::1]/')
+  })
+
+  test('one private address among the good ones and nothing is called; an address of numbers is called as it is', async () => {
+    expect(await reason(safeFetch('https://ci.example.com/', { pinned: true, resolve: resolveTo('93.184.216.34', '10.0.0.1'), fetch: net({ '93.184.216.34': 200 }) }))).toBe('address_blocked:private')
+    expect(called).toEqual([])
+    expect(await reason(safeFetch('https://93.184.216.34/', { pinned: true, fetch: net({ '93.184.216.34': 200 }) }))).toBe('ok')
+    expect(called).toEqual([{ url: 'https://93.184.216.34/', host: undefined, name: undefined }])
+  })
+
+  test('behind a proxy the call goes by its name: the proxy looks it up', async () => {
+    process.env.HTTPS_PROXY = 'http://proxy.example:3128'
+    expect(await reason(safeFetch('https://ci.example.com/', { pinned: true, resolve: resolveTo('93.184.216.34'), fetch: net({ 'ci.example.com': 200 }) }))).toBe('ok')
+    expect(called.map((c) => c.url)).toEqual(['https://ci.example.com/'])
   })
 })

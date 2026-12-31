@@ -10,6 +10,7 @@ It describes and runs nothing. `build` gives the files of the package, the same 
 
 from nexgile_adk import (
     approval,
+    blocks,
     call,
     computing,
     content,
@@ -25,12 +26,14 @@ from nexgile_adk import (
     scoring,
     start,
     testing,
+    visitors,
 )
 from nexgile_adk.agents import (
     Agent,
     agent,
     calculate,
     chat,
+    data_file,
     every_sentence,
     fill_template,
     helper,
@@ -98,7 +101,7 @@ from nexgile_adk.workflows import Column, Step, Steps, Workflow, column, decides
 
 __all__ = [
     "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Column", "Connection", "Document", "DocumentFacts", "Example", "Fact", "Finding", "Judge", "Kept", "KnownAnswer", "Link", "Model", "Money", "Number", "OtherAgent", "OtherWorkflow", "Place", "Policy", "Questions",
-    "Read", "Rule", "Script", "SimulatedUser", "Skill", "Step", "Steps", "TableFile", "Template", "Thing", "Value", "Wish", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "all_rows", "approval", "approved", "ask_tables", "build", "business_object", "calculate", "call",
-    "chat", "check", "column", "computing", "connection", "content", "data", "decide", "decides_about", "document", "every_sentence", "example", "expr", "fact", "facts", "fill_template", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
-    "number", "other_agent", "other_workflow", "outside", "person", "planning", "policy", "prompt", "proposals", "questions", "read", "retry", "role", "rows", "rule", "scoring", "script", "sent_in_field", "sent_in_header", "simulated_user", "skill", "skill_folder", "source", "start", "table_file", "team", "template", "testing", "thing", "wish", "workflow", "write_files",
+    "Read", "Rule", "Script", "SimulatedUser", "Skill", "Step", "Steps", "TableFile", "Template", "Thing", "Value", "Wish", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "all_rows", "approval", "approved", "ask_tables", "blocks", "build", "business_object", "calculate", "call",
+    "chat", "check", "column", "computing", "connection", "content", "data", "data_file", "decide", "decides_about", "document", "every_sentence", "example", "expr", "fact", "facts", "fill_template", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
+    "number", "other_agent", "other_workflow", "outside", "person", "planning", "policy", "prompt", "proposals", "questions", "read", "retry", "role", "rows", "rule", "scoring", "script", "sent_in_field", "sent_in_header", "simulated_user", "skill", "skill_folder", "source", "start", "table_file", "team", "template", "testing", "thing", "visitors", "wish", "workflow", "write_files",
 ]  # fmt: skip

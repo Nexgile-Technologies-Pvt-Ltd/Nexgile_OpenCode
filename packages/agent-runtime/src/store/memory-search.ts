@@ -24,20 +24,30 @@ export interface MemoryOfAgent {
   memories?: readonly string[] | null
   /** Without what programs have written. */
   isOfAgents?: boolean
-  /** Such as agreement. */
+  /** Such as agreement. Empty text: those of which nobody has said the kind. */
   kind?: string | null
+  /** Of these kinds none. */
+  without?: readonly string[]
   /** Where a program has it from, such as CRM. */
   source?: string | null
 }
 
+/** For the kind of an entry in `agent_memory_state`. `kind`: such as agreement, or an empty text for those of which nobody has said one. `without`: of these kinds none. */
+export const ofKind = (tx: AreaTx, { kind = null, without = [] }: Pick<MemoryOfAgent, 'kind' | 'without'>, state: 's' | 'n' = 's') => {
+  const part = partOf(tx)
+  const column = state === 's' ? part`s.kind` : part`n.kind`
+  return part`${kind === null ? part`` : kind === '' ? part`and ${column} is null` : part`and ${column} = ${kind}`}
+    ${without.length === 0 ? part`` : part`and (${column} is null or ${column} not in (select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))`}`
+}
+
 /** For an `s` with the area, the memory and the number of an entry. */
-const ofOwners = (tx: AreaTx, { fields = null, memories = null, isOfAgents = false, kind = null, source = null }: Omit<MemoryOfAgent, 'package' | 'agent'>) => {
+const ofOwners = (tx: AreaTx, { fields = null, memories = null, isOfAgents = false, kind = null, without = [], source = null }: Omit<MemoryOfAgent, 'package' | 'agent'>) => {
   const [some, these] = [fields && JSON.stringify(fields), memories && JSON.stringify(memories)]
   const part = partOf(tx)
   return part`
     ${isOfAgents ? part`and exists (select from agent_memories a where a.area_id = s.area_id and a.id = s.memory_id and a.package <> '')` : part``}
-    ${kind === null && source === null ? part`` : part`and exists (select from agent_memory_entries w where w.area_id = s.area_id and w.memory_id = s.memory_id and w.number = s.number
-      and w.version = (select n.version from agent_memory_state n where n.area_id = s.area_id and n.memory_id = s.memory_id and n.number = s.number) and (${kind}::text is null or w.kind = ${kind}) and (${source}::text is null or w.source = ${source}))`}
+    ${kind === null && source === null && without.length === 0 ? part`` : part`and exists (select from agent_memory_state n where n.area_id = s.area_id and n.memory_id = s.memory_id and n.number = s.number ${ofKind(tx, { kind, without }, 'n')}
+      and (${source}::text is null or exists (select from agent_memory_entries w where w.area_id = n.area_id and w.memory_id = n.memory_id and w.number = n.number and w.version = n.version and w.source = ${source})))`}
     and (${these}::text is null or s.memory_id in (select jsonb_array_elements_text(${these}::text::jsonb)))
     and (${some}::text is null or exists (select from agent_memories o where o.area_id = s.area_id and o.id = s.memory_id and o.field in (select jsonb_array_elements_text(${some}::text::jsonb))))`
 }
@@ -162,7 +172,7 @@ export async function readMemoryEntries(tx: AreaTx, keys: readonly MemoryEntryKe
   if (keys.length === 0) return []
   return all(await sqlOf(tx)<MemoryEntryListed>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, s.number, s.version, e.text, e.person, e.run_id as "runId", c.key as "caseKey",
-      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}
+      s.changed_at as at, s.until, s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}
     from (select distinct memory, number from jsonb_to_recordset(${JSON.stringify(keys)}::text::jsonb) as k (memory text, number int)) k
       join agent_memory_state s on s.area_id = ${tx.area} and s.memory_id = k.memory and s.number = k.number
       join agent_memories m on m.area_id = s.area_id and m.id = s.memory_id

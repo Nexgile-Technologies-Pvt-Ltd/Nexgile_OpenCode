@@ -439,7 +439,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const removed = chip === null && s.removed !== null ? shown : null
   // AGT-6: Share on work item offers the item the page shows
   const itemKey = shown?.itemKey ?? null
-  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, itemKey }), [client, project.orgId, project.canShare, itemKey])
+  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, canAsk: project.canWrite === true, itemKey }), [client, project.orgId, project.canShare, project.canWrite, itemKey])
 
   return (
     <aside
@@ -476,6 +476,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           skills={skills}
           share={share}
           part={project.part === true}
+          mayKeep={project.canKeepFiles === true}
           starters={project.canWrite === true && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}

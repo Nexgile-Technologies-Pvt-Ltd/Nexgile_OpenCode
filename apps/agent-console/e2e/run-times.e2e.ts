@@ -149,6 +149,29 @@ test('a call that was broken off has its line, with its time, about how many tok
   await expect(main(page)).toContainText('The call of the model made-up was broken off before its answer was there.')
 })
 
+test('a model that took no more requests: the pauses until it was asked again are told, and that they count for the model', async ({ bench, context, browser }) => {
+  const { page, id } = await open(bench, context, 'again')
+  // three calls of 1.7 s altogether, and 8 s in between
+  await expect(number(page, 'model')).toContainText(/14\.1\ss/)
+  await expect(calls(page).getByRole('row').nth(1)).not.toContainText('Asked again')
+  await expect(calls(page).getByRole('row').nth(2)).toHaveText(/of 50\sms.*It gave no answer: it took no more requests for now.*Asked again after 3\ss/)
+  await expect(calls(page).getByRole('row').nth(3)).toHaveText(/of 50\sms.*Asked again after 5\ss/)
+  await expect(calls(page).getByRole('row').nth(4)).not.toContainText('Asked again')
+  await expect(main(page)).toContainText(/Between these tries the program waited 8\ss altogether\. That counts for the model\./)
+  await expect(main(page).locator('dl', { hasText: 'Began' }).first()).toContainText(/, after 14\.2\ss/)
+  await fits(page)
+  await expectAccessible(page)
+
+  const other = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 800 } })
+  await bench.signInAs(other, 'Olga', { equinox: ['operator'] })
+  const german = await other.newPage()
+  await german.goto(`${bench.address}/areas/equinox/runs/${id}/agents`)
+  await expect(main(german)).toContainText(/Noch einmal gefragt nach 3\ss/)
+  await expect(main(german)).toContainText(/, nach 14,2\ss/)
+  await fits(german)
+  await other.close()
+})
+
 test('while it runs, the page follows', async ({ bench, context }) => {
   const { page } = await open(bench, context, 'open')
   await expect(number(page, 'soFar')).toContainText('so far')
@@ -223,6 +246,7 @@ test('the page of the models has half, 95 and 99 of 100 for each model, and for 
 })
 
 test('an area without the page of the models has the page of the run as before', async ({ bench, context }) => {
+  await bench.asWritten('vista')
   const { id } = await bench.tell('timedRun', { area: 'vista', kind: 'letter' })
   await bench.signInAs(context, 'Olga', { vista: ['operator'] })
   const page = await context.newPage()

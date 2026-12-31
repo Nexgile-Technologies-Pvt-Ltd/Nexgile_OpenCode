@@ -6,6 +6,7 @@
  * - Words from outside are the person's, marked as from outside: no command, nothing that the app loads, no yes to anything.
  * - A stop of the app in any moment loses no word and gives none twice, and a chat that never got its task starts again.
  * - Every refusal is a code, and nothing is made for one.
+ * - What a caller reads (DOR-2) is the chat without the app's own words, and the thread's own files.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
@@ -21,10 +22,14 @@ import { getSessionFilePath, loadSession, type StoredSession } from '@nexgile/sh
 import { writeSessionJsonl } from '@nexgile/shared/sessions/jsonl'
 import { readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { outsideMessageNote, type StartOutsideThreadRequest, type StartOutsideThreadResult } from '@nexgile/shared/threads/outside'
+import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
+import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import type { OutsideThreadChanged } from './outside-events'
+import { throughService } from '../sessions/session-manager/turn-persons'
+import { OUTSIDE_EVENT_MIN_MS, type OutsideThreadChanged } from './outside-events'
 import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
 
@@ -45,11 +50,23 @@ class Sessions {
   dies = false
   /** The chat takes no message. */
   fails = false
+  /** The agents started ahead, and those of them that were ready when the task came. */
+  readonly warmed: string[] = []
+  readonly warm: string[] = []
   spentUsd = 0
   usage: { spentUsd: number; reached: boolean } | null = null
+  readonly activity = new Map<string, (event?: SessionActivityEvent) => void>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  /** What the agents ask the person to approve, and what they heard. */
+  readonly asked = new Map<string, Array<{ requestId: string; type: string; toolName: string; command?: string; description: string }>>()
+  readonly answers: Array<{ requestId: string; allowed: boolean }> = []
 
   constructor(private readonly prefix = 's') {}
+
+  ask(sessionId: string, ...asks: Array<{ requestId: string; type: string; toolName: string; command?: string }>): void {
+    this.asked.set(sessionId, [...(this.asked.get(sessionId) ?? []), ...asks.map(ask => ({ ...ask, description: '' }))])
+    this.activity.get(sessionId)?.()
+  }
 
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions, internal?: { worksFor?: string; permissionModeAtMost?: string }) => {
@@ -66,14 +83,29 @@ class Sessions {
       this.add(sessionId, 'user', text, { ...(options?.hidden ? { hidden: true } : {}), ...(options?.author ? { author: options.author } : {}), ...(options?.outside ? { outside: options.outside } : {}) })
       return new Promise<void>(() => {})
     },
+    warmAgent: async (id: string) => {
+      this.warmed.push(id)
+      await Bun.sleep(300)
+      if (this.to(id).length === 0) this.warm.push(id)
+    },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
     },
-    onSessionActivity: () => () => {},
+    onSessionActivity: (id: string, listener: (event?: SessionActivityEvent) => void) => {
+      this.activity.set(id, listener)
+      return () => { this.activity.delete(id) }
+    },
     cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
     deleteSession: async (sessionId: string) => { this.deleted.push(sessionId) },
-    isWaitingForPerson: () => false,
+    isWaitingForPerson: (id: string) => (this.asked.get(id)?.length ?? 0) > 0,
+    pendingPermissionAsks: (id: string) => (this.asked.get(id) ?? []).map(ask => ({ at: '2026-12-31T10:00:00.000Z', ...ask })) as never,
+    respondToPermission: (id: string, requestId: string, allowed: boolean) => {
+      this.asked.set(id, (this.asked.get(id) ?? []).filter(ask => ask.requestId !== requestId))
+      this.answers.push({ requestId, allowed })
+      return true
+    },
+    getSession: async (id: string) => ({ id, messages: loadSession(root, id)!.messages.map(({ type, ...message }) => ({ timestamp: 1, ...message, role: type })) }) as never,
     getSessionSnapshot: (id: string) => ({ id, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: this.spentUsd } }) as never,
     getProjectUsage: async () => this.usage as never,
     setSessionThinkingLevel: () => {},
@@ -105,6 +137,8 @@ let settings: ThreadsSettings
 let off: boolean
 let told: OutsideThreadChanged[]
 let service: ThreadsService
+/** What the code host answers when it is asked for the pull request of a branch. */
+let pullRequest: () => Promise<ThreadRecord['pr']>
 
 const git = (cwd: string, args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } }).trim()
@@ -123,6 +157,7 @@ function started(): ThreadsService {
     retries: false,
     outsideChanged: (changed: OutsideThreadChanged) => { told.push(changed) },
     outsideOff: () => off,
+    github: { prForBranch: () => pullRequest(), branchOnRemote: async () => true },
   } as never)
 }
 
@@ -155,6 +190,7 @@ beforeEach(() => {
   settings = { ...DEFAULT_THREADS_SETTINGS, enabled: true, maxAtOnce: 3 }
   off = false
   told = []
+  pullRequest = async () => undefined
   service = started()
 })
 
@@ -200,6 +236,13 @@ async function reports(thread: ThreadRecord, over: Record<string, unknown> = {})
 }
 
 describe('a thread from outside', () => {
+  it('has its agent started beside the last preparations, and gives it the task when it is there', async () => {
+    const thread = await working()
+    expect(sessions.warmed).toEqual([thread.sessionId!])
+    expect(sessions.warm).toEqual([thread.sessionId!])
+    expect(sessions.to(thread.sessionId!)).toHaveLength(1)
+  })
+
   it('is an ordinary thread in the workstream of the checkout, with where it came from on its record', async () => {
     const now = ok(await start({ url: 'https://ci.example.test/runs/7' }))
     expect(now).toMatchObject({ outsideId: 'o1', projectSlug: slug(), threadId: record().id, spentUsd: 0 })
@@ -362,6 +405,29 @@ describe('a message from outside', () => {
     expect(next.options!.sender).toBeUndefined()
   })
 
+  it('works in the name of the person only when it is they who sent the words (PRQ-6)', async () => {
+    settings = { ...settings, maxAtOnce: 9 }
+    await working()
+    expect(sessions.created.at(-1)!.worksFor).toBe(EDDIE.id)
+    await working({ id: 'o2', service: true })
+    expect(sessions.created.at(-1)!.worksFor).toBe(throughService(EDDIE.id))
+
+    // What waited is given to the chat by the app, and it is still not Eddie's when Mia or an integration sent it
+    const names: unknown[] = []
+    for (const [id, over] of Object.entries({ o3: {}, o4: { person: { id: 'user-mia', name: 'Mia Member' } }, o5: { service: true } })) {
+      sessions.spentUsd = 0
+      const thread = await working({ id, budgetUsd: 1 })
+      sessions.spentUsd = 1.2
+      await reports(thread)
+      await send('Go on.', { id, messageId: `held-${id}`, ...over })
+      await service.runner.answerBudget('ws', slug(), thread.id, true)
+      await until(() => sessions.to(thread.sessionId!).length === 2)
+      const { author, actsFor } = sessions.to(thread.sessionId!)[1]!.options!
+      names.push([author!.id, actsFor])
+    }
+    expect(names).toEqual([[EDDIE.id, undefined], [EDDIE.id, [throughService(EDDIE.id)]], [EDDIE.id, [throughService(EDDIE.id)]]])
+  })
+
   it('waits for the next turn when the chat does not take it', async () => {
     const thread = await working()
     sessions.fails = true
@@ -504,12 +570,228 @@ describe('what the platform hears', () => {
     expect(told).toHaveLength(before)
   })
 
+  for (const number of [7, undefined]) {
+    it(`that it finished ${number ? 'together with its pull request, which the code host tells a moment after the report' : 'as soon as the code host says that there is no pull request'}`, async () => {
+      const finished = () => told.filter(t => t.change.state === 'finished').map(t => t.change.pr?.number)
+      let answer: ((pr: ThreadRecord['pr']) => void) | undefined
+      pullRequest = () => new Promise(resolve => { answer = resolve })
+      const thread = await working()
+      git(folder, ['remote', 'set-url', 'origin', 'https://github.com/acme/shop.git'])
+      await reports(thread)
+      await until(() => !!answer)
+      // longer than the two seconds between two changes
+      await Bun.sleep(OUTSIDE_EVENT_MIN_MS + 200)
+      expect(finished()).toEqual([])
+      answer!(number ? { number, url: 'https://github.com/acme/shop/pull/7', repo: 'acme/shop', state: 'open', checks: 'none', review: 'none', at: new Date().toISOString() } : undefined)
+      await until(() => finished().length > 0)
+      expect(finished()).toEqual([number])
+    }, 15_000)
+  }
+
+  it('the steps of the plan, when the door shows them: the to-do list of the thread itself, and of no helper of it', async () => {
+    const writes = (thread: ThreadRecord, todos: Array<[string, string]>, over: Partial<SessionActivityEvent> = {}) => {
+      sessions.activity.get(thread.sessionId!)!({ type: 'tool_start', toolUseId: `t${Bun.randomUUIDv7()}`, toolName: 'TodoWrite', input: { todos: todos.map(([content, status]) => ({ content, status })) }, ...over })
+    }
+    const thread = await working({ tellPlan: true })
+    expect(sessions.to(thread.sessionId!)[0]!.text).toContain('write your plan as a to-do list')
+    writes(thread, [['Look', 'in_progress'], ['Repair', 'pending']])
+    expect(record().outside!.plan).toEqual([{ text: 'Look', state: 'now' }, { text: 'Repair', state: 'waits' }])
+    writes(thread, [['Something else', 'pending']], { parentToolUseId: 'helper' })
+    writes(thread, [], { input: undefined })
+    writes(thread, [['A command', 'pending']], { toolName: 'Bash' })
+    expect(record().outside!.plan).toHaveLength(2)
+    writes(thread, [['Look', 'completed'], ['Repair', 'in_progress']])
+    await until(() => told.at(-1)?.change.plan?.[0]?.state === 'done')
+    expect(told.at(-1)!.change.plan).toEqual([{ text: 'Look', state: 'done' }, { text: 'Repair', state: 'now' }])
+  })
+
+  it('no plan for a door that did not ask for it', async () => {
+    const thread = await working()
+    sessions.activity.get(thread.sessionId!)!({ type: 'tool_start', toolUseId: 't1', toolName: 'TodoWrite', input: { todos: [{ content: 'Look', status: 'pending' }] } })
+    expect(record().outside!.plan).toBeUndefined()
+  })
+
   it('after a restart how each one stands, without being asked', async () => {
     const thread = await working()
     await reports(thread)
+    await until(() => record().prLookup === undefined)
     told = []
     await restarted()
     service.tellOutsideThreads('ws', loadWorkspaceProjects(root)[0]!.config.id)
     expect(told.map(t => [t.change.outsideId, t.change.state, t.change.report])).toEqual([['o1', 'finished', 'The build is green.']])
+  })
+})
+
+describe('what a caller reads (DOR-2)', () => {
+  const messages = (over: Record<string, unknown> = {}) => service.outside.read('ws', { id: 'o1', what: 'messages', limit: 50, ...over })
+  const changes = () => service.outside.read('ws', { id: 'o1', what: 'changes' })
+  const texts = (result: ReadOutsideThreadResult) => {
+    if (!result.ok || result.what !== 'messages') throw new Error(`no messages: ${JSON.stringify(result)}`)
+    return [result.messages.map(m => `${m.from}: ${m.text}`), result.more]
+  }
+
+  it('is the chat in pages, before the thread works, while it does and after a restart', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    await working({ id: 'o0' })
+    ok(await start())
+    const task = 'person: Repair the nightly build.\nIt fails in cart.test.ts.'
+    expect(texts(await messages())).toEqual([[task], false])
+    await reports(record('o0'))
+    await until(() => !!record().sessionId && sessions.to(record().sessionId!).length > 0)
+    const thread = record()
+    sessions.add(thread.sessionId!, 'assistant', 'I look at it.', { isIntermediate: true })
+    sessions.add(thread.sessionId!, 'tool', 'ran a command')
+    await send('Which test fails?')
+    sessions.add(thread.sessionId!, 'assistant', 'The one of the cart.')
+    const all = [task, 'agent: I look at it.', 'person: Which test fails?', 'agent: The one of the cart.']
+    expect(texts(await messages())).toEqual([all, false])
+    const first = await messages({ limit: 2 })
+    expect(texts(first)).toEqual([all.slice(0, 2), true])
+    const last = first.ok && first.what === 'messages' && first.messages.at(-1)!.id
+    await restarted()
+    // it reads also while such work is switched off
+    off = true
+    expect(texts(await messages({ after: last }))).toEqual([all.slice(2), false])
+    expect(await messages({ after: 'm999' })).toMatchObject({ ok: false, code: 'unknown_message' })
+    expect(await messages({ id: 'o9' })).toMatchObject({ ok: false, code: 'thread_gone' })
+  })
+
+  it('is the files that the thread changed, saved or not, and never those of the folder', async () => {
+    const thread = await working()
+    expect(await changes()).toEqual({ ok: true, what: 'changes', files: [], more: false, base: 'origin/main' })
+    const at = (name: string) => join(thread.worktree!, name)
+    writeFileSync(at('cart.ts'), 'export const total = 2\nexport const tax = 1\n')
+    git(thread.worktree!, ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'commit', '-qam', 'work'])
+    writeFileSync(at('new file.ts'), 'one\ntwo\n')
+    writeFileSync(at('logo.png'), Buffer.from([0x89, 0x50, 0, 1, 2, 0]))
+    writeFileSync(join(folder, 'mine.txt'), 'somebody works here')
+    // the base goes on: that is not the thread's work
+    writeFileSync(join(folder, 'other.ts'), 'x\n')
+    git(folder, ['add', 'other.ts'])
+    git(folder, ['commit', '-qm', 'other'])
+    git(folder, ['push', '-q', 'origin', 'main'])
+    expect(await changes()).toEqual({
+      ok: true, what: 'changes', more: false, base: 'origin/main',
+      files: [
+        { path: 'cart.ts', status: 'modified', added: 2, removed: 1 },
+        { path: 'logo.png', status: 'added', added: 0, removed: 0, binary: true },
+        { path: 'new file.ts', status: 'added', added: 2, removed: 0 },
+      ],
+    })
+
+    // its worktree went when it was resolved: its branch still has what it saved
+    rmSync(thread.worktree!, { recursive: true, force: true })
+    updateThreads(root, slug(), threads => { threads[0]!.worktreeRemovedAt = new Date().toISOString() })
+    expect(await changes()).toMatchObject({ files: [{ path: 'cart.ts' }] })
+    git(folder, ['update-ref', '-d', `refs/heads/${thread.branch!}`])
+    expect(await changes()).toEqual({ ok: true, what: 'changes', files: [], more: false, gone: true })
+  })
+})
+
+describe('what a chat program shows of it, and takes for it (DOR-4)', () => {
+  const now = async () => {
+    const result = await service.outside.read('ws', { id: 'o1', what: 'now' })
+    if (!result.ok || result.what !== 'now') throw new Error(`not now: ${JSON.stringify(result)}`)
+    return result
+  }
+  const answer = (askId: string, answer: string) => service.outside.answer('ws', { id: 'o1', askId, answer }).result
+
+  it('is its whole report, with a secret masked, and what it asks to approve', async () => {
+    await working()
+    expect(await now()).toEqual({ ok: true, what: 'now', report: null, asks: [] })
+    const long = `${'A long report. '.repeat(1_000)}ghp_${'a1B2'.repeat(9)}`
+    await reports(record(), { summary: long })
+    const { report } = await now()
+    expect(report!.text.length).toBeGreaterThan(14_000)
+    expect(report!.text).not.toContain('a1B2a1B2')
+  })
+
+  it('an answer goes to the ask that was shown, once, and never to a merge or a push by force', async () => {
+    await working()
+    sessions.ask(record().sessionId!, { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test' }, { requestId: 'req_2', type: 'bash', toolName: 'Bash', command: 'cd shop && gh pr merge 7' },
+      { requestId: 'req_3', type: 'bash', toolName: 'Bash', command: 'bash -c "git push --force"' }, { requestId: 'req_4', type: 'file_write', toolName: 'Write', command: 'a.ts' })
+    await until(() => (record().asks?.length ?? 0) === 4)
+    expect((await now()).asks.map(({ id, inApp }) => [id, inApp ?? false])).toEqual([['req_1', false], ['req_2', true], ['req_3', true], ['req_4', true]])
+    for (const id of ['req_2', 'req_3', 'req_4']) for (const yes of ['approve', 'allow_thread']) expect(answer(id, yes)).toBe('in_app')
+    expect(sessions.answers).toEqual([])
+    expect(answer('req_9', 'approve')).toBe('over')
+    expect(answer('req_1', 'approve')).toBe('taken')
+    expect(answer('req_1', 'deny')).toBe('over')
+    expect(answer('req_2', 'deny')).toBe('taken')
+    expect(sessions.answers).toEqual([{ requestId: 'req_1', allowed: true }, { requestId: 'req_2', allowed: false }])
+  })
+
+  it('whoever did not hear that an answer was taken asks once more, and it counts once', async () => {
+    await working()
+    sessions.ask(record().sessionId!, { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test' })
+    await until(() => (record().asks?.length ?? 0) === 1)
+    const press = (key: string, answer = 'approve') => service.outside.answer('ws', { id: 'o1', askId: 'req_1', answer, key }).result
+    expect([press('a'), press('a'), press('b'), press('b', 'deny')]).toEqual(['taken', 'taken', 'over', 'over'])
+    expect(sessions.answers).toEqual([{ requestId: 'req_1', allowed: true }])
+  })
+})
+
+describe('a set of rules of the door (CTL-6)', () => {
+  let most: { threadsAtOnce?: number; threadsADay?: number }
+  beforeEach(() => {
+    most = {}
+    setRulesOfSessions(null, from => (from.includes('door:api') ? { rules: most, saidBy: { threadsAtOnce: ['Outside'], threadsADay: ['Outside'] } } : null))
+  })
+  afterEach(() => { setRulesOfSessions(null) })
+
+  it('a thread without a place is accepted, waits, and says so outside as one that is queued', async () => {
+    most = { threadsAtOnce: 0 }
+    expect(ok(await start())).toMatchObject({ state: 'queued' })
+    await until(() => !!record().heldBack)
+    expect([record().sessionId, sessions.sent]).toEqual([undefined, []])
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.sent.length === 1)
+    expect(threadState(record())).toBe('working')
+  })
+
+  it('a message that finds no place is kept, marked as from outside, and read once when it goes on', async () => {
+    const thread = await working()
+    await reports(thread)
+    most = { threadsAtOnce: 0 }
+    expect(await send('And the docs?')).toMatchObject({ ok: true, now: { state: 'finished' } })
+    expect(await send('And the docs?')).toMatchObject({ ok: true, how: 'again' })
+    expect(sessions.to(thread.sessionId!)).toHaveLength(1)
+    expect(record().heldBack).toMatchObject({ atOnce: 0, sets: ['Outside'] })
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.to(thread.sessionId!).length === 2)
+    const { text, options } = sessions.to(thread.sessionId!).at(-1)!
+    expect(text.split('And the docs?')).toHaveLength(2)
+    expect(text).toContain('#shop')
+    // Its commits stand under the name of whoever sent the words, as they would without the wait
+    expect(options).toMatchObject({ author: EDDIE })
+    expect(record().heldBack).toBeUndefined()
+  })
+
+  it('one that was stopped for the rule is told as queued, and goes on; nothing is lost over a restart', async () => {
+    const thread = await working()
+    most = { threadsAtOnce: 0 }
+    await service.rulesChanged('ws')
+    await until(() => !record().running)
+    expect(record().stopped?.reason).toBe('rules')
+    await until(() => told.at(-1)?.change.state === 'queued')
+    await send('Hurry.')
+    await restarted()
+    expect(sessions.sent).toEqual([])
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.sent.length === 1)
+    expect(sessions.sent[0]).toMatchObject({ sessionId: thread.sessionId })
+    expect(sessions.sent[0]!.text.split('Hurry.')).toHaveLength(2)
+  })
+
+  it('one more than the day allows is refused with a code, and nothing is made', async () => {
+    most = { threadsADay: 1 }
+    ok(await start())
+    expect(await start({ id: 'o2' })).toMatchObject({ ok: false, code: 'daily_cap', message: expect.stringContaining('(set of rules: Outside)') })
+    expect(records()).toHaveLength(1)
+    // Another door has no such set
+    expect(await start({ id: 'o3', door: 'slack' })).toMatchObject({ ok: true })
   })
 })

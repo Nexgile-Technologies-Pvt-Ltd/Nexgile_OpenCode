@@ -151,7 +151,7 @@ describe('what a source is doing', () => {
 
   test('Owners and Admins decide about files that are gone, Editors do not', () => {
     expect((['owner', 'admin', 'editor', 'commenter', 'viewer', null] as const).map((projectRole) => canDecideKnowledge({ projectRole }))).toEqual([true, true, false, false, false, false])
-    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((orgRole) => canDecideKnowledge({ orgRole }))).toEqual([true, true, false, false])
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((role) => canDecideKnowledge({ org: { role } }))).toEqual([true, true, false, false])
   })
 })
 

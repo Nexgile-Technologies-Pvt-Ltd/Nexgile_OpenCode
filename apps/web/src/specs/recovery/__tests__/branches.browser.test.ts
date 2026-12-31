@@ -83,11 +83,107 @@ describe.skipIf(fixture.isMissing)('the parts of a run that are written at the s
       expect(await page.evaluate(() => document.activeElement?.closest('[data-recovery-area]')?.getAttribute('data-recovery-area') ?? null)).toBe(await row(page, 1).getAttribute('data-recovery-area'))
       // the others are as they were
       expect(await row(page, 2).innerText()).toContain('The agent writes the design of Orders now.')
-      // its two pages can be taken over, and it can be started again as it was
-      expect(await presses(page, 1)).toEqual(['create', 'take_back', 'change', 'leave_out'])
+      // its two pages can be taken over, and it can be started again as it was, or with another limit
+      expect(await presses(page, 1)).toEqual(['create', 'take_back', 'change', 'limit', 'leave_out'])
       await press(page, 1, 'take_back')
       await row(page, 1).locator('[data-recovery-area-error]').waitFor({ state: 'detached' })
       expect((await sent(page)).at(-1)).toEqual({ version: 2, leftOut: false })
+    })
+  }, 60_000)
+
+  test('Pause and Continue take turns by keys alone: whoever pressed one stands on the other; who went on meanwhile stays there', async () => {
+    await open('', async (page) => {
+      const button = (what: 'pause' | 'continue') => page.locator(`[data-recovery-press="${what}"]`)
+      const standsOn = (what: string) => page.waitForFunction((one) => (document.activeElement as HTMLElement | null)?.dataset.recoveryPress === one, what, { timeout: 5_000 })
+      await button('pause').focus()
+      for (const next of ['continue', 'pause', 'continue'] as const) {
+        await page.keyboard.press('Enter')
+        await button(next).waitFor()
+        await standsOn(next)
+      }
+      // the answer takes a while, and the person opens a part meanwhile
+      await page.evaluate(() => {
+        const w = window as unknown as InPage
+        w.service.before = () => new Promise((resolve) => { w.letGo = resolve })
+      })
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => (window as unknown as InPage).letGo !== undefined)
+      await row(page, 1).locator('button[aria-expanded]').first().focus()
+      await page.evaluate(() => (window as unknown as InPage).letGo!())
+      await button('pause').waitFor()
+      expect(await page.evaluate(() => document.activeElement?.closest('[data-recovery-area]') !== null)).toBe(true)
+    })
+  }, 60_000)
+
+  test('WLK-2: with its budget used up there is no Continue that would do nothing: one press allows more and has it go on; who may not is told who can', async () => {
+    const [EDDIE, MIA] = [{ id: '01920000-0000-7000-8000-0000000000e1', name: 'Eddie Editor' }, { id: '01920000-0000-7000-8000-0000000000e2', name: 'Mia Member' }]
+    const paused = (page: Page, over: Record<string, unknown>) => page.evaluate((more) => {
+      const w = window as unknown as InPage
+      const { startedBy } = w.service.now
+      w.service.over = { state: 'paused', pause: 'budget', budgetUsd: 6, spentUsd: 5.95, leastBudgetUsd: 6.45, allowed: ['continue', 'budget', 'stop'], startedBy, ...more }
+      w.happened()
+    }, over)
+    const presses = (page: Page) => page.locator('[data-recovery-press]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.recoveryPress))
+    const calls = (page: Page) => page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => /setBudget|continue/.test(c.name)))
+    const raise = (page: Page) => page.locator('[data-settings-dialog="recovery-budget"]')
+    const said = (page: Page) => page.locator('main').innerText()
+    await open('', async (page) => {
+      await paused(page, {})
+      await page.locator('[data-recovery-press="raise"]').waitFor()
+      expect(await presses(page)).toEqual(['raise', 'stop'])
+      expect(await said(page)).toContain('what is left of its budget is too little for the next part. Allow at least $6.45, and it goes on where it was.')
+      await page.locator('[data-recovery-press="raise"]').focus()
+      await page.keyboard.press('Enter')
+      const field = raise(page).locator('input')
+      // what is offered is enough
+      expect(Number(await field.inputValue())).toBeGreaterThanOrEqual(6.45)
+      await field.fill('6.20')
+      await page.keyboard.press('Enter')
+      expect(await raise(page).innerText()).toContain('With less than $6.45 the run would pause again at once.')
+      expect(await calls(page)).toEqual([])
+      expect(await raise(page).locator('[data-recovery-save]').innerText()).toBe('Save and go on')
+      await field.fill('6.45')
+      await page.keyboard.press('Enter')
+      await raise(page).waitFor({ state: 'detached' })
+      await page.locator('[data-recovery-press="pause"]').waitFor()
+      expect(await calls(page)).toEqual([{ name: 'specs.recovery.setBudget', body: { budgetUsd: 6.45 } }, { name: 'specs.recovery.continue', body: undefined }])
+    })
+    // for the run of somebody else, who raises it is told first that it works for them from now on
+    await open('', async (page) => {
+      await paused(page, { startedBy: MIA })
+      await page.locator('[data-recovery-press="raise"]').click()
+      expect(await raise(page).locator('[data-recovery-save]').innerText()).toBe('Save the budget')
+      await raise(page).locator('input').fill('9')
+      await raise(page).locator('[data-recovery-save]').click()
+      const next = page.locator('[data-settings-dialog="recovery-continue"]')
+      await next.waitFor()
+      expect((await calls(page)).map((c) => c.name)).toEqual(['specs.recovery.setBudget'])
+      await page.keyboard.press('Escape')
+      await next.waitFor({ state: 'detached' })
+      // it is raised, and waits for somebody who has it go on
+      expect(await said(page)).toContain('The budget is raised now: have the run go on.')
+      expect(await presses(page)).toEqual(['continue', 'budget', 'stop'])
+    })
+    await open('', async (page) => {
+      await paused(page, { allowed: ['continue', 'stop'], startedBy: EDDIE })
+      await page.waitForFunction(() => document.body.innerText.includes('After an owner or admin of the project raises it, have the run go on.'))
+      expect(await presses(page)).toEqual(['stop'])
+    })
+  }, 90_000)
+
+  test('a part that somebody stopped goes on with another limit, in one step', async () => {
+    await open('', async (page) => {
+      await more(page, 1)
+      await press(page, 1, 'stop')
+      await row(page, 1).locator('[data-recovery-area-error="canceled"]').waitFor()
+      await press(page, 1, 'limit')
+      expect(await dialog(page).locator('[data-recovery-save]').innerText()).toBe('Save and go on')
+      await dialog(page).locator('input').fill('3')
+      await save(page)
+      await dialog(page).waitFor({ state: 'detached' })
+      await row(page, 1).locator('[data-recovery-area-error]').waitFor({ state: 'detached' })
+      expect((await sent(page)).at(-1)).toEqual({ version: 2, maxCostUsd: 3, leftOut: false })
+      expect(await row(page, 1).innerText()).toContain('$0.40 of $3.00')
     })
   }, 60_000)
 

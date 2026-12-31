@@ -363,6 +363,28 @@ describe('turns', () => {
     for (const event of queued) expect(runnerEventRejection(event)).toBeNull()
   })
 
+  it('says which thread and which project each cost and each turn belongs to; what is no name of a project, or cannot be read, is left out', () => {
+    const places: Record<string, { threadId?: string; projectSlug?: string }> = { s1: { threadId: 'thr-1', projectSlug: 'shop' }, s2: { projectSlug: 'Not a slug' } }
+    const { meter, queued } = setup({ placeOf: (id) => {
+      if (id === 's4') throw new Error('gone')
+      return places[id]
+    } })
+    for (const id of ['s1', 's2', 's3', 's4']) {
+      meter.onSessionEvent({ type: 'user_message', sessionId: id, status: 'processing' })
+      meter.onTurnUsage(turn(id, { input: 5 }, 1, 0.5))()
+      meter.onSideUsage({ sessionId: id, model: 'small', connectionKind: 'byok', tokens: { input: 17, output: 3, cacheRead: 0, cacheWrite: 0 }, costUsd: 0 })
+      meter.onSessionEvent({ type: 'complete', sessionId: id })
+    }
+    meter.onSideUsage({ model: 'small', connectionKind: 'byok', tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: 0 })
+    for (const id of ['s1', 's2', 's3', 's4']) {
+      const of = queued.filter(e => e.sessionId === id)
+      expect([id, of.map(e => e.type)]).toEqual([id, ['usage.ai_tokens', 'usage.ai_tokens', 'session.turn_finished']])
+      for (const event of of) expect([id, event.threadId, event.projectSlug]).toEqual([id, id === 's1' ? 'thr-1' : undefined, id === 's1' ? 'shop' : undefined])
+    }
+    expect(queued).toHaveLength(13)
+    for (const event of queued) expect(runnerEventRejection(event)).toBeNull()
+  })
+
   it('session.turn_finished with tool calls (top level only), duration and model; turn metrics by backend and outcome', () => {
     const { meter, queued, registry, advance } = setup()
     meter.onSessionEvent({ type: 'user_message', sessionId: 's1', status: 'processing' })

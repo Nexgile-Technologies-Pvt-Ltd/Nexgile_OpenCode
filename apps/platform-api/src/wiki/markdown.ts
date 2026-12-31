@@ -6,6 +6,7 @@
  */
 import type { WikiBlock, WikiPage, WikiSpan } from '@nexgile/platform-client'
 import { nameOfRange } from './lines.ts'
+import { isShownWithNext } from './text.ts'
 
 const escaped = (text: string): string => text.replace(/[\\`*_[\]<>|~]/g, '\\$&').replace(/&(?=#?\w+;)/g, '&amp;')
 /** A paragraph that begins like a heading or a list stays one. */
@@ -52,7 +53,7 @@ function blockText(block: WikiBlock, lines: Lines): string {
     case 'heading':
       return `### ${escaped(block.text)}`
     case 'text':
-      return asParagraph(block.claims.map((claim) => `${spansText(claim.spans)}${links(claim.lines, lines)}`).join(' '))
+      return asParagraph(block.claims.map((claim, n) => `${spansText(claim.spans)}${isShownWithNext(block.claims, n) ? '' : links(claim.lines, lines)}`).join(' '))
     case 'list':
       return block.items.map((item, i) => `${block.isOrdered ? `${i + 1}.` : '-'} ${asParagraph(spansText(item.spans).trim())}${links(item.lines, lines)}`).join('\n')
     case 'table': {

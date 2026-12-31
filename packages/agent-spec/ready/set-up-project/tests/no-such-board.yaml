@@ -1,0 +1,7 @@
+id: no-such-board
+title: Trello has no board with this name
+workflow: put-away
+input: { name: Shop in Graz, where: trello }
+recorded:
+  - { read: boards-in-trello, gave: [] }
+expect: { result: open, actions: [{ action: put-away-in-trello, times: 0 }] }

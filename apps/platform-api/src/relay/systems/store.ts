@@ -6,9 +6,11 @@ import { createHash } from 'node:crypto'
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { NetworkSystem, OpenFor, RelaySystem, RelaySystemKind } from '@nexgile/platform-client'
 import { NETWORK_LIMITS } from '@nexgile/platform-client'
+import { isOwnerRow, memberMay } from '../../authz/own-roles.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { like } from '../../specs/demands/store.ts'
 import { oneLine } from '../../knowledge/sync-rules.ts'
+import { worksInWorkspaceRow } from '../../modules/runners/access.ts'
 import { digestOf, SYSTEM_LIMITS } from './rules.ts'
 
 // ── what a relay offers ──────────────────────────────────────────────────────
@@ -35,7 +37,9 @@ export async function storeOffer(tx: OrgTx, relayId: string, systems: readonly R
     returning true as changed, (select b.id from before b where b.id = s.id and b.gone_at is null and b.open_for <> 'nobody' and b.opened_as = b.digest and b.digest <> s.digest) as "closedId"`
   const refs = textArray(all.map((s) => s.ref))
   // one that nobody chose anything for leaves nothing behind
-  const dropped = await tx.named('systems.dropped')`delete from relay_systems where org_id = ${tx.orgId} and relay_id = ${relayId} and open_for = 'nobody' and not (ref = any(${refs}::text[])) returning 1`
+  const dropped = await tx.named('systems.dropped')`
+    delete from relay_systems s where org_id = ${tx.orgId} and relay_id = ${relayId} and open_for = 'nobody' and not (ref = any(${refs}::text[]))
+      and not exists (select 1 from data_connections c where c.org_id = s.org_id and c.relay_system_id = s.id) returning 1`
   const gone = await tx.named('systems.gone')<{ id: string }>`
     update relay_systems set gone_at = ${at}, version = version + 1 where org_id = ${tx.orgId} and relay_id = ${relayId} and gone_at is null and not (ref = any(${refs}::text[])) returning id`
   return { changed: rows.length + dropped.length + gone.length > 0, closed: [...rows.flatMap((r) => (r.closedId ? [r.closedId] : [])), ...gone.map((g) => g.id)] }
@@ -50,6 +54,10 @@ export interface SystemFor {
   name: string
   hosts: string[]
   port: number
+  /** The relay signs in there by itself, and answers with a certificate of its own authority. */
+  signsIn: boolean
+  /** What it is now (`digestOf`). */
+  digest: string
   isOpen: boolean
   relayId: string
   relayName: string
@@ -60,19 +68,43 @@ export interface SystemFor {
   lastSeenAt: Date | null
 }
 
-/** Whether `s` is open for the workspace: somebody opened it as it is now, for all, for this one, or for a repository that it works in. */
+/**
+ * Whether `s` is open for the workspace: somebody opened it as it is now, for all, for this one, or for a repository that it works in. Several
+ * connections can list one repository, so it is known by its address.
+ */
 const isOpenFor = (tx: OrgTx, workspace: SqlFragment): SqlFragment => tx.fragment`(s.gone_at is null and s.open_for <> 'nobody' and s.opened_as = s.digest and (s.open_for = 'all' or exists (
   select 1 from relay_system_openings o where o.org_id = s.org_id and o.system_id = s.id and (o.workspace_id = ${workspace} or exists (
-    select 1 from workspace_repositories wr join repositories re on re.id = wr.repository_id and re.removed_at is null
-    where wr.org_id = o.org_id and wr.workspace_id = ${workspace} and wr.repository_id = o.repository_id and not wr.reading)))))`
+    select 1 from repositories ro join repositories re on re.org_id = ro.org_id and re.removed_at is null and re.clone_url = ro.clone_url
+      join workspace_repositories wr on wr.org_id = re.org_id and wr.repository_id = re.id
+    where ro.org_id = o.org_id and ro.id = o.repository_id and ro.removed_at is null and wr.workspace_id = ${workspace} and not wr.reading)))))`
+
+/** `d` is a database that a chat can ask (WIS-4). Whoever connected it chose the system as it was then, and it is open for this database as long as it is that one. */
+const isOpenForDatabase = (tx: OrgTx): SqlFragment => tx.fragment`(s.gone_at is null and s.id = d.relay_system_id and s.digest = d.relay_digest and not d.is_paused)`
+
+const columnsFor = (tx: OrgTx): SqlFragment => tx.fragment`
+  s.id, s.ref, s.kind, s.name, s.hosts, s.port, s.signs_in as "signsIn", s.digest,
+  r.id as "relayId", c.name as "relayName", c.id as "relayConnectionId", r.systems_authority as authority, r.public_key as "publicKey", r.version, r.last_seen_at as "lastSeenAt"`
+const withRelays = (tx: OrgTx): SqlFragment => tx.fragment`
+  relay_systems s join relays r on r.org_id = s.org_id and r.id = s.relay_id join knowledge_connections c on c.org_id = r.org_id and c.id = r.connection_id`
 
 /** What all relays of the organisation offer, and what of it is open for this workspace. The relay that was added first comes first. */
 export const systemsFor = (tx: OrgTx, workspaceId: string): Promise<SystemFor[]> =>
   tx.named('systems.for_workspace')<SystemFor>`
-    select s.id, s.ref, s.kind, s.name, s.hosts, s.port, ${isOpenFor(tx, tx.fragment`${workspaceId}::uuid`)} as "isOpen",
-      r.id as "relayId", c.name as "relayName", c.id as "relayConnectionId", r.systems_authority as authority, r.public_key as "publicKey", r.version, r.last_seen_at as "lastSeenAt"
-    from relay_systems s join relays r on r.org_id = s.org_id and r.id = s.relay_id join knowledge_connections c on c.org_id = r.org_id and c.id = r.connection_id
+    select ${columnsFor(tx)}, ${isOpenFor(tx, tx.fragment`${workspaceId}::uuid`)} as "isOpen" from ${withRelays(tx)}
     where s.org_id = ${tx.orgId} and s.gone_at is null order by r.created_at, r.id, s.place`
+
+/** The one that the database is behind, as it is now. Null: its relay does not offer it any more. */
+export async function systemOfDatabase(tx: OrgTx, dataConnectionId: string): Promise<SystemFor | null> {
+  const [row] = await tx.named('systems.for_database')<SystemFor>`
+    select ${columnsFor(tx)}, ${isOpenForDatabase(tx)} as "isOpen" from ${withRelays(tx)} join data_connections d on d.org_id = s.org_id and d.relay_system_id = s.id
+    where s.org_id = ${tx.orgId} and d.id = ${dataConnectionId} and s.gone_at is null`
+  return row ? { ...row } : null
+}
+/** One that a relay offers now, for whoever connects a database. */
+export async function systemOffered(tx: OrgTx, systemId: string): Promise<SystemFor | null> {
+  const [row] = await tx.named('systems.offered_one')<SystemFor>`select ${columnsFor(tx)}, true as "isOpen" from ${withRelays(tx)} where s.org_id = ${tx.orgId} and s.id = ${systemId} and s.gone_at is null`
+  return row ? { ...row } : null
+}
 
 /** Up to two people who can open a system; null: it is somebody's own space. */
 export async function whoOpens(tx: OrgTx): Promise<string[] | null> {
@@ -80,31 +112,51 @@ export async function whoOpens(tx: OrgTx): Promise<string[] | null> {
   if (org?.personal) return null
   const rows = await tx.named('systems.who_opens')<{ name: string }>`
     select u.display_name as name from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and m.role in ('owner', 'admin') and u.deleted_at is null and u.display_name is not null order by m.role, m.created_at, m.user_id limit 2`
+    where m.org_id = ${tx.orgId} and ${memberMay(tx, 'org.update')} and u.deleted_at is null and u.display_name is not null order by ${isOwnerRow(tx)} desc, m.created_at, m.user_id limit 2`
   return rows.map((r) => oneLine(r.name, 100)).filter(Boolean)
 }
 
 // ── connections ──────────────────────────────────────────────────────────────
 
+/** The runner that opened a line: what its credential says. */
+export interface Runner {
+  orgId: string
+  workspaceId: string
+  runnerInstanceId: string
+}
+/** This service itself, which asks a database for the chats (WIS-4). */
+export interface AskedDatabase {
+  orgId: string
+  dataConnectionId: string
+}
+/** Who has the program's end of a connection. */
+export type Program = Runner | AskedDatabase
+export const isDatabase = (program: Program): program is AskedDatabase => 'dataConnectionId' in program
+/** Whose connections are counted together. */
+export const ofProgram = (program: Program): string => (isDatabase(program) ? program.dataConnectionId : program.workspaceId)
+const idsOf = (program: Program) => (isDatabase(program) ? { workspaceId: null, runnerInstanceId: null, dataConnectionId: program.dataConnectionId } : { workspaceId: program.workspaceId, runnerInstanceId: program.runnerInstanceId, dataConnectionId: null })
+
 export interface NewTunnel {
   id: string
   relayId: string
   systemId: string
-  workspaceId: string
-  runnerInstanceId: string
+  program: Program
   person: string | null
   at: Date
 }
 export async function insertTunnel(tx: OrgTx, t: NewTunnel): Promise<void> {
+  const { workspaceId, runnerInstanceId, dataConnectionId } = idsOf(t.program)
   await tx.named('systems.tunnel')`
-    insert into relay_tunnels (id, org_id, relay_id, system_id, workspace_id, runner_instance_id, person, opened_at, seen_at)
-    values (${t.id}, ${tx.orgId}, ${t.relayId}, ${t.systemId}, ${t.workspaceId}, ${t.runnerInstanceId}, ${t.person}, ${t.at}, ${t.at})`
+    insert into relay_tunnels (id, org_id, relay_id, system_id, workspace_id, runner_instance_id, data_connection_id, person, opened_at, seen_at)
+    values (${t.id}, ${tx.orgId}, ${t.relayId}, ${t.systemId}, ${workspaceId}, ${runnerInstanceId}, ${dataConnectionId}, ${t.person}, ${t.at}, ${t.at})`
 }
 
-/** The connections of the workspace now, counted while no other one of it is being opened. */
-export async function countTunnels(tx: OrgTx, workspaceId: string, now: number): Promise<number> {
-  await tx.named('systems.count_lock')`select pg_advisory_xact_lock(hashtextextended(${`relay_tunnels ${workspaceId}`}, 0))`
-  const [row] = await tx.named('systems.count')<{ n: number }>`select count(*)::int as n from relay_tunnels where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and seen_at > ${new Date(now - SYSTEM_LIMITS.staleMs)}`
+/** The connections of the workspace or of the database now, counted while no other one of it is being opened. */
+export async function countTunnels(tx: OrgTx, program: Program, now: number): Promise<number> {
+  const id = ofProgram(program)
+  await tx.named('systems.count_lock')`select pg_advisory_xact_lock(hashtextextended(${`relay_tunnels ${id}`}, 0))`
+  const mine = isDatabase(program) ? tx.fragment`data_connection_id = ${id}` : tx.fragment`workspace_id = ${id}`
+  const [row] = await tx.named('systems.count')<{ n: number }>`select count(*)::int as n from relay_tunnels where org_id = ${tx.orgId} and ${mine} and seen_at > ${new Date(now - SYSTEM_LIMITS.staleMs)}`
   return row?.n ?? 0
 }
 
@@ -119,10 +171,17 @@ export const keepTunnels = (tx: OrgTx, ids: readonly string[], at: Date): Promis
       and i.org_id = t.org_id and i.id = t.runner_instance_id and i.stopped_at is null and ${isOpenFor(tx, tx.fragment`t.workspace_id`)} and (t.person is null or ${hasAccess(tx, tx.fragment`t.person`, tx.fragment`t.workspace_id`)})
     returning t.id`
 
+/** The same for those to databases that chats ask: the system is still the one that somebody chose for it. */
+export const keepDatabaseTunnels = (tx: OrgTx, ids: readonly string[], at: Date): Promise<{ id: string }[]> =>
+  tx.named('systems.keep_databases')<{ id: string }>`
+    update relay_tunnels t set seen_at = ${at} from relay_systems s, data_connections d
+    where t.org_id = ${tx.orgId} and t.id = any(${textArray(ids)}::uuid[]) and s.org_id = t.org_id and s.id = t.system_id and d.org_id = t.org_id and d.id = t.data_connection_id and ${isOpenForDatabase(tx)}
+    returning t.id`
+
 /** The person may work in the workspace: an agent's workspace has no list of people, and there it is any member. */
 const hasAccess = (tx: OrgTx, person: SqlFragment, workspace: SqlFragment): SqlFragment => tx.fragment`exists (
   select 1 from memberships m join workspaces pw on pw.org_id = m.org_id and pw.id = ${workspace} left join workspace_access a on a.workspace_id = pw.id and a.user_id = m.user_id
-  where m.org_id = ${tx.orgId} and m.user_id = ${person} and (pw.kind <> 'interactive' or a.role = 'owner' or (a.role = 'editor' and m.role <> 'viewer')))`
+  where m.org_id = ${tx.orgId} and m.user_id = ${person} and (pw.kind <> 'interactive' or ${worksInWorkspaceRow(tx)}))`
 
 export interface PersonAt {
   name: string | null
@@ -150,8 +209,9 @@ export interface UsedBy {
   systemId: string
   systemName: string
   relayName: string
-  workspaceId: string
-  workspaceName: string
+  program: Program
+  /** Of the workspace, or of the connection to the database. */
+  programName: string
   person: string | null
 }
 export interface Used {
@@ -165,7 +225,7 @@ export const NOTHING_USED: Used = { connections: 0, requests: 0, refused: 0, byt
 
 /** The same for each process, so that what they count goes into the same row. */
 function useId(orgId: string, by: UsedBy, hour: Date): string {
-  const hex = createHash('sha256').update(JSON.stringify([orgId, by.systemId, by.workspaceId, by.person, hour.getTime()])).digest('hex')
+  const hex = createHash('sha256').update(JSON.stringify([orgId, by.systemId, ofProgram(by.program), by.person, hour.getTime()])).digest('hex')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
@@ -173,9 +233,10 @@ export async function addUse(tx: OrgTx, by: UsedBy, used: Partial<Used>, at: Dat
   const hour = new Date(Math.floor(at.getTime() / 3_600_000) * 3_600_000)
   const u = { ...NOTHING_USED, ...used }
   const short = (name: string) => name.slice(0, 200)
+  const { workspaceId, dataConnectionId } = idsOf(by.program)
   await tx.named('systems.used')`
-    insert into relay_system_uses as u (id, org_id, system_id, system_name, relay_name, workspace_id, workspace_name, person, hour, connections, requests, refused, bytes_up, bytes_down, first_at, last_at)
-    values (${useId(tx.orgId, by, hour)}, ${tx.orgId}, ${by.systemId}, ${short(by.systemName)}, ${short(by.relayName)}, ${by.workspaceId}, ${short(by.workspaceName)}, ${by.person}, ${hour}, ${u.connections}, ${u.requests}, ${u.refused}, ${u.bytesUp}, ${u.bytesDown}, ${at}, ${at})
+    insert into relay_system_uses as u (id, org_id, system_id, system_name, relay_name, workspace_id, data_connection_id, workspace_name, person, hour, connections, requests, refused, bytes_up, bytes_down, first_at, last_at)
+    values (${useId(tx.orgId, by, hour)}, ${tx.orgId}, ${by.systemId}, ${short(by.systemName)}, ${short(by.relayName)}, ${workspaceId}, ${dataConnectionId}, ${short(by.programName)}, ${by.person}, ${hour}, ${u.connections}, ${u.requests}, ${u.refused}, ${u.bytesUp}, ${u.bytesDown}, ${at}, ${at})
     on conflict (org_id, id) do update set connections = u.connections + excluded.connections, requests = u.requests + excluded.requests, refused = u.refused + excluded.refused,
       bytes_up = u.bytes_up + excluded.bytes_up, bytes_down = u.bytes_down + excluded.bytes_down, last_at = greatest(u.last_at, excluded.last_at)`
 }
@@ -185,15 +246,18 @@ export interface UseRow extends Used {
   hour: Date
   firstAt: Date
   lastAt: Date
-  workspaceId: string
-  workspaceName: string
+  /** One of the two. */
+  workspaceId: string | null
+  dataConnectionId: string | null
+  /** Of that one. */
+  programName: string
   person: string | null
   personName: string | null
 }
 /** The newest first. */
 export const usesOf = (tx: OrgTx, systemId: string, limit: number, before: { hour: Date; id: string } | null): Promise<UseRow[]> =>
   tx.named('systems.uses')<UseRow>`
-    select u.id, u.hour, u.first_at as "firstAt", u.last_at as "lastAt", u.workspace_id as "workspaceId", u.workspace_name as "workspaceName", u.person, p.display_name as "personName",
+    select u.id, u.hour, u.first_at as "firstAt", u.last_at as "lastAt", u.workspace_id as "workspaceId", u.data_connection_id as "dataConnectionId", u.workspace_name as "programName", u.person, p.display_name as "personName",
       u.connections::float8 as connections, u.requests::float8 as requests, u.refused::float8 as refused, u.bytes_up::float8 as "bytesUp", u.bytes_down::float8 as "bytesDown"
     from relay_system_uses u left join users p on p.id = u.person
     where u.org_id = ${tx.orgId} and u.system_id = ${systemId} ${before ? tx.fragment`and (u.hour, u.id) < (${before.hour}, ${before.id}::uuid)` : tx.fragment``}
@@ -225,6 +289,8 @@ export interface SystemRow {
   version: number
   workspaces: { id: string; name: string }[]
   repositories: { id: string; name: string }[]
+  /** Those that chats ask through it. */
+  databases: { id: string; name: string }[]
   connections: number
   requests: number
   bytes: number
@@ -237,6 +303,8 @@ const systemColumns = (tx: OrgTx, since: Date): SqlFragment => tx.fragment`s.id,
     where o.org_id = s.org_id and o.system_id = s.id and w.state <> 'deleted'), '[]') as workspaces,
   coalesce((select jsonb_agg(jsonb_build_object('id', re.id, 'name', re.full_name) order by re.full_name, re.id) from relay_system_openings o join repositories re on re.org_id = o.org_id and re.id = o.repository_id
     where o.org_id = s.org_id and o.system_id = s.id and re.removed_at is null), '[]') as repositories,
+  coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name) order by lower(d.name), d.id) from data_connections d
+    where d.org_id = s.org_id and d.relay_system_id = s.id), '[]') as databases,
   used.connections, used.requests, used.bytes
   from relay_systems s join relays r on r.org_id = s.org_id and r.id = s.relay_id left join users ou on ou.id = s.opened_by
   left join lateral (select coalesce(sum(u.connections), 0)::float8 as connections, coalesce(sum(u.requests), 0)::float8 as requests, coalesce(sum(u.bytes_up + u.bytes_down), 0)::float8 as bytes
@@ -317,6 +385,7 @@ export function systemJson(s: SystemRow, isTaken: (host: string) => boolean): Ne
     signsIn: s.signsIn,
     problem: s.isGone ? 'gone' : s.hosts.some(isTaken) ? 'name_taken' : s.problem,
     access: { openFor: s.openFor, workspaces: s.workspaces, repositories: s.repositories, changed: s.isChanged, by, at: s.openedAt?.toISOString() ?? null },
+    databases: s.databases,
     used: { connections: Number(s.connections), requests: Number(s.requests), bytes: Number(s.bytes) },
     version: Number(s.version),
   }

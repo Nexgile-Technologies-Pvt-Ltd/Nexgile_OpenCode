@@ -10,7 +10,7 @@
  * It goes with its disk as soon as the try is over: what is worth keeping was copied before.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ResourceClassName } from '@nexgile/platform-client'
+import type { PlainResourceClassName } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { lockMembership } from './access.ts'
 import { type AgentWorkspaceDeps, firstOwner, retire } from './agent-workspace.ts'
@@ -22,21 +22,22 @@ export const BUILD_MACHINE_ACTOR = { type: 'system' as const, id: 'environments'
 /** The runner says that it works while it builds; this ends a machine that nobody asks for any more. */
 const IDLE_STOP_MINUTES = 15
 
-export type BuildMachineDeps = Pick<AgentWorkspaceDeps, 'config' | 'quota' | 'auditSink' | 'now' | 'line' | 'capacityRejected'> & { provider: string }
+export type BuildMachineDeps = Pick<AgentWorkspaceDeps, 'config' | 'quota' | 'auditSink' | 'now' | 'line' | 'machines' | 'capacityRejected'> & { provider: string }
 
 export interface BuildMachine {
   name: string
-  resourceClass: ResourceClassName
+  resourceClass: PlainResourceClassName
   timeZone: string
   repositoryIds: readonly string[]
 }
 
-/** Null while there is no place. Throws 402 at a limit that no waiting changes. Call `kick` after the commit. */
+/** Null while there is no place. Throws 402 at a limit that no waiting changes, and 409 when a rule keeps a repository out of our cloud (MCH-10), where every build lies. Call `kick` after the commit. */
 export async function createBuildMachine(deps: BuildMachineDeps, tx: OrgTx, machine: BuildMachine): Promise<string | null> {
   const ownerUserId = await firstOwner(tx)
   // Removed at this moment: the next look finds the owner who is there then
   if (!(await lockMembership(tx, ownerUserId))) return null
   await lockOrgLimits(tx)
+  await deps.machines?.mayRepositoriesLieInCloud(tx, machine.repositoryIds)
   await deps.quota.beforeLine(tx, { resourceClass: machine.resourceClass })
   if (deps.line.isOn(tx.orgId) ? !(await deps.line.hasRoom(tx)) : !(await deps.quota.mayRun(tx, null))) return null
   const max = await deps.quota.runningMax(tx)

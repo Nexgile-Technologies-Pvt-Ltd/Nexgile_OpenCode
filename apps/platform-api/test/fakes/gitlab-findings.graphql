@@ -1,0 +1,362 @@
+# What gitlab.com/api/graphql says of the vulnerability report (SCN-3), taken from its own answer to an introspection of 31 December 2026: these types with the fields
+# and arguments named here, word for word. https://docs.gitlab.com/api/graphql/reference/
+
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar ClustersAgentID
+scalar ClustersClusterID
+scalar Date
+scalar SecurityProjectTrackedContextID
+scalar Time
+scalar VulnerabilitiesScannerID
+scalar VulnerabilityID
+
+type Query {
+  project(fullPath: ID!): Project
+  vulnerability(id: VulnerabilityID!): Vulnerability
+}
+
+type Project {
+  id: ID!
+  fullPath: ID!
+  vulnerabilities(projectId: [ID!], reportType: [VulnerabilityReportType!], severity: [VulnerabilitySeverity!], state: [VulnerabilityState!], owaspTopTen: [VulnerabilityOwaspTop10!], owaspTopTen2021: [VulnerabilityOwasp2021Top10!], owaspTopTen2025: [VulnerabilityOwasp2025Top10!], identifierName: String, scanner: [String!], scannerId: [VulnerabilitiesScannerID!], sort: VulnerabilitySort, hasResolution: Boolean, hasAiResolution: Boolean, hasIssues: Boolean, hasMergeRequest: Boolean, image: [String!], clusterId: [ClustersClusterID!], clusterAgentId: [ClustersAgentID!], dismissalReason: [VulnerabilityDismissalReason!], hasRemediations: Boolean, reachability: ReachabilityType, validityCheck: [VulnerabilityFindingTokenStatusState!], policyViolations: [PolicyViolations!], policyAutoDismissed: Boolean, falsePositive: Boolean, malware: Boolean, dueDateAfter: Date, dueDateBefore: Date, dueDateWildcard: VulnerabilityDueDateWildcardId, detectedAfter: Date, detectedBefore: Date, trackedRefIds: [SecurityProjectTrackedContextID!], trackedRefsScope: SecurityTrackedRefScope, securityBoundary: [VulnerabilitySecurityBoundaryFilter!], authentication: [VulnerabilityAuthenticationFilter!], authorization: [VulnerabilityAuthorizationFilter!], sensitiveData: [VulnerabilitySensitiveDataFilter!], after: String, before: String, first: Int, last: Int): VulnerabilityConnection
+  pipelines(status: PipelineStatusEnum, scope: PipelineScopeEnum, ref: String, refType: RefType, sha: String, source: String, ids: [ID!], updatedAfter: Time, updatedBefore: Time, username: String, name: String, after: String, before: String, first: Int, last: Int): PipelineConnection
+}
+
+type VulnerabilityConnection {
+  nodes: [Vulnerability]
+  pageInfo: PageInfo!
+}
+
+type PipelineConnection {
+  nodes: [Pipeline]
+  pageInfo: PageInfo!
+  count(limit: Int): Int!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
+type Pipeline {
+  id: ID!
+  iid: String!
+  status: PipelineStatusEnum!
+  createdAt: Time!
+  ref: String
+  sha(format: ShaFormat): String
+}
+
+type Vulnerability {
+  id: ID!
+  title: String
+  description: String
+  severity: VulnerabilitySeverity
+  state: VulnerabilityState
+  reportType: VulnerabilityReportType
+  webUrl: String
+  solution: String
+  dismissalReason: VulnerabilityDismissalReason
+  stateComment: String
+  reachability: ReachabilityType
+  identifiers: [VulnerabilityIdentifier!]!
+  location: VulnerabilityLocation
+  resolvedOnDefaultBranch: Boolean!
+  hasRemediations: Boolean
+  detectedAt: Time!
+  dismissedAt: Time
+}
+
+type VulnerabilityIdentifier {
+  externalId: String
+  externalType: String
+  name: String
+  url: String
+}
+
+union VulnerabilityLocation = VulnerabilityLocationContainerScanning | VulnerabilityLocationDependencyScanning | VulnerabilityLocationSast | VulnerabilityLocationSecretDetection
+
+type VulnerabilityLocationSast {
+  blobPath: String
+  endLine: String
+  file: String
+  startLine: String
+  vulnerableClass: String
+  vulnerableMethod: String
+}
+
+type VulnerabilityLocationSecretDetection {
+  blobPath: String
+  endLine: String
+  file: String
+  startLine: String
+  vulnerableClass: String
+  vulnerableMethod: String
+}
+
+type VulnerabilityLocationDependencyScanning {
+  file: String
+  dependency: VulnerableDependency
+  blobPath: String
+}
+
+type VulnerabilityLocationContainerScanning {
+  image: String
+  operatingSystem: String
+  dependency: VulnerableDependency
+}
+
+type VulnerableDependency {
+  package: VulnerablePackage
+  version: String
+}
+
+type VulnerablePackage {
+  name: String
+}
+
+type Mutation {
+  vulnerabilityDismiss(input: VulnerabilityDismissInput!): VulnerabilityDismissPayload
+  vulnerabilityRevertToDetected(input: VulnerabilityRevertToDetectedInput!): VulnerabilityRevertToDetectedPayload
+  vulnerabilityConfirm(input: VulnerabilityConfirmInput!): VulnerabilityConfirmPayload
+  vulnerabilityResolve(input: VulnerabilityResolveInput!): VulnerabilityResolvePayload
+}
+
+type VulnerabilityDismissPayload {
+  clientMutationId: String
+  errors: [String!]!
+  vulnerability: Vulnerability
+}
+
+input VulnerabilityDismissInput {
+  clientMutationId: String
+  comment: String
+  id: VulnerabilityID!
+  dismissalReason: VulnerabilityDismissalReason
+}
+
+type VulnerabilityRevertToDetectedPayload {
+  clientMutationId: String
+  errors: [String!]!
+  vulnerability: Vulnerability
+}
+
+input VulnerabilityRevertToDetectedInput {
+  clientMutationId: String
+  comment: String
+  id: VulnerabilityID!
+}
+
+type VulnerabilityConfirmPayload {
+  clientMutationId: String
+  errors: [String!]!
+  vulnerability: Vulnerability
+}
+
+input VulnerabilityConfirmInput {
+  clientMutationId: String
+  comment: String
+  id: VulnerabilityID!
+}
+
+type VulnerabilityResolvePayload {
+  clientMutationId: String
+  errors: [String!]!
+  vulnerability: Vulnerability
+}
+
+input VulnerabilityResolveInput {
+  clientMutationId: String
+  comment: String
+  id: VulnerabilityID!
+}
+
+enum PipelineScopeEnum {
+  RUNNING
+  PENDING
+  FINISHED
+  BRANCHES
+  TAGS
+}
+
+enum PipelineStatusEnum {
+  CREATED
+  WAITING_FOR_RESOURCE
+  PREPARING
+  WAITING_FOR_CALLBACK
+  PENDING
+  RUNNING
+  FAILED
+  SUCCESS
+  CANCELING
+  CANCELED
+  SKIPPED
+  MANUAL
+  SCHEDULED
+}
+
+enum PolicyViolations {
+  DISMISSED_IN_MR
+}
+
+enum ReachabilityType {
+  UNKNOWN
+  IN_USE
+  NOT_FOUND
+}
+
+enum RefType {
+  HEADS
+  TAGS
+}
+
+enum SecurityTrackedRefScope {
+  DEFAULT_BRANCHES
+  ALL_REFS
+}
+
+enum ShaFormat {
+  SHORT
+  LONG
+}
+
+enum VulnerabilityAuthenticationFilter {
+  REQUIRED
+  NOT_REQUIRED
+  UNKNOWN
+}
+
+enum VulnerabilityAuthorizationFilter {
+  ELEVATED
+  STANDARD
+  UNKNOWN
+}
+
+enum VulnerabilityDismissalReason {
+  ACCEPTABLE_RISK
+  FALSE_POSITIVE
+  MITIGATING_CONTROL
+  USED_IN_TESTS
+  NOT_APPLICABLE
+}
+
+enum VulnerabilityDueDateWildcardId {
+  NONE
+  ANY
+}
+
+enum VulnerabilityFindingTokenStatusState {
+  UNKNOWN
+  ACTIVE
+  INACTIVE
+}
+
+enum VulnerabilityOwasp2021Top10 {
+  A1_2021
+  A01_2021
+  A2_2021
+  A02_2021
+  A3_2021
+  A03_2021
+  A4_2021
+  A04_2021
+  A5_2021
+  A05_2021
+  A6_2021
+  A06_2021
+  A7_2021
+  A07_2021
+  A8_2021
+  A08_2021
+  A9_2021
+  A09_2021
+  A10_2021
+  NONE
+}
+
+enum VulnerabilityOwasp2025Top10 {
+  A01_2025
+  A02_2025
+  A03_2025
+  A04_2025
+  A05_2025
+  A06_2025
+  A07_2025
+  A08_2025
+  A09_2025
+  A10_2025
+  NONE
+}
+
+enum VulnerabilityOwaspTop10 {
+  A1_2017
+  A2_2017
+  A3_2017
+  A4_2017
+  A5_2017
+  A6_2017
+  A7_2017
+  A8_2017
+  A9_2017
+  A10_2017
+  NONE
+}
+
+enum VulnerabilityReportType {
+  SAST
+  DEPENDENCY_SCANNING
+  CONTAINER_SCANNING
+  DAST
+  SECRET_DETECTION
+  COVERAGE_FUZZING
+  API_FUZZING
+  CLUSTER_IMAGE_SCANNING
+  CONTAINER_SCANNING_FOR_REGISTRY
+  SARIF
+  GENERIC
+}
+
+enum VulnerabilitySecurityBoundaryFilter {
+  NETWORK_ACCESS
+  USER_INPUT
+  PARTNER_BOUNDARY
+  TRUSTED_SERVICE
+  INTERNAL_ONLY
+  ISOLATED
+  UNKNOWN
+}
+
+enum VulnerabilitySensitiveDataFilter {
+  SENSITIVE
+  NOT_SENSITIVE
+  UNKNOWN
+}
+
+enum VulnerabilitySeverity {
+  INFO
+  UNKNOWN
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum VulnerabilitySort {
+  severity_desc
+  severity_asc
+  detected_desc
+  detected_asc
+}
+
+enum VulnerabilityState {
+  CONFIRMED
+  DETECTED
+  DISMISSED
+  RESOLVED
+}

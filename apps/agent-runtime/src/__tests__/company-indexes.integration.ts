@@ -56,7 +56,7 @@ async function fill(name: string, parts: readonly Help[], size = 384): Promise<v
 
 /** With the switch `outside_index`, or without it. */
 const startWith = (isOn = true): Promise<Program> =>
-  t.start({ fetch: undefined, search: { models } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+  t.start({ fetch: undefined, search: { models } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n'), isOn ? undefined : ['outside_index']))
 
 beforeAll(async () => {
   store = await startQdrant({ key: KEY })
@@ -365,6 +365,25 @@ test('another index, another field for the rights, and opening it to all wait fo
   await until('everybody finds everything', async () => texts(await search('nils', base, 'What are our prices?')).includes(HELP[5]!.content))
   // while it is open to all, another index would open that one, too
   expect(await save(base, { ...opened, index: 'help-v1' }, null)).toMatchObject({ status: 200, state: 'waits' })
+})
+
+test('that the store is there for tests is a setting of its own: taken back at once, and given to one for real work only by two', async () => {
+  const { base, name } = await connected()
+  const saves = async (isForTests?: boolean) => api('ada', 'PUT', `/knowledge-bases/${base}/index`, { settings: settings(), secret: null, reason: 'For the check of everything', replaces: (await page(base)).now.change, ...(isForTests !== undefined && { test: isForTests }) })
+  expect((await page(base)).now.test).toBe(false)
+  // a check could make an index of its own there, which it could not before
+  expect(await saves(true)).toMatchObject({ status: 200, state: 'waits' })
+  expect((await page(base)).now.test).toBe(false)
+  expect(await agree(name)).toMatchObject({ state: 'changed' })
+  expect((await page(base)).now.test).toBe(true)
+  expect(await saves(false)).toMatchObject({ status: 200, state: 'changed' })
+  expect((await page(base)).now.test).toBe(false)
+  // one that is new has nobody who relies on it
+  const other = await newBase()
+  expect(await api('ada', 'PUT', `/knowledge-bases/${other}/index`, { settings: settings(), secret: { key: KEY }, reason: 'A store for tests', replaces: null, test: true })).toMatchObject({ status: 200 })
+  const { connection, now } = await page(other)
+  if (now === null) await agree(connection)
+  expect((await page(other)).now.test).toBe(true)
 })
 
 test('a connection that somebody holds back is not asked, neither by a search nor by a test', async () => {

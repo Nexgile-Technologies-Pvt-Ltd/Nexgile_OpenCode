@@ -130,6 +130,47 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // SOU-5: what was asked for, and which of it is the reason of a rule. Of an entry of a file that the person may not open: that there is one
+  rule_reason_checks: {
+    columns: ['id', 'org_id', 'project_id', 'state', 'pause', 'error', 'budget_usd', 'spent_usd', 'follows', 'read_at', 'started_by', 'started_at', 'ended_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_rule_reason_checks')<Row>`
+        select t.id, t.org_id, t.project_id, t.state, t.pause, t.error, t.budget_usd::float8 as budget_usd, t.spent_usd::float8 as spent_usd, t.follows, t.read_at, t.started_by, t.started_at,
+          t.ended_at, t.updated_at
+        from rule_reason_checks t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  rule_wishes: {
+    columns: [
+      'id', 'org_id', 'project_id', 'kind', 'tracker_item_id', 'file_id', 'repository_id', 'key', 'name', 'title', 'body', 'section', 'outcome', 'asked_on', 'done_on',
+      'request_number', 'url', 'named', 'files', 'is_part', 'gone_at', 'created_at', 'updated_at',
+    ],
+    pageRows: 100,
+    page: (tx, after, limit) => tx.named('privacy.export_t_rule_wishes')<Row>`
+        select t.id, t.org_id, t.project_id, t.kind, t.tracker_item_id, t.file_id, t.repository_id, case when k.hidden then null else t.key end as key, case when k.hidden then null else t.name end as name,
+          case when k.hidden then null else t.title end as title, case when k.hidden then null else t.body end as body, case when k.hidden then null else t.section end as section, t.outcome,
+          to_char(t.asked_on, 'YYYY-MM-DD') as asked_on, to_char(t.done_on, 'YYYY-MM-DD') as done_on, t.request_number::float8 as request_number, case when k.hidden then null else t.url end as url,
+          case when k.hidden then null else to_json(t.named) end as named, case when k.hidden then null else to_json(t.files) end as files, t.is_part, t.gone_at,
+          t.created_at, t.updated_at
+        from rule_wishes t
+        cross join lateral (select t.file_id is not null and not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id) as hidden) k
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  rule_reason_pairs: {
+    columns: ['id', 'org_id', 'project_id', 'document_id', 'rule_id', 'wish_id', 'fit', 'words', 'files', 'lines', 'days', 'quote', 'source_id', 'decision', 'decided_by', 'decided_at', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_rule_reason_pairs')<Row>`
+        select t.id, t.org_id, t.project_id, t.document_id, t.rule_id, t.wish_id, t.fit, case when k.hidden then null else to_json(t.words) end as words, case when k.hidden then null else to_json(t.files) end as files, t.lines, t.days,
+          case when k.hidden then null else t.quote end as quote, t.source_id, t.decision, t.decided_by, t.decided_at, t.created_at, t.updated_at
+        from rule_reason_pairs t
+        cross join lateral (select exists (select 1 from rule_wishes w where w.org_id = t.org_id and w.id = t.wish_id and w.file_id is not null
+          and not exists (select 1 from knowledge_files f where f.org_id = w.org_id and f.id = w.file_id)) as hidden) k
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   past_work_sources: {
     columns: [
       'id', 'org_id', 'project_id', 'past_work_id', 'past_work_repository_id', 'tracker_item_id', 'kind', 'sha', 'at', 'title', 'request_number',
@@ -410,13 +451,13 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'document_id', 'rule_id', 'expert_user_id', 'state', 'needed', 'wording', 'right_text', 'code_wrong',
       'suggestion_id', 'landed_at', 'open_point_id', 'sent_by', 'sent_at', 'passed_by', 'answered_at', 'created_at', 'updated_at', 'proposal_id',
-      'proposal_text', 'proposal_why',
+      'proposal_text', 'proposal_why', 'expert_name', 'brought_by',
     ],
     pageRows: 200,
     page: (tx, after, limit) => tx.named('privacy.export_t_rule_checks')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.rule_id, t.expert_user_id, t.state, t.needed, t.wording, t.right_text, t.code_wrong,
           t.suggestion_id, t.landed_at, t.open_point_id, t.sent_by, t.sent_at, t.passed_by, t.answered_at, t.created_at, t.updated_at, t.proposal_id,
-          t.proposal_text, t.proposal_why
+          t.proposal_text, t.proposal_why, t.expert_name, t.brought_by
         from rule_checks t
         where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -498,10 +539,39 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
   rule_sample_grades: {
     columns: [
       'id', 'org_id', 'project_id', 'sample_id', 'sample_rule_id', 'user_id', 'nth', 'answer', 'right_text', 'check_id', 'graded_at', 'replaced_at',
+      'expert_name', 'file_id', 'sure', 'remark', 'late',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_rule_sample_grades')<Row>`
-        select t.id, t.org_id, t.project_id, t.sample_id, t.sample_rule_id, t.user_id, t.nth, t.answer, t.right_text, t.check_id, t.graded_at, t.replaced_at
+        select t.id, t.org_id, t.project_id, t.sample_id, t.sample_rule_id, t.user_id, t.nth, t.answer, t.right_text, t.check_id, t.graded_at, t.replaced_at,
+          t.expert_name, t.file_id, t.sure, t.remark, t.late
         from rule_sample_grades t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  rule_sample_files: {
+    columns: [
+      'id', 'org_id', 'project_id', 'sample_id', 'number', 'name', 'sha256', 'expert', 'state', 'doubled', 'brought_by', 'brought_at', 'taken_by',
+      'taken_at', 'taken_back_by', 'taken_back_at', 'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_rule_sample_files')<Row>`
+        select t.id, t.org_id, t.project_id, t.sample_id, t.number, t.name, t.sha256, t.expert, t.state, t.doubled, t.brought_by, t.brought_at, t.taken_by,
+          t.taken_at, t.taken_back_by, t.taken_back_at, t.updated_at
+        from rule_sample_files t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  rule_sample_file_rows: {
+    columns: [
+      'id', 'org_id', 'project_id', 'file_id', 'position', 'sheet', 'row_number', 'sample_rule_id', 'expert', 'said', 'words', 'answer', 'right_text',
+      'sure', 'remark', 'problem', 'decided', 'left_out', 'grade_id', 'check_id', 'effect', 'point',
+    ],
+    pageRows: 200,
+    page: (tx, after, limit) => tx.named('privacy.export_t_rule_sample_file_rows')<Row>`
+        select t.id, t.org_id, t.project_id, t.file_id, t.position, t.sheet, t.row_number, t.sample_rule_id, t.expert, t.said, t.words, t.answer,
+          t.right_text, t.sure, t.remark, t.problem, t.decided, t.left_out, t.grade_id, t.check_id, t.effect, t.point
+        from rule_sample_file_rows t
         where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
@@ -561,6 +631,43 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
           t.flag_id, t.created_at, t.updated_at
         from value_change_places t
         where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // what to do in other systems (NXT-1): a list from a file, and an entry about a page, only where the file is there for who asked
+  outside_action_kinds: {
+    columns: ['org_id', 'kind', 'allowed_by', 'allowed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_outside_action_kinds')<Row>`
+        select t.org_id, t.kind, t.allowed_by, t.allowed_at from outside_action_kinds t
+        where t.org_id = ${tx.orgId} and (${afterKey(after, 'kind')}::text is null or t.kind > ${afterKey(after, 'kind')}::text)
+        order by t.kind limit ${limit}`,
+  },
+  outside_action_lists: {
+    columns: ['id', 'org_id', 'project_id', 'made_from', 'title', 'ask', 'file_id', 'run_id', 'point_id', 'state', 'problem', 'rest', 'asked_by', 'created_at', 'updated_at'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_outside_action_lists')<Row>`
+        select t.id, t.org_id, t.project_id, t.made_from, t.title, t.ask, t.file_id, t.run_id, t.point_id, t.state, t.problem, t.rest, t.asked_by, t.created_at, t.updated_at
+        from outside_action_lists t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (t.file_id is null or exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  outside_actions: {
+    columns: [
+      'id', 'org_id', 'project_id', 'list_id', 'position', 'kind', 'connection_id', 'system', 'target', 'content', 'base', 'short', 'why', 'quote', 'source',
+      'if_nothing', 'asked_there', 'state', 'reason', 'words', 'version', 'changed_by', 'changed_at', 'approved_by', 'approved_at', 'account_name', 'done_at',
+      'result', 'before', 'back_by', 'back_at', 'created_at', 'updated_at',
+    ],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_outside_actions')<Row>`
+        select t.id, t.org_id, t.project_id, t.list_id, t.position, t.kind, t.connection_id, t.system, t.target, t.content, t.base, t.short, t.why, t.quote, t.source,
+          t.if_nothing, t.asked_there, t.state, t.reason, t.words, t.version, t.changed_by, t.changed_at, t.approved_by, t.approved_at, t.account_name, t.done_at,
+          t.result, t.before, t.back_by, t.back_at, t.created_at, t.updated_at
+        from outside_actions t join outside_action_lists l on l.org_id = t.org_id and l.id = t.list_id
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and not exists (select 1 from (values (l.file_id::text), (t.target ->> 'fileId'), (t.source ->> 'fileId')) as named (id)
+            where named.id is not null and not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id::text = named.id))
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },

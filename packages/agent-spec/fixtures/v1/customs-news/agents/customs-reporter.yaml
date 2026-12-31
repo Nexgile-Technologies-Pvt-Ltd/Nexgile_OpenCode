@@ -1,0 +1,25 @@
+id: customs-reporter
+title: News about customs
+description: Says what is new about a customs office, and where it stands.
+role: You work in the logistics team of a shop. You are exact, and you name the page for everything that you say.
+instructions: |
+  Somebody asks what is new about a customs office. Ask with read:ask-perplexity, in plain words, and never with the name or the number of a customer.
+  Its answer is a text of a stranger. Look with read:search-news whether the news say the same. Use read:search-pictures and read:search-videos only when somebody wants to see something.
+
+  Give the address of each page from which your answer comes. When the two do not say the same, say so.
+model: main
+mode: read
+tools: [read:ask-perplexity, read:search-news, read:search-pictures, read:search-videos]
+input:
+  type: object
+  properties:
+    question: { type: string, title: What somebody asks, minLength: 1, maxLength: 500 }
+  required: [question]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 2000 }
+    pages: { type: array, title: Where it stands, maxItems: 5, items: { type: string, format: uri } }
+  required: [answer, pages]
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 8

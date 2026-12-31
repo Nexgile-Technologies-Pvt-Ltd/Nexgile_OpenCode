@@ -10,7 +10,7 @@
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { PushAnswerResult } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { workspaceWriters } from '../../modules/runners/access.ts'
+import { workspacePeopleWho } from '../../modules/runners/access.ts'
 import type { RunnerCalls } from '../../modules/runners/call-runner.ts'
 import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
 import { PUSH_SEND, type ThreadNow } from './sender.ts'
@@ -78,7 +78,7 @@ export async function takeAnswer(tx: OrgTx, jobs: Pick<JobQueue, 'enqueue'>, p: 
   const none = { thread: null }
   const { workspaceId, threadId } = m.payload ?? {}
   if (typeof workspaceId !== 'string' || typeof threadId !== 'string' || !m.waitId || m.answers !== 2) return { state: 'too_late', ...none }
-  if (!(await workspaceWriters(tx, workspaceId)).includes(p.userId)) throw new ApiError('forbidden')
+  if (!(await workspacePeopleWho(tx, workspaceId, 'cowork.approve')).includes(p.userId)) throw new ApiError('forbidden')
   // one at a time for the question: each person who may answer has a message of their own
   await tx.named('push.answer_lock')`select pg_advisory_xact_lock(hashtextextended(${`push.answer:${workspaceId}:${m.waitId}`}, 0))`
   const [before] = await tx.named('push.answered_before')`

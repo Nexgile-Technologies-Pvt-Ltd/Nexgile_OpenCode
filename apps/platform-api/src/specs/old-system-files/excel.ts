@@ -12,11 +12,27 @@ import { spreadsheetText } from '@nexgile/shared/audit/csv'
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import { STILL } from './words.ts'
 
-export type Cell = string | number | Date | boolean | null
+/** `title`: large letters on one line that may run over the cells beside it; `text` the same in small ones; `free`: for the reader to fill in. */
+export interface StyledCell {
+  text: string
+  as: 'title' | 'line' | 'free'
+}
+export type Cell = string | number | Date | boolean | StyledCell | null
+export interface Column {
+  title: string | null
+  /** In signs. */
+  width: number
+  /** Nobody sees it, and it goes along when the rows are sorted. */
+  isHidden?: boolean
+  /** For the reader to fill in: marked by its colour, also where it is empty. */
+  isFree?: boolean
+  /** What an entry can be, to choose from. None has a comma: Excel takes it for the end of one. `title` and `text`: what it says of any other. */
+  list?: { of: readonly string[]; title: string; text: string }
+}
 export interface Sheet {
   name: string
-  /** `width`: in signs. Without a title the sheet has no head row and no filter: labels and texts. */
-  columns: ReadonlyArray<{ title: string | null; width: number }>
+  /** Without a title the sheet has no head row and no filter: labels and texts. */
+  columns: readonly Column[]
   rows: ReadonlyArray<readonly Cell[]>
 }
 export interface Workbook {
@@ -50,12 +66,13 @@ export function columnName(index: number): string {
   return name
 }
 
-const STYLE = { text: 1, head: 2, time: 3, label: 4 } as const
+const STYLE = { text: 1, head: 2, time: 3, label: 4, free: 5, title: 6, line: 7 } as const
 /** Days since the last one of 1899, as Excel counts them. */
 const serial = (at: Date): number => Math.round((at.getTime() / 86_400_000 + 25_569) * 1e9) / 1e9
 
 function cell(at: string, value: Cell, style: number, goesOn: string): string {
-  if (value === null || value === '') return ''
+  if (value === null || value === '') return style === STYLE.free ? `<c r="${at}" s="${style}"/>` : ''
+  if (typeof value === 'object' && 'as' in value) return cell(at, value.text, STYLE[value.as], goesOn)
   if (typeof value === 'number') return `<c r="${at}" s="${style}"><v>${value}</v></c>`
   if (typeof value === 'boolean') return `<c r="${at}" s="${style}" t="b"><v>${value ? 1 : 0}</v></c>`
   if (value instanceof Date) return `<c r="${at}" s="${STYLE.time}"><v>${serial(value)}</v></c>`
@@ -66,18 +83,22 @@ function sheetXml({ columns, rows }: Pick<Sheet, 'columns' | 'rows'>, goesOn: st
   const hasHead = columns.some((c) => c.title !== null)
   const names = columns.map((_, i) => columnName(i))
   const row = (n: number, cells: readonly Cell[], style: (i: number) => number) => `<row r="${n}">${cells.map((c, i) => cell(`${names[i]}${n}`, c, style(i), goesOn)).join('')}</row>`
-  const body = rows.map((cells, i) => row(i + (hasHead ? 2 : 1), cells, (c) => (!hasHead && c === 0 ? STYLE.label : STYLE.text)))
+  const body = rows.map((cells, i) => row(i + (hasHead ? 2 : 1), cells, (c) => (columns[c]?.isFree ? STYLE.free : !hasHead && c === 0 ? STYLE.label : STYLE.text)))
+  const lists = rows.length === 0 ? [] : columns.flatMap(({ list }, i) => (list ? [{ ...list, cells: `${names[i]}${hasHead ? 2 : 1}:${names[i]}${rows.length + (hasHead ? 1 : 0)}` }] : []))
   const last = `${names.at(-1)}${rows.length + (hasHead ? 1 : 0)}`
   return [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
     `<dimension ref="A1:${last}"/>`,
     `<sheetViews><sheetView${isFirst ? ' tabSelected="1"' : ''} workbookViewId="0">${hasHead ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews>`,
-    `<cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width}" customWidth="1"/>`).join('')}</cols>`,
+    `<cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width}" customWidth="1"${c.isHidden ? ' hidden="1"' : ''}/>`).join('')}</cols>`,
     '<sheetData>',
     ...(hasHead ? [row(1, columns.map((c) => c.title), () => STYLE.head)] : []),
     ...body,
     '</sheetData>',
     hasHead ? `<autoFilter ref="A1:${last}"/>` : '',
+    lists.length === 0
+      ? ''
+      : `<dataValidations count="${lists.length}">${lists.map((l) => `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorTitle="${xml(l.title)}" error="${xml(l.text)}" sqref="${l.cells}"><formula1>"${xml(l.of.join(',')).replaceAll('&quot;', '&quot;&quot;')}"</formula1></dataValidation>`).join('')}</dataValidations>`,
     '<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToHeight="0"/></worksheet>',
   ].join('')
 }
@@ -97,15 +118,19 @@ const PACKAGE = 'http://schemas.openxmlformats.org/package/2006'
 const STYLES = [
   `${HEAD}<styleSheet xmlns="${MAIN}">`,
   '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd\\ hh:mm"/></numFmts>',
-  '<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>',
-  '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6F2F0"/><bgColor indexed="64"/></patternFill></fill></fills>',
-  '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>',
+  '<fonts count="3"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font></fonts>',
+  '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6F2F0"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF6D6"/><bgColor indexed="64"/></patternFill></fill></fills>',
+  '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9CFA8"/></left><right style="thin"><color rgb="FFD9CFA8"/></right><top style="thin"><color rgb="FFD9CFA8"/></top><bottom style="thin"><color rgb="FFD9CFA8"/></bottom><diagonal/></border></borders>',
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
-  '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
+  '<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
   '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
   '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf>',
-  '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs>',
+  '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
+  // what is typed stays text, also "1/2" and "=…"
+  '<xf numFmtId="49" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
+  '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>',
+  '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>',
   '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
 ].join('')
 

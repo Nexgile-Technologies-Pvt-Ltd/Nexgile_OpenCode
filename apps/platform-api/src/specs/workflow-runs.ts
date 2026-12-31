@@ -26,7 +26,8 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { allowedSpecsActions, findLiveProject } from './authz.ts'
 import { actorOf, projectResource, READS } from './http.ts'
-import { hasLiveSpec, needsProductOverview } from './project-home.ts'
+import { fullDepthOn } from './full-depth.ts'
+import { hasFirstPage, needsProductOverview } from './project-home.ts'
 
 interface RunRow {
   state: unknown
@@ -120,7 +121,7 @@ export function workflowRunHandlers(deps: AppDeps): Handlers<typeof SPECS_WORKFL
           OFFER_FLAGS.every(on) &&
           allowed.includes('document.suggest') &&
           run?.state.step !== 'done' &&
-          !(await hasLiveSpec(tx, project.id)) &&
+          !(await hasFirstPage(tx, project.id, fullDepthOn(deps.flags, tx.orgId, actor.userId))) &&
           (await needsProductOverview(tx, project.id))
         // the step only: the state's names (features, specs) stay with the chat's tools
         return { run: run ? { step: run.state.step, updatedAt: run.updatedAt } : null, offer }

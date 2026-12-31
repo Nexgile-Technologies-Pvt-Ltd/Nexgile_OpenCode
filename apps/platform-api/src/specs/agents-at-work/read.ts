@@ -29,6 +29,7 @@ import { roleMayUseRiskySettings } from '../../automations/authz.ts'
 import { watchableSeconds } from '../../handoff/films/store.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRole } from '../authz.ts'
+import { writingOf } from '../recovery/run-writing.ts'
 import { pullRequestAddressOf } from '../repo-sync/host-pages.ts'
 import { isUuid } from '../work-items/rules.ts'
 
@@ -271,8 +272,8 @@ async function chatAnswers(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select m.id, m.org_id, m.chat_id, m.error_code, m.todo -> 'lines' as todo, m.questions, c.context ->> 'documentId' as document_id, l.is_last, coalesce(m.finished_at, m.created_at) as since, l.in_line,
-          case m.status when 'streaming' then case when l.in_line then 'waits' else 'running' end when 'failed' then 'failed' when 'canceled' then 'stopped' else case when m.questions is not null and l.is_last then 'needs_you' else 'done' end end as state
+        select m.id, m.org_id, m.chat_id, m.error_code, m.todo -> 'lines' as todo, m.questions, m.taken is not null as has_lists, c.context ->> 'documentId' as document_id, l.is_last, coalesce(m.finished_at, m.created_at) as since, l.in_line,
+          case m.status when 'streaming' then case when l.in_line then 'waits' else 'running' end when 'failed' then 'failed' when 'canceled' then 'stopped' else case when (m.questions is not null or m.taken is not null) and l.is_last then 'needs_you' else 'done' end end as state
         from spec_agent_chats c join spec_agent_chat_messages m on m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
         cross join lateral (select not exists (select 1 from spec_agent_chat_messages n where n.org_id = m.org_id and n.chat_id = m.chat_id and n.created_at > m.created_at) as is_last,
           m.status = 'streaming' and ${inLine(tx, tx.fragment`'chat:' || m.id`)} as in_line) l
@@ -280,7 +281,7 @@ async function chatAnswers(q: Question): Promise<Found> {
           and (m.status = 'streaming' or (m.finished_at >= ${since} and m.finished_at - m.created_at >= make_interval(secs => ${AGENT_WORK_LIMITS.longAnswerSeconds})))
           and not exists (select 1 from recovery_jobs j where j.org_id = m.org_id and j.message_id = m.id)`,
     )})
-    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error_code as "errorCode", f.chat_id as "chatId", f.document_id as "documentId", coalesce(jsonb_array_length(f.questions), 0) as questions, t.done as "todoDone", t.total as "todoTotal", f.is_last as "isLast"
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error_code as "errorCode", f.chat_id as "chatId", f.document_id as "documentId", greatest(coalesce(jsonb_array_length(f.questions), 0), case when f.has_lists then 1 else 0 end) as questions, t.done as "todoDone", t.total as "todoTotal", f.is_last as "isLast"
     from f cross join lateral (
       select count(*) filter (where l ->> 'state' = 'done')::int as done, count(*) filter (where l ->> 'state' <> 'left_out')::int as total from jsonb_array_elements(coalesce(f.todo, '[]'::jsonb)) l) t
     order by ${rankSql(tx)}, f.since desc, f.id`
@@ -299,6 +300,7 @@ async function chatAnswers(q: Question): Promise<Found> {
 type Recovery = Extract<AgentWork, { kind: 'recovery_run' }>
 interface RecoveryRow extends Row {
   of: Recovery['of']
+  isWhole: boolean
   runState: string
   pause: Exclude<Recovery['waitsFor'], 'start' | 'next_day'> | 'daily_limit'
   done: number
@@ -311,9 +313,9 @@ async function recoveryRuns(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select r.id, r.org_id, r.error, r.kind, r.state as run_state, r.pause, n.in_line,
+        select r.id, r.org_id, r.error, r.kind, r.way = 'tree' as is_whole, r.state as run_state, r.pause, n.in_line,
           case r.state when 'planning' then 'running' when 'reading' then 'running' when 'running' then case when n.in_line then 'waits' else 'running' end when 'planned' then 'needs_you' when 'paused' then case r.pause when 'daily_limit' then 'waits' else 'needs_you' end else r.state end as state,
-          case r.state when 'planning' then r.created_at when 'reading' then r.created_at when 'planned' then coalesce(r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
+          case r.state when 'planning' then r.created_at when 'reading' then r.created_at when 'planned' then coalesce(r.read_at, r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
             else coalesce(r.ended_at, r.updated_at) end as since
         from recovery_runs r
         -- none of its areas is at work, and at least one waits in line
@@ -321,19 +323,22 @@ async function recoveryRuns(q: Question): Promise<Found> {
           select r.state = 'running' and coalesce(bool_and(${inLine(tx, tx.fragment`'chat:' || j.message_id`)}), false) as in_line from recovery_jobs j where j.org_id = r.org_id and j.run_id = r.id and j.state = 'running') n
         where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and (r.ended_at is null or r.ended_at >= ${since})`,
     )})
-    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error as "errorCode", f.kind as of, f.run_state as "runState", f.pause, n.done, n.areas
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error as "errorCode", f.kind as of, f.is_whole as "isWhole", f.run_state as "runState", f.pause, n.done, n.areas
     from f cross join lateral (
       select count(*) filter (where a.state in ('done', 'failed'))::int as done, count(*)::int as areas from (
         select state from recovery_areas a where a.org_id = f.org_id and a.run_id = f.id and a.state <> 'left_out'
         union all select state from recovery_readings a where a.org_id = f.org_id and a.run_id = f.id and a.kind in ('code', 'documents') and f.run_state = 'reading') a) n
     order by ${rankSql(tx)}, f.since desc, f.id`
+  const writing = await writingOf(tx, rows.flatMap((r) => (r.of === 'write' && (r.runState === 'running' || r.runState === 'paused') ? [r.id] : [])))
   return found(rows, (r) => ({
     ...common('recovery_run', r, reader.mayRun.recovery),
     runId: r.id,
     of: r.of,
+    ...(r.isWhole && r.of === 'write' ? { isWhole: true as const } : {}),
     step: r.state !== 'running' ? null : r.runState === 'planning' || r.runState === 'reading' ? r.runState : 'working',
     waitsFor: r.runState === 'planned' ? 'start' : r.runState !== 'paused' ? null : r.pause === 'daily_limit' ? 'next_day' : (r.pause ?? 'person'),
     progress: r.areas > 0 && r.runState !== 'planning' ? { done: r.done, total: r.areas } : null,
+    ...(writing.has(r.id) ? { writing: writing.get(r.id)! } : {}),
   }))
 }
 

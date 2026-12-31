@@ -1,0 +1,26 @@
+{
+"lines": {
+  "GET /1/indexes": {"200":{"items":[{"createdAt":"text","dataSize":"number","entries":"number","fileSize":"number","lastBuildTimeS":"number","name":"text","numberOfPendingTasks":"number","pendingTask":"yes_no","primary?":"text","replicas?":["text"],"updatedAt":"text"}],"nbPages":"number"}},
+  "GET /1/indexes/{index}/settings": {"200":{"attributesForFaceting":["text"],"customRanking":["text"],"hitsPerPage":"number","maxValuesPerFacet":"number","minWordSizefor1Typo":"number","minWordSizefor2Typos":"number","paginationLimitedTo":"number","queryLanguages":["text"],"ranking":["text"],"removeStopWords":"yes_no","replicas":["text"],"searchableAttributes":["text"],"unretrievableAttributes":["text"],"version":"number"}},
+  "GET /1/indexes/{index}/task/{task}": {"200":{"pendingTask":"yes_no","status":"text"}},
+  "GET /1/indexes/{index}/{record}": {"200":{"brand?":"text","category?":"text","colours?":["text"],"description?":"text","inStock?":"yes_no","maker?":{"country":"text","name":"text"},"name":"text","note?":"text","objectID":"text","popularity?":"number","price?":"number","sizes?":["text"]},"404":{"message":"text","status":"number"}},
+  "GET /1/keys": {"200":{"acl":["text"],"createdAt":"number","description":"text","validity":"number","value":"text"}},
+  "GET @numbers /2/searches": {"200":{"searches":[{"count":"number","nbHits":"number","search":"text"}]}},
+  "GET @numbers /2/searches/noResultRate": {"200":{"count":"number","dates":[{"count":"number","date":"text","noResultCount":"number","rate":"number"}],"noResultCount":"number","rate":"number"}},
+  "GET @numbers /2/searches/noResults": {"200":{"searches":[{"count":"number","search":"text","withFilterCount":"number"}]}},
+  "POST /1/indexes/*/objects": {"200":{"message?":"text","results":[{"|":"empty","{}":{"name?":"text","note?":"text","objectID":"text"}}]}},
+  "POST /1/indexes/{index}/batch": {"200":{"objectIDs":["text"],"taskID":"number"}},
+  "POST /1/indexes/{index}/query": {"200":{"exhaustive":{"facetsCount":"yes_no","nbHits":"yes_no","typo":"yes_no"},"exhaustiveNbHits":"yes_no","exhaustiveTypo":"yes_no","hits":[{"brand?":"text","category?":"text","colours?":["text"],"description?":"text","inStock?":"yes_no","maker?":{"|":"empty","{}":{"country":"text","name":"text"}},"name":"text","note?":"text","objectID":"text","popularity?":"number","price?":"number","sizes?":["text"]}],"hitsPerPage":"number","nbHits":"number","nbPages":"number","page":"number","params":"text","processingTimeMS":"number","query":"text"}}
+},
+"ends": {
+  "add-records": ["done"],
+  "change-records": ["done"],
+  "delete-records": ["bad_input","done"],
+  "find": ["done"],
+  "index": ["done"],
+  "list-indexes": ["done"],
+  "read-numbers-of-search": ["done"],
+  "read-record": ["done","not_found"],
+  "read-settings-of-index": ["done"]
+}
+}

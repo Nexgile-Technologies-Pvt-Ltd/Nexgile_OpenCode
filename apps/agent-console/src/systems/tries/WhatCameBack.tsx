@@ -188,7 +188,7 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
 function Outside({ system, schema, input, shown, times }: { system: string; schema: DataSchema; input: Tried['input']; shown: Shown; times: Times }) {
   const { t, language } = useTexts()
   const message = 'cut' in shown ? null : messageIn(schema, shown.value, input)
-  const { tables, rest } = 'cut' in shown ? { tables: [], rest: null } : tablesIn(schema, inOrder(schema, shown.value as Json))
+  const { tables, rest, after } = 'cut' in shown ? { tables: [], rest: null, after: null } : tablesIn(schema, inOrder(schema, shown.value as Json))
   return (
     <OutsideBox source={t('connections.try.from', { system })}>
       {'cut' in shown ? (
@@ -210,6 +210,7 @@ function Outside({ system, schema, input, shown, times }: { system: string; sche
           {tables.map((records, index) => (
             <RecordTable key={index} records={records} times={times} />
           ))}
+          {after !== null && <Values value={after} fields={fieldsOf(schema)} times={times} />}
         </div>
       )}
     </OutsideBox>
@@ -237,6 +238,7 @@ function Asked({ area, one, asks, times, at, refresh }: { area: string; one: Tri
       ))}
       <ComesOfIt area={area} view={{ shows: asks.shows, files: [], asksFirst: one.asksFirst }} times={times} />
       {asks.shows === null && ('cut' in asks.input ? <p className="break-words">{visible(asks.input.cut)}</p> : <Values value={inOrder(one.schema, asks.input.value as Json)} fields={fieldsOf(one.schema)} times={times} />)}
+      {one.undo === null && <p>{t('connections.try.final')}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button look="main" disabled={isOff} onClick={say('yes')}>
           {t('connections.try.yes')}

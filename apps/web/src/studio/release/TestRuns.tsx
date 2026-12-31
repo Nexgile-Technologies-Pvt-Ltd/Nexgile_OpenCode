@@ -2,14 +2,15 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type StudioReleasePage, type StudioTestPlace, type StudioTestRun } from '@nexgile/platform-client'
-import { formatDateTime } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { JudgingCost } from '../judges/JudgingCost'
 import { useOnce } from '../once'
-import { studioRuntimesPath } from '../paths'
+import { studioProjectPath, studioRuntimesPath } from '../paths'
+import { roomWords } from '../tests/WithRelease'
 import { FIELD, LABEL, Refused, useStep } from './parts'
 import { nameOr } from './words'
 
@@ -56,6 +57,12 @@ export function TestRuns({ client, params, orgSlug, page: { version, tests, repo
       <SaidHere>{last && !hasFailed && <LastRun last={last} version={version} />}</SaidHere>
       {last && hasFailed && !isPast && <LastRun last={last} version={version} />}
       <Refused error={error} />
+      {(tests.noRoom ?? 0) > 0 && (
+        <p className="text-label-sm" data-no-room={tests.noRoom}>
+          {t('studio.releases.run.noRoom', { count: tests.noRoom!, number: formatNumber(tests.noRoom!), ...roomWords() })}{' '}
+          <ShellLink href={studioProjectPath(orgSlug, params.projectId, 'tests')} className={LINK}>{t('studio.releases.run.toSets')}</ShellLink>
+        </p>
+      )}
       {isRunning(last)
         ? mayRun && <SecondaryButton onClick={() => void stop(last.id)} disabled={busy !== null} className="w-fit" data-stop-tests="">{t(busy ? 'studio.releases.run.busy' : 'studio.releases.run.stop')}</SecondaryButton>
         : mayRun && (places.length > 0

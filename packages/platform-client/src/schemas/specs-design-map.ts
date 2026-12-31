@@ -35,6 +35,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { CLOUD_RUN_ACTIVE_STATUSES } from './handoff.ts'
 import { LinksElsewhere } from './specs-design-docs.ts'
+import { FeatureOfDesigns } from './specs-feature-designs.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RoomLeft } from './specs-room.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -287,6 +288,8 @@ export const DesignMap = z.strictObject({
   room: RoomLeft.optional(),
   /** With `specs.full_depth`, on the system's level, once a long run drew the map (DGN-1). */
   run: DesignMapRun.optional(),
+  /** DGN-5: with `specs.full_depth`, on the system's level: the features in the order of their tree, each with its design or the place of one. */
+  byFeature: z.array(FeatureOfDesigns).optional(),
 })
 export type DesignMap = z.infer<typeof DesignMap>
 

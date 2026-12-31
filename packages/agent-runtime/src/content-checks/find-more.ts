@@ -7,6 +7,8 @@ import type { ContentShape } from '../contracts/index.ts'
 import { type Beside, besideIn, wordsInField } from './beside.ts'
 import { IN_HOSPITAL } from './cells.ts'
 import { dayExists, documentCheckDigit, ipv4Parts } from './check-digits.ts'
+import { DAY_PATTERNS, findAges, findDates, findTimes, saysDay } from './days/find-days.ts'
+import { findLinks, LINK_PATTERNS, personIn } from './find-links.ts'
 import { NUMBER_SHAPES } from './numbers.ts'
 import { PHONE_FIELD } from './phone-words.ts'
 import { eachMatch, isLong, type Rest } from '@nexgile/agent-spec/orders'
@@ -17,9 +19,16 @@ const compactOf = (value: string) => value.replace(/[\s./-]/g, '').toUpperCase()
 
 /** `words`: the text with the names of its fields in words. */
 function* findNumbers(text: string, words: string, kinds: ReadonlySet<ContentShape>, beside: Beside, out: Found): Generator<void, void> {
+  /** Many shapes share their words, so a text is asked once for them. */
+  const said = new Map<string, boolean>()
+  const isSaid = (says: RegExp): boolean => {
+    let is = said.get(says.source)
+    if (is === undefined) said.set(says.source, (is = words.search(says) !== -1))
+    return is
+  }
   for (const { kind, pattern, valid, weak, words: says } of NUMBER_SHAPES) {
     // a weak shape is looked for only when its word stands in the text at all
-    if (!kinds.has(kind) || (weak && words.search(says) === -1)) continue
+    if (!kinds.has(kind) || (weak && !isSaid(says))) continue
     const rest = eachMatch(text, pattern, (match) => {
       const compact = compactOf(match[0])
       if ((valid && !valid(compact)) || (weak && !beside.says(match.index, says))) return
@@ -200,7 +209,7 @@ function* findPlaces(text: string, beside: Beside, out: Found): Generator<void, 
 // ── all of them ─────────────────────────────────────────────────────────────
 
 /** The kinds of this file and of `numbers.ts`. */
-export const MORE_SHAPES = ['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'ip_address', 'mac_address', 'location', 'bank_code', 'birth_date'] as const satisfies readonly ContentShape[]
+export const MORE_SHAPES = ['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'ip_address', 'mac_address', 'location', 'bank_code', 'birth_date', 'link', 'date', 'time', 'age', 'device_number'] as const satisfies readonly ContentShape[]
 
 /** What each kind looks like. Where a word beside it has to say what it is, that is left out here. */
 export const MORE_PATTERNS: ReadonlyArray<{ kind: ContentShape; pattern: RegExp }> = [
@@ -209,14 +218,28 @@ export const MORE_PATTERNS: ReadonlyArray<{ kind: ContentShape; pattern: RegExp 
   ...[BIRTH_DATE, BIRTH_DATE_BEFORE, BIRTH_DATE_CHINESE, IN_BRACKETS, ANY_DATE].map((pattern) => ({ kind: 'birth_date' as const, pattern })),
   ...[IPV4, IPV6].map((pattern) => ({ kind: 'ip_address' as const, pattern })),
   { kind: 'mac_address', pattern: MAC },
+  ...LINK_PATTERNS,
+  ...DAY_PATTERNS,
   ...[DEGREES, DEGREES_MINUTES, PLUS_CODE, THREE_WORDS, IN_LINK, ONE_DEGREE].map((pattern) => ({ kind: 'location' as const, pattern })),
 ]
 
+/** The words of the numbers. Many countries share theirs, and a large answer has a million names of fields: each word is asked for once. */
+const WORDS_OF_NUMBERS = [...new Map(NUMBER_SHAPES.map((one) => [one.words.source, one.words])).values()]
 /** Whether these words, such as the name of a field, say what a weak shape beside them is. */
-export const besideWords = (words: string): boolean => [BORN_HEAD, PLACE_WORDS, ONE_WORDS, IP_FIELD, PHONE_FIELD, ...NUMBER_SHAPES.map((one) => one.words)].some((one) => words.search(one) !== -1)
+export const besideWords = (words: string): boolean => [BORN_HEAD, PLACE_WORDS, ONE_WORDS, IP_FIELD, PHONE_FIELD, ...WORDS_OF_NUMBERS].some((one) => words.search(one) !== -1) || saysDay(words)
 
 /** What a text holds of `kinds`. Two finds may lie over each other: the caller takes the surer one. */
-export function* findMore(text: string, kinds: ReadonlySet<ContentShape>, out: Found): Generator<void, void> {
+export function* findMore(text: string, kinds: ReadonlySet<ContentShape>, out: Found, { onlyPersonInLinks = false }: { onlyPersonInLinks?: boolean } = {}): Generator<void, void> {
+  // a link, `until May` and `in her forties` have no digit
+  if (kinds.has('link')) yield* both(findLinks(text, onlyPersonInLinks ? (kind, start, _end, value) => {
+    for (const part of personIn(value)) out(kind, start + part.start, start + part.end, value.slice(part.start, part.end))
+  } : out))
+  if (['date', 'time', 'age'].some((kind) => kinds.has(kind as ContentShape))) {
+    const beside = besideIn(text)
+    if (kinds.has('date')) yield* findDates(text, beside, out)
+    if (kinds.has('time')) yield* both(findTimes(text, beside, out))
+    if (kinds.has('age')) yield* findAges(text, beside, out)
+  }
   if (!/\d/.test(text) && !text.includes('///') && !text.includes('::') && !(kinds.has('bank_code') && /[A-Z]{6}/.test(text))) return
   const beside = besideIn(text)
   const words = wordsInField(text)

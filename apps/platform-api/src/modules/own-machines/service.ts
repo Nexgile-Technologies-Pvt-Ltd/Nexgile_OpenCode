@@ -1,6 +1,6 @@
 /**
  * MCH-9 (#2334): the machines that an organisation connects itself (docs/cloud/own-machines.md, docs/adr/0046-workspaces-on-a-customers-machine.md).
- * What an owner or admin does with them, how a program pairs and signs in, and which machine a new workspace gets.
+ * What an owner or admin does with them, and how a program pairs and signs in. The pools are ./pool-admin.ts, which machine a workspace gets is ./placement.ts.
  *
  * - **Pairing**: an owner or admin makes a key (`newKey`). It is told once, stored as its SHA-256, works once and for an hour. The program sends it with a
  *   public key of its own making; from then on that key is its certificate, and the private key never leaves the machine. A key goes with its use in one
@@ -17,6 +17,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
+  isAgentWorkspace,
   MACHINE_LIMITS,
   type CreatedMachineKey,
   type Machine,
@@ -24,21 +25,25 @@ import {
   type MachineDetails,
   type MachineFacts,
   type MachineKeyInfo,
+  type MachineKind,
   type MachineList,
   type MachineNotice,
   type PairMachineBody,
   type PairMachineResult,
-  type PlaceProblem,
-  type ResourceClassName,
-  type WorkspacePlaces,
+  type MachinePool,
+  type MachinePoolInput,
+  type WorkspaceState,
 } from '@nexgile/platform-client'
 import { verify } from 'node:crypto'
 import type { AuditSink } from '../../audit/sink.ts'
+import { peopleWho } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { hashOfCode, newPairingCode } from '../../signed-link/pairing.ts'
 import { isPublicKey, publicKeyOf } from '../../signed-link/signatures.ts'
-import { lockOrgLimits } from '../runners/store.ts'
+import { lockOrgLimits, lockWorkspace, setDesiredState } from '../runners/store.ts'
+import { PoolAdmin } from './pool-admin.ts'
+import { poolsOf } from './pools.ts'
 import {
   awaySince,
   endCertificates,
@@ -51,11 +56,10 @@ import {
   machineOf,
   machinesOf,
   openKeys,
+  pairingsSince,
   peopleOf,
-  problemWith,
   setNotice,
   stateOf,
-  trustedWith,
   updateSelf,
   useOf,
   type KeyRow,
@@ -118,6 +122,7 @@ export function machineJson(m: MachineRow, use: MachineUse, now: number): Machin
     system: m.system,
     systemVersion: m.systemVersion,
     state: stateOf(m, now),
+    isReady: m.image !== null,
     awaySince: iso(awaySince(m, now)),
     lastSeenAt: iso(m.lastSeenAt),
     facts: 'processors' in m.facts ? (m.facts as MachineFacts) : null,
@@ -133,6 +138,8 @@ export function machineJson(m: MachineRow, use: MachineUse, now: number): Machin
     pairedBy: person(m.pairedBy, m.pairedByName),
     pairedAt: m.pairedAt.toISOString(),
     pausedAt: iso(m.pausedAt),
+    emptiedAt: iso(m.emptiedAt),
+    poolId: m.poolId,
   }
 }
 
@@ -149,26 +156,15 @@ const actorOf = (who: Asker) => ({
 /** The machine itself did something: its program has no person behind it. */
 const machineActor = (machineId: string | null) => ({ type: 'system' as const, id: machineId ? `machine:${machineId}` : 'machine' })
 
-/** The words of a refusal where a new workspace is wanted. Nobody is told a machine's name. */
-const PLACE_WORDS: Record<PlaceProblem, string> = {
-  none: 'This organisation has no machine of its own yet.',
-  away: "The organisation's machines are away. Try again when one is back, or choose our cloud.",
-  paused: "The organisation's machines are paused.",
-  full: "The organisation's machines are full. Stop or delete a workspace there, choose a smaller size, or choose our cloud.",
-  not_trusted: "The organisation's machines are for trusted people only. An owner or admin says who that is.",
-  clock: "The clock of the organisation's machine is wrong. An administrator has to set it.",
-  outdated: "The program on the organisation's machine is too old. An administrator has to update it.",
-  not_ready: "The organisation's machine is still getting ready. Try again in a few minutes.",
-}
-
-/** Where a machine of each kind stands on the way to work: the nearest one is what a person hears. */
-const NEAREST: ReadonlyArray<Exclude<PlaceProblem, 'none'>> = ['full', 'not_ready', 'clock', 'outdated', 'paused', 'away', 'not_trusted']
-
 export class OwnMachines {
   /** When the same refusal was written last: `<machine>:<reason>`. */
   private readonly told = new Map<string, number>()
 
-  constructor(readonly deps: OwnMachinesDeps) {}
+  private readonly pools: PoolAdmin
+
+  constructor(readonly deps: OwnMachinesDeps) {
+    this.pools = new PoolAdmin({ ...deps, actorOf })
+  }
 
   enabled(orgId: string): boolean {
     return this.deps.enabled(orgId)
@@ -184,7 +180,7 @@ export class OwnMachines {
     const now = this.deps.now()
     const machines = await machinesOf(tx)
     const use = await useOf(tx, machines.map((m) => m.id))
-    return { items: machines.map((m) => machineJson(m, use.get(m.id)!, now)), keys: (await openKeys(tx, new Date(now))).map(keyJson), newestVersion: this.deps.newestVersion() }
+    return { items: machines.map((m) => machineJson(m, use.get(m.id)!, now)), pools: await poolsOf(tx), keys: (await openKeys(tx, new Date(now))).map(keyJson), pairings: await pairingsSince(tx, new Date(now - MACHINE_LIMITS.keyMinutes * 60_000)), newestVersion: this.deps.newestVersion() }
   }
 
   private async one(tx: OrgTx, machineId: string): Promise<Machine> {
@@ -225,12 +221,29 @@ export class OwnMachines {
     await this.deps.auditSink.record({ ...actorOf(who), action: 'machine.key_withdrawn', target: { type: 'machine_key', id: keyId }, outcome: 'success', details: {} }, tx)
   }
 
-  async update(tx: OrgTx, who: Asker, machineId: string, change: { name?: string; paused?: boolean; trustedOnly?: boolean }): Promise<Machine> {
+  async createPool(tx: OrgTx, who: Asker, body: MachinePoolInput): Promise<MachinePool> {
+    this.requireOn(tx.orgId)
+    await lockOrgLimits(tx)
+    return this.pools.create(tx, who, body)
+  }
+
+  async updatePool(tx: OrgTx, who: Asker, poolId: string, body: MachinePoolInput & { version: number }): Promise<MachinePool> {
+    await lockOrgLimits(tx)
+    return this.pools.update(tx, who, poolId, body)
+  }
+
+  async removePool(tx: OrgTx, who: Asker, poolId: string, accepted: boolean): Promise<void> {
+    await lockOrgLimits(tx)
+    await this.pools.remove(tx, who, poolId, accepted)
+  }
+
+  /** `accepted`: the caller knows which workspaces cannot start any more when the machine changes its pool. */
+  async update(tx: OrgTx, who: Asker, machineId: string, change: { name?: string | undefined; paused?: boolean | undefined; trustedOnly?: boolean | undefined; poolId?: string | null | undefined; accepted?: boolean }): Promise<Machine> {
     await lockOrgLimits(tx)
     const m = await machineOf(tx, machineId)
     if (!m) throw new ApiError('not_found')
     const at = new Date(this.deps.now())
-    const fields: Array<'name' | 'paused' | 'trusted_only'> = []
+    const fields: Array<'name' | 'paused' | 'trusted_only' | 'pool'> = []
     if (change.name !== undefined && change.name !== m.name) {
       const [taken] = await tx.named('machines.name_taken')`select 1 from own_machines where org_id = ${tx.orgId} and removed_at is null and id <> ${machineId} and lower(name) = lower(${change.name})`
       if (taken) throw new ApiError('conflict', 'Another machine has this name.', { details: { reason: 'name_taken' } })
@@ -238,24 +251,57 @@ export class OwnMachines {
     }
     if (change.paused !== undefined && change.paused !== (m.pausedAt !== null)) fields.push('paused')
     if (change.trustedOnly !== undefined && change.trustedOnly !== m.trustedOnly) fields.push('trusted_only')
+    const poolId = change.poolId === undefined ? m.poolId : (change.poolId?.toLowerCase() ?? null)
+    if (poolId !== m.poolId) {
+      if (poolId) await this.pools.exists(tx, poolId)
+      fields.push('pool')
+    }
     if (fields.length > 0) {
       const paused = change.paused ?? m.pausedAt !== null
-      await tx.named('machines.update')`
-        update own_machines set name = ${change.name ?? m.name}, trusted_only = ${change.trustedOnly ?? m.trustedOnly},
-          paused_at = case when ${paused} then coalesce(paused_at, ${at}) end, paused_by = case when ${paused} then coalesce(paused_by, ${who.userId}::uuid) end, updated_at = ${at}
-        where org_id = ${tx.orgId} and id = ${machineId}`
+      const write = async () => {
+        await tx.named('machines.update')`
+          update own_machines set name = ${change.name ?? m.name}, trusted_only = ${change.trustedOnly ?? m.trustedOnly}, pool_id = ${poolId},
+            paused_at = case when ${paused} then coalesce(paused_at, ${at}) end, paused_by = case when ${paused} then coalesce(paused_by, ${who.userId}::uuid) end,
+            emptied_at = case when ${paused} then emptied_at end, updated_at = ${at}
+          where org_id = ${tx.orgId} and id = ${machineId}`
+      }
+      await (fields.includes('pool') ? this.pools.concerning(tx, who, change.accepted ?? false, write) : write())
       await this.deps.auditSink.record(
         {
           ...actorOf(who),
           action: 'machine.updated',
           target: { type: 'machine', id: machineId },
           outcome: 'success',
-          details: { fields, ...(fields.includes('paused') ? { paused } : {}), ...(fields.includes('trusted_only') ? { trusted_only: change.trustedOnly } : {}) },
+          details: { fields, ...(fields.includes('paused') ? { paused } : {}), ...(fields.includes('trusted_only') ? { trusted_only: change.trustedOnly } : {}), ...(fields.includes('pool') ? { pool_id: poolId } : {}) },
         },
         tx,
       )
     }
     return this.one(tx, machineId)
+  }
+
+  /**
+   * Everything that runs on it stops, and nothing starts there until the pause ends: for an update of the computer, or before it is removed. What is written stays
+   * on its disk. A second time is the same as once, and also stops what an administrator let start since.
+   */
+  async empty(tx: OrgTx, who: Asker, machineId: string): Promise<{ machine: Machine; stopped: number }> {
+    await lockOrgLimits(tx)
+    const m = await machineOf(tx, machineId)
+    if (!m) throw new ApiError('not_found')
+    const at = new Date(this.deps.now())
+    await tx.named('machines.empty')`
+      update own_machines set paused_at = coalesce(paused_at, ${at}), paused_by = coalesce(paused_by, ${who.userId}::uuid), emptied_at = coalesce(emptied_at, ${at}), updated_at = ${at}
+      where org_id = ${tx.orgId} and id = ${machineId}`
+    const running = await tx.named('machines.empty_workspaces')<{ id: string; state: WorkspaceState }>`
+      select id, state from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and desired_state = 'running' and state <> 'deleted' order by id`
+    for (const ws of running) {
+      await lockWorkspace(tx, ws.id)
+      await setDesiredState(tx, ws.id, 'stopped', 'machine_emptied')
+      await this.deps.auditSink.record({ ...actorOf(who), action: 'workspace.stopped', target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { reason: 'machine_emptied', from_state: ws.state } }, tx)
+      await this.deps.reconcile(tx, ws.id)
+    }
+    if (m.emptiedAt === null || running.length > 0) await this.deps.auditSink.record({ ...actorOf(who), action: 'machine.emptied', target: { type: 'machine', id: machineId }, outcome: 'success', details: { workspaces: running.length } }, tx)
+    return { machine: await this.one(tx, machineId), stopped: running.length }
   }
 
   /**
@@ -275,9 +321,11 @@ export class OwnMachines {
     await endKeysOf(tx, machineId, at)
     // what was to be deleted there is not ours to delete any more
     await tx.named('machines.leftovers_forget')`delete from own_machine_leftovers where org_id = ${tx.orgId} and machine_id = ${machineId}`
-    const workspaces = await tx.named('machines.remove_workspaces')<{ id: string }>`select id from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and state <> 'deleted' order by id`
+    const workspaces = await tx.named('machines.remove_workspaces')<{ id: string; kind: MachineKind }>`select id, kind from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and state <> 'deleted' order by id`
     await this.deps.auditSink.record({ ...actorOf(who), action: 'machine.removed', target: { type: 'machine', id: machineId }, outcome: 'success', details: { workspaces: workspaces.length } }, tx)
     for (const { id } of workspaces) await this.deps.reconcile(tx, id)
+    // those of agents held only checkouts, and their next work makes new ones
+    await this.pools.retireAgents(tx, who, workspaces.filter((w) => isAgentWorkspace(w.kind)).map((w) => w.id), 'machine_removed')
   }
 
   /** The machine is back: its workspaces are looked at now, and what failed because it was away is tried at once. */
@@ -312,41 +360,16 @@ export class OwnMachines {
     await this.deps.auditSink.record({ ...actorOf(who), action: 'machine.person_removed', target: { type: 'machine', id: machineId }, outcome: 'success', details: { user_id: userId } }, tx)
   }
 
-  // ---- where a new workspace runs ----
-
-  private async look(tx: OrgTx, of: { userId: string; isAdmin: boolean; size: ResourceClassName; machineId?: string }) {
-    const now = this.deps.now()
-    const machines = (await machinesOf(tx)).filter((m) => of.machineId === undefined || m.id === of.machineId)
-    const [use, trusted] = [await useOf(tx, machines.map((m) => m.id)), await trustedWith(tx, of.userId)]
-    return machines.map((m) => ({ m, use: use.get(m.id)!, problem: problemWith(m, use.get(m.id)!, { size: of.size, isTrusted: of.isAdmin || trusted.has(m.id), now }) }))
-  }
-
-  /** The machine for a new workspace: the one with the most room. The caller holds the organisation's lock, so two at once do not both get the last place. */
-  async choose(tx: OrgTx, of: { userId: string; isAdmin: boolean; size: ResourceClassName }): Promise<MachineRow> {
-    this.requireOn(tx.orgId)
-    const seen = await this.look(tx, of)
-    const free = seen.filter((s) => s.problem === null)
-    if (free.length === 0) {
-      const problem: PlaceProblem = NEAREST.find((p) => seen.some((s) => s.problem === p)) ?? 'none'
-      throw new ApiError('conflict', PLACE_WORDS[problem], { details: { reason: 'no_machine', problem } })
-    }
-    const room = (s: (typeof free)[number]) => ('memoryMiB' in s.m.facts ? s.m.facts.memoryMiB - s.use.memoryMiB : 0)
-    free.sort((a, b) => room(b) - room(a) || a.use.workspaces - b.use.workspaces || (a.m.id < b.m.id ? -1 : 1))
-    return free[0]!.m
-  }
-
-  /** What a person chooses from. `null`: the place takes one now. */
-  async places(tx: OrgTx, of: { userId: string; isAdmin: boolean; hasCloud: boolean }): Promise<WorkspacePlaces> {
-    const seen = await this.look(tx, { ...of, size: 'small' })
-    const items: WorkspacePlaces['items'] = of.hasCloud ? [{ kind: 'cloud', problem: null }] : []
-    if (seen.length > 0) items.push({ kind: 'own_machines', problem: seen.some((s) => s.problem === null) ? null : NEAREST.find((p) => seen.some((s) => s.problem === p))! })
-    return { items }
-  }
-
   // ---- the program ----
 
   async pair(body: PairMachineBody, ip: string | null): Promise<PairMachineResult> {
-    const { db, now, auditSink, logger } = this.deps
+    const { db, now, auditSink, logger, publicUrl } = this.deps
+    // said before the key is looked at, which is good once: at another address of ours the machine would be paired, and refused each time it connects
+    const { origin } = new URL(publicUrl)
+    if (new URL(body.platform).origin !== origin) {
+      this.deps.metrics?.refused('other_address')
+      throw new ApiError('validation_failed', `This Nexgile has the address ${origin}. Pair the machine there: the key is still good.`, { details: [{ path: 'platform', message: 'is another address', reason: 'other_address' }] })
+    }
     if (!isPublicKey(body.publicKey)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'publicKey', message: 'is not an Ed25519 key' }] })
     const at = new Date(now())
     const hash = hashOfCode(body.key)
@@ -373,8 +396,10 @@ export class OwnMachines {
           select machine_id as "machineId", made_by as "madeBy", used_at is null and ended_at is null and expires_at > ${at} as works,
             case when used_at is not null then 'used' when ended_at is not null then 'withdrawn' else 'expired' end as why
           from own_machine_keys where org_id = ${tx.orgId} and id = ${key.id} for update`
-        if (!mine?.works) {
-          await auditSink.record({ action: 'machine.pair_refused', orgId: tx.orgId, actor: machineActor(null), target: { type: 'machine_key', id: key.id }, outcome: 'denied', details: { reason: mine?.why ?? 'used' }, ip }, tx)
+        // somebody who was let go, or may not do it any more, does not bring a machine of their own in with a key that they kept (LST-5)
+        const isMakerHere = mine?.madeBy != null && (await peopleWho(tx, 'machine.manage')).includes(mine.madeBy)
+        if (!mine?.works || !isMakerHere) {
+          await auditSink.record({ action: 'machine.pair_refused', orgId: tx.orgId, actor: machineActor(null), target: { type: 'machine_key', id: key.id }, outcome: 'denied', details: { reason: !mine ? 'used' : mine.works ? 'maker_gone' : mine.why }, ip }, tx)
           return null
         }
         const before = mine.machineId ? await machineOf(tx, mine.machineId) : null

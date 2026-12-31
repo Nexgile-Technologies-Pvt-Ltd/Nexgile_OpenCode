@@ -10,6 +10,7 @@ import { wholeProject, type OrgTx } from '@nexgile/db'
 import { forFile, OLD_SYSTEM_FILE_LIMITS as L, REQUIREMENT_SOURCE_KINDS, testCaseKey, type OldSystemFileRules, type OldSystemHolds, type RequirementSourceKind, type CodeToday } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { expertKey } from '@nexgile/spec-model/verdict-words'
 import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
 import { codeToday, placeKey } from '../code-today/read.ts'
 import { syncProjectRules } from '../feature-rules.ts'
@@ -20,6 +21,7 @@ import { featuresOf, freeRepositories, listSystems, repositoriesOf, type SystemR
 import { peopleOf } from '../parity/reads.ts'
 import { checkableRules, HOLDS, type CheckableRule } from '../rule-certainty.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
+import { bestReasons } from '../rule-reasons/read.ts'
 import { layersJson, rulesJson, sampleHeads, sampleNow } from '../rule-samples/read.ts'
 import { layersOfSample, samplesOf } from '../rule-samples/store.ts'
 import { codeKey, codeSays, decidingLines, type EvidenceLines } from '../rule-verdicts/evidence.ts'
@@ -41,6 +43,8 @@ export interface Parts {
   /** What people decided at open points about rules. */
   decisions: boolean
   names: boolean
+  /** SOU-5: who asked, while the rules are compared with tickets and change requests; null: nothing is said of them. */
+  reasonsFor: string | null
 }
 export interface Collected {
   content: Content
@@ -121,17 +125,21 @@ export async function openFiles(tx: OrgTx, ids: readonly string[]): Promise<Map<
 class People {
   private readonly deeds = new Map<string, string>()
   private readonly said: Array<{ id: string | null; at: string; set: (name: string | null) => void }> = []
+  /** Those without an account (EAS-6), by what stands for their id here. */
+  private readonly outside = new Map<string, string>()
 
-  /** Fills in the name once everybody is known. */
-  add(id: string | null, at: string, set: (name: string | null) => void): void {
+  /** Fills in the name once everybody is known. `expert`: the name of somebody without an account, who said it in a table. */
+  add(by: string | null, at: string, set: (name: string | null) => void, expert?: string | null): void {
+    const id = expert ? `outside ${expertKey(expert)}` : by
+    if (expert && !this.outside.has(id!)) this.outside.set(id!, expert)
     if (id !== null && at < (this.deeds.get(id) ?? '~')) this.deeds.set(id, at)
     this.said.push({ id, at, set })
   }
 
   async name(tx: OrgTx, isNamed: boolean, expert: (number: number) => string): Promise<void> {
     const ids = [...this.deeds].toSorted((a, b) => order(a[1], b[1]) || order(a[0], b[0])).map(([id]) => id)
-    const known = isNamed ? await peopleOf(tx, ids) : null
-    const names = new Map(ids.map((id, i) => [id, known ? (known(id)?.name ?? null) : expert(i + 1)]))
+    const known = isNamed ? await peopleOf(tx, ids.filter((id) => !this.outside.has(id))) : null
+    const names = new Map(ids.map((id, i) => [id, known ? (this.outside.get(id) ?? known(id)?.name ?? null) : expert(i + 1)]))
     for (const { id, set } of this.said) set(id === null ? null : (names.get(id) ?? null))
   }
 }
@@ -267,8 +275,8 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
     (r) => r.ruleId,
   )
   const confirmed = new Map(
-    (await tx.named('specs.old_system_files.confirmed')<{ id: string; by: string | null; at: Date }>`
-      select id, confirmed_by as by, confirmed_at as at from feature_rules where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and confirmed_at is not null and confirmed_key = text_key`).map((r) => [r.id, r]),
+    (await tx.named('specs.old_system_files.confirmed')<{ id: string; by: string | null; expert: string | null; at: Date }>`
+      select id, confirmed_by as by, confirmed_expert as expert, confirmed_at as at from feature_rules where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and confirmed_at is not null and confirmed_key = text_key`).map((r) => [r.id, r]),
   )
   const otherwise = Map.groupBy(await saidOtherwise(tx, ids), (o) => o.ruleId)
   const sources = await otherSources(tx, chosen.map((a) => a.id))
@@ -278,6 +286,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
 
   // the reader of a file cannot look up in the project what is known of the code since. The same file is for everybody who reads the documents:
   // where the organisation shows code only to who may open the repository, it says that the code does something else, and not what
+  const askedBy = parts.reasonsFor !== null ? new Map((await bestReasons(tx, system.projectId, { userId: parts.reasonsFor, forEverybody: true }, { documentIds: chosen.map((a) => a.id) })).map((r) => [r.ruleId, r])) : null
   const readable = (await orgGitSettings(tx)).agentReadsPersonAccess ? new Set<string>() : null
   const today = await codeToday(tx, system.projectId, [...new Set(mine.map(({ rule }) => rule.documentId))], { readable, decisions: parts.decisions }, mine)
 
@@ -286,6 +295,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
     const said = c.sameOf(rule)
     const isOpen = said?.fileId != null && same.names.has(said.fileId)
     const by = state === 'confirmed' ? confirmed.get(rule.id) : undefined
+    const asked = askedBy?.get(rule.id)
     const known = (rule.anchor === null ? undefined : today.get(placeKey(rule.documentId, rule.anchor))) ?? []
     const one: DataRule = {
       id: rule.id,
@@ -308,10 +318,11 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       handbookLeftOut: said?.fileId != null && !isOpen,
       differences: (numbersOf.get(rule.id) ?? []).map((d) => d.number),
       sources: (sources.get(`${rule.documentId} ${rule.anchor}`) ?? []).map(({ kind, count }) => ({ kind, count })),
+      ...(asked && { askedBy: { kind: asked.wish.kind, name: asked.wish.name, title: asked.wish.title, askedOn: asked.wish.on, doneOn: asked.wish.done, url: asked.wish.url, fit: asked.fit, kept: asked.state === 'kept' } }),
       tests: (tests.get(rule.id) ?? []).map((c) => ({ key: testCaseKey(c.number), title: c.title })),
     }
-    if (by) people.add(by.by, one.confirmed!.at, (name) => (one.confirmed!.by = name))
-    for (const [i, o] of (otherwise.get(rule.id) ?? []).entries()) people.add(o.by, one.otherwise[i]!.at, (name) => (one.otherwise[i]!.by = name))
+    if (by) people.add(by.by, one.confirmed!.at, (name) => (one.confirmed!.by = name), by.expert)
+    for (const [i, o] of (otherwise.get(rule.id) ?? []).entries()) people.add(o.by, one.otherwise[i]!.at, (name) => (one.otherwise[i]!.by = name), o.expert)
     return one
   })
 
@@ -394,9 +405,9 @@ async function otherSources(tx: OrgTx, areas: readonly string[]): Promise<Map<st
  * point about it. A decision to repair the code leaves it: the rule is what the code does, and the code does it wrong. What was said in
  * a sample that is still graded is not told, as in {@link sampleOf}.
  */
-async function saidOtherwise(tx: OrgTx, ruleIds: readonly string[]): Promise<Array<{ ruleId: string; by: string | null; at: Date; right: string | null; codeWrong: boolean }>> {
-  return tx.named('specs.old_system_files.otherwise')<{ ruleId: string; by: string | null; at: Date; right: string | null; codeWrong: boolean }>`
-    select c.rule_id as "ruleId", c.expert_user_id as by, c.answered_at as at, c.right_text as right, coalesce(c.code_wrong, false) as "codeWrong"
+async function saidOtherwise(tx: OrgTx, ruleIds: readonly string[]): Promise<Array<{ ruleId: string; by: string | null; expert: string | null; at: Date; right: string | null; codeWrong: boolean }>> {
+  return tx.named('specs.old_system_files.otherwise')<{ ruleId: string; by: string | null; expert: string | null; at: Date; right: string | null; codeWrong: boolean }>`
+    select c.rule_id as "ruleId", c.expert_user_id as by, c.expert_name as expert, c.answered_at as at, c.right_text as right, coalesce(c.code_wrong, false) as "codeWrong"
     from rule_checks c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
     left join open_points o on o.org_id = c.org_id and o.id = c.open_point_id
     where c.org_id = ${tx.orgId} and c.rule_id = any(${uuidArray(ruleIds)}::uuid[]) and c.state in ('rejected', 'corrected') and c.answered_at is not null
@@ -453,7 +464,7 @@ async function sampleOf(tx: OrgTx, system: SystemRow, people: People, at: Date):
         .toSorted((a, b) => order(a.at, b.at) || order(a.answer, b.answer))
         .map((a) => {
           const answer: DataSample['grades'][number]['answers'][number] = { by: null, answer: a.answer, right: a.right, at: a.at, counts: a.counts }
-          people.add(a.by?.id ?? null, a.at, (name) => (answer.by = name))
+          people.add(a.by?.id ?? null, a.at, (name) => (answer.by = name), a.expert?.name)
           return answer
         }),
     })),

@@ -93,6 +93,22 @@ connections, comments, versions and knowledge files are never copied. One `specs
 entry (ids, part names and the status only). `GET …/:projectId/copy` reads the record of a project made as a copy
 (404 for any other). 10 copies an hour per person; `Idempotency-Key` supported.
 
+**A copy that stopped (#2408, `src/specs/project-copy-record.ts`).** A copy writes its record part by part, so the server
+that makes it can go away in the middle. Whoever reads the record takes a copy that said nothing for three minutes
+(`COPY_SILENT_MS`; a copy that stores many files says every 45 seconds that it goes on) for one that stopped: `failed`
+at the first part that is not there, `error: interrupted`. Nothing is written by reading, and no job is needed. The
+detail of the project (`unfinishedCopy`) tells whoever may archive it which parts are there and which are not, and:
+
+- `POST …/copy/rest` copies the parts that are not there, from the old project as it is now. It needs what the first
+  copy needed: the organisation's `specs.project.create`, and that the person can open all of the old project (404 when
+  it is deleted or they cannot). Each part was one transaction, so nothing is there in half and nothing comes twice. What
+  people made in the new project meanwhile under the same name stays as it is and is counted as skipped. `attempt` in
+  the row tells an older copy that is still alive that somebody else goes on: it then stops without a word.
+- `DELETE …/copy/rest` keeps the project as it is: the record is `done` with the parts that are there, and a project
+  whose skills were not copied gets the built-in ones.
+
+Of two people who press at the same moment, or while it is still copied, the second gets 409 `conflict` with `reason: copy_running`.
+
 **Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs.ts`, all under
 `/api/v1/orgs/:orgId`):
 
@@ -103,6 +119,7 @@ entry (ids, part names and the status only). `GET …/:projectId/copy` reads the
 | `GET`, `PATCH`, `DELETE /spec-projects/:projectId` | `specs.projects.get`, `.update`, `.delete` (archive, 202) | `specs.project.view`, `specs.project.manage`, `specs.project.delete` |
 | `POST /spec-projects/:projectId/restore` | `specs.projects.restore` (SPJ-2: an archived project, until its `purgeAfter`; 404 after it, 409 `conflict` `not_archived` for a live one, 422 `limit_reached` at the project limit) | `specs.project.delete` |
 | `POST /spec-projects/:projectId/copy`, `GET …/copy` | `specs.projects.copy` (SPJ-1: 201 `{ project, copy }`; 10 an hour per person), `specs.projects.copyRecord` (the new project's record; 404 for a project that is not a copy) | `specs.project.view` on the source and the organisation's `specs.project.create`; `specs.project.view` |
+| `POST …/:projectId/copy/rest`, `DELETE …/copy/rest` | `specs.projects.copyRest`, `specs.projects.keepCopy` (#2408: a copy that stopped in the middle: the rest of it, or the project as it is; both answer the record; 409 `conflict` `copy_running`) | `specs.project.delete`; the rest also needs the organisation's `specs.project.create` and the old project |
 | `GET /archived-spec-projects` | `specs.projects.listArchived` (SPJ-2: the archived projects the person may restore, newest archived first, with `archivedAt`, `purgeAfter` and `specsCount`) | `org.read` (lists only what the person may restore) |
 | `GET …/:projectId/members`, `PUT` and `DELETE …/members/:userId` | `specs.members.list`, `.put`, `.remove` | `specs.project.view`, `specs.members.manage` |
 | `GET` and `POST …/:projectId/repositories`, `DELETE …/repositories/:repositoryId` | `specs.repositories.list`, `.connect`, `.disconnect` | `specs.project.view`, `specs.repositories.manage` |
@@ -1283,14 +1300,38 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
 - **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
   `packages/spec-model/src/__tests__/{old-specs,old-spec-kinds,old-spec-rules}.test.ts`.
 
-**The work that is already done (PAS-1 and PAS-2, `src/specs/past-work/`, migrations `0585_past_work.sql`, `0598_past_work_taken_over.sql`, `0599_past_work_taken_over_indexes.sql`).**
+**Why the rules are as they are (SOU-5, `src/specs/rule-reasons/`, migration `0655_rule_reasons.sql`).** What people read about it:
+[docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md#why-the-rules-are-as-they-are). All paths are under `/spec-projects/:projectId/rule-reasons`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.ruleReasons.get` | `specs.document.read` |
+| `GET …/rules`, `…/rules/:ruleId`, `…/wishes`, `…/report.xlsx` | `specs.ruleReasons.rules`, `.rule`, `.wishes`, `.report` | `specs.document.read` |
+| `POST …/compare`, `/stop` | `specs.ruleReasons.compare`, `.stop` | `specs.document.edit` |
+| `POST …/decisions` | `specs.ruleReasons.decide` | `specs.document.edit` |
+
+- **What is read** (`gather.ts`, job `specs.rule_reasons.gather`): the copied tickets, the entries of files of Knowledge (`packages/spec-model/src/change-requests.ts`), the merged
+  work with its pull requests, and which commits wrote the lines of each rule. Part by part, each written with where the next one begins; the second time from where it was.
+- **Near each other** (`rank.ts`, `packages/spec-model/src/rule-reasons.ts`): at most five for each rule, without a model. Only what is new waits for an agent.
+- **The agent** (`work.ts`, job `specs.rule_reasons.work`; `kind.ts`, agent jobs `match_tickets`): up to 20 rules a job on the model that sorts, up to six jobs at once and one place of the
+  organisation's left free. What an answer may say is checked in `packages/spec-model/src/rule-reasons-prompt.ts`.
+- **What people say** (`service.ts`): `decideReasons` keeps it and writes or takes away the source of the rule. With `seen`, the second of two people is told (409 `decided_meanwhile`).
+- **Who sees what** (`read.ts`): `hiddenFrom` leaves out closed files and repositories, also from the numbers.
+- **For agents** (`agent.ts`): the brief section `sou-5.rule-reasons`, "Why these rules are as they are". `read.ts`'s `bestReasons` gives it, the connections (`connections/links.ts`) and the Excel of
+  the rules (`old-system-files/collect.ts`) what fits a rule with 80 or more, or what a person kept.
+- **To try it out**: `scripts/seed-rule-reasons.ts` writes a comparison into a project of a database on this machine, without an agent. With a real model:
+  [bench/rule-reasons](bench/rule-reasons/README.md).
+- **What is new** (`follow.ts`, job `specs.rule_reasons.follow`, every 15 minutes, system task `rule_reasons.follow`): at most once an hour for a project.
+- **Events** `specs.rule_reasons.changed`: counts and codes. Switch `specs.full_depth`. Tests: `rule-reasons/__tests__/`, `packages/spec-model/src/__tests__/rule-reasons*.test.ts`.
+
+**The work that is already done (PAS-1 and PAS-2, `src/specs/past-work/`, migrations `0585_past_work.sql`, `0598_past_work_taken_over.sql`, `0599_past_work_taken_over_indexes.sql`, `0668_past_work_again_days.sql`).**
 What people read about it: [docs/specs/work-items.md](../../docs/specs/work-items.md#the-work-that-is-already-done). All paths are under
 `/spec-projects/:projectId/past-work`.
 
 | Method and path | Route id | Action |
 |---|---|---|
 | `GET …` | `specs.pastWork.get` | `specs.document.read` |
-| `GET …/items`, `…/items/:itemId`, `…/left-out` | `specs.pastWork.items`, `.item`, `.leftOut` | `specs.document.read` |
+| `GET …/items`, `…/items/:itemId`, `…/left-out`, `…/years` | `specs.pastWork.items`, `.item`, `.leftOut`, `.years` | `specs.document.read` |
 | `POST …/start`, `/stop` | `specs.pastWork.start`, `.stop` | `specs.document.edit` |
 | `DELETE …` | `specs.pastWork.delete` | `specs.document.edit` |
 | `POST …/corrections` | `specs.pastWork.correct` | `specs.workItem.write` |
@@ -1380,11 +1421,22 @@ stop a run of the kind `check`, too.
 | `POST …/:sampleId/next` | `specs.ruleSamples.next` | `specs.document.suggest`, and asked to grade |
 | `POST …/:sampleId/rules/:ruleId/grade` | `specs.ruleSamples.grade` | the same, and the rule was given to the caller |
 | `GET …/:sampleId/rules?show=` | `specs.ruleSamples.rules` | `specs.document.read`; answers of others only with `specs.document.edit` |
+| `GET …/:sampleId/workbook?rules=&code=&language=` | `specs.ruleSamples.workbook` | `specs.document.suggest` |
+| `GET …/:sampleId/files` | `specs.ruleSamples.files` | `specs.document.edit` |
+| `POST …/:sampleId/files?name=&expert=` | `specs.ruleSamples.bringFile` | `specs.document.edit`; the body is the file |
+| `GET …/:sampleId/files/:fileId?show=` | `specs.ruleSamples.file` | `specs.document.edit` |
+| `PATCH …/:sampleId/files/:fileId` | `specs.ruleSamples.decideFile` | `specs.document.edit` |
+| `POST …/:sampleId/files/:fileId/take` | `specs.ruleSamples.takeFile` | `specs.document.edit` |
+| `POST …/:sampleId/files/:fileId/take-back` | `specs.ruleSamples.takeFileBack` | `specs.document.edit` |
+| `DELETE …/:sampleId/files/:fileId` | `specs.ruleSamples.dropFile` | `specs.document.edit` |
 
 - **The draw and the figure** are pure, in `packages/spec-model/src/rule-samples.ts`; `draw.ts` gives it the rules and the ranks (a digest of seed and rule).
   `turn.ts` is pure too: who gets which rule, and when it is enough. `store.ts` has the rows; whoever changes a sample holds its row.
 - **What a grade does** in the project is the answer to a check of the rule (`rule-checks/service.ts`), in transactions of its own after the grade is
   kept, and only while the rule has the words of the draw.
+- **Verdicts in Excel** (EAS-6, `verdict-files/`, migrations `0674_verdict_files.sql` and `0675_verdict_files_indexes.sql`,
+  [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md#verdicts-in-excel)): `send.ts` writes the table, `read-file.ts` reads one that came back,
+  `place.ts` (pure) says what each row means, `look.ts` what would become of it, `files.ts` takes it over and back, and `effects.ts` does at the rules what it asks for.
 - **Events** `specs.rule_sample.changed`: ids, counts and codes. Kill switch `specs.rule_samples`. Tests: `rule-samples/__tests__/`,
   `packages/spec-model/src/__tests__/rule-samples.test.ts` (1,000 simulated samples).
 
@@ -1437,6 +1489,33 @@ stop a run of the kind `check`, too.
   comparison of a requirement with the code (`spec-model/differences.ts`) reads the values of a document with `valuesIn`, too.
 - **Events** `specs.value_change.changed`: ids, counts and codes, never a value or a sentence. Switch `specs.full_depth`. Tests: `value-changes/__tests__/`,
   `packages/spec-model/src/__tests__/{written-values,written-days,written-numbers,value-places,what-changed,value-meaning}.test.ts`.
+
+**What to do in other systems (NXT-1, `src/specs/outside-actions/`, migration `0706_outside_actions.sql`).** What people read about it:
+[docs/specs/outside-actions.md](../../docs/specs/outside-actions.md). A session only: no token and no agent says yes. The first paths are under
+`/spec-projects/:projectId/outside-actions`, the last ones under the organisation.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …?before=` | `specs.outsideActions.lists` | `specs.document.read` |
+| `POST …` | `specs.outsideActions.look` | `specs.workItem.write` (201); an agent looks |
+| `GET …/:listId` | `specs.outsideActions.get` | `specs.document.read` |
+| `POST …/:listId/approve` | `specs.outsideActions.approve` | `specs.workItem.write`; each entry with the version and the digest that were shown, and an account of one's own there |
+| `POST …/:listId/leave-out` | `specs.outsideActions.leaveOut` | `specs.workItem.write` |
+| `PUT …/:listId/entries/:entryId` | `specs.outsideActions.change` | `specs.workItem.write` |
+| `POST …/:listId/entries/:entryId/again`, `…/back` | `specs.outsideActions.again`, `.back` | `specs.workItem.write` |
+| `GET`, `PUT /outside-action-kinds` | `specs.outsideActionKinds.get`, `.set` | `org.read`; to change them `knowledge.connect` |
+| `GET /outside-action-accounts`, `PUT`, `DELETE …/:connectionId` | `specs.outsideActionAccounts.list`, `.set`, `.remove` | `org.read`; one's own only |
+
+- **What is sent is what was seen.** `packages/spec-model/src/outside-text.ts` makes the text that is shown, stored and sent from one place: no hidden signs, and each sign escaped
+  for the system that it goes to. `digestOf` (`content.ts`) is over the kind, the target and the content; an approval names it.
+- **Once.** `do.ts` notes `attempt_at` in a transaction of its own before it calls the other system. After that the entry is never sent again for the same yes: when the answer is
+  lost, `there.ts` looks for what was made (after 90 seconds, 3 and 10 minutes). A yes counts for 15 minutes.
+- **Whose account.** `accounts.ts` keeps a person's token with the organisation's key and asks the other system whose it is. The connection's own token only reads.
+- **What the agent gets** is in `material.ts` and `places.ts`, all as the person who asks; the prompt and what counts as an answer are in `packages/spec-model/src/outside-actions.ts`.
+  It has no tools. Its answer names a place only by a number that it was given.
+- **A new kind** needs its line in `OUTSIDE_ACTION_KINDS`, its doing, its looking (`there.ts`) and, where the system can, its way back, and its words in the web app.
+- **Events** `specs.outside_actions.*`: ids, kinds, counts and codes, never a word. Switch `specs.outside_actions`. Tests: `outside-actions/__tests__/` (one with 500 made-up courses and
+  attacks), `src/trackers/send/`, `packages/spec-model/src/__tests__/outside-*.test.ts`.
 
 **What an old system does, published (OLD-7, `src/specs/old-system-files/`, migration `0506_old_system_files.sql`).** What people read about it:
 [docs/specs/publish-old-system.md](../../docs/specs/publish-old-system.md). All paths are under `/spec-projects/:projectId/old-systems/:systemId/publications`.
@@ -2107,6 +2186,9 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-map?level=system\|<part>` | `specs.designMap.get` (MAP-1: the boxes, arrows, decisions and "do not touch" marks of the system or of one part, made from the design documents; `src/specs/design-map/`) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-map/marks?documentId=\|component=` | `specs.designMap.marks` (MAP-5: what is not to be touched beside a design document or a component, with the places the reader may open) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-map/features` | `specs.mapFeatures.get` (DGN-4: every feature with the boxes of the map on which it lives and what says so, its flags, work and tests; for somebody with a part of the project their features and the masked map; switch `specs.full_depth`) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-map/about?box=\|feature=` | `specs.mapFeatures.about` (DGN-4: what stands behind one box or one feature: flags, work, tests, lines of code, designs, the way of a request) | `specs.document.read` |
+| `PUT /documents/:documentId/map-places` | `specs.mapFeatures.place` (DGN-4: a person says on which boxes a feature lives and on which it does not; `version` is what they saw, 409 `changed_meanwhile`; browser session only) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/design-map/from-code` | `specs.designMap.fromCode` (MAP-1: suggests the parts and arrows that the repositories show and the map does not have; 6 a minute per person, `Idempotency-Key`) | `specs.document.suggest` |
 | `POST /spec-projects/:projectId/design-map/changes` | `specs.designMap.change` (MAP-2: what a form of the map says is written into the document it belongs to: a new part or piece, another name or line, an arrow; `result` is `changed` for whoever may edit the document, else `suggested`; 409 with a `reason` when the map does not take it, `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /documents/:documentId/release` | `specs.designDocs.setRelease` (RPO-10: the release a project document describes, or none; queues a check) | `specs.document.edit` |
@@ -3201,22 +3283,41 @@ person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-che
 
 ## Automatic review of pull requests
 
-`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1, migration `0619_auto_review.sql`, switch `cloud.auto_review`). People and
+`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1, PRQ-2 and PRQ-3, migrations `0619_auto_review.sql`, `0669_review_rules.sql` and `0696_review_hosts.sql`, switch `cloud.auto_review`), on GitHub, GitLab, Azure DevOps and Bitbucket. People and
 developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/automatic-review.md), with a table of the files.
 
 | Route | Id | Permission |
 |---|---|---|
 | `GET /review/repositories` | `reviews.repositories.list` | `repo.list` |
 | `PUT /review/repositories/:repositoryId` | `reviews.repositories.update` | `git.installation.manage` |
-| `GET /review/pull-request?repositoryId=\|repository=&number=` | `reviews.get` | `repo.list` |
+| `GET /review/overview?month=` | `reviews.overview` | `repo.list`; numbers of the repositories in workspaces that the person may open |
+| `GET /review/numbers.csv?from=&to=&separator=` | `reviews.numbers.export` | `repo.list`, the same |
+| `POST /review/missed` | `reviews.missed.run` | `git.installation.manage` |
+| `GET /review/repositories/:repositoryId/rules` | `reviews.rules.get` | `repo.list` |
+| `POST /review/repositories/:repositoryId/rules/lines` | `reviews.rules.add` | `workspace.create` |
+| `PATCH /review/repositories/:repositoryId/kinds` | `reviews.kinds.update` | `workspace.create` |
+| `GET /review/pull-request?repositoryId=\|repository=\|url=&number=` | `reviews.get` | `repo.list` |
 | `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
 | `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
 
-- **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host) and
-  `review.retention` (daily).
-- **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`.
+Approving small pull requests by a rule (PRQ-9, migration `0726_review_approvals.sql`, switch `cloud.auto_approve`, [docs/cloud/approval-rules.md](../../docs/cloud/approval-rules.md)):
 
-Tests: `src/review/__tests__/` (the normal way, the routes, and `review-trouble` with the model, the runner, GitHub, the database and the service itself away).
+| Route | Id | Permission |
+|---|---|---|
+| `GET /review/approvals` | `reviews.approvals.overview` | `repo.list`; rules of the repositories in workspaces that the person may open |
+| `PUT /review/approvals/lock` | `reviews.approvals.lock` | `git.installation.manage` closes it; `review.approvals.unlock` (owners) with a sign-in of the last 5 minutes opens it |
+| `POST /review/approvals/rules` | `reviews.approvals.rules.create` | `git.installation.manage`, with a sign-in of the last 5 minutes |
+| `PATCH /review/approvals/rules/:ruleId` | `reviews.approvals.rules.update` | `git.installation.manage`; to approve or to change what it asks for, with a sign-in of the last 5 minutes |
+| `DELETE /review/approvals/rules/:ruleId?version=` | `reviews.approvals.rules.delete` | `git.installation.manage` |
+| `GET /review/approvals/records?view=&ruleId=&query=&cursor=&limit=` | `reviews.approvals.records` | `repo.list`, as the first one |
+| `POST /review/approvals/records/:approvalId/take-back` | `reviews.approvals.takeBack` | `workspace.create` |
+
+- **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host),
+  `review.fix_command` (what a comment asks for), `review.look_sweep` (every 5 minutes) with `review.look` for each repository of GitLab, Azure DevOps and Bitbucket of which no
+  webhook tells, `review.approval` (a pull request held against the rules) with `review.approval_sweep` (every 5 minutes), and `review.retention` (daily).
+- **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`, `pull_request_approvals_total{end,why}`.
+
+Tests: `src/review/__tests__/` (the normal way, the routes, `review-rules` and `review-limits` with what a team sets, `review-team` with the numbers, `review-trouble` with the model, the runner, GitHub, the database and the service itself away, and `review-hosts` with the same tests on every code host).
 
 ## Comments
 
@@ -4455,12 +4556,35 @@ the relay, one system at a time.
   asked about every 20 seconds, and at once when something changed (`relay_systems`, `workspace_access`).
 - **Two processes** (`crossing.ts`): the relay's line can come to another process than the runner's. It is told so and tries again, and the third
   time what both say goes through `relay_tunnel_parts`, encrypted with the organisation's key.
-- **The record** (`relay_system_uses`): one row an hour for each person, workspace and system. `relay/jobs.ts` deletes it after 90 days.
+- **Databases that chats ask** (WIS-4, `data-connections/relayed.ts`): this service is the program then. `dial()` of `tunnels.ts` gives it the end of a tunnel in its own process, without
+  the relay's listener for workspaces. A system is open for a connection when the digest that was chosen is the one of now; `relay_system_openings` has nothing to do with it.
+- **The record** (`relay_system_uses`): one row an hour for each person, workspace and system, or for each database that chats ask and system. `relay/jobs.ts` deletes it after 90 days.
 
 Rollout flag `cloud.private_network` (off; [kill switches](../../docs/runbooks/kill-switches.md#cloudprivate_network)), with `specs.knowledge_relay` and
 `specs.knowledge_connections`. Audit: `network.system_access_changed`. Metrics: `relay_tunnels_total`, `relay_tunnels_open`,
 `relay_tunnel_open_seconds`, `relay_tunnel_bytes_total`. Tests: `systems.integration.ts`, and `tunnels.integration.ts` with two copies of this
 service in one process.
+
+### Own sign-ins at sources
+
+`src/modules/person-sources/` (CTL-7, #2387; migration `0666_person_sources.sql`; guide
+[docs/cloud/personal-sign-ins.md](../../docs/cloud/personal-sign-ins.md), security
+[docs/security/person-source-sign-ins.md](../../docs/security/person-source-sign-ins.md), ADR 0049) lets each person sign in to a source of a workspace
+with their own account, and makes the calls that go out with it.
+
+- **A runner tells what its workspace has** (`runner.personSources`): each source's address and how one signs in there. It hears what was chosen for them,
+  and which version of that there is with each heartbeat (`personSourcesVersion`).
+- **An Owner or Admin chooses** (`personSources.*`, `service.ts`): `own` or `both` for the address, and how one signs in there is asked and kept then
+  (`ways.ts`). No row is one for all.
+- **A person signs in** (`me.sourceSignIns.*`, `sign-ins.ts`), and comes back over the callback of the workspaces' sources, with a state that begins with
+  `ps.`. One request renews a sign-in while the others wait.
+- **A call** (`call.ts`): `POST /internal/v1/runner/person-sources/call`, which is no route of the table because its answer is the source's. `who.ts` says
+  whose sign-in it is, and `hide.ts` takes what the person is known by out of the answer.
+- **It ends** (`hooks.ts`) when the person leaves or is disabled, and with the organisation.
+
+Rollout flag `cloud.personal_sign_ins` (off; [kill switches](../../docs/runbooks/kill-switches.md#cloudpersonal_sign_ins)). Audit:
+`person_source.mode_changed`, `.signed_in`, `.signed_out`, `.ended`. Metric: `person_source_calls_total`. Tests: `person-sources.integration.ts`, and
+`person-sources-mixed.integration.ts` with 1,000 mixed calls over two copies of this service.
 
 ### Demands
 
@@ -6653,6 +6777,27 @@ customer's administrator [docs/specs/connect-azure-boards.md](../../docs/specs/c
   `src/knowledge/connections/connections-issues.test.ts`. The made-up ones are `test/fakes/fake-github-issues.ts` and `fake-gitlab-issues.ts`: they
   answer from a cut of the official schemas (`github-issues.graphql`, `gitlab-issues.graphql`), so a question with a field that is not in them fails.
   In the local stack: `infra/dev/fake-issues.ts`.
+
+### Linear
+
+DOR-8 (#2313): `src/trackers/linear`, behind the same interfaces, and the switch `cloud.ticket_agents` in front of a new connection. For people:
+[docs/specs/linear.md](../../docs/specs/linear.md), and for an admin of the customer's workspace
+[docs/specs/connect-linear.md](../../docs/specs/connect-linear.md).
+
+- **The connection** has the kind `linear` and no address of the customer's: the app, or a person's key, belongs to one workspace, whose id and address are kept with
+  the first check. Another workspace is refused (`other_workspace`). An app signs in with `client_credentials` for 30 days at a time (`src/knowledge/connections/session.ts`);
+  the scopes are `read`, and those of the writer once the same app writes, because Linear ends an app's older sign-in when it is asked for other ones.
+- **A project is a team**, and an issue is known by its number in it. One that goes to another team is gone here and another ticket there; `previousIdentifiers` keep its former keys, and
+  `keys.ts` finds a work item's link by them. A team that gets another key is read once more completely.
+- **Reading** (`client.ts`) is one GraphQL question for a page of issues by the time of their change. What Linear has more of is read on by itself. When it says that a
+  question weighs too much, the same page is asked for with fewer issues (`TOO_LARGE` of `read.ts`), as for every tracker.
+- **No types, five priorities** (`fields.ts`): what holds sub-issues is an epic, the label Bug makes a bug, and `noPriority` says that none is a priority that is sent.
+- **Writing** (`writer.ts`) is in GraphQL too, with the ids of the team's statuses, labels and people. Triage and duplicate are never set from here.
+- **Webhooks** (`webhooks.ts`): `POST /api/v1/webhooks/linear/:hookId`, signed by `Linear-Signature`, never older than a minute, and answered with 200, the only answer that
+  Linear takes. Only an admin's own key may make one; else a person makes it there, and brings Linear's secret here (`secret_needed` until then).
+- **Tests**: `linear/__tests__` (client, writer, the whole way with a database, a thousand random changes on both sides, 20,000 tickets), `sync/__tests__/senders.test.ts` and
+  `src/knowledge/connections/connections-linear.test.ts`. The made-up Linear is `infra/dev/fake-apps/linear.ts`, the one that the agents' connections use too: it runs every
+  question through Linear's published schema (`linear.graphql`), so a question with a field that is not in it fails.
 
 ## Clickable designs and slides
 

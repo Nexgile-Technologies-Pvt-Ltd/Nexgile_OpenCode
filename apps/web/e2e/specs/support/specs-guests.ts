@@ -59,7 +59,8 @@ export async function letInProject(browser: Browser, owner: Page, org: Pick<Test
   await guest.page.goto(invited.acceptUrl)
   signedInNow(guest)
   await guest.page.locator('[data-guest-open]').click()
-  await expect(guest.page).not.toHaveURL(invited.acceptUrl)
+  // the page takes the secret out of its address at once; it is left when the invitation was accepted
+  await expect(guest.page.locator('[data-guest-open]')).toHaveCount(0, { timeout: 30_000 })
   await guest.page.goto(path)
   return guest
 }

@@ -22,6 +22,9 @@ export interface CheckRow {
   documentId: string
   ruleId: string
   expertId: string | null
+  /** EAS-6: of an expert without an account, who answered in a table: by what the same one is known again, and who vouches for the answer here. */
+  expertKey: string | null
+  broughtBy: string | null
   expertName: string | null
   state: RuleCheckState
   needed: number
@@ -51,7 +54,7 @@ export interface CheckRow {
 /** Whether the agent proposes something else for the rule of a check (`c`), and nobody has decided yet. */
 const PROPOSED = (tx: OrgTx) => tx.fragment`exists (select 1 from spec_suggestions p where p.org_id = c.org_id and p.id = c.proposal_id and p.status = 'pending')`
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  c.id, c.document_id as "documentId", c.rule_id as "ruleId", c.expert_user_id as "expertId", left(ue.display_name, 200) as "expertName", c.state, c.needed, c.wording,
+  c.id, c.document_id as "documentId", c.rule_id as "ruleId", c.expert_user_id as "expertId", c.expert_key as "expertKey", c.brought_by as "broughtBy", coalesce(c.expert_name, left(ue.display_name, 200)) as "expertName", c.state, c.needed, c.wording,
   c.wording_key as "wordingKey", c.evidence_key as "evidenceKey", c.right_text as "rightText", c.right_key as "rightKey", c.code_wrong as "codeWrong",
   c.suggestion_id as "suggestionId", s.status as "suggestionStatus", c.landed_at as "landedAt", c.open_point_id as "openPointId", o.number as "openPoint",
   coalesce(o.state in ('proposed', 'open'), false) as "openPointWaits", c.sent_by as "sentBy", left(us.display_name, 200) as "sentByName", c.sent_at as "sentAt",
@@ -107,16 +110,20 @@ export interface LockedRule {
   gone: boolean
   confirmedKey: string | null
   confirmedBy: string | null
+  /** EAS-6: whom `confirmedBy` vouches for: an expert without an account, by name. */
+  confirmedExpert: string | null
   unconfirmedAt: Date | null
 }
 
-export async function lockRule(tx: OrgTx, ruleId: string): Promise<LockedRule | null> {
-  const [rule] = await tx.named('specs.rule_checks.lock_rule')<LockedRule>`
+/** Locks these rules, in one order. */
+export async function lockRules(tx: OrgTx, ruleIds: readonly string[]): Promise<LockedRule[]> {
+  return tx.named('specs.rule_checks.lock_rule')<LockedRule>`
     select id, document_id as "documentId", project_id as "projectId", ref, text, coalesce(text_key, '') as "textKey", gone_at is not null as gone, confirmed_key as "confirmedKey",
-           confirmed_by as "confirmedBy", unconfirmed_at as "unconfirmedAt"
-    from feature_rules where org_id = ${tx.orgId} and id = ${ruleId} for update`
-  return rule ?? null
+           confirmed_by as "confirmedBy", confirmed_expert as "confirmedExpert", unconfirmed_at as "unconfirmedAt"
+    from feature_rules where org_id = ${tx.orgId} and id = any(array(select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))) order by id for update`
 }
+
+export const lockRule = async (tx: OrgTx, ruleId: string): Promise<LockedRule | null> => (await lockRules(tx, [ruleId]))[0] ?? null
 
 // ── a person's queue ────────────────────────────────────────────────────────
 
@@ -207,6 +214,17 @@ export async function ask(tx: OrgTx, asked: readonly Asked[], by: { sentBy: stri
   return out
 }
 const WRITE_BATCH = 2_000
+
+/** EAS-6: the check of a rule that an expert without an account has, new or there already; `by` vouches for what they say from now on. */
+export async function askOutside(tx: OrgTx, ruleId: string, expert: { key: string; name: string }, by: string, needed: number, evidenceKey: string, now: Date): Promise<string> {
+  const [row] = await tx.named('specs.rule_checks.ask_outside')<{ id: string }>`
+    insert into rule_checks as c (id, org_id, project_id, document_id, rule_id, expert_name, expert_key, brought_by, state, needed, wording, wording_key, evidence_key, sent_by, sent_at, created_at, updated_at)
+    select ${Bun.randomUUIDv7()}, r.org_id, r.project_id, r.document_id, r.id, ${expert.name}, ${expert.key}, ${by}, 'waiting', ${needed}, r.text, r.text_key, ${evidenceKey}, ${by}, ${now}, ${now}, ${now}
+    from feature_rules r where r.org_id = ${tx.orgId} and r.id = ${ruleId}
+    on conflict (org_id, rule_id, expert_key) where expert_key is not null do update set expert_name = excluded.expert_name, brought_by = excluded.brought_by, updated_at = excluded.updated_at
+    returning c.id`
+  return row!.id
+}
 
 /** How many people must confirm these rules: everybody's check of a rule says the same. */
 export async function setNeeded(tx: OrgTx, ruleIds: readonly string[], needed: number, now: Date): Promise<void> {
@@ -305,7 +323,7 @@ export async function release(tx: OrgTx, projectId: string, which: Waiting, now:
   const whose =
     'checkIds' in which
       ? tx.fragment`c.id = any(array(select value::uuid from jsonb_array_elements_text((${ids(which.checkIds)}::jsonb) -> 'v')))`
-      : tx.fragment`c.expert_user_id is not distinct from ${which.from}::uuid and (${which.documentId}::uuid is null or c.document_id = ${which.documentId}::uuid)`
+      : tx.fragment`c.expert_user_id is not distinct from ${which.from}::uuid and c.expert_key is null and (${which.documentId}::uuid is null or c.document_id = ${which.documentId}::uuid)`
   const rows = await tx.named('specs.rule_checks.release')<{ id: string; ruleId: string; needed: number; answered: boolean }>`
     select c.id, c.rule_id as "ruleId", c.needed, exists (select 1 from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id) as answered
     from rule_checks c ${LIVE(tx)}

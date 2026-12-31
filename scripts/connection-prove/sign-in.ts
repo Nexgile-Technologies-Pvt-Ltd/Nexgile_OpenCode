@@ -19,9 +19,10 @@ import { alsoNamed } from './doors.ts'
 import type { Terminal } from './terminal.ts'
 
 /** The ways as somebody writes them behind `--with`. The bot of a channel signs in with a key like any other. */
-export const WAYS = { key: 'key', browser: 'area', program: 'program', certificate: 'certificate', 'service-account': 'service_account' } as const satisfies Record<string, SignInWay>
+export const WAYS = { none: 'none', key: 'key', browser: 'area', program: 'program', certificate: 'certificate', 'service-account': 'service_account' } as const satisfies Record<string, SignInWay>
 export type WayName = keyof typeof WAYS
 const WAY_WORDS: Readonly<Record<WayName, string>> = {
+  none: 'without an account',
   key: 'with a key',
   browser: 'on a page in the browser',
   program: 'as a program, with its secret',
@@ -79,10 +80,14 @@ export async function signIn(wishes: SignInWishes): Promise<SignedIn> {
   }
   const actsFor = mailbox === null ? {} : { acts_for: [mailbox] }
 
+  if (way === 'none') return done('none', () => ({ secret: null }))
   if (way === 'key') {
-    const { title, from } = there.sign_in.key!
+    const { title, from, as } = there.sign_in.key!
     terminal.say(`Make a key here, for an account that is there for tests: ${from}`)
-    const secret = await hidden(terminal, title.en)
+    const key = await hidden(terminal, title.en)
+    // some of its addresses take a signature with other words
+    const signs = typeof as === 'object' && 'signs' in as ? as.signs : undefined
+    const secret = signs === undefined ? key : JSON.stringify({ key, signing_key: await hidden(terminal, signs.title.en) })
     return done('key', () => ({ secret }))
   }
   if (way === 'service_account') {

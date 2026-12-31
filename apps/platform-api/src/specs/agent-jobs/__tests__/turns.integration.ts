@@ -1,20 +1,23 @@
 /**
  * DPH-5 on PostgreSQL: an agent job that asks its agent several times (turns.ts), with a kind of these tests and a runner that a script speaks
  * for. One job to everybody else (one cost that adds up, one Stop, one end), the turns side by side and never more than its money and time
- * allow, a turn that fails, a runner that is away, the switch, and a deployment in the middle.
+ * allow, a turn that fails, a runner that is away, the switch, a deployment in the middle, and an instance that is killed.
  * Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createJobQueue } from '@nexgile/db'
+import { SPEC_AGENT_CHAT_NO_ROOM } from '@nexgile/shared/specs/agent-chat-runner'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../../store.ts'
-import { agentJobWaitsIdle, handOnAgentJobs, resetAgentJobShutdownForTests } from '../dispatcher.ts'
-import { agentJobsEnv, cancelAgentJobWith, configureAgentJobs, createAgentJobWith, registerAgentJobKind, type AgentJobOutcome } from '../service.ts'
+import { JobRegistry } from '../../../jobs/registry.ts'
+import { agentJobWaitsIdle, handOnAgentJobs, killAgentJobWaitsForTests, registerAgentJobJobs, resetAgentJobShutdownForTests } from '../dispatcher.ts'
+import { agentJobsEnv, cancelAgentJobWith, configureAgentJobs, createAgentJobWith, registerAgentJobKind, WATCHDOG_JOB, type AgentJobOutcome } from '../service.ts'
 import { readJob, type AgentJobRow } from '../store.ts'
-import { TurnNotAnswered, TURNS_AT_ONCE, type JobTurns } from '../turns.ts'
+import { LOST_AT_MOST, STILL_THERE_MS, TurnNotAnswered, TURNS_AT_ONCE, type JobTurns } from '../turns.ts'
 
 setDefaultTimeout(60_000)
 
@@ -34,12 +37,14 @@ let stopped: string[] = []
 /** What the runner says that a stopped turn had cost. */
 let stopUsage: number | null = null
 let isAway = 0
+/** How often the runner has no memory for a turn. */
+let noRoom = 0
 
 const usage = (costUsd: number) => ({ model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd })
 const push = (jobId: string, result: Partial<SpecAgentJobResult>) => agent.runner.push('specs:agentJobFinished', [ENGINE_WS, { jobId, sessionId: `s-${jobId}`, ok: true, usage: usage(0.01), ...result }])
-const until = async (what: () => boolean) => {
+const until = async (what: () => boolean | Promise<boolean>) => {
   for (let i = 0; i < 400; i++) {
-    if (what()) return
+    if (await what()) return
     await Bun.sleep(10)
   }
   throw new Error('it never came')
@@ -62,6 +67,7 @@ beforeAll(async () => {
   )
   agent.runner.onCall('specs:runAgentJob', (args) => {
     if (isAway-- > 0) throw new RunnerCallError('disconnected', 'away')
+    if (noRoom-- > 0) throw new RunnerCallError('runner_error', SPEC_AGENT_CHAT_NO_ROOM, 'handler_error')
     const req = args[1] as SpecAgentJobRequest
     begun.push(req)
     const result = answer(req)
@@ -88,6 +94,7 @@ beforeEach(async () => {
   stopped = []
   stopUsage = null
   isAway = 0
+  noRoom = 0
   answer = () => ({ reply: 'ok' })
 })
 
@@ -262,6 +269,30 @@ describe('an agent job that asks several times (DPH-5)', () => {
     expect(await read(lost.id)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'subscription_lost' })
   })
 
+  test('WLK-1: while other turns take the memory of the runner a question waits for its room, and is not given up as one without an answer', async () => {
+    noRoom = 7
+    converse = async ({ ask }) => ({ suggestionCount: (await Promise.all(['one', 'two', 'three'].map(ask))).length, skippedCount: 0 })
+    const waited = await job()
+    await agent.settle()
+    expect(await read(waited.id)).toMatchObject({ status: 'succeeded', suggestionCount: 3 })
+    expect(new Set(begun.map((r) => r.jobId)).size).toBe(3)
+
+    // one with a time of its own is given up at that time, and nobody asks for it any more
+    noRoom = 1_000
+    let problem: unknown = null
+    converse = async ({ askOne }) => {
+      problem = await askOne({ prompt: 'soon', timeoutMs: 30 }).catch((err: unknown) => err)
+      return { suggestionCount: 0, skippedCount: 0 }
+    }
+    const late = await job()
+    await agent.settle()
+    expect(problem).toMatchObject({ problem: 'timeout' })
+    expect(await read(late.id)).toMatchObject({ status: 'succeeded' })
+    const left = noRoom
+    await Bun.sleep(100)
+    expect(noRoom).toBe(left)
+  })
+
   test('a deployment in the middle: the turns stop, the job is queued again and begins anew with what it had spent', async () => {
     const stored: string[] = []
     answer = (req) => (req.prompt === 'two' && begun.filter((r) => r.prompt === 'two').length === 1 ? null : { reply: 'ok', usage: usage(0.05) })
@@ -291,5 +322,96 @@ describe('an agent job that asks several times (DPH-5)', () => {
     expect(new Set(twos).size).toBe(2)
     // 0.15 was left of 0.2
     expect(begun.at(-2)!.maxCostUsd).toBeCloseTo(0.15 / TURNS_AT_ONCE, 3)
+  })
+
+  /** The watchdogs that look whether an instance is still there, the last one last. */
+  const watchdogs = async (id: string) => (await w.t.admin`select id, payload, dedupe_key as "key", run_at as "runAt", status from jobs where kind = ${WATCHDOG_JOB} and payload ->> 'jobId' = ${id} and payload ? 'turns' order by created_at, id`) as Array<{ id: string; payload: Record<string, unknown>; key: string; runAt: Date; status: string }>
+  const registry = new JobRegistry()
+  registerAgentJobJobs(registry)
+  const comes = async ({ id, payload }: { id: string; payload: Record<string, unknown> }) => {
+    const { logger: log, db } = agentJobsEnv()
+    await registry.get(WATCHDOG_JOB)!.handler(payload, { jobId: id, kind: WATCHDOG_JOB, orgId: c.orgA.id, attempt: 1, maxAttempts: 3, log, signal: new AbortController().signal, db, queue: createJobQueue(db), now: () => new Date(w.clock.now) })
+  }
+
+  test('its instance is killed: two minutes later the next one goes on with what is stored; killed every time, the job ends', async () => {
+    const stored: string[] = []
+    answer = (req) => (req.prompt === 'two' && begun.filter((r) => r.prompt === 'two').length === 1 ? null : { reply: 'ok', usage: usage(0.05) })
+    converse = async ({ ask }) => {
+      for (const q of ['one', 'two', 'three'].filter((q) => !stored.includes(q))) {
+        await ask(q)
+        stored.push(q)
+      }
+      return { suggestionCount: stored.length, skippedCount: 0 }
+    }
+    const { id } = await job()
+    const settled = agent.settle()
+    await until(() => begun.some((r) => r.prompt === 'two'))
+    await killAgentJobWaitsForTests()
+    await settled
+    expect(await read(id)).toMatchObject({ status: 'running', costUsd: 0.05 })
+    const [first] = await watchdogs(id)
+    expect(first!.runAt.getTime()).toBe(w.clock.now + STILL_THERE_MS)
+    w.clock.now += STILL_THERE_MS
+    await comes(first!)
+    expect(await read(id)).toMatchObject({ status: 'queued', startedAt: null, finishedAt: null })
+    // a watchdog of the instance that is gone says nothing about the next one
+    answer = () => null
+    const again = agent.settle()
+    await until(() => begun.filter((r) => r.prompt === 'two').length === 2)
+    await comes(first!)
+    expect(await read(id)).toMatchObject({ status: 'running' })
+    push(begun.at(-1)!.jobId, { reply: 'ok', usage: usage(0.05) })
+    await until(() => begun.at(-1)!.prompt === 'three')
+    push(begun.at(-1)!.jobId, { reply: 'ok', usage: usage(0.05) })
+    await again
+    expect(begun.map((r) => r.prompt)).toEqual(['one', 'two', 'two', 'three'])
+    expect(await read(id)).toMatchObject({ status: 'succeeded', suggestionCount: 3, costUsd: 0.15 })
+
+    converse = async ({ ask }) => ({ suggestionCount: (await ask('it takes the server down')).length, skippedCount: 0 })
+    answer = () => null
+    begun = []
+    const bad = await job()
+    for (let n = 1; n <= LOST_AT_MOST + 1; n++) {
+      const turn = agent.settle()
+      await until(() => begun.length === n)
+      await killAgentJobWaitsForTests()
+      await turn
+      w.clock.now += STILL_THERE_MS
+      const all = await watchdogs(bad.id)
+      expect(all).toHaveLength(n)
+      await comes(all.at(-1)!)
+    }
+    expect(await read(bad.id)).toMatchObject({ status: 'failed', errorCode: 'lost', errorDetail: 'every_time' })
+  })
+
+  test('an instance that works puts its watchdog off; one that was silent for too long hears that another one goes on, and stops', async () => {
+    const env = agentJobsEnv()
+    configureAgentJobs({ ...env, stillThereMs: 200 })
+    try {
+      answer = () => null
+      converse = async ({ ask }) => ({ suggestionCount: (await ask('long')).length, skippedCount: 0 })
+      const { id } = await job()
+      const settled = agent.settle()
+      // it says so beside the first question, not before it
+      await until(async () => begun.length === 1 && (await watchdogs(id)).length === 1)
+      const [before] = await watchdogs(id)
+      w.clock.now += 60_000
+      await Bun.sleep(150)
+      const [after] = await watchdogs(id)
+      expect([after!.id, after!.runAt.getTime()]).toEqual([before!.id, w.clock.now + 200])
+      expect(await read(id)).toMatchObject({ status: 'running' })
+      // as if the database had not answered this instance for a while
+      await comes(after!)
+      await until(() => stopped.length === 1)
+      expect(stopped).toEqual([begun[0]!.jobId])
+      expect(await read(id)).toMatchObject({ finishedAt: null })
+      await until(() => begun.length === 2)
+      push(begun[1]!.jobId, { reply: 'ok' })
+      await settled
+      expect(await read(id)).toMatchObject({ status: 'succeeded', suggestionCount: 2 })
+      expect((await watchdogs(id)).map((d) => d.payload.lost)).toEqual([0, 1])
+    } finally {
+      configureAgentJobs(env)
+    }
   })
 })

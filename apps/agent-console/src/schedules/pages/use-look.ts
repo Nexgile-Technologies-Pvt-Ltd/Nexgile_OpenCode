@@ -8,6 +8,7 @@ import type { Look } from './NextFive.tsx'
 const PAUSE_MS = 350
 /** After no answer, or a mistake of the Runtime: until it is asked once more. */
 const AGAIN_MS = 5000
+const DAY_MS = 86_400_000
 
 export interface Looked {
   /** The last answer. Null: there was none yet. */
@@ -29,7 +30,11 @@ export function useLook(area: string, name: string, value: ScheduleValue | null 
     const ask = async (): Promise<void> => {
       try {
         const look = await client('schedules.look', { params: { area }, body: { name, value } })
-        if (!isOver) setLast({ asked, look })
+        if (isOver) return
+        setLast({ asked, look })
+        // once the first of them is over, there are five others: also on a page that stays open
+        const first = look.next[0]
+        if (first) timer = setTimeout(() => void ask(), Math.min(Math.max(Date.parse(first.at) - Date.now() + 1000, AGAIN_MS), DAY_MS))
       } catch (error) {
         if (!isOver && !(error instanceof ApiError && error.status < 500)) timer = setTimeout(() => void ask(), AGAIN_MS)
       }

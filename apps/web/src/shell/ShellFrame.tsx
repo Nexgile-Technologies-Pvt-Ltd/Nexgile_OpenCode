@@ -12,8 +12,9 @@
  * page's heading still has the focus, Tab goes to the link instead, as it does from the page's start. A heading that has the
  * focus because something below it is gone (`keepFocusIn`) is no page's start.
  */
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { holdFingerRoom } from '@nexgile/ui/finger-room'
 import { focusNewLinesIn } from '@nexgile/ui/focus-new-lines'
 import { keepFocusIn, STAND_IN } from '@nexgile/ui/focus-when-gone'
 import { UpdatedBanner } from '../legal/UpdatedBanner'
@@ -21,6 +22,8 @@ import { BetaBadge } from './BetaBadge'
 import './shell-header.css'
 import { ProductNav } from './ProductNav'
 import { dismissSelectOnScroll } from './menu-scroll'
+import { productAreaOf } from './product-area'
+import { useShellPath } from './router'
 import { speakFor } from './voice'
 
 export function ShellFrame({ children, headerEnd }: { children: ReactNode; headerEnd?: ReactNode }) {
@@ -28,6 +31,10 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
   const productName = t('web.shell.productName')
   const skip = useRef<HTMLAnchorElement>(null)
   const main = useRef<HTMLElement>(null)
+  const area = productAreaOf(useShellPath())
+  // Specs and Studio give a finger its room themselves
+  const givesFingerRoom = area !== 'specs' && area !== 'studio'
+  useLayoutEffect(() => givesFingerRoom ? holdFingerRoom() : undefined, [givesFingerRoom])
   useEffect(dismissSelectOnScroll, [])
   // After an answer that took the place of a form, or a link to another view, the focus is at what is there now
   useEffect(() => keepFocusIn(main.current!), [])
@@ -81,6 +88,8 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
           </div>
           <ProductNav />
           <div className="shell-tools" data-shell-header-end="">
+            {/* EAS-5: the search of the product whose page shows, which puts it here itself (`specs/search/HeaderSearch.tsx`) */}
+            <div className="shell-search" data-shell-search="" />
             {headerEnd}
           </div>
         </div>

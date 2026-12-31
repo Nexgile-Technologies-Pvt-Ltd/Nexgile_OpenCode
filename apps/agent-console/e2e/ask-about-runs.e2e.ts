@@ -113,6 +113,7 @@ test('what runs cannot answer is said in words, and a strange text is shown as i
 })
 
 test('everybody has a conversation of their own, about the runs that they see', async ({ bench, context, browser }) => {
+  await bench.asWritten('sibyl')
   const { id: lea } = await bench.signInAs(context, 'Lea', { sibyl: ['finance-lead'] })
   await filled(bench, 'sibyl', 40, { person: lea })
   const page = await context.newPage()
@@ -228,6 +229,7 @@ test('without a model the panel says so, and without the part there is none', as
   const page = await open(bench, context, 'hush', ['operator'])
   await expect(panel(page)).toContainText('Nobody can ask yet: this area has no model with the role “nobody”.')
   await expect(field(page)).toHaveCount(0)
+  await bench.asWritten('mute')
   await filled(bench, 'mute')
   await bench.signInAs(context, 'Olga', { mute: ['operator'] })
   await page.goto(`${bench.address}/areas/mute/runs`)

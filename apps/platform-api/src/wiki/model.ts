@@ -3,12 +3,16 @@
  * of Cowork asks it (`modules/ai-settings/cowork.ts`), so no workspace has to run. A connection to a server of the company cannot be
  * asked from here: the network of a workspace is needed for it, and the wiki says so (`no_model`).
  *
+ * The page of a pull request asks it for its explanation in the same way (`pull-requests/explain`), as a review, for the person who asked.
+ *
  * Each question has a most that it can cost (`mostUsd`), known before it is asked, so that a limit of money holds: that of the wiki and of all
  * wikis (`store.setAside`), and the budgets of the organisation (docs/cloud/budgets.md), in which it counts as other work that nobody asked for.
  */
 import { throughOutage, type OrgTx } from '@nexgile/db'
-import type { WikiProblem } from '@nexgile/platform-client'
+import type { SpendWork, WikiProblem } from '@nexgile/platform-client'
 import type { AppDeps } from '../http/deps.ts'
+import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
+import { type AskedFor, modelsAllowedFor } from '../modules/rule-sets/hold.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../modules/ai-settings/cowork.ts'
 import { askModel, chatModelNamed, chatModelsOf, ChatProblem, NOTHING_USED, type ChatModel, type ChatReply } from '../modules/ai-settings/cowork-models.ts'
 import type { Question } from './prompts.ts'
@@ -43,9 +47,9 @@ export class ModelRefused extends Error {
 }
 
 export interface WikiModels {
-  /** The model for an organisation; a wanted one that it does not have any more is its usual one. */
-  of(orgId: string, wanted: string | null): Promise<WikiModel | null>
-  names(tx: OrgTx): Promise<string[]>
+  /** The model for an organisation; a wanted one that it does not have any more is its usual one. `by`: who asked, whose budgets count too, and for which repository (CTL-6). */
+  of(orgId: string, wanted: string | null, by?: AskedFor): Promise<WikiModel | null>
+  names(tx: OrgTx, by?: AskedFor): Promise<string[]>
 }
 
 /** For a model whose price is not known, so that a limit of money holds for it too: dollars for a million tokens, as the larger models cost. */
@@ -60,7 +64,7 @@ const PROBLEMS: Readonly<Record<ChatProblem['code'], WikiProblem>> = { credentia
 const tokensOf = (text: string): number => Math.ceil(Buffer.byteLength(text, 'utf8') / BYTES_OF_A_TOKEN)
 
 /** Its price is known, also when that is nothing. */
-interface Priced {
+export interface Priced {
   asked: ChatModel
   priced: boolean
 }
@@ -72,47 +76,59 @@ function usdOf(model: Priced, usage: ChatReply['usage']): number {
   return ((usage.input + usage.cacheRead + usage.cacheWrite) * price.input + usage.output * price.output) / 1_000_000
 }
 
+/** What the questions are for: the kind of work in the budgets, the name in the use of AI, and the made-up model that answers them in the local stack. */
+export interface ModelUse {
+  work: SpendWork
+  source: string
+  fakeModel: string
+}
+const FOR_WIKIS: ModelUse = { work: 'other', source: 'repository_wiki', fakeModel: 'nexgile-fake-wiki' }
+
 /** What stands in for a provider in the local stack and in tests: `https://<nowhere>` is asked there. */
 export const FAKE_PROVIDER = 'https://made-up-model.invalid/v1'
+/** `direct/scripted-<8 hex>`: a test put a model of its own behind the made-up one (`POST /_dev/upstreams`, infra/dev/fake-llm-front.ts), and that one answers. */
+const OWN_MODEL = /^direct\/(scripted-[0-9a-f]{8})$/
 const toFake = (fakeUrl: string): typeof fetch =>
   Object.assign((input: string | URL | Request, init?: RequestInit) => fetch(String(input instanceof Request ? input.url : input).replace(FAKE_PROVIDER, fakeUrl.replace(/\/+$/, '')), init), { preconnect: fetch.preconnect })
 
-export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger' | 'config' | 'now'>): WikiModels {
+export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger' | 'config' | 'now'>, use: ModelUse = FOR_WIKIS): WikiModels {
   const fakeUrl = deps.config.directModelFakeUrl
   /** In the local stack every connection of the organisation leads to the made-up model. */
-  const fakeOf = async (tx: OrgTx): Promise<{ asked: ChatModel; name: string } | null> => {
+  const fakeOf = async (tx: OrgTx, by: AskedFor): Promise<{ asked: ChatModel; name: string } | null> => {
     const [row] = await tx.named('wiki.model.fake')<{ model: string | null }>`
       select coalesce(default_model, models->>0) as model from org_ai_connections where org_id = ${tx.orgId} and workspace_scope = 'all' order by updated_at desc limit 1`
-    if (!row) return null
+    const allowed = await modelsAllowedFor(tx, null, by)
+    if (!row || (allowed && !isModelAllowed({ allowedModels: allowed }, row.model))) return null
     const like = chatModelNamed(chatModelsOf({ presetId: 'deepseek', providerType: 'pi', baseUrl: null }), 'made-up')
-    return like && { asked: { ...like, id: 'nexgile-fake-wiki', baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
+    return like && { asked: { ...like, id: OWN_MODEL.exec(row.model ?? '')?.[1] ?? use.fakeModel, baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
   }
   return {
-    async names(tx) {
+    async names(tx, by = {}) {
       if (fakeUrl) {
-        const fake = await fakeOf(tx)
+        const fake = await fakeOf(tx, by)
         return fake ? [fake.name] : []
       }
-      return (await chatConnection(tx))?.models ?? []
+      return (await chatConnection(tx, undefined, by))?.models ?? []
     },
-    async of(orgId, wanted) {
+    async of(orgId, wanted, by = {}) {
       let asked: ChatModel
       let name: string
       let priced = true
       let apiKey = 'made-up'
       if (fakeUrl) {
-        const fake = await deps.db.withOrg(orgId, fakeOf, { name: 'wiki.model' })
+        const fake = await deps.db.withOrg(orgId, (tx) => fakeOf(tx, by), { name: 'wiki.model' })
         if (!fake) return null
         ;({ asked, name } = fake)
       } else {
         const selected = await deps.db.withOrg(orgId, async (tx) => {
-          const one = (wanted === null ? null : await chatConnection(tx, wanted)) ?? (await chatConnection(tx))
+          const one = (wanted === null ? null : await chatConnection(tx, wanted, by)) ?? (await chatConnection(tx, undefined, by))
           return one && { asked: one.asked, priced: one.priced, name: one.model, apiKey: await apiKeyOf(deps, tx, one.row) }
         }, { name: 'wiki.model' })
         if (!selected) return null
         ;({ asked, priced, name, apiKey } = selected)
       }
-      const work = { orgId, userId: null, work: 'other' } as const
+      const { userId = null } = by
+      const work = { orgId, userId, work: use.work }
       return modelOf({ asked, priced }, name, {
         apiKey,
         ...(fakeUrl ? { fetch: toFake(fakeUrl) } : {}),
@@ -124,13 +140,13 @@ export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger
           return held.purseId
         },
         // a model without a price counts as nothing in the budgets, which name it; the limits of the wikis take the usual price of a large one
-        counted: (usage, usd, purseId) => recordTokens(deps, { ...work, model: name, priced, turnId: crypto.randomUUID(), purseId, source: 'repository_wiki', usd: priced ? usd : 0 }, usage),
+        counted: (usage, usd, purseId) => recordTokens(deps, { ...work, model: name, priced, turnId: crypto.randomUUID(), purseId, source: use.source, usd: priced ? usd : 0 }, usage),
       })
     },
   }
 }
 
-interface HowAsked {
+export interface HowAsked {
   apiKey: string
   fetch?: typeof fetch
   /** Before each question, with what it costs at most and in any case; answers the purse that holds it, or throws `ModelRefused`. */
@@ -139,7 +155,8 @@ interface HowAsked {
   counted: (usage: ChatReply['usage'] | null, usd: number, purseId: string | null) => Promise<void>
 }
 
-function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
+/** Its own for each provider; `__tests__/real-model.ts` asks one without an organisation. */
+export function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
   const { asked } = model
   const price = priceOf(model)
   const certainUsd = ({ instructions, message }: Question) => ((tokensOf(instructions) + tokensOf(message) + 100) * price.input) / 1_000_000

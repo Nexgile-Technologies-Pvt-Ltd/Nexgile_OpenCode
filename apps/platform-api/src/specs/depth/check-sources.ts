@@ -4,6 +4,8 @@
  *
  * - **Only what everybody who reads the project may open** (`knowledgeToRead`): what the agents write goes into a page that others read. A file for
  *   some people, one that its label keeps from the model, and one that counts no more are left out; the agents are told how many.
+ * - **Of a product without code also what people wrote in the project itself** (`written`): its pages rest on that as much as on a file.
+ * - **What people decided under Open points of a project** (`decisions`), in its own words: a decision changes no document.
  * - **Whole, as long as they fit** (`SOURCE_CHARS`): a mistake stands between two documents, and passages that a search found do not show it. Of more
  *   than that, first the files that the page names, then the passages that share its words.
  */
@@ -13,6 +15,7 @@ import type { DepthSourceKind, ShownSource } from '@nexgile/spec-model/depth-sho
 import { keptAmong } from '../../knowledge/labels/kept.ts'
 import type { KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { knowledgeFileText } from '../../knowledge/text.ts'
+import type { Written } from '../recovery/new-product.ts'
 import { knowledgeToRead, openSources } from '../recovery/reading-documents.ts'
 import type { CheckedSource } from './check-store.ts'
 
@@ -39,6 +42,10 @@ export interface SourcesAsked {
   cited: ReadonlyArray<Cited>
   /** Words of the pages: their titles, and those of their requirements. */
   words: readonly string[]
+  /** WLK-1: what people decided under Open points: the documents still say the other thing. */
+  decisions?: string | null
+  /** WHL-7: what people wrote of a product without code in the project itself: its description, its pages, what they answered in Get started. */
+  written?: ReadonlyArray<Pick<Written, 'source' | 'text' | 'date'>>
 }
 
 export interface SourcesRead {
@@ -90,15 +97,23 @@ export async function sourcesToRead(tx: OrgTx, retriever: KnowledgeRetriever | n
   }
   const shown: ShownSource[] = []
   const sources: CheckedSource[] = []
-  const show = (name: string, kind: DepthSourceKind, date: string | null, text: string, fileId: string | null) => {
+  const show = (name: string, kind: DepthSourceKind, date: string | null, text: string, fileId: string | null, isDecision = false) => {
     const own = nameOnce(nameOf(name))
-    shown.push({ key: `S${shown.length + 1}`, name: own, kind, date, text })
+    shown.push({ key: `S${shown.length + 1}`, name: own, kind, date, text, ...(isDecision ? { isDecision: true } : {}) })
     sources.push({ name: own, kind, fileId })
   }
   for (const c of chosen) show(c.name, c.kind, c.date, c.text, c.id)
   const inFiles = [...shown]
   const chat = asked.messageId === null ? '' : await askedFor(tx, asked.messageId)
   if (chat) show('Chat', 'message', null, chat, null)
+  if (asked.decisions) show('Open points', 'page', null, asked.decisions, null, true)
+  let room = SOURCE_CHARS
+  for (const w of asked.written ?? []) {
+    if (room <= 0) break
+    const isAnswered = w.source.kind === 'answers'
+    show(w.source.title, isAnswered ? 'message' : 'page', w.date, w.text.slice(0, room), null, isAnswered)
+    room -= w.text.length
+  }
   for (const { path, text } of codeOf(asked.cited)) show(path, 'code', null, text, null)
   return {
     shown,

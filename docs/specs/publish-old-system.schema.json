@@ -745,6 +745,76 @@
             },
             "description": "What else the document names for it, such as a meeting, a file or a decision: of each kind how many. Their words are not in this file; the page of the rule has them, for whoever may read them."
           },
+          "askedBy": {
+            "description": "Why the rule is as it is: who asked for it. Absent: nothing was compared, or nobody wrote it down.",
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "request",
+                  "change"
+                ],
+                "description": "ticket: of the ticket system. request: an entry of a file of change requests. change: merged work."
+              },
+              "name": {
+                "type": "string",
+                "description": "What people call it, for example SHP-77."
+              },
+              "title": {
+                "type": "string"
+              },
+              "askedOn": {
+                "description": "YYYY-MM-DD",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "doneOn": {
+                "description": "YYYY-MM-DD",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fit": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How well it fits, 0 to 100, as it was compared. Null: a person named it, and it was not compared."
+              },
+              "kept": {
+                "type": "boolean",
+                "description": "A person said that it is the reason. false: it was compared, and nobody looked at it."
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "title",
+              "askedOn",
+              "doneOn",
+              "url",
+              "fit",
+              "kept"
+            ],
+            "additionalProperties": false
+          },
           "tests": {
             "type": "array",
             "items": {

@@ -1,4 +1,5 @@
 /** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
+import type { ChoicesToSee, ConnectionChoices, NamedChoices, RunConnections } from '../connection-choices/index.ts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { CellChange, SheetContent, SheetKind, WhyNoCell } from '@nexgile/agent-spec/sheets'
 import type { OpenSheet, SheetHead } from '../sheets/types.ts'
@@ -40,6 +41,8 @@ export type TalkRefusal =
   | 'content_refused'
   /** A header that a connection of the area passes on (`pass_on`) cannot go through, or holds what the area hides. */
   | 'header_wrong'
+  /** The conversation begins with a choice of a connection that is not there for this person, or with none, and the area has no usual one (`../connection-choices`). */
+  | 'choice_wrong'
   /** A file cannot come with this message. `fields` says which one, and why. */
   | 'files_wrong'
   /** The program that looks for viruses is away, or not done yet. */
@@ -117,12 +120,16 @@ export interface TalkRequest {
   seenBy?: 'asker' | 'everyone'
   /** The chat program over which it came, such as `slack`. Then nobody takes this person to be before the cards of the Console. */
   channel?: string
+  /** `StartRequest.throughKey` */
+  throughKey?: string
   /** What goes with a new message in the same transaction. What it throws, the sender gets, and nothing of the message is written. */
   alsoWrite?(tx: AreaTx, taken: Omit<MessageTaken, 'kind' | 'isNew'>): Promise<void>
 }
 export interface BeginRequest extends TalkRequest {
   package: string
   agent: string
+  /** `StartRequest.connections`. Every answer of the conversation works with it. */
+  connections?: NamedChoices
 }
 export interface SendRequest extends TalkRequest {
   conversation: string
@@ -149,6 +156,8 @@ export interface TalkAgentView {
   examples: readonly string[]
   /** How long a conversation with it is kept after its last message. Null: its release cannot be read. */
   keepMs: number | null
+  /** What a conversation has to choose when it begins, as `StartForm.connections`. */
+  connections: ChoicesToSee[]
 }
 
 export interface ConversationView {
@@ -178,6 +187,8 @@ export interface ConversationView {
   until: Date
   /** Where a copy of it stands too. Null: nowhere. Left out in lists. */
   outside?: OutsidePlace | null
+  /** Which of several connections of the area it works with, as it was chosen when it began. Null: there was nothing to choose. Left out in lists. */
+  connections?: RunConnections | null
 }
 
 export type MessagePart =
@@ -438,6 +449,8 @@ export interface ConversationsOptions {
   room?: WholeRoom | undefined
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
+  /** `StartsOptions.choices` */
+  choices?(areaId: string): ConnectionChoices
   /** Whether anybody looks at how good the work of the area is. Then it is written down when somebody asks the same once more or wants a person (EVA-7). Left out: nobody does. */
   looksAtWork?(areaId: string): boolean
   /** Gets a run whose rows are written and that may begin now. */

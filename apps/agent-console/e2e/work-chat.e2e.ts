@@ -154,6 +154,7 @@ test('an address of the Console leads whoever works here to the same thing, and 
 })
 
 test('no agent: a sentence says whom to ask. Nothing of the kind in an area where the part is switched off', async ({ bench, browser }) => {
+  await bench.asWritten('desk-four', 'purchasing')
   const context = await browser.newContext({ locale: 'en-GB' })
   const { page } = await atWork(bench, context, { area: 'desk-four', roles: ['visitor'] })
   await expect(page.getByRole('heading', { level: 1, name: 'There is no agent for you yet' })).toBeVisible()

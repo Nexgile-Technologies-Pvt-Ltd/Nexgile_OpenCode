@@ -35,7 +35,7 @@ let max: TestCaller
 /** Whether the second copy has looked since this was set to false. */
 let looked = false
 beforeAll(async () => {
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, tools.example.com]\n') + MODELS)
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, tools.example.com]\n') + MODELS, undefined, { off: 'as-written' })
   first = await t.start({ connectionsIn: 'database' })
   second = await t.start({ connectionsIn: 'database', parts: () => [] })
   ada = await addPerson(first, 'Ada', { finance: [...ROLES, 'finance-lead'] })
@@ -59,6 +59,8 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   secrets: [['shop-key', { title: 'Shop key', renewBy: '2027-06-30' }]],
   confirmWithinDays: [[null, 77]],
   connections: [['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }]],
+  // it leads to the one before
+  connectionChoices: [['letters_shop', { title: 'Shop', choices: { made: { connection: 'made' } } }]],
   content: [[null, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }] }]],
   doorRequestsPerMinute: [[null, 77]],
   eventAddresses: [['shop_returns__k3f9a2xy', { title: 'Issues', sign: { form: 'github' } }]],
@@ -70,7 +72,10 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   modelFacts: [['one', { connection: 'house', model: 'changed', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }]],
   models: [['main', { connection: 'house', model: 'changed' }], ['embedding', { connection: 'house', model: 'changed' }]],
   observationDays: [[null, 77]],
+  callMakers: [[null, ['administrator', 'it']]],
   pageOwners: [[null, ['it']]],
+  pageReading: [[null, { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' }]],
+  pageServices: [['azure-document-intelligence', { address: 'https://pages.cognitiveservices.azure.com', key: { named: 'shop-key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true }]],
   parts: [['hosted', true]],
   reports: [['one', { what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } }]],
   quality: [['one', { package: 'helpdesk', agent: 'refunds', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' }]],
@@ -88,7 +93,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
 const NOT_ASKED: Record<string, string> = {
   'runs.in_trouble': 'it runs no engine', 'runs.failed': 'it runs no engine', 'health.ready': 'it runs no engine',
   'pages.list': 'the pages are made up in the memory of the first', 'pages.read': 'the pages are made up in the memory of the first', 'pages.answers': 'the pages are made up in the memory of the first',
-  'approvals.now': 'the time of its own look is in it',
+  'approvals.now': 'the time of its own look is in it', 'changes.seal': 'each copy says when it has read the record, and that answer holds for ten minutes',
   'events.follow': 'it never ends', 'conversations.events': 'it never ends', 'sign_in.begin': 'it is for a browser', 'sign_in.complete': 'it is for a browser',
 }
 

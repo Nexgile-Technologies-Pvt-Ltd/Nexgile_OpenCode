@@ -1,0 +1,1447 @@
+{
+  "messages": {
+    "StartRequest": {
+      "area": [1,"string"],
+      "workflow": [2,"string"],
+      "input": [3,"Struct"],
+      "package": [4,"string"],
+      "trigger": [5,"string"],
+      "in_my_name": [6,"bool"],
+      "trial": [7,"bool"],
+      "webhook": [8,".StartRequest.Webhook"],
+      "try_again": [9,".StartRequest.TryAgain"],
+      "key": [10,"string"],
+      "connections": [11,"map string"]
+    },
+    "StartRequest.Webhook": {
+      "address": [1,"string"],
+      "events": [2,"list string"]
+    },
+    "StartRequest.TryAgain": {
+      "times": [1,"int64"],
+      "pause": [2,"string"],
+      "longer": [3,"bool"],
+      "not_after": [4,"string"],
+      "errors": [5,"list string"],
+      "begins": [6,"string"],
+      "tell_each": [7,"bool"]
+    },
+    "Started": {
+      "run_id": [1,"string"],
+      "is_new": [2,"bool"],
+      "waits_for": [3,".LimitWait"],
+      "calls_webhook": [4,"bool"]
+    },
+    "LimitWait": {
+      "for_what": [1,"string"],
+      "package": [2,"string"],
+      "agent": [3,"string"],
+      "unit": [4,"string"],
+      "per": [5,"string"],
+      "until": [6,"string"],
+      "is_held": [7,"bool"],
+      "is_closed": [8,"bool"],
+      "is_call": [9,"bool"],
+      "is_slow": [10,"bool"],
+      "share": [11,"string"],
+      "says": [12,"string"],
+      "own": [13,".LimitWait.Own"],
+      "seconds": [14,"int64"],
+      "message": [15,"string"]
+    },
+    "LimitWait.Own": {
+      "what": [1,"string"],
+      "limit": [2,"int64"],
+      "left": [3,"int64"]
+    },
+    "GetRunRequest": {
+      "area": [1,"string"],
+      "run": [2,"string"]
+    },
+    "Run": {
+      "id": [1,"string"],
+      "case_key": [2,"string"],
+      "subject": [3,"string"],
+      "package": [4,"string"],
+      "workflow": [5,"string"],
+      "state": [6,"string"],
+      "started_by": [7,".Starter"],
+      "is_test": [8,"bool"],
+      "created_at": [9,"string"],
+      "ended_at": [10,"string"],
+      "deadline_at": [11,"string"],
+      "cost_usd": [12,"string"],
+      "waits_for": [13,"list .Waiting"],
+      "door": [14,".Door"],
+      "release": [15,".Run.Release"],
+      "parent_run_id": [16,"string"],
+      "children": [17,"list .Run.Child"],
+      "others": [18,".Run.Others"],
+      "error": [19,".Run.Error"],
+      "goes_on_from": [20,".Run.GoesOnFrom"],
+      "repeats": [21,".Run.Repeats"],
+      "repeated_by": [22,"list .Run.RepeatedBy"],
+      "has_tries": [23,"bool"],
+      "is_settled": [24,"bool"],
+      "events": [25,"int64"],
+      "last_event_at": [26,"string"],
+      "values": [27,"string"],
+      "conversation": [28,"string"],
+      "record_deleted": [29,"bool"],
+      "has_decision_record": [30,"bool"],
+      "names": [31,".Names"],
+      "searches": [32,"map string"],
+      "knowledge": [33,"list .Run.Knowledge"],
+      "facts": [34,".RunFacts"],
+      "budget": [35,".LimitWait"],
+      "through_key": [36,".Run.ThroughKey"],
+      "connections": [37,"list .Run.Connection"]
+    },
+    "Starter": {
+      "kind": [1,"string"],
+      "id": [2,"string"],
+      "name": [3,"string"]
+    },
+    "Waiting": {
+      "about": [1,"string"],
+      "id": [2,"string"],
+      "role": [3,"string"],
+      "people": [4,"list string"],
+      "name": [5,"string"],
+      "key": [6,"string"],
+      "since": [7,"string"],
+      "until": [8,"string"]
+    },
+    "Door": {
+      "agent": [1,"string"],
+      "named_case": [2,"bool"]
+    },
+    "Run.Release": {
+      "version": [1,"string"],
+      "digest": [2,"string"],
+      "state": [3,"string"]
+    },
+    "Run.Child": {
+      "id": [1,"string"],
+      "package": [2,"string"],
+      "workflow": [3,"string"],
+      "subject": [4,"string"],
+      "state": [5,"string"],
+      "step": [6,"string"]
+    },
+    "Run.Others": {
+      "uses": [1,"list .Run.Others.Use"],
+      "called_by": [2,".Run.Others.CalledBy"]
+    },
+    "Run.Others.Use": {
+      "package": [1,"string"],
+      "range": [2,"string"],
+      "version": [3,"string"],
+      "problem": [4,"string"]
+    },
+    "Run.Others.CalledBy": {
+      "package": [1,"string"],
+      "version": [2,"string"],
+      "agent": [3,"string"]
+    },
+    "Run.Error": {
+      "code": [1,"string"],
+      "step": [2,"string"]
+    },
+    "Run.GoesOnFrom": {
+      "step": [1,"string"],
+      "after": [2,".Run.GoesOnFrom.After"]
+    },
+    "Run.GoesOnFrom.After": {
+      "id": [1,"string"],
+      "workflow": [2,"string"],
+      "state": [3,"string"]
+    },
+    "Run.Repeats": {
+      "run": [1,"string"],
+      "from_where": [2,".Strings"]
+    },
+    "Strings": {
+      "items": [1,"list string"]
+    },
+    "Run.RepeatedBy": {
+      "id": [1,"string"],
+      "state": [2,"string"],
+      "created_at": [3,"string"],
+      "by": [4,"string"]
+    },
+    "Names": {
+      "workflows": [1,"map string"],
+      "steps": [2,"map .Names.Step"],
+      "tools": [3,"map string"],
+      "undo": [4,"list string"],
+      "rules": [5,"map .Names.Rule"],
+      "agents": [6,"map string"],
+      "others": [7,"map .Names.Other"]
+    },
+    "Names.Step": {
+      "title": [1,"string"],
+      "kind": [2,"string"],
+      "parent": [3,"string"],
+      "branch": [4,"string"],
+      "classes": [5,"map string"],
+      "plan": [6,".Names.Step.Plan"]
+    },
+    "Names.Step.Plan": {
+      "goal": [1,"string"],
+      "max": [2,"int64"],
+      "at_once": [3,"int64"],
+      "rounds": [4,"int64"],
+      "money": [5,".Names.Step.Plan.Money"],
+      "tokens": [6,"int64"],
+      "timeout_ms": [7,"int64"]
+    },
+    "Names.Step.Plan.Money": {
+      "amount": [1,"string"],
+      "currency": [2,"string"]
+    },
+    "Names.Rule": {
+      "title": [1,"string"],
+      "notes": [2,"map string"],
+      "variants": [3,".Names.Rule.Variants"]
+    },
+    "Names.Other": {
+      "title": [1,"string"],
+      "workflows": [2,"map string"],
+      "agents": [3,"map string"]
+    },
+    "Run.Knowledge": {
+      "step": [1,"string"],
+      "at": [2,"string"],
+      "base": [3,"string"],
+      "base_title": [4,"string"],
+      "state": [5,"string"],
+      "version": [6,"int64"],
+      "count": [7,"int64"],
+      "documents": [8,"list .Run.Knowledge.Document"],
+      "may_open": [9,"bool"]
+    },
+    "Run.Knowledge.Document": {
+      "name": [1,"string"],
+      "title": [2,"string"],
+      "what": [3,"string"],
+      "was_there": [4,"bool"],
+      "why": [5,"string"]
+    },
+    "RunFacts": {
+      "version": [1,"string"],
+      "took_ms": [2,"int64"],
+      "is_working": [3,"bool"],
+      "tools": [4,"list .RunFacts.Tool"],
+      "tags": [5,"list string"]
+    },
+    "RunFacts.Tool": {
+      "id": [1,"string"],
+      "title": [2,"string"],
+      "times": [3,"int64"],
+      "errors": [4,"int64"],
+      "took_ms": [5,"int64"]
+    },
+    "WaitRequest": {
+      "area": [1,"string"],
+      "run": [2,"string"],
+      "stop_with_call": [3,"bool"]
+    },
+    "ListRunsRequest": {
+      "area": [1,"string"],
+      "search": [2,"string"],
+      "ended_within_hours": [3,"int64"],
+      "last": [4,"string"],
+      "from_where": [5,"string"],
+      "to": [6,"string"],
+      "package": [7,"string"],
+      "workflow": [8,"string"],
+      "agent": [9,"string"],
+      "release": [10,"string"],
+      "state": [11,"string"],
+      "who": [12,"string"],
+      "started_by": [13,"string"],
+      "model": [14,"string"],
+      "tool": [15,"string"],
+      "longer_than_ms": [16,"int64"],
+      "dearer_than_usd": [17,"string"],
+      "error": [18,"string"],
+      "tag": [19,"string"],
+      "cost_centre": [20,"string"],
+      "proof": [21,"string"],
+      "has": [22,"string"],
+      "conversation": [23,"string"],
+      "case": [24,"string"],
+      "more_tokens_than": [25,"int64"],
+      "fewer_tokens_than": [26,"int64"],
+      "more_thinking_than": [27,"int64"],
+      "first_word_over_ms": [28,"int64"],
+      "score_from": [29,"double"],
+      "score_to": [30,"double"],
+      "mark": [31,"string"],
+      "channel": [32,"string"],
+      "language": [33,"string"],
+      "not": [34,"string"],
+      "own": [35,"string"],
+      "before": [36,"string"],
+      "limit": [37,"int64"],
+      "with": [38,"string"],
+      "severity": [39,"string"],
+      "rule": [40,"string"],
+      "choice": [41,"string"]
+    },
+    "RunPage": {
+      "runs": [1,"list .RunPage.Run"],
+      "next": [2,"string"],
+      "time_zone": [3,"string"]
+    },
+    "RunPage.Run": {
+      "id": [1,"string"],
+      "case_key": [2,"string"],
+      "subject": [3,"string"],
+      "package": [4,"string"],
+      "workflow": [5,"string"],
+      "state": [6,"string"],
+      "started_by": [7,".Starter"],
+      "is_test": [8,"bool"],
+      "created_at": [9,"string"],
+      "ended_at": [10,"string"],
+      "deadline_at": [11,"string"],
+      "cost_usd": [12,"string"],
+      "waits_for": [13,"list .Waiting"],
+      "door": [14,".Door"],
+      "workflow_title": [15,"string"],
+      "facts": [16,".RunFacts"],
+      "connections": [17,"list .Run.Connection"]
+    },
+    "FollowRequest": {
+      "area": [1,"string"],
+      "run": [2,"string"],
+      "after": [3,"int64"],
+      "limit": [4,"int64"],
+      "stop_with_call": [5,"bool"]
+    },
+    "Event": {
+      "type": [1,"string"],
+      "run": [2,"string"],
+      "number": [3,"int64"],
+      "at": [4,"string"],
+      "actor": [5,".Event.Actor"],
+      "event": [6,"Struct"],
+      "values": [7,"string"],
+      "bytes": [8,"int64"],
+      "for_what": [9,"string"],
+      "id": [10,"string"],
+      "role": [11,"string"],
+      "until": [12,"string"],
+      "result": [13,"string"],
+      "code": [14,"string"],
+      "step": [15,"string"],
+      "kind": [16,"string"],
+      "place": [17,"string"],
+      "package": [18,"string"],
+      "workflow": [19,"string"],
+      "people": [20,"map string"],
+      "keys": [21,"map string"]
+    },
+    "Event.Actor": {
+      "kind": [1,"string"],
+      "id": [2,"string"],
+      "called_by": [3,"string"],
+      "key": [4,"string"]
+    },
+    "FollowAreaRequest": {
+      "area": [1,"string"],
+      "of": [2,"string"],
+      "package": [3,"string"],
+      "workflow": [4,"string"],
+      "events": [5,"string"],
+      "tries": [6,"string"],
+      "after": [7,"string"]
+    },
+    "StopRequest": {
+      "area": [1,"string"],
+      "run": [2,"string"],
+      "form": [3,"string"],
+      "reason": [4,"string"]
+    },
+    "Stopped": {
+      "stop": [1,".Stopped.Stop"],
+      "covered": [2,"bool"],
+      "message": [3,"string"],
+      "did_you_mean": [4,".Stopped.DidYouMean"]
+    },
+    "Stopped.Stop": {
+      "stop_id": [1,"string"],
+      "covers": [2,"string"],
+      "id": [3,"string"],
+      "form": [4,"string"],
+      "allows_reserve": [5,"bool"],
+      "reason": [6,"string"],
+      "by": [7,"string"],
+      "at": [8,"string"]
+    },
+    "Stopped.DidYouMean": {
+      "covers": [1,"string"],
+      "id": [2,"string"]
+    },
+    "FilePart": {
+      "area": [1,"string"],
+      "name": [2,"string"],
+      "size": [3,"int64"],
+      "digest": [4,"string"],
+      "type": [5,"string"],
+      "file": [6,"string"],
+      "received": [7,"int64"],
+      "data": [8,"bytes"]
+    },
+    "File": {
+      "id": [1,"string"],
+      "name": [2,"string"],
+      "type": [3,"string"],
+      "size": [4,"int64"],
+      "given_by": [5,"string"],
+      "made_by": [6,".FileMaker"],
+      "added_at": [7,"string"],
+      "question": [8,"string"],
+      "state": [9,"string"],
+      "received": [10,"int64"],
+      "digest": [11,"string"],
+      "problem": [12,".File.Problem"],
+      "has_password": [13,"bool"],
+      "looked_by": [14,"string"],
+      "until": [15,"string"],
+      "run": [16,"string"],
+      "written": [17,".File.Written"],
+      "read": [18,".File.Read"],
+      "recognised": [19,".File.Recognised"],
+      "has_pictures": [20,"bool"],
+      "base": [21,".File.Base"]
+    },
+    "FileMaker": {
+      "agent": [1,"string"],
+      "step": [2,"string"],
+      "template": [3,"string"],
+      "drawn": [4,".FileMaker.Drawn"]
+    },
+    "FileMaker.Drawn": {
+      "model": [1,"string"],
+      "width": [2,"int64"],
+      "height": [3,"int64"]
+    },
+    "File.Problem": {
+      "code": [1,"string"],
+      "message": [2,"string"]
+    },
+    "File.Written": {
+      "version": [1,"int64"],
+      "newer": [2,"string"],
+      "made_from": [3,"string"],
+      "holds": [4,".File.Written.HoldsList"],
+      "stands_in": [5,"bool"]
+    },
+    "File.Written.Hold": {
+      "what": [1,"string"],
+      "count": [2,"int64"]
+    },
+    "File.Written.HoldsList": {
+      "items": [1,"list .File.Written.Hold"]
+    },
+    "File.Read": {
+      "why": [1,"string"],
+      "holds": [2,"list .File.Written.Hold"],
+      "noticed": [3,"list .File.Read.Noticed"]
+    },
+    "File.Read.Noticed": {
+      "code": [1,"string"],
+      "count": [2,"int64"]
+    },
+    "File.Recognised": {
+      "pages": [1,"int64"],
+      "words": [2,"int64"],
+      "unsure": [3,"int64"],
+      "unread": [4,"int64"]
+    },
+    "GetFileRequest": {
+      "area": [1,"string"],
+      "file": [2,"string"]
+    },
+    "ListFilesRequest": {
+      "area": [1,"string"],
+      "run": [2,"string"]
+    },
+    "RunFiles": {
+      "files": [1,"list .File"],
+      "hidden": [2,"int64"]
+    },
+    "TakeFileRequest": {
+      "area": [1,"string"],
+      "file": [2,"string"]
+    },
+    "FileData": {
+      "data": [1,"bytes"]
+    },
+    "ListDecisionsRequest": {
+      "area": [1,"string"],
+      "for_what": [2,"string"],
+      "role": [3,"string"],
+      "kind": [4,"string"],
+      "later": [5,"string"],
+      "until": [6,"string"],
+      "search": [7,"string"],
+      "after": [8,"string"],
+      "limit": [9,"int64"]
+    },
+    "Inbox": {
+      "entries": [1,"list .Inbox.Entry"],
+      "next": [2,"string"],
+      "roles": [3,"list string"]
+    },
+    "Inbox.Entry": {
+      "kind": [1,"string"],
+      "id": [2,"string"],
+      "title": [3,"string"],
+      "effect": [4,"string"],
+      "amount": [5,".Inbox.Entry.Amount"],
+      "role": [6,"string"],
+      "stand_in_asked": [7,"bool"],
+      "asked_at": [8,"string"],
+      "until": [9,"string"],
+      "is_own": [10,"bool"],
+      "has_said_yes": [11,"bool"],
+      "goes_at": [12,"string"],
+      "run": [13,"string"],
+      "case_key": [14,"string"],
+      "subject": [15,"string"],
+      "is_test": [16,"bool"],
+      "is_talk": [17,"bool"]
+    },
+    "Inbox.Entry.Amount": {
+      "value": [1,"string"],
+      "currency": [2,"string"]
+    },
+    "GetQuestionRequest": {
+      "area": [1,"string"],
+      "question": [2,"string"]
+    },
+    "Question": {
+      "id": [1,"string"],
+      "state": [2,"string"],
+      "values": [3,"string"],
+      "true_values": [4,"list string"],
+      "title": [5,"string"],
+      "text": [6,"string"],
+      "form": [7,"Struct"],
+      "details": [8,"map .Question.Detail"],
+      "answer": [9,"Value"],
+      "answered_by": [10,"string"],
+      "answered_in": [11,"string"],
+      "files": [12,"list .Question.File"],
+      "role": [13,"string"],
+      "stand_in": [14,"string"],
+      "stand_in_asked_at": [15,"string"],
+      "to": [16,"list string"],
+      "outside": [17,"list .OutsidePerson"],
+      "outside_rule": [18,".OutsideRule"],
+      "about": [19,".Question.About"],
+      "connects": [20,"string"],
+      "computer": [21,"string"],
+      "system": [22,"string"],
+      "sentences": [23,".SentenceCheck"],
+      "asked_at": [24,"string"],
+      "until": [25,"string"],
+      "ends_at": [26,"string"],
+      "ended_at": [27,"string"],
+      "run": [28,".RunOfCase"],
+      "you": [29,".Question.You"]
+    },
+    "Question.Detail": {
+      "options": [1,"map string"],
+      "min": [2,"string"],
+      "max": [3,"string"],
+      "types": [4,"list string"],
+      "max_size": [5,"int64"]
+    },
+    "Question.File": {
+      "id": [1,"string"],
+      "field": [2,"string"],
+      "name": [3,"string"],
+      "type": [4,"string"],
+      "size": [5,"int64"],
+      "added_at": [6,"string"]
+    },
+    "OutsidePerson": {
+      "id": [1,"string"],
+      "name": [2,"string"],
+      "address": [3,"string"],
+      "language": [4,"string"],
+      "state": [5,"string"],
+      "why": [6,"string"],
+      "asked_at": [7,"string"],
+      "until": [8,"string"],
+      "opened_at": [9,"string"],
+      "reminded_at": [10,"string"],
+      "ended_at": [11,"string"],
+      "ended_by": [12,"string"],
+      "added_by": [13,"string"],
+      "instead_of": [14,"string"],
+      "same_as": [15,"string"],
+      "group": [16,"string"],
+      "said": [17,"string"],
+      "reason": [18,"string"],
+      "answer": [19,"Struct"],
+      "link": [20,"int64"],
+      "mails": [21,"list .OutsidePerson.Mail"],
+      "subject": [22,"string"],
+      "text": [23,"string"],
+      "facts": [24,"list .OutsidePerson.Fact"],
+      "page": [25,"string"],
+      "may_act": [26,"bool"],
+      "may_renew": [27,"bool"],
+      "may_take_back": [28,"bool"],
+      "may_replace": [29,"bool"]
+    },
+    "OutsidePerson.Mail": {
+      "kind": [1,"string"],
+      "created_at": [2,"string"],
+      "ended_at": [3,"string"],
+      "result": [4,"string"]
+    },
+    "OutsidePerson.Fact": {
+      "label": [1,"string"],
+      "value": [2,"string"]
+    },
+    "OutsideRule": {
+      "enough": [1,"Value"],
+      "stands": [2,"string"],
+      "missing": [3,"int64"],
+      "yes": [4,"int64"],
+      "no": [5,"int64"],
+      "people": [6,"int64"],
+      "most": [7,"int64"],
+      "groups": [8,"list .OutsideRule.Group"],
+      "is_short": [9,"bool"],
+      "remind_ms": [10,"int64"],
+      "end_ms": [11,"int64"],
+      "languages": [12,"list string"],
+      "may_add": [13,"bool"],
+      "may_remind": [14,"bool"]
+    },
+    "OutsideRule.Group": {
+      "name": [1,"string"],
+      "is_what": [2,"string"]
+    },
+    "Question.About": {
+      "approval": [1,"string"],
+      "title": [2,"string"],
+      "asked_by": [3,"string"]
+    },
+    "SentenceCheck": {
+      "step": [1,"string"],
+      "claims": [2,"int64"],
+      "held": [3,"int64"],
+      "percent": [4,"int64"],
+      "least": [5,"string"],
+      "below": [6,"string"],
+      "became": [7,"string"],
+      "without": [8,"string"],
+      "texts": [9,"list .SentenceCheck.Text"],
+      "sentences": [10,"list .SentenceCheck.Sentence"],
+      "passages": [11,"list .SentenceCheck.Passage"],
+      "sources": [12,"list .SentenceCheck.Source"]
+    },
+    "SentenceCheck.Text": {
+      "field": [1,"string"],
+      "text": [2,"string"]
+    },
+    "SentenceCheck.Sentence": {
+      "field": [1,"string"],
+      "start": [2,"int64"],
+      "end": [3,"int64"],
+      "is_what": [4,"string"],
+      "missing": [5,"list string"],
+      "by": [6,"list int64"],
+      "says": [7,"string"]
+    },
+    "SentenceCheck.Passage": {
+      "source": [1,"int64"],
+      "place": [2,"string"],
+      "mark": [3,"string"],
+      "quote": [4,"string"]
+    },
+    "SentenceCheck.Source": {
+      "kind": [1,"string"],
+      "title": [2,"string"],
+      "tool": [3,"string"],
+      "receipt": [4,"string"],
+      "document": [5,".SentenceCheck.Source.Document"],
+      "number": [6,"int64"]
+    },
+    "SentenceCheck.Source.Document": {
+      "page": [1,"string"],
+      "version": [2,"string"],
+      "address": [3,"string"]
+    },
+    "RunOfCase": {
+      "id": [1,"string"],
+      "case_key": [2,"string"],
+      "subject": [3,"string"],
+      "package": [4,"string"],
+      "workflow": [5,"string"],
+      "is_test": [6,"bool"],
+      "created_at": [7,"string"],
+      "started_by": [8,".Starter"],
+      "may_open": [9,"bool"]
+    },
+    "Question.You": {
+      "may": [1,"bool"],
+      "why": [2,"string"],
+      "as_stand_in": [3,"bool"]
+    },
+    "AnswerRequest": {
+      "area": [1,"string"],
+      "question": [2,"string"],
+      "answer": [3,"Struct"],
+      "no_answer": [4,"bool"]
+    },
+    "Answered": {
+      "outcome": [1,"string"],
+      "problem": [2,".InputProblem"],
+      "question": [3,".Question"]
+    },
+    "InputProblem": {
+      "code": [1,"string"],
+      "message": [2,"string"],
+      "say": [3,"string"],
+      "fields": [4,"list .InputProblem.Field"]
+    },
+    "InputProblem.Field": {
+      "field": [1,"string"],
+      "code": [2,"string"],
+      "message": [3,"string"]
+    },
+    "AnswerFilePart": {
+      "area": [1,"string"],
+      "question": [2,"string"],
+      "field": [3,"string"],
+      "name": [4,"string"],
+      "type": [5,"string"],
+      "data": [6,"bytes"]
+    },
+    "AnswerFile": {
+      "outcome": [1,"string"],
+      "problem": [2,".InputProblem"],
+      "file": [3,".Question.File"]
+    },
+    "GetApprovalRequest": {
+      "area": [1,"string"],
+      "approval": [2,"string"]
+    },
+    "Approval": {
+      "id": [1,"string"],
+      "state": [2,"string"],
+      "values": [3,"string"],
+      "true_values": [4,"list string"],
+      "title": [5,"string"],
+      "action": [6,"string"],
+      "takes_back": [7,"bool"],
+      "effect": [8,"string"],
+      "amount": [9,".Inbox.Entry.Amount"],
+      "limits": [10,"list .Approval.Limit"],
+      "input": [11,"Struct"],
+      "input_fields": [12,".Approval.InputFields"],
+      "shows": [13,".Approval.Shows"],
+      "seen": [14,"list .Approval.Seen"],
+      "sentences": [15,"list .SentenceCheck"],
+      "files": [16,"list .Approval.File"],
+      "seen_left_out": [17,"int64"],
+      "seen_on_bench": [18,"int64"],
+      "asked_by": [19,"string"],
+      "agent": [20,"string"],
+      "checks": [21,"list .Approval.Check"],
+      "asks_first": [22,"list string"],
+      "has_open_documents": [23,"bool"],
+      "is_marked": [24,"bool"],
+      "is_calculated": [25,"bool"],
+      "in_files": [26,"list .Approval.InFile"],
+      "computer": [27,".Approval.Computer"],
+      "workbench": [28,".Approval.Workbench"],
+      "push": [29,".Approval.Push"],
+      "taken_back": [30,".Approval.TakenBack"],
+      "because": [31,"string"],
+      "own_allowed": [32,"string"],
+      "together": [33,"string"],
+      "people_needed": [34,"int64"],
+      "role": [35,"string"],
+      "stand_in": [36,"string"],
+      "stand_in_asked_at": [37,"string"],
+      "handed_over_by": [38,"string"],
+      "asked_at": [39,"string"],
+      "until": [40,"string"],
+      "ends_at": [41,"string"],
+      "goes_at": [42,"string"],
+      "latest": [43,"string"],
+      "ended_at": [44,"string"],
+      "ended_reason": [45,"string"],
+      "replaced_by": [46,"string"],
+      "earlier": [47,"list .Approval.Earlier"],
+      "changes": [48,"list .Approval.Change"],
+      "has_more_changes": [49,"bool"],
+      "questions": [50,"list .Approval.Question"],
+      "decisions": [51,"list .Approval.Earlier.Decision"],
+      "outside": [52,"list .OutsidePerson"],
+      "outside_rule": [53,".OutsideRule"],
+      "run": [54,".RunOfCase"],
+      "you": [55,".Approval.You"],
+      "names": [56,".Names"],
+      "account": [57,".Run.Connection"]
+    },
+    "Approval.Limit": {
+      "name": [1,"string"],
+      "per": [2,"string"],
+      "max": [3,"string"],
+      "takes": [4,"string"],
+      "left": [5,"string"],
+      "currency": [6,"string"],
+      "until": [7,"string"]
+    },
+    "Approval.InputFields": {
+      "titles": [1,"map string"],
+      "forms": [2,"map .Approval.InputFields.Form"],
+      "people": [3,"map string"]
+    },
+    "Approval.InputFields.Form": {
+      "format": [1,"string"],
+      "currency": [2,"string"],
+      "currency_field": [3,"string"]
+    },
+    "Approval.Shows": {
+      "as_whom": [1,".Approval.Shows.As"],
+      "parts": [2,"list .Approval.Shows.Part"],
+      "others": [3,"list string"],
+      "people": [4,"int64"],
+      "records": [5,"int64"],
+      "left_out": [6,"list .Approval.Shows.LeftOut"],
+      "facts": [7,"list .Approval.Shows.Fact"],
+      "rights": [8,".Approval.Shows.Rights"],
+      "versions": [9,"list .Approval.Shows.Version"]
+    },
+    "Approval.Shows.As": {
+      "name": [1,"string"],
+      "handle": [2,"string"]
+    },
+    "Approval.Shows.Part": {
+      "to": [1,"string"],
+      "title": [2,"string"],
+      "text": [3,"string"],
+      "files": [4,"list string"],
+      "described": [5,"Value"],
+      "before": [6,"string"]
+    },
+    "Approval.Shows.LeftOut": {
+      "name": [1,"string"],
+      "why": [2,"string"]
+    },
+    "Approval.Shows.Fact": {
+      "kind": [1,"string"],
+      "value": [2,"string"]
+    },
+    "Approval.Shows.Rights": {
+      "rows": [1,"list .Approval.Shows.Rights.Row"],
+      "more": [2,"int64"],
+      "more_changes": [3,"int64"]
+    },
+    "Approval.Shows.Rights.Row": {
+      "who": [1,"string"],
+      "about": [2,"string"],
+      "before": [3,"string"],
+      "after": [4,"string"]
+    },
+    "Approval.Shows.Version": {
+      "version": [1,"string"],
+      "by": [2,"string"],
+      "at": [3,"string"],
+      "comment": [4,"string"],
+      "is_now": [5,"bool"]
+    },
+    "Approval.Seen": {
+      "receipt": [1,"string"],
+      "source": [2,".Approval.Seen.Source"],
+      "at": [3,"string"],
+      "for_person": [4,"string"],
+      "values": [5,"string"],
+      "question": [6,"Value"],
+      "data": [7,"Value"],
+      "newest": [8,"string"],
+      "question_fields": [9,".Approval.InputFields"],
+      "fields": [10,".Approval.InputFields"]
+    },
+    "Approval.Seen.Source": {
+      "kind": [1,"string"],
+      "id": [2,"string"]
+    },
+    "Approval.File": {
+      "id": [1,"string"],
+      "name": [2,"string"],
+      "type": [3,"string"],
+      "size": [4,"int64"],
+      "given_by": [5,"string"],
+      "made_by": [6,".FileMaker"],
+      "version": [7,"int64"],
+      "newer": [8,"string"],
+      "holds": [9,".Approval.File.HoldsList"],
+      "looked_by": [10,"string"],
+      "values": [11,"string"],
+      "read": [12,".File.Read"],
+      "recognised": [13,".File.Recognised"],
+      "has_pictures": [14,"bool"]
+    },
+    "Approval.File.HoldsList": {
+      "items": [1,"list .File.Written.Hold"]
+    },
+    "Approval.Check": {
+      "name": [1,"string"],
+      "reason": [2,"string"],
+      "is_away": [3,"bool"],
+      "judged": [4,".Approval.Check.Judged"]
+    },
+    "Approval.InFile": {
+      "id": [1,"string"],
+      "name": [2,"string"],
+      "found": [3,"list .Approval.InFile.Found"],
+      "is_unread": [4,"bool"]
+    },
+    "Approval.InFile.Found": {
+      "kind": [1,"string"],
+      "by": [2,"string"],
+      "count": [3,"int64"]
+    },
+    "Approval.Computer": {
+      "step": [1,"string"],
+      "picture": [2,".Approval.Computer.Picture"]
+    },
+    "Approval.Computer.Picture": {
+      "digest": [1,"string"],
+      "bytes": [2,"int64"],
+      "width": [3,"int64"],
+      "height": [4,"int64"],
+      "mark": [5,".Approval.Computer.Picture.Mark"],
+      "covered": [6,"int64"]
+    },
+    "Approval.Computer.Picture.Mark": {
+      "x": [1,"double"],
+      "y": [2,"double"],
+      "w": [3,"double"],
+      "h": [4,"double"]
+    },
+    "Approval.Workbench": {
+      "step": [1,"string"],
+      "from_where": [2,"string"],
+      "name": [3,"string"],
+      "why": [4,"string"]
+    },
+    "Approval.Push": {
+      "step": [1,"string"],
+      "repository": [2,"string"],
+      "branch": [3,"string"],
+      "into": [4,"string"],
+      "commit": [5,"string"]
+    },
+    "Approval.TakenBack": {
+      "person": [1,"string"],
+      "at": [2,"string"]
+    },
+    "Approval.Earlier": {
+      "id": [1,"string"],
+      "state": [2,"string"],
+      "amount": [3,".Inbox.Entry.Amount"],
+      "asked_at": [4,"string"],
+      "ended_reason": [5,"string"],
+      "decisions": [6,"list .Approval.Earlier.Decision"]
+    },
+    "Approval.Earlier.Decision": {
+      "person": [1,"string"],
+      "is_mine": [2,"bool"],
+      "answer": [3,"string"],
+      "reason": [4,"string"],
+      "wanted": [5,"Struct"],
+      "role": [6,"string"],
+      "at": [7,"string"],
+      "goes_at": [8,"string"],
+      "channel": [9,"string"],
+      "saw": [10,"string"]
+    },
+    "Approval.Change": {
+      "in_which": [1,"string"],
+      "source": [2,"string"],
+      "path": [3,"list string"],
+      "before": [4,"Value"],
+      "now": [5,"Value"]
+    },
+    "Approval.Question": {
+      "id": [1,"string"],
+      "text": [2,"string"],
+      "asked_by": [3,"string"],
+      "asked_at": [4,"string"],
+      "state": [5,"string"],
+      "to": [6,"list string"],
+      "role": [7,"string"],
+      "answer": [8,"string"],
+      "answered_by": [9,"string"],
+      "answered_at": [10,"string"]
+    },
+    "Approval.You": {
+      "may": [1,"bool"],
+      "why": [2,"string"],
+      "as_stand_in": [3,"bool"],
+      "may_ask_back": [4,"bool"],
+      "may_hand_over": [5,"bool"],
+      "may_stop": [6,"bool"],
+      "may_move": [7,"bool"]
+    },
+    "DecideRequest": {
+      "area": [1,"string"],
+      "approval": [2,"string"],
+      "answer": [3,"string"],
+      "reason": [4,"string"],
+      "wanted": [5,"Struct"],
+      "goes_at": [6,"string"]
+    },
+    "Decided": {
+      "outcome": [1,"string"],
+      "problem": [2,".InputProblem"],
+      "approval": [3,".Approval"]
+    },
+    "TalkRequest": {
+      "area": [1,"string"],
+      "conversation": [2,"string"],
+      "text": [3,"string"],
+      "files": [4,"list string"],
+      "sheet": [5,".TalkRequest.Sheet"],
+      "package": [6,"string"],
+      "agent": [7,"string"],
+      "key": [8,"string"],
+      "stop_with_call": [9,"bool"],
+      "connections": [10,"map string"]
+    },
+    "TalkRequest.Sheet": {
+      "sheet": [1,"int64"],
+      "version": [2,"int64"],
+      "view": [3,".TalkRequest.Sheet.View"]
+    },
+    "TalkRequest.Sheet.View": {
+      "search": [1,"string"],
+      "where": [2,"list .TalkRequest.Sheet.View.Where"],
+      "sort": [3,".TalkRequest.Sheet.View.Sort"]
+    },
+    "TalkRequest.Sheet.View.Where": {
+      "column": [1,"string"],
+      "has": [2,"string"],
+      "from_where": [3,"string"],
+      "to": [4,"string"],
+      "is_what": [5,"list string"]
+    },
+    "TalkRequest.Sheet.View.Sort": {
+      "column": [1,"string"],
+      "down": [2,"bool"]
+    },
+    "TalkPart": {
+      "type": [1,"string"],
+      "number": [2,"int64"],
+      "turn": [3,"int64"],
+      "from_where": [4,"int64"],
+      "text": [5,"string"],
+      "source": [6,".TalkPart.Source"],
+      "call": [7,"string"],
+      "tool": [8,".Approval.Seen.Source"],
+      "title": [9,"string"],
+      "state": [10,"string"],
+      "id": [11,"string"],
+      "ms": [12,"int64"],
+      "of_tables": [13,"bool"],
+      "sheet": [14,".TalkPart.Sheet"],
+      "after": [15,"int64"],
+      "problem": [16,".File.Problem"],
+      "can_try_again": [17,"bool"],
+      "asks": [18,"list .TalkPart.Ask"],
+      "conversation": [19,"string"],
+      "run": [20,"string"],
+      "is_new": [21,"bool"]
+    },
+    "TalkPart.Source": {
+      "number": [1,"int64"],
+      "title": [2,"string"],
+      "tool": [3,"string"],
+      "receipt": [4,"string"],
+      "document": [5,".TalkPart.Source.Document"]
+    },
+    "TalkPart.Source.Document": {
+      "page": [1,"string"],
+      "address": [2,"string"],
+      "version": [3,"string"],
+      "changed_at": [4,"string"],
+      "places": [5,"list string"]
+    },
+    "TalkPart.Sheet": {
+      "sheet": [1,"int64"],
+      "version": [2,"int64"]
+    },
+    "TalkPart.Ask": {
+      "kind": [1,"string"],
+      "id": [2,"string"],
+      "role": [3,"string"],
+      "said": [4,"int64"],
+      "is_stand_in_asked": [5,"bool"]
+    },
+    "GetConversationRequest": {
+      "area": [1,"string"],
+      "conversation": [2,"string"]
+    },
+    "Conversation": {
+      "id": [1,"string"],
+      "package": [2,"string"],
+      "agent": [3,"string"],
+      "agent_title": [4,"string"],
+      "state": [5,"string"],
+      "is_at_work": [6,"bool"],
+      "turns": [7,"int64"],
+      "most_turns": [8,"int64"],
+      "release": [9,".Conversation.Release"],
+      "cost_usd": [10,"string"],
+      "tokens": [11,"int64"],
+      "created_at": [12,"string"],
+      "last_at": [13,"string"],
+      "ended_at": [14,"string"],
+      "until": [15,"string"],
+      "title": [16,"string"],
+      "title_by": [17,"string"],
+      "outside": [18,".Conversation.Outside"],
+      "connections": [19,"list .Run.Connection"]
+    },
+    "Conversation.Release": {
+      "version": [1,"string"],
+      "digest": [2,"string"],
+      "since": [3,"string"]
+    },
+    "Conversation.Outside": {
+      "service": [1,"string"],
+      "address": [2,"string"],
+      "person": [3,"string"]
+    },
+    "StopTalkRequest": {
+      "area": [1,"string"],
+      "conversation": [2,"string"],
+      "turn": [3,"int64"]
+    },
+    "TalkStopped": {
+      "turns": [1,"list int64"]
+    },
+    "EndTalkRequest": {
+      "area": [1,"string"],
+      "conversation": [2,"string"]
+    },
+    "TalkEnded": {},
+    "ListKnowledgeRequest": {
+      "area": [1,"string"]
+    },
+    "KnowledgeBases": {
+      "time_zone": [1,"string"],
+      "bases": [2,"list .KnowledgeBases.Base"],
+      "may_make": [3,"bool"]
+    },
+    "KnowledgeBases.Base": {
+      "id": [1,"string"],
+      "title": [2,"string"],
+      "about": [3,"string"],
+      "labels": [4,"list string"],
+      "examples": [5,"list string"],
+      "owner": [6,"string"],
+      "editors": [7,"list string"],
+      "searchers": [8,"list string"],
+      "agents": [9,"list string"],
+      "writers": [10,"list string"],
+      "needs_approval": [11,"bool"],
+      "for_tests": [12,"bool"],
+      "keep_days": [13,"int64"],
+      "state": [14,"string"],
+      "index": [15,".KnowledgeBases.Base.Index"],
+      "in_use": [16,"int64"],
+      "latest": [17,"int64"],
+      "documents": [18,"int64"],
+      "parts": [19,"int64"],
+      "from_where": [20,"list string"],
+      "waiting": [21,"int64"],
+      "unreadable": [22,"int64"],
+      "worse": [23,".KnowledgeBases.Base.Worse"],
+      "slow": [24,".KnowledgeBases.Base.Slow"],
+      "read_before": [25,"int64"],
+      "may": [26,".KnowledgeBases.Base.May"],
+      "users": [27,"list .KnowledgeBases.Base.User"],
+      "made_by": [28,".Starter"],
+      "made_at": [29,"string"],
+      "changed_at": [30,"string"],
+      "seen": [31,"string"],
+      "reading": [32,"string"]
+    },
+    "KnowledgeBases.Base.Index": {
+      "use": [1,"string"],
+      "store": [2,"string"],
+      "title": [3,"string"],
+      "index": [4,"string"],
+      "texts": [5,"bool"]
+    },
+    "KnowledgeBases.Base.Worse": {
+      "number": [1,"int64"],
+      "version": [2,"int64"],
+      "lost": [3,"int64"],
+      "won": [4,"int64"],
+      "is_of_model": [5,"bool"]
+    },
+    "KnowledgeBases.Base.Slow": {
+      "since": [1,"string"],
+      "is_building": [2,"bool"],
+      "percent": [3,"int64"]
+    },
+    "KnowledgeBases.Base.May": {
+      "search": [1,"bool"],
+      "change": [2,"bool"],
+      "set": [3,"bool"],
+      "give": [4,"bool"],
+      "approve": [5,"bool"]
+    },
+    "KnowledgeBases.Base.User": {
+      "package": [1,"string"],
+      "kind": [2,"string"],
+      "id": [3,"string"],
+      "title": [4,"string"],
+      "brings": [5,"bool"],
+      "label": [6,"string"]
+    },
+    "SearchRequest": {
+      "area": [1,"string"],
+      "base": [2,"string"],
+      "question": [3,"string"],
+      "by": [4,"string"],
+      "limit": [5,"int64"],
+      "version": [6,"int64"],
+      "tries": [7,".SearchRequest.Tries"],
+      "as_whom": [8,"Value"],
+      "where": [9,"list .Condition"],
+      "is_for_decision": [10,"bool"]
+    },
+    "SearchRequest.Tries": {
+      "by": [1,"string"],
+      "meaning": [2,"double"],
+      "limit": [3,"int64"],
+      "least": [4,"double"],
+      "alike": [5,"string"],
+      "sort": [6,"bool"],
+      "draft": [7,"bool"],
+      "draft_usd": [8,"double"],
+      "where": [9,"list .SearchRequest.Tries.Where"],
+      "length": [10,"int64"],
+      "shared": [11,"int64"]
+    },
+    "SearchRequest.Tries.Where": {
+      "field": [1,"string"],
+      "is_what": [2,"string"],
+      "values": [3,"list string"],
+      "today": [4,"bool"],
+      "or_empty": [5,"bool"]
+    },
+    "Condition": {
+      "field": [1,"string"],
+      "is_what": [2,"string"],
+      "values": [3,"list string"],
+      "today": [4,"bool"],
+      "or_empty": [5,"bool"]
+    },
+    "Found": {
+      "version": [1,"int64"],
+      "may_not": [2,"bool"],
+      "known": [3,"string"],
+      "parts": [4,"list .FoundPart"],
+      "more": [5,"bool"],
+      "is_held": [6,"bool"],
+      "under": [7,"list .FoundPart"],
+      "under_total": [8,"int64"],
+      "least": [9,"double"],
+      "alike": [10,"list .FoundPart"],
+      "without_meaning": [11,"string"],
+      "waiting": [12,"int64"],
+      "sorted_by": [13,"string"],
+      "not_sorted": [14,"string"],
+      "draft": [15,"string"],
+      "not_drafted": [16,"string"],
+      "outside": [17,".Found.Outside"],
+      "not_asked": [18,"list string"],
+      "only_own": [19,"list string"],
+      "ms": [20,"int64"]
+    },
+    "FoundPart": {
+      "document": [1,".FoundPart.Document"],
+      "number": [2,"int64"],
+      "place": [3,"string"],
+      "address": [4,"string"],
+      "text": [5,"string"],
+      "by": [6,"string"],
+      "score": [7,"double"],
+      "in_words": [8,"int64"],
+      "in_meaning": [9,"int64"],
+      "likeness": [10,"double"],
+      "also_in": [11,"list string"],
+      "words": [12,"list string"],
+      "is_what": [13,"string"]
+    },
+    "FoundPart.Document": {
+      "name": [1,"string"],
+      "title": [2,"string"],
+      "address": [3,"string"],
+      "version": [4,"int64"],
+      "at": [5,"string"]
+    },
+    "Found.Outside": {
+      "title": [1,"string"],
+      "index": [2,"string"],
+      "said": [3,"list string"]
+    },
+    "SearchGroupRequest": {
+      "area": [1,"string"],
+      "in_which": [2,".SearchGroupRequest.In"],
+      "question": [3,"string"],
+      "by": [4,"string"],
+      "limit": [5,"int64"],
+      "versions": [6,"map int64"],
+      "as_whom": [7,"Value"],
+      "where": [8,"list .Condition"],
+      "is_for_decision": [9,"bool"]
+    },
+    "SearchGroupRequest.In": {
+      "label": [1,"string"],
+      "bases": [2,"list string"]
+    },
+    "GroupFound": {
+      "chosen": [1,".GroupFound.Chosen"],
+      "bases": [2,"list .GroupFound.Base"],
+      "parts": [3,"list .GroupFound.Part"],
+      "found": [4,"int64"],
+      "more": [5,"bool"],
+      "alike": [6,"list .GroupFound.Part"],
+      "sorted_by": [7,"string"],
+      "not_sorted": [8,"string"],
+      "only_own": [9,"list string"],
+      "ms": [10,"int64"]
+    },
+    "GroupFound.Chosen": {
+      "by": [1,"string"],
+      "why": [2,"string"],
+      "model": [3,"string"],
+      "ms": [4,"int64"]
+    },
+    "GroupFound.Base": {
+      "id": [1,"string"],
+      "title": [2,"string"],
+      "version": [3,"int64"],
+      "was": [4,"string"],
+      "score": [5,"double"],
+      "found": [6,"int64"],
+      "more": [7,"bool"],
+      "by": [8,"string"],
+      "without_meaning": [9,"string"],
+      "trouble": [10,"string"],
+      "is_held": [11,"bool"],
+      "said": [12,"list string"],
+      "not_asked": [13,"list string"],
+      "ms": [14,"int64"]
+    },
+    "GroupFound.Part": {
+      "document": [1,".FoundPart.Document"],
+      "number": [2,"int64"],
+      "place": [3,"string"],
+      "address": [4,"string"],
+      "text": [5,"string"],
+      "by": [6,"string"],
+      "score": [7,"double"],
+      "in_words": [8,"int64"],
+      "in_meaning": [9,"int64"],
+      "likeness": [10,"double"],
+      "also_in": [11,"list string"],
+      "words": [12,"list string"],
+      "is_what": [13,"string"],
+      "base": [14,"string"],
+      "also_in_bases": [15,"list .GroupFound.Part.AlsoInBase"]
+    },
+    "GroupFound.Part.AlsoInBase": {
+      "base": [1,"string"],
+      "name": [2,"string"],
+      "title": [3,"string"]
+    },
+    "Approval.Check.Judged": {
+      "question": [1,"string"],
+      "severity": [2,"string"],
+      "sets": [3,"list string"],
+      "sentence": [4,"string"],
+      "words": [5,"string"]
+    },
+    "Run.ThroughKey": {
+      "id": [1,"string"],
+      "name": [2,"string"]
+    },
+    "Names.Rule.Variants": {
+      "by": [1,".Names.Rule.Variants.By"],
+      "of": [2,"map .Names.Rule.Variants.Of"]
+    },
+    "Names.Rule.Variants.By": {
+      "field": [1,"string"],
+      "title": [2,"string"]
+    },
+    "Names.Rule.Variants.Of": {
+      "title": [1,"string"],
+      "note": [2,"string"],
+      "notes": [3,"map string"]
+    },
+    "File.Base": {
+      "id": [1,"string"],
+      "title": [2,"string"],
+      "document": [3,".File.Base.Document"]
+    },
+    "File.Base.Document": {
+      "name": [1,"string"],
+      "title": [2,"string"],
+      "version": [3,"int64"],
+      "is_now": [4,"bool"]
+    },
+    "Run.Connection": {
+      "name": [1,"string"],
+      "name_title": [2,"string"],
+      "key": [3,"string"],
+      "title": [4,"string"]
+    }
+  },
+  "calls": {
+    "Runs.Start": ["StartRequest","Started","one"],
+    "Runs.Get": ["GetRunRequest","Run","one"],
+    "Runs.Wait": ["WaitRequest","Run","wait"],
+    "Runs.List": ["ListRunsRequest","RunPage","one"],
+    "Runs.Follow": ["FollowRequest","Event","follow"],
+    "Runs.FollowArea": ["FollowAreaRequest","Event","follow"],
+    "Runs.Stop": ["StopRequest","Stopped","one"],
+    "Runs.GiveFile": ["FilePart","File","give"],
+    "Runs.GetFile": ["GetFileRequest","File","one"],
+    "Runs.Files": ["ListFilesRequest","RunFiles","one"],
+    "Runs.TakeFile": ["TakeFileRequest","FileData","take"],
+    "Decisions.List": ["ListDecisionsRequest","Inbox","one"],
+    "Decisions.GetQuestion": ["GetQuestionRequest","Question","one"],
+    "Decisions.Answer": ["AnswerRequest","Answered","one"],
+    "Decisions.GiveFile": ["AnswerFilePart","AnswerFile","give"],
+    "Decisions.GetApproval": ["GetApprovalRequest","Approval","one"],
+    "Decisions.Decide": ["DecideRequest","Decided","one"],
+    "Conversations.Talk": ["TalkRequest","TalkPart","talk"],
+    "Conversations.Get": ["GetConversationRequest","Conversation","one"],
+    "Conversations.Stop": ["StopTalkRequest","TalkStopped","one"],
+    "Conversations.End": ["EndTalkRequest","TalkEnded","one"],
+    "Knowledge.List": ["ListKnowledgeRequest","KnowledgeBases","one"],
+    "Knowledge.Search": ["SearchRequest","Found","one"],
+    "Knowledge.SearchGroup": ["SearchGroupRequest","GroupFound","one"]
+  }
+}

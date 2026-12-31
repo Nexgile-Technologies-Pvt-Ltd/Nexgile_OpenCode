@@ -16,8 +16,8 @@ const SIX = TOPICS.map((topic) => base(topic, `What holds for a ${topic}`, [`Who
 const SCALE = { from: 0.3, to: 0.95, alike: 0.9 }
 const many = (count: number): AboutBase[] => Array.from({ length: count }, (_, i) => base(`base-${String(i).padStart(2, '0')}`))
 
-test('up to four are all asked, and of more a third, never fewer than four and never more than eight', () => {
-  expect([1, 4, 5, 12, 13, 14, 24, 50].map(askedOf)).toEqual([1, 4, 4, 4, 5, 5, 8, 8])
+test('up to four are all asked, and of more a half and one more, never fewer than four and never more than eight', () => {
+  expect([1, 4, 5, 12, 13, 14, 24, 50].map(askedOf)).toEqual([1, 4, 4, 7, 7, 8, 8, 8])
 })
 
 test('a description is compared as a whole, by each thing that it names, and with its examples', () => {
@@ -72,7 +72,7 @@ describe('By the meaning', () => {
     // the question has its vector already, and those of the bases are slow
     const vector = (await madeUpVectorModel().question('lantern', AbortSignal.timeout(1_000)))!
     const slow = new BaseChooser({ modelOf: () => late, questions: { of: async () => ({ vector, savedMs: 0 }) }, cards: new CardVectors({ clock: systemClock, forVendor: async (_area, what) => what, withinMs: 50 }) })
-    expect(await slow.choose(ask())).toMatchObject({ by: 'all', why: 'late', asked: { length: 6 } })
+    expect(await slow.choose(ask())).toMatchObject({ by: 'all', why: 'late', asked: TOPICS.map(() => ({ score: null })) })
   })
   test('twenty that are asked without a model are the ones whose words fit', async () => {
     const bases = [...many(30), base('lantern', 'What holds for a lantern')]

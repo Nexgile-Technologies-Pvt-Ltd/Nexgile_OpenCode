@@ -1,17 +1,27 @@
 /**
  * A made-up Bitbucket Cloud (RPO-4, #973), for the tests and the local stack. It answers as `serveSources`
- * (`source-server.ts`) sends requests to it, for two hosts:
+ * (`source-server.ts`) sends requests to it, for three hosts:
  *
  * - `api.bitbucket.org/2.0`: the repositories of a workspace (with `q=project.key="…"`, pages by an opaque address), one
  *   repository, commits by their id or its beginning, the last commit of a path, comparisons (`diffstat`, `diff`, `merge-base`), a commit
  *   from a form (`src`), branches, a repository made in a workspace or a project (BLD-8), pull requests with their comments, reviewers and merge checks, merging one at once or as a
  *   task, and build statuses;
- * - `bitbucket.org/<workspace>/<repository>.git`: the repositories themselves over Git's smart HTTP.
+ *   PRQ-8: the pipelines of a commit, their steps, the log of a step (307 to an address of `STORE_HOST` that is signed and refuses a
+ *   token, or the log at once) and its report of tests; these need the scope `pipeline`
+ *   (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pipelines/, read 2026-12-31);
+ * - `bitbucket.org/<workspace>/<repository>.git`: the repositories themselves over Git's smart HTTP;
+ * - `STORE_HOST`: the logs of steps. Its real name is not documented (#2294).
  *
  * Each repository is a real Git repository from the first file that is written into it. Who asks: an access token of a
  * repository, a project or a workspace, or a person's API token, as `Bearer`, or in Git also as the password of
  * `x-token-auth`. An unknown or ended one gets 401, a missing scope 403 with `error.detail`; a token never sees what it is
  * not for (404), and one of a repository cannot list the workspace.
+ *
+ * People sign in at `bitbucket.org/site/oauth2` (PRQ-6, #2320, `fake-people-oauth.ts`) through an OAuth consumer, whose permissions are
+ * what everybody allows with it: the consumer signs in with `Basic`, there is no PKCE, and an access lives 2 hours.
+ * `user/emails` and `effective-branching-model` are there for them, and Git LFS, whose files have an access of their own.
+ *
+ * For the automatic review (PRQ-3, #2317): comments beside the lines, answers, conversations that are resolved and opened, and tasks.
  *
  * Shapes and behaviour are of https://developer.atlassian.com/cloud/bitbucket/rest/ and of what the real API answered
  * for a public repository on 2026-12-23: the commits of a pull request have 12 characters, `fields` gives only what it
@@ -23,12 +33,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
+import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { basicOf } from './fake-git-http.ts'
+import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
+import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
+import { logBytes, stateOfRun, type MadeUpJob } from './pipelines.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 export const API_HOST = 'api.bitbucket.org'
 export const WEB_HOST = 'bitbucket.org'
+export const STORE_HOST = 'pipelines-logs.example.test'
 
 const guidOf = (text: string) => {
   const h = createHash('sha256').update(text).digest('hex')
@@ -54,10 +69,23 @@ export interface FakeBitbucketComment {
   /** Still being written: seen by its author alone. */
   pending?: boolean
   /** On a line of the new version of a file (`to`) or of the old one (`from`). */
-  inline?: { path: string; to?: number; from?: number }
+  inline?: { path: string; to?: number; from?: number; startTo?: number; startFrom?: number }
+  /** PRQ-3: where it stood when it was written, with the text of the line. */
+  spot?: FakeSpot
   /** The comment that this one answers. */
   parent?: number
   resolved?: boolean
+  /** Who resolved it, where it was done through the API. */
+  resolvedBy?: FakeAccount
+}
+
+/** PRQ-3: a task, at a comment or at the pull request. */
+export interface FakeBitbucketTask {
+  id: number
+  body: string
+  comment: number | null
+  by: FakeAccount
+  isDone: boolean
 }
 
 export interface FakeBitbucketPullRequest {
@@ -80,6 +108,7 @@ export interface FakeBitbucketPullRequest {
   closedAt: number | null
   createdAt: number
   comments: FakeBitbucketComment[]
+  tasks: FakeBitbucketTask[]
 }
 
 export interface FakeBuildStatus {
@@ -121,6 +150,8 @@ export interface FakeBitbucketRepository {
   updatedAt: number
   /** Branches that take changes from pull requests only. */
   readonly guarded: Set<string>
+  /** Its branching model (https://support.atlassian.com/bitbucket-cloud/docs/configure-a-projects-branching-model/); null: none. */
+  branchingModel: { development: string; production: string | null; releasePrefix: string } | null
   /** How pull requests may be merged, the first by default. */
   mergeStrategies: string[]
   readonly mergeChecks: FakeMergeCheck[]
@@ -139,6 +170,8 @@ export interface FakeBitbucketRepository {
   decline(id: number): void
   /** The build statuses of a commit. */
   statuses(commit: string): readonly FakeBuildStatus[]
+  /** PRQ-8: a pipeline of a branch's head with these steps, and its build status; its number. `keepsLogs`: a step's log comes from the API itself. */
+  runPipeline(branch: string, steps: readonly MadeUpJob[], options?: { custom?: string; keepsLogs?: boolean }): number
   /** What a webhook is sent for a push, or for a pull request as it is now (`bitbucket-webhook.ts` signs it). */
   event(about: { changes: readonly FakeRefChange[] } | { pullRequest: number }): Record<string, unknown>
 }
@@ -167,7 +200,19 @@ export interface FakeBitbucketWorkspace {
   fill(count: number, project?: string): void
 }
 
+/** Somebody who signs in (PRQ-6). */
+export interface FakeBitbucketPerson {
+  account: FakeAccount
+  emails: Array<{ email: string; is_primary: boolean; is_confirmed: boolean }>
+  /** What they may in each workspace. */
+  workspaces: Map<string, 'read' | 'write'>
+}
+
 export interface FakeBitbucketCloud extends SourceFake {
+  /** The OAuth consumers, and what people allowed with them; people are known by their nickname. */
+  readonly oauth: FakePeopleOAuth
+  readonly lfs: FakeLfs
+  signsIn(person: { name: string; nickname: string; emails: FakeBitbucketPerson['emails']; workspaces: Record<string, 'read' | 'write'> }): FakeBitbucketPerson
   workspace(slug: string): FakeBitbucketWorkspace
   person(name: string): FakeAccount
   token(value: string, token: FakeBitbucketToken): FakeAccount
@@ -184,6 +229,8 @@ interface Repository extends FakeBitbucketRepository {
 interface Held extends FakeBitbucketToken {
   account: FakeAccount
   revoked: boolean
+  /** Who allowed it, of an OAuth access: their rights hold beside its permissions. */
+  person?: FakeBitbucketPerson
   /** Of a repository's token: the repository that had its name when it was made, whatever the name is now. */
   repositoryId?: string
 }
@@ -283,6 +330,9 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   }
   const workspaces = new Map<string, { slug: string; projects: Set<string>; repositories: Repository[]; closed: boolean }>()
   const tokens = new Map<string, Held>()
+  const people = new Map<string, FakeBitbucketPerson>()
+  const oauth = createFakePeopleOAuth({ now, lifetimeSeconds: 7200, renewingEnds: true, hasPkce: false, knows: (nickname) => people.has(nickname) })
+  const lfs = createFakeLfs({ echoes: false, hrefOf: (repository, oid) => `https://media.bitbucket.test/${repository}/${oid}` })
   let ids = 1000
   let tells = true
   let near: number | null = null
@@ -297,6 +347,9 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   // ── who asks ─────────────────────────────────────────────────────────────
 
   const heldBy = (value: string | undefined): Held | null => {
+    const grant = oauth.grantOf(value)
+    const person = grant && people.get(grant.login)
+    if (person) return { kind: 'person', target: [...person.workspaces.keys()].join(','), scopes: [...new Set(grant.scopes.flatMap((s) => [s, ...(IMPLIED[s] ?? [])]))], account: person.account, revoked: false, person }
     const token = value === undefined ? undefined : tokens.get(value)
     return token && !token.revoked && (token.expiresAt === undefined || token.expiresAt > now()) ? token : null
   }
@@ -308,7 +361,8 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     if (t.repositoryId) return t.repositoryId === r.id
     return t.target.toLowerCase() === `${r.workspace}/${t.kind === 'project' ? r.project : r.slug}`.toLowerCase()
   }
-  const scopeNames = (t: Held) => (t.kind === 'person' ? t.scopes.map((s) => (s.includes(':') ? `${s.split(':')[1]}:${s.split(':')[0]}:bitbucket` : `read:${s}:bitbucket`)) : t.scopes)
+  const mayWrite = (t: Held, r: Repository) => !t.person || t.person.workspaces.get(r.workspace) === 'write'
+  const scopeNames = (t: Held) => (t.kind === 'person' && !t.person ? t.scopes.map((s) => (s.includes(':') ? `${s.split(':')[1]}:${s.split(':')[0]}:bitbucket` : `read:${s}:bitbucket`)) : t.scopes)
   /** Null when it may. */
   const lacks = (t: Held, scope: string): SourceAnswer | null => (granted(t).includes(scope) ? null : error(403, 'Your credentials lack one or more required privilege scopes.', { required: [scope], granted: scopeNames(t) }))
 
@@ -327,6 +381,8 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     return { type: 'commit', hash: sha, date: new Date(c.committer.date).toISOString().replace('.000Z', '+00:00'), message: c.message, author: { type: 'author', raw: 'A Person <person@example.test>' }, parents: c.parents.map((p) => ({ type: 'commit', hash: p })), links: { html: { href: `https://${WEB_HOST}/${r.fullName}/commits/${sha}` } } }
   }
   const withStrategies = <T extends { branch: { name: string } }>(r: Repository, end: T, whole: boolean) => (whole ? { ...end, branch: { ...end.branch, merge_strategies: r.mergeStrategies, default_merge_strategy: r.mergeStrategies[0] } } : end)
+  /** The account of a token as it stands among the verdicts. */
+  const verdictOf = (p: FakeBitbucketPullRequest, who: FakeAccount) => [...p.verdicts.keys()].find((x) => x.uuid === who.uuid) ?? who
   const participantsOf = (p: FakeBitbucketPullRequest) => {
     const people = [...new Set([...p.reviewers, ...p.verdicts.keys(), ...p.comments.map((c) => c.user)])]
     return people.map((who) => ({ type: 'participant', user: accountJson(who), role: p.reviewers.includes(who) ? 'REVIEWER' : 'PARTICIPANT', approved: p.verdicts.get(who) === 'approved', state: p.verdicts.get(who) ?? null }))
@@ -351,14 +407,21 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       author: accountJson(p.author), source: end(p.source, headOf(r, p), p.fork ?? r.fullName), destination: withStrategies(r, end(p.destination, r.git.head(p.destination), r.fullName), whole),
       merge_commit: p.mergeCommit === null ? null : { type: 'commit', hash: short(p.mergeCommit) },
       created_on: new Date(p.createdAt).toISOString(), updated_on: new Date(Math.max(p.closedAt ?? p.createdAt, ...p.comments.map((c) => c.updatedAt))).toISOString(), closed_on: p.closedAt === null ? null : new Date(p.closedAt).toISOString(),
-      comment_count: p.comments.length, task_count: 0, links: { html: { href: `https://${WEB_HOST}/${r.fullName}/pull-requests/${p.id}` } },
+      comment_count: p.comments.length, task_count: p.tasks.length, links: { html: { href: `https://${WEB_HOST}/${r.fullName}/pull-requests/${p.id}` } },
       // a list has them not
       ...(whole ? { reviewers: p.reviewers.map(accountJson), participants: participantsOf(p) } : {}),
     }
   }
-  const commentJson = (r: Repository, p: FakeBitbucketPullRequest, c: FakeBitbucketComment) => ({
+  /** PRQ-5: a comment moves along with its line; `outdated`: the line is gone, and the numbers stay those of then. */
+  const inlineNow = (r: Repository, p: FakeBitbucketPullRequest, { inline, spot }: FakeBitbucketComment): (NonNullable<FakeBitbucketComment['inline']> & { outdated?: boolean }) | undefined => {
+    if (!inline || !spot || inline.to == null) return inline
+    const now = movedTo(r.git, spot, headOf(r, p))
+    return now.line === null ? { ...inline, outdated: true } : { ...inline, to: now.line, ...(inline.startTo ? { startTo: now.startLine ?? inline.startTo } : {}) }
+  }
+  const commentJson = (r: Repository, p: FakeBitbucketPullRequest, comment: FakeBitbucketComment) => inlineJson(r, p, { ...comment, inline: inlineNow(r, p, comment) })
+  const inlineJson = (r: Repository, p: FakeBitbucketPullRequest, c: Omit<FakeBitbucketComment, 'inline'> & { inline: ReturnType<typeof inlineNow> }) => ({
     type: 'pullrequest_comment', id: c.id, created_on: new Date(c.createdAt).toISOString(), updated_on: new Date(c.updatedAt).toISOString(), deleted: c.deleted, pending: c.pending ?? false,
-    ...(c.inline ? { inline: { path: c.inline.path, from: c.inline.from ?? null, to: c.inline.to ?? null } } : {}), ...(c.parent ? { parent: { id: c.parent } } : {}), ...(c.resolved ? { resolution: { type: 'comment_resolution' } } : {}),
+    ...(c.inline ? { inline: { path: c.inline.path, from: c.inline.from ?? null, to: c.inline.to ?? null, ...(c.inline.startTo ? { start_to: c.inline.startTo } : {}), ...(c.inline.startFrom ? { start_from: c.inline.startFrom } : {}), ...(c.inline.outdated ? { outdated: true } : {}) } } : {}), ...(c.parent ? { parent: { id: c.parent } } : {}), ...(c.resolved ? { resolution: { type: 'comment_resolution', ...(c.resolvedBy ? { user: accountJson(c.resolvedBy) } : {}) } } : {}),
     content: { type: 'rendered', raw: c.deleted ? '' : c.body, markup: 'markdown' }, user: accountJson(c.user), links: { html: { href: `https://${WEB_HOST}/${r.fullName}/pull-requests/${p.id}/_/diff#comment-${c.id}` } },
   })
 
@@ -399,10 +462,82 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   }
   const diff = (request: SourceRequest, r: Repository, c: { from: string; to: string }): SourceAnswer => ({ status: 200, headers: { 'content-type': 'text/plain' }, body: r.git.diff(c.from, c.to, request.url.searchParams.getAll('path')) })
 
+  // ── Pipelines (PRQ-8) ────────────────────────────────────────────────────
+
+  interface Pipeline {
+    number: number
+    uuid: string
+    repository: Repository
+    commit: string
+    branch: string
+    custom: string | null
+    steps: MadeUpJob[]
+    keepsLogs: boolean
+  }
+  const pipelines: Pipeline[] = []
+  const ENDED = { failed: 'FAILED', passed: 'SUCCESSFUL', cancelled: 'STOPPED', skipped: 'NOT_RUN' } as const
+  const stepId = (p: Pipeline, i: number) => `{${guidOf(`${p.uuid}:${i}`)}}`
+
+  /** `parts`: after `pipelines`. */
+  function pipelinesOf(request: SourceRequest, r: Repository, parts: string[]): SourceAnswer {
+    const query = request.url.searchParams
+    const [uuid, , stepUuid, what, kind, caseUuid, last] = parts
+    const mine = pipelines.filter((p) => p.repository === r)
+    if (!uuid) {
+      const commit = query.get('target.commit.hash')
+      return listOf(request, mine.filter((p) => commit === null || p.commit === commit).reverse().map((p) => {
+        const state = stateOfRun(p.steps)
+        return {
+          type: 'pipeline', uuid: p.uuid, build_number: p.number, target: { type: 'pipeline_ref_target', ref_type: 'branch', ref_name: p.branch, selector: p.custom ? { type: 'custom', pattern: p.custom } : { type: 'branches', pattern: '**' }, commit: { type: 'commit', hash: p.commit } },
+          state: state in ENDED ? { name: 'COMPLETED', type: 'pipeline_state_completed', result: { name: ENDED[state as keyof typeof ENDED] } } : { name: 'IN_PROGRESS', type: 'pipeline_state_in_progress', stage: { name: state === 'manual' ? 'PAUSED' : 'RUNNING' } },
+        }
+      }))
+    }
+    const p = mine.find((x) => x.uuid === uuid)
+    if (!p || parts[1] !== 'steps') return error(404, 'Not found')
+    const began = (j: MadeUpJob) => ['failed', 'passed', 'running', 'cancelled'].includes(j.state ?? 'passed')
+    if (!stepUuid) {
+      return listOf(request, p.steps.map((j, i) => {
+        const state = j.state ?? 'passed'
+        return {
+          type: 'pipeline_step', uuid: stepId(p, i), name: j.name, ...(began(j) ? { started_on: '2026-12-31T08:00:00Z' } : {}), ...(state === 'manual' ? { trigger: { type: 'pipeline_step_trigger_manual' } } : { trigger: { type: 'pipeline_step_trigger_automatic' } }),
+          state: state in ENDED
+            ? { name: 'COMPLETED', type: 'pipeline_step_state_completed', result: { name: ENDED[state as keyof typeof ENDED], type: 'pipeline_step_state_completed_result', ...(j.reason ? { error: { type: 'pipeline_step_error', key: 'plan-service', message: j.reason } } : {}) } }
+            : { name: state === 'running' ? 'IN_PROGRESS' : 'PENDING', type: `pipeline_step_state_${state === 'running' ? 'in_progress' : 'pending'}` },
+        }
+      }), 100, 10)
+    }
+    const at = p.steps.findIndex((_, i) => stepId(p, i) === stepUuid)
+    const step = p.steps[at]
+    if (!step) return error(404, 'Not found')
+    if (what === 'log') {
+      if (!began(step) || step.log === null) return error(404, 'Log not found')
+      if (p.keepsLogs) return { status: 200, headers: { 'content-type': 'application/octet-stream' }, body: logBytes(step.log ?? '') }
+      return { status: 307, headers: { location: `https://${STORE_HOST}/${p.uuid.slice(1, -1)}/${at}?X-Amz-Signature=${signatureOf(p, at)}` } }
+    }
+    if (what !== 'test_reports' || kind !== 'test_cases' || !step.tests) return error(404, 'Report not found')
+    const caseId = (i: number) => `{${guidOf(`${stepUuid}:case:${i}`)}}`
+    if (!caseUuid) return listOf(request, [{ type: 'pipeline_test_case', uuid: caseId(-1), name: 'one that passes', fully_qualified_name: 'one that passes', status: 'SUCCESSFUL' }, ...step.tests.map((t, i) => ({ type: 'pipeline_test_case', uuid: caseId(i), name: t.name, fully_qualified_name: t.name, status: 'FAILED' }))])
+    const test = step.tests.find((_, i) => caseId(i) === caseUuid)
+    return test && last === 'test_case_reasons' ? listOf(request, test.message ? [{ type: 'pipeline_test_case_reason', message: test.message, stack_trace: null }] : []) : error(404, 'Not found')
+  }
+  const signatureOf = (p: Pipeline, step: number) => createHash('sha256').update(`${p.uuid}:${step}:signed`).digest('hex')
+
+  /** The other maker's store: whoever has the signed address, and nobody with a token of Bitbucket's. */
+  function store(request: SourceRequest): SourceAnswer {
+    const [id, step] = request.url.pathname.split('/').filter(Boolean)
+    const p = pipelines.find((x) => x.uuid === `{${id}}`)
+    if (request.headers.authorization) return { status: 400, headers: { 'content-type': 'application/xml' }, body: '<Error><Code>InvalidArgument</Code><Message>Only one auth mechanism allowed</Message></Error>' }
+    if (!p || request.url.searchParams.get('X-Amz-Signature') !== signatureOf(p, Number(step))) return { status: 403, headers: { 'content-type': 'application/xml' }, body: '<Error><Code>AccessDenied</Code></Error>' }
+    const { log } = p.steps[Number(step)]!
+    return log === null ? { status: 404, body: '<Error><Code>NoSuchKey</Code></Error>' } : { status: 200, headers: { 'content-type': 'text/plain' }, body: logBytes(log ?? '') }
+  }
+
   function answer(request: SourceRequest, token: Held, parts: string[]): SourceAnswer {
     const { method, url } = request
     const query = url.searchParams
     if (parts[0] === 'user' && parts.length === 1) return lacks(token, 'account') ?? { status: 200, body: accountJson(token.account) }
+    if (parts[0] === 'user' && parts[1] === 'emails' && parts.length === 2) return lacks(token, 'email') ?? listOf(request, (token.person?.emails ?? []).map((e) => ({ type: 'email', ...e })))
     if (parts[0] !== 'repositories' || !parts[1]) return error(404, 'Resource not found')
     const workspace = workspaces.get(parts[1].toLowerCase())
     if (!parts[2]) {
@@ -419,11 +554,17 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     const r = workspace?.repositories.find((x) => x.slug === parts[2]!.toLowerCase() || `{${x.id}}` === parts[2])
     if (!r || !sees(token, r)) return noRepository(`${parts[1]}/${parts[2]}`)
     const [area, id, sub, third, fourth] = parts.slice(3)
-    const needs = area === 'pullrequests' ? (method === 'GET' || sub === 'comments' ? 'pullrequest' : 'pullrequest:write') : area === 'commit' && sub === 'pullrequests' ? 'pullrequest' : method === 'GET' || sub === 'statuses' ? READ : 'repository:write'
+    const needs = area === 'pipelines' ? 'pipeline' : area === 'pullrequests' ? (method === 'GET' || sub === 'comments' || sub === 'tasks' ? 'pullrequest' : 'pullrequest:write') : area === 'commit' && sub === 'pullrequests' ? 'pullrequest' : method === 'GET' || sub === 'statuses' ? READ : 'repository:write'
     const refused = lacks(token, needs)
     if (refused) return refused
     const body = () => JSON.parse(Buffer.from(request.body).toString()) as Record<string, any>
     if (!area) return { status: 200, body: repositoryJson(r) }
+    if (area === 'effective-branching-model' && method === 'GET') {
+      const m = r.branchingModel
+      if (!m) return error(404, 'No branching model')
+      const branch = (name: string) => ({ name, is_valid: r.git.head(name) !== null, use_mainbranch: name === r.mainBranch, branch: { type: 'branch', name } })
+      return { status: 200, body: { type: 'effective_repository_branching_model', branch_types: [{ kind: 'release', prefix: m.releasePrefix }, { kind: 'feature', prefix: 'feature/' }], development: branch(m.development), ...(m.production ? { production: branch(m.production) } : {}) } }
+    }
 
     if (area === 'commit' && id) {
       const sha = commitOf(r, id)
@@ -449,6 +590,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
         }
       }
     }
+    if (area === 'pipelines' && method === 'GET') return pipelinesOf(request, r, parts.slice(4))
     if (area === 'commits' && method === 'GET') {
       const from = query.get('include') ?? id ?? r.mainBranch ?? ''
       const sha = r.git.commitOf(`refs/heads/${from}`) ?? commitOf(r, from)
@@ -548,7 +690,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   function makePullRequest(r: Repository, seed: Parameters<FakeBitbucketRepository['pullRequest']>[0]): FakeBitbucketPullRequest {
     const pr: FakeBitbucketPullRequest = {
       id: pulls(r).length + 1, title: seed.title ?? `Merge ${seed.source}`, description: seed.description ?? '', state: 'OPEN', draft: seed.draft ?? false, source: seed.source, destination: seed.destination ?? r.mainBranch ?? 'main', fork: seed.fork ?? null,
-      head: r.git.head(seed.source)!, author: seed.author ?? account('user', 'Ada Example'), reviewers: seed.reviewers ?? [], mergeCommit: null, closedAt: null, createdAt: now(), comments: [], verdicts: new Map(),
+      head: r.git.head(seed.source)!, author: seed.author ?? account('user', 'Ada Example'), reviewers: seed.reviewers ?? [], mergeCommit: null, closedAt: null, createdAt: now(), comments: [], tasks: [], verdicts: new Map(),
     }
     pulls(r).push(pr)
     return pr
@@ -588,17 +730,41 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       }
       return { status: 200, body: pullRequestJson(r, pr, true) }
     }
+    if (at.sub === 'commits' && method === 'GET') {
+      const count = r.git.count(baseOf(r, pr), headOf(r, pr))
+      return listOf(request, count === 0 ? [] : r.git.history(headOf(r, pr), count).map((c) => commitJson(r, c.sha)))
+    }
     if (at.sub === 'diffstat' || at.sub === 'diff') {
       return { status: 302, headers: { location: `${apiOf(r)}/${at.sub}/${r.fullName}:${short(headOf(r, pr))}%0D${short(baseOf(r, pr))}?from_pullrequest_id=${pr.id}&topic=true` }, body: '' }
     }
     if (at.sub === 'comments') {
       if (!at.third) {
-        if (method === 'POST') return { status: 201, body: commentJson(r, pr, addComment(pr, String(body().content?.raw ?? ''), token.account)) }
+        if (method === 'POST') {
+          const given = body()
+          const raw = String(given.content?.raw ?? '')
+          if (!raw.trim() || raw.length > 32_768) return error(400, 'content.raw: this field must have a text of 1 to 32768 characters.')
+          const above = given.parent ? pr.comments.find((c) => c.id === given.parent.id && !c.deleted) : undefined
+          if (given.parent && !above) return error(404, 'The comment to answer was not found.')
+          const place = given.inline ? placeOf(r, pr, given.inline) : {}
+          return 'status' in place ? place : { status: 201, body: commentJson(r, pr, addComment(pr, raw, token.account, { ...place, ...(above ? { parent: above.id } : {}) })) }
+        }
         const comments = pr.comments.filter((c) => !c.pending || c.user.uuid === token.account.uuid).map((c) => commentJson(r, pr, c))
         return listOf(request, url.searchParams.get('sort') === '-created_on' ? comments.reverse() : comments)
       }
       const comment = pr.comments.find((c) => String(c.id) === at.third)
       if (!comment || (comment.deleted && method !== 'GET')) return error(404, 'Resource not found')
+      if (at.fourth === 'resolve') {
+        if (comment.parent) return error(403, 'Only the first comment of a conversation can be resolved.')
+        if (method === 'POST') {
+          if (comment.resolved) return error(409, 'The comment thread is already resolved.')
+          Object.assign(comment, { resolved: true, resolvedBy: token.account })
+          return { status: 200, body: { type: 'comment_resolution', user: accountJson(token.account), created_on: new Date(now()).toISOString() } }
+        }
+        if (method !== 'DELETE') return error(405, 'Method not allowed')
+        if (!comment.resolved) return error(404, 'The comment thread is not resolved.')
+        Object.assign(comment, { resolved: false, resolvedBy: undefined })
+        return { status: 204 }
+      }
       if (method === 'PUT' || method === 'DELETE') {
         if (comment.user.uuid !== token.account.uuid) return error(403, 'You can only edit your own comments.')
         if (method === 'PUT') comment.body = String(body().content?.raw ?? '')
@@ -608,9 +774,68 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       }
       return { status: 200, body: commentJson(r, pr, comment) }
     }
+    // https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/, read 2026-12-31
+    if (at.sub === 'tasks') {
+      const taskJson = (t: FakeBitbucketTask) => ({ id: t.id, state: t.isDone ? 'RESOLVED' : 'UNRESOLVED', content: { raw: t.body, markup: 'markdown' }, creator: accountJson(t.by), pending: false, ...(t.comment === null ? {} : { comment: { id: t.comment } }) })
+      if (!at.third) {
+        if (method === 'GET') return listOf(request, pr.tasks.map(taskJson))
+        if (method !== 'POST') return error(405, 'Method not allowed')
+        const { content, comment = null } = body()
+        if (!String(content?.raw ?? '').trim()) return error(400, 'content: this field is required.')
+        if (comment && !pr.comments.some((c) => c.id === comment.id && !c.deleted)) return error(400, 'The comment was not found.')
+        const task: FakeBitbucketTask = { id: ++ids, body: content.raw, comment: comment?.id ?? null, by: token.account, isDone: false }
+        pr.tasks.push(task)
+        return { status: 201, body: taskJson(task) }
+      }
+      const task = pr.tasks.find((t) => String(t.id) === at.third)
+      if (!task) return error(404, 'Resource not found')
+      if (method === 'PUT') {
+        const { state, content } = body()
+        if (state !== undefined && !['RESOLVED', 'UNRESOLVED'].includes(state)) return error(400, 'state: not a state of a task.')
+        Object.assign(task, { ...(state ? { isDone: state === 'RESOLVED' } : {}), ...(content?.raw ? { body: content.raw } : {}) })
+      } else if (method === 'DELETE') pr.tasks = pr.tasks.filter((t) => t !== task)
+      return method === 'DELETE' ? { status: 204 } : { status: 200, body: taskJson(task) }
+    }
     if (at.sub === 'mergeability' && at.third === 'checks' && method === 'GET') return { status: 200, body: { values: mergeabilityOf(r, pr) } }
+    // PRQ-5, PRQ-9: what somebody says of it as a whole (…/approve, …/request-changes: POST says so, DELETE takes it back;
+    // https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/, read 2026-12-31). That a second one is a 409 is not documented
+    if ((at.sub === 'approve' || at.sub === 'request-changes') && !at.third) {
+      const [verdict, name] = at.sub === 'approve' ? (['approved', 'approved'] as const) : (['changes_requested', 'requested changes on'] as const)
+      const who = verdictOf(pr, token.account)
+      const has = pr.verdicts.get(who) === verdict
+      if (method !== 'POST' && method !== 'DELETE') return error(405, 'Method not allowed')
+      if (pr.state !== 'OPEN') return error(400, 'This pull request is already closed.')
+      if (method === 'DELETE') {
+        if (!has) return error(404, `You have not ${name} this pull request.`)
+        pr.verdicts.delete(who)
+        return { status: 204 }
+      }
+      if (has) return error(409, `You already ${name} this pull request.`)
+      pr.verdicts.set(who, verdict)
+      return { status: 200, body: participantsOf(pr).find((x) => x.user.uuid === token.account.uuid) }
+    }
     if (at.sub === 'merge') return merge(request, r, pr, at, body)
     return error(404, 'Resource not found')
+  }
+
+  /**
+   * PRQ-3: the place of a comment in the difference as it is now: Bitbucket takes no commit with it. Bitbucket refuses a file that the pull
+   * request does not change; a line outside of the difference it takes, and shows the comment at no line.
+   */
+  const placeOf = (r: Repository, pr: FakeBitbucketPullRequest, given: Record<string, any>): SourceAnswer | Pick<FakeBitbucketComment, 'inline' | 'spot'> => {
+    const [head, base] = [headOf(r, pr), r.git.mergeBase(baseOf(r, pr), headOf(r, pr)) ?? baseOf(r, pr)]
+    const file = r.git.changes(base, head).find((f) => f.path === given.path)
+    if (!file) return error(400, 'inline.path: the file is not in the pull request.')
+    const [to, from, startTo, startFrom] = [given.to, given.from, given.start_to, given.start_from].map((n) => (Number.isInteger(n) ? Number(n) : undefined))
+    if (startTo !== undefined && (to === undefined || startTo > to)) return error(400, 'inline.start_to: must not be after inline.to.')
+    if (startFrom !== undefined && (from === undefined || startFrom > from)) return error(400, 'inline.start_from: must not be after inline.from.')
+    const side = to === undefined && from !== undefined ? 'old' : 'new'
+    const rows = rowsOf(r.git.diff(base, head, [file.path, ...(file.previous ? [file.previous] : [])]))
+    const line = (side === 'new' ? to : from) ?? null
+    return {
+      inline: { path: file.path, ...(to === undefined ? {} : { to }), ...(from === undefined ? {} : { from }), ...(startTo ? { startTo } : {}), ...(startFrom ? { startFrom } : {}) },
+      spot: { path: file.path, side, line, startLine: (side === 'new' ? startTo : startFrom) ?? null, text: line === null ? null : (rowAt(rows, side, line)?.text ?? null), commit: head },
+    }
   }
 
   const conflictsIn = (r: Repository, pr: FakeBitbucketPullRequest) => r.git.conflicts(r.git.head(pr.destination)!, headOf(r, pr))
@@ -671,19 +896,40 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
 
   async function gitOver(request: SourceRequest): Promise<SourceAnswer> {
     const plain = (status: number, text: string, headers: Record<string, string> = {}): SourceAnswer => ({ status, headers: { 'content-type': 'text/plain', ...headers }, body: text })
-    const [, ws, slug, rest] = /^\/([^/]+)\/([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/.exec(decodeURIComponent(request.url.pathname)) ?? []
+    if (request.url.pathname.startsWith('/site/oauth2/')) return signIn(request)
+    const [, ws, slug, rest] = /^\/([^/]+)\/([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack|info\/lfs\/.+)$/.exec(decodeURIComponent(request.url.pathname)) ?? []
     const header = request.headers.authorization ?? null
     const basic = basicOf(header)
     const token = heldBy(/^Bearer (.+)$/i.exec(header ?? '')?.[1] ?? (basic?.user === 'x-token-auth' ? basic.token : undefined))
     if (!token) return plain(401, 'Unauthorized', { 'www-authenticate': 'Basic realm="Bitbucket.org HTTP"' })
     const r = workspaces.get(ws?.toLowerCase() ?? '')?.repositories.find((x) => x.slug === slug?.toLowerCase())
     if (!r || !sees(token, r) || r.scm !== 'git') return plain(404, 'Repository not found')
+    if (rest!.startsWith('info/lfs/')) return lfs.about(r.fullName, request.method, rest!.slice('info/lfs/'.length), request.body, header!, granted(token).includes('repository:write') && mayWrite(token, r))
     const push = isPushRequest(request.url.pathname, request.url.searchParams)
+    if (push && !mayWrite(token, r)) return plain(403, 'You do not have write access to this repository.')
     if (!granted(token).includes(push ? 'repository:write' : READ)) return plain(403, 'Your credentials lack one or more required privilege scopes.')
     if (r.mainBranch) r.git.pointHeadAt(r.mainBranch)
     const { dir } = r.git
     const answered = await gitHttpBackend(new Request(request.url.href, { method: request.method, headers: request.headers, ...(request.method === 'GET' ? {} : { body: request.body }) }), { gitRoot: dirname(dir), pathInfo: `/${basename(dir)}/${rest}`, remoteUser: token.account.displayName })
     return { status: answered.status, headers: Object.fromEntries(answered.headers), body: new Uint8Array(await answered.arrayBuffer()) }
+  }
+
+  function signIn(request: SourceRequest): SourceAnswer {
+    if (request.url.pathname === '/site/oauth2/authorize' && request.method === 'GET') {
+      const query = new URLSearchParams(request.url.searchParams)
+      // the permissions are the consumer's, whatever is asked for
+      query.delete('scope')
+      const end = oauth.authorize(query)
+      return 'location' in end ? { status: 302, headers: { location: end.location } } : { status: 400, headers: { 'content-type': 'text/html' }, body: end.error }
+    }
+    if (request.url.pathname !== '/site/oauth2/access_token' || request.method !== 'POST') return { status: 404, body: '' }
+    const basic = basicOf(request.headers.authorization ?? null)
+    const given = oauth.token(new URLSearchParams(Buffer.from(request.body).toString()), { id: decodeURIComponent(basic?.user ?? ''), secret: decodeURIComponent(basic?.token ?? '') })
+    if ('error' in given) {
+      if (given.error === 'app' || given.error === 'secret') return { status: 400, body: { error_description: 'Invalid OAuth client credentials', error: 'unauthorized_client' } }
+      return { status: 400, body: { error_description: 'The specified code or refresh token is not valid.', error: given.error === 'type' ? 'unsupported_grant_type' : 'invalid_grant' } }
+    }
+    return { status: 200, body: { scopes: given.grant.scopes.join(' '), access_token: given.access, expires_in: 7200, token_type: 'bearer', state: 'authorization_code', refresh_token: given.refresh } }
   }
 
   // ── what a test makes ────────────────────────────────────────────────────
@@ -711,7 +957,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
           get fullName() {
             return `${name}/${repo.slug}`
           },
-          mainBranch: o.mainBranch === undefined ? 'main' : o.mainBranch, private: o.private ?? true, scm: o.scm ?? 'git', updatedAt: o.updatedAt?.getTime() ?? now(), guarded: new Set<string>(), indexed: 'yes',
+          mainBranch: o.mainBranch === undefined ? 'main' : o.mainBranch, private: o.private ?? true, scm: o.scm ?? 'git', updatedAt: o.updatedAt?.getTime() ?? now(), guarded: new Set<string>(), branchingModel: null, indexed: 'yes',
           mergeStrategies: ['merge_commit', 'squash', 'fast_forward'], mergeChecks: [], mergeLooks: 0,
           get git() {
             return (git ??= new FakeGitRepository(folder()))
@@ -734,6 +980,20 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
             Object.assign(pr, { head: headOf(repo, pr), state: 'DECLINED', closedAt: now() })
           },
           statuses: (commit) => statusesOf(repo, commit),
+          runPipeline(branch, steps, o = {}) {
+            const commit = repo.git.head(branch)
+            if (!commit) throw new Error(`fake Bitbucket: no branch ${branch}`)
+            const number = pipelines.filter((p) => p.repository === repo).length + 1
+            const custom = o.custom ?? null
+            pipelines.push({ number, uuid: `{${guidOf(`pipeline:${repo.id}:${number}`)}}`, repository: repo, commit, branch, custom, steps: [...steps], keepsLogs: o.keepsLogs === true })
+            const state = stateOfRun(steps)
+            const status = { key: `${custom ?? 'default'}`, state: state in ENDED ? (state === 'failed' ? 'FAILED' : state === 'cancelled' ? 'STOPPED' : 'SUCCESSFUL') : 'INPROGRESS', name: `Pipeline #${number}${custom ? ` for ${custom}` : ''}`, url: `https://${WEB_HOST}/${repo.fullName}/pipelines/results/${number}`, description: '', refname: branch }
+            const kept = statusesOf(repo, commit)
+            const known = kept.find((s) => s.key === status.key)
+            if (known) Object.assign(known, status, { updates: known.updates + 1 })
+            else kept.push({ ...status, updates: 1 })
+            return number
+          },
           event: (about) => eventJson(repo, about),
         }
         w.projects.add(repo.project)
@@ -752,15 +1012,16 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   }
 
   return {
-    answersFor: (host) => host === API_HOST || host === WEB_HOST,
+    answersFor: (host) => host === API_HOST || host === WEB_HOST || host === STORE_HOST,
     async handle(request) {
       if (request.host === WEB_HOST) return gitOver(request)
+      if (request.host === STORE_HOST) return store(request)
       const [version, ...parts] = request.url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
       const token = heldBy(/^Bearer (.+)$/i.exec(request.headers.authorization ?? '')?.[1])
       if (!token) return { ...error(401, 'Token is invalid, expired, or not supported for this endpoint.'), headers: { 'www-authenticate': 'OAuth realm="Bitbucket.org HTTP"' } }
       const found = version === '2.0' ? answer(request, token, parts) : error(404, 'Resource not found')
       const fields = request.url.searchParams.get('fields')
-      const body = fields !== null && found.status < 300 && found.body && typeof found.body === 'object' && !(found.body instanceof Uint8Array) ? (selected(found.body, fields.split(',').map((f) => f.split('.'))) as object) : found.body
+      const body = fields !== null && found.status < 300 && found.body && typeof found.body === 'object' && !(found.body instanceof Uint8Array) && !(found.body instanceof ReadableStream) ? (selected(found.body, fields.split(',').map((f) => f.split('.'))) as object) : found.body
       return {
         ...found,
         ...(body === undefined ? {} : { body }),
@@ -774,6 +1035,13 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     failure: (status) => error(status, status === 429 ? 'Rate limit for this resource has been exceeded' : status === 401 ? 'Token is invalid, expired, or not supported for this endpoint.' : status >= 500 ? 'Something went wrong' : 'Refused'),
     workspace: workspaceHandle,
     person: (name) => account('user', name),
+    oauth,
+    lfs,
+    signsIn({ name, nickname, emails, workspaces: where }) {
+      const person: FakeBitbucketPerson = { account: { ...account('user', name), nickname }, emails, workspaces: new Map(Object.entries(where)) }
+      people.set(nickname, person)
+      return person
+    },
     token(value, token) {
       const [workspace, slug] = token.target.toLowerCase().split('/')
       const own = token.kind === 'repository' ? workspaces.get(workspace!)?.repositories.find((r) => r.slug === slug) : undefined

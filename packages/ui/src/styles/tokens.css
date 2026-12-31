@@ -336,6 +336,9 @@
 }
 
 @theme inline {
+  /* The step of p-3, gap-2 and size-4, written out in each rule: every one of some 900 held calc(var(--spacing) * 3) otherwise, 16 KB of the first styles. */
+  --spacing: 0.25rem;
+
   /* theme input — fills, borders and tints (bg-accent/10, border-foreground/15) */
   --color-background: var(--background);
   --color-foreground: var(--foreground);

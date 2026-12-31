@@ -5,7 +5,7 @@
  * imports nothing of either.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
+import type { RecoveryDocumentKind, RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
 import type { TimedArea } from './estimate.ts'
 import type { WorkModel } from './step-models.ts'
 import type { AreaBranch, AreaPage } from './store.ts'
@@ -76,10 +76,34 @@ const JOB = (tx: OrgTx) => tx.fragment`
 
 /** The answer could not begin, because as many workspaces run as the plan allows. It says nothing about the area, so it is no failed try. */
 export const NO_MACHINE = 'running_limit'
-/** The last answer, when it found no free machine. */
+/** It could not begin, or stopped, and would have later: no machine was free, or a budget in money is used up (CTL-1). */
+export const isForLater = (error: string | null): boolean => error === NO_MACHINE || error === 'budget_ended'
+/** After a failed try nothing starts for this long, for two in a row twice as long, and so on: a fault that passes costs a run few tries. */
+export const FAILED_WAIT_MS = 60_000
+/**
+ * Until when nothing starts because of the last tries; 0: none failed since the model answered to the end, or since a person had a part tried again. Tries that worked at the
+ * same time fail together, as when the model does not answer: they are one in this row, however many `failures` of the run they are.
+ */
+export function restsUntil(failures: number, jobs: ReadonlyArray<Pick<JobRow, 'state' | 'error' | 'startedAt' | 'finishedAt'>>): number {
+  if (failures === 0) return 0
+  const endOf = (j: Pick<JobRow, 'finishedAt'>) => j.finishedAt?.getTime() ?? 0
+  const worked = Math.max(0, ...jobs.filter((j) => j.state === 'done').map(endOf))
+  // what a person stopped says nothing about the next try; one that failed at the moment when another worked is one of the `failures`
+  const failed = jobs.filter((j) => j.state === 'failed' && j.error !== 'canceled' && endOf(j) >= worked).toSorted((a, b) => endOf(b) - endOf(a))
+  let inARow = 0
+  let began = 0
+  for (const j of failed) {
+    if (inARow === 0 || endOf(j) <= began) {
+      inARow += 1
+      began = j.startedAt.getTime()
+    } else began = Math.min(began, j.startedAt.getTime())
+  }
+  return failed.length === 0 ? 0 : endOf(failed[0]!) + Math.min(failures, inARow) * FAILED_WAIT_MS
+}
+/** The last answer, when it found no free machine or no money. */
 export function withoutMachine(jobs: readonly JobRow[]): JobRow | null {
   const last = jobs.at(-1)
-  return last?.state === 'failed' && last.error === NO_MACHINE ? last : null
+  return last?.state === 'failed' && isForLater(last.error) ? last : null
 }
 
 export async function insertJob(tx: OrgTx, job: { id: string; projectId: string; runId: string; kind: RecoveryJobKind; areaId: string | null; chatId: string; messageId: string; maxCostUsd: number; model: WorkModel | null }, at: Date): Promise<void> {
@@ -232,7 +256,13 @@ export async function recoveryAnswerEnded(tx: OrgTx, turn: RecoveryTurn, message
 
 // ---- the common list ----
 
-export type RecoveryDocumentKind = 'feature' | 'system_design'
+export const DESIGN_SUFFIX = '-design'
+/** So much of a feature's name fits before it: a file name has at most 64 characters. */
+export const DESIGN_OF_CHARS = 64 - DESIGN_SUFFIX.length
+/** The file name of the design of a feature: by it Create knows whose design it is. */
+export const designNameOf = (feature: string): string => `${feature.slice(0, DESIGN_OF_CHARS).replace(/-+$/, '')}${DESIGN_SUFFIX}`
+
+export type { RecoveryDocumentKind }
 
 export interface DocumentRow {
   areaId: string
@@ -310,16 +340,28 @@ export async function readAnswerChats(tx: OrgTx, messageIds: readonly string[]):
 /**
  * A person created what an answer proposed. When it is a document of a long run, its area has one less that waits; the
  * features of the run that go under it and were created before it are the answer (`children`), also those of other areas.
+ * DGN-3: and the design of a feature that was created before the feature (`designs`), which another answer of the run proposed.
  */
-export async function recoveryDocumentCreated(tx: OrgTx, made: { messageId: string; proposalId: string; documentId: string }): Promise<{ children: string[] }> {
+export async function recoveryDocumentCreated(tx: OrgTx, made: { messageId: string; proposalId: string; documentId: string }): Promise<{ children: string[]; designs: string[] }> {
   const [doc] = await tx.named('specs.recovery.document_created')<{ runId: string; kind: RecoveryDocumentKind; name: string }>`
     update recovery_documents set document_id = ${made.documentId} where org_id = ${tx.orgId} and message_id = ${made.messageId} and proposal_id = ${made.proposalId} returning run_id as "runId", kind, name`
   if (doc) await whenAllCreated(tx, doc.runId)
-  if (doc?.kind !== 'feature') return { children: [] }
+  if (doc?.kind !== 'feature') return { children: [], designs: [] }
   const rows = await tx.named('specs.recovery.documents_under')<{ id: string }>`
     select document_id as id from recovery_documents
     where org_id = ${tx.orgId} and run_id = ${doc.runId} and kind = 'feature' and parent = ${doc.name} and document_id is not null order by created_at, id`
-  return { children: rows.map((r) => r.id) }
+  const designs = await tx.named('specs.recovery.design_before')<{ id: string }>`
+    select document_id as id from recovery_documents
+    where org_id = ${tx.orgId} and run_id = ${doc.runId} and kind = 'system_design' and name = ${designNameOf(doc.name)} and document_id is not null`
+  return { children: rows.map((r) => r.id), designs: designs.map((r) => r.id) }
+}
+
+/** BIG-3: the page was taken back: the run has a document that waits again, and what it found of the page's rules is of that one. */
+export async function recoveryDocumentTakenBack(tx: OrgTx, documentId: string): Promise<void> {
+  await tx.named('specs.recovery.verdicts_back')`
+    update rule_verdicts v set recovery_document_id = d.id, document_id = null, rule_id = null from recovery_documents d
+    where v.org_id = ${tx.orgId} and v.document_id = ${documentId} and d.org_id = v.org_id and d.document_id = v.document_id and d.run_id = v.run_id`
+  await tx.named('specs.recovery.document_back')`update recovery_documents set document_id = null where org_id = ${tx.orgId} and document_id = ${documentId}`
 }
 
 /** What the key of a page's title begins with; a title's own key has no such sign. */

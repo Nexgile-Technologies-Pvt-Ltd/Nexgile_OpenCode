@@ -33,6 +33,8 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
 | Xvfb, blackbox, GTK 3 and the libraries that programs with windows load | Debian 13 packages (about 30 MB); the look in `/opt/nexgile/etc/screen` | the workspace's screen for programs that are no web page (MCH-7, [docs/cloud/screen.md](../../docs/cloud/screen.md)). `dbus-launch` is left out on purpose: it would hold up every program that asks for a session bus |
+| Docker 29.10.2 with Compose and Buildx, and the small machine that its engine runs in (amd64, about 390 MB) | `/opt/nexgile/engine`; `docker` and `docker-compose` in `/usr/local/bin` are links that lead somewhere only while a workspace has Docker | Docker for the commands of a workspace (MCH-5, [ADR 0050](../../docs/adr/0050-docker-in-a-workspace.md)); see "Docker" |
+| fakeroot, and the programs behind `sudo`, `su`, `apt-get`, `dpkg` and the features of an environment | a Debian package; `/opt/nexgile/libexec/system` and `/opt/nexgile/libexec/feature`; the names in `/usr/local/bin` are links that lead somewhere only while a workspace has system packages | what a command installs stays in the workspace (MCH-5); see "System packages" |
 | Playwright Test 1.63.0 | `/opt/nexgile/playwright` (`NEXGILE_PLAYWRIGHT_DIR`) | `run_journeys` reruns a recorded test with it in a repository that has none of its own |
 | Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
 | `LICENSE`, `NOTICE`, `TRADEMARK.md`, `THIRD_PARTY_LICENSES.txt` | `/app` (the first three) and `/usr/share/doc/nexgile` | the licence notices and the third-party list: every npm package of the production install with its licence texts (scripts/licenses/collect.ts) and the image's Debian packages (infra/notices/debian-packages.sh), OPS-14 |
@@ -57,6 +59,9 @@ in the code the runner loads resolves from the production install
 | Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | npm, npx, yarn, pnpm | npm 11; yarn and pnpm through corepack, in the version a project names | `infra/runner/bin/npm` | not in the image: Bun fetches each at its first use; see "Building projects" |
 | Claude Code | 2.1.354, from `@anthropic-ai/claude-agent-sdk` 0.3.354 | `bun.lock` | the smoke test runs `claude --version` |
+| Docker | Engine and CLI 29.10.2, containerd 2.4.3 with its runc, Buildx 0.39.1, Compose 5.8.1, amd64 | `DOCKER_VERSION`, `CONTAINERD_VERSION`, `BUILDX_VERSION`, `COMPOSE_VERSION` and a SHA-256 for each | see "Docker" |
+| Linux for the small machine | 7.3.11, built in the image with the changes in `engine/linux` | `LINUX_VERSION`, `LINUX_SHA256` | see "Docker"; the build runs `linux --version` |
+| Go, which builds `apps/cloud-runner/engine` and is not in the image | 1.27.5 | `GO_VERSION`, `GO_SHA256` | the value on https://go.dev/dl/; the engine's modules are in its `go.sum` |
 | Debian packages | git 2.47.3, ripgrep 14.1.1, fd 10.2.0, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07), and to build projects gcc and g++ 14.2.0, make, jq, less, ps, zip, unzip, bzip2 and ICU 76 (for .NET) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
 ### GitHub CLI
@@ -104,6 +109,46 @@ What the image carries for a project's own build, and what it leaves to the work
   library that every .NET program looks for when it starts, is in the image, since it only comes as a Debian package.
 - **`/opt/nexgile/etc/commands.sh`**, which every bash of the agent's commands and of a terminal reads: the workspace's
   helpers first on `PATH`, the tool folders' `bin` last.
+
+### Docker
+
+Nothing in a workspace may have the rights that a container engine asks for, so the engine runs in a machine of its own:
+Linux as an ordinary program (User-mode Linux), started by `apps/cloud-runner/engine` as uid 10001 under the same seccomp
+profile as every command. [ADR 0050](../../docs/adr/0050-docker-in-a-workspace.md) says why, and
+[the threat model](../../docs/security/docker-in-a-workspace.md) what is in the way of a container that wants out. User-mode
+Linux exists for x86-64 only: the arm64 image has none of this, and `docker` says so there.
+
+| Where | What |
+|---|---|
+| `/opt/nexgile/engine/bin` | `linux` (the machine), `nexgile-engine` (starts it, is its network and its first program), `dockerd`, `containerd`, its shim and `runc` |
+| `/opt/nexgile/engine/client` | `docker` with the plugins for Compose and Buildx |
+| `/opt/nexgile/engine/disk` | an empty folder, where the machine puts its disk |
+| `/usr/share/doc/nexgile/docker` | the licences and notices, and for Linux (GPL-2.0) the changes, the settings and where the source is |
+
+`engine/linux` holds the settings and the changes to Linux, each with its reason and what was measured. Two of them are
+repairs of User-mode Linux itself (`0005`); `engine/memory-test.c` shows what goes wrong without them.
+
+**A new version.** Docker's packages: the versions and SHA-256 values are in
+`https://download.docker.com/linux/debian/dists/trixie/stable/binary-amd64/Packages`, which the signed `InRelease` beside it
+names. Linux: a stable release from https://kernel.org with the value in its signed `sha256sums.asc`; stay on one release
+line, and when a change no longer applies, look first whether that Linux has it by now. Then build the image, and run
+`bun infra/runner/docker-smoke.ts` and `bash infra/runner/breakout/run.sh`.
+
+### System packages
+
+The image is read-only and nothing in a runner is root, so a workspace has a `/usr`, `/etc`, `/var` and `/opt` of its own on
+its disk, in `/data/system`. [`system/system.sh`](system/system.sh) makes them and is `sudo`, `su`, `apt-get`, `apt` and
+`dpkg` there; its first lines say how. [`system/feature.sh`](system/feature.sh) fetches a feature of Dev Containers for the
+build of an environment, and `system feature` installs it. The runner (`apps/cloud-runner/src/system`) starts it, and
+`packages/shared/src/sandbox/system-tree.ts` puts the folders into the sandbox of each command. The runner's own processes,
+its Git and sessions that are kept apart keep the image's folders.
+
+At first the folders hold links into the image. The first command that changes the system copies the image's `/usr` and `/var`
+(about 700 MB, two seconds), without libraries over 4 MB, which stay links. A newer image brings its own files along; when its
+Debian packages differ, the workspace's are installed again.
+
+So `/opt/nexgile/image/{usr,etc,var}` are empty folders in the image: a command sees the image's own there. A new top folder in
+`/opt` appears in every workspace by itself; one in `/usr/local` as well.
 
 ## Running it
 
@@ -238,7 +283,8 @@ programs come from a second image, which it needs built first:
 LibreOffice; behind a proxy as in "Building behind a proxy"). From a terminal it opens each of the five, types into it with a
 person's keyboard, and copies text out; it checks who may drive (a viewer, a second member, the owner), 100 clicks to the
 changed picture, the memory of the empty screen, that a command can neither take the socket away nor see the server or the
-picture, and that turning the switch off ends the screen. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`.
+picture, and that turning the switch off ends the screen. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`. The
+`image` job of `cloud-runner.yml` runs it for amd64.
 
 | Option or variable | Default | What |
 |---|---|---|
@@ -247,6 +293,33 @@ picture, and that turning the switch off ends the screen. One `PASS` or `FAIL` l
 | `--keep` | off | leave the container |
 | `SCREEN_PROGRAMS_IMAGE` | `nexgile/screen-programs:dev` | the image with the programs |
 | `SCREEN_SMOKE_DOCKER_ARGS` | none | more options for `docker run` |
+
+## Docker smoke (MCH-5)
+
+`bun infra/runner/docker-smoke.ts` tests Docker for the commands of a workspace on an image already built (`RUNNER_IMAGE`,
+default `nexgile/cloud-runner:dev`; it also needs `docker pull postgres:17-alpine`), in `platform` mode with RUN-09's profile
+and the `medium` class, against RUN-01's fake platform. From a terminal it starts containers and a Compose project, whose page
+it opens in the Browser panel; it asks for everything that a container could get out with; it lets a container take all
+memory, and builds and runs `engine/memory-test.c`; it stops the runner, kills the engine and kills the runner while a
+database writes, and counts the rows; and it turns the switches off. One `PASS` or `FAIL` line per check; exit 1 on any
+`FAIL`. The `image` job of `cloud-runner.yml` runs it for amd64.
+
+| Option or variable | Default | What |
+|---|---|---|
+| `--kills <n>` | 3 | how often the runner is killed |
+| `--json <file>` | none | write the checks and the measurements |
+| `--keep` | off | leave the container |
+| `DOCKER_SMOKE_DOCKER_ARGS` | none | more options for `docker run` |
+
+## System smoke (MCH-5)
+
+`bun infra/runner/system-smoke.ts` tests `apt-get`, `dpkg` and `sudo` in a workspace on an image already built (`RUNNER_IMAGE`,
+default `nexgile/cloud-runner:dev`), started as for the Docker smoke. It installs packages of Debian (so it needs the internet)
+and one of its own, and a feature of Dev Containers, looks for ways out with the rights that `sudo` gives, installs and removes as the settings do, kills the
+runner in the middle, puts newer images under the workspace, and destroys the system folders. One `PASS` or `FAIL` line per
+check; exit 1 on any `FAIL`. The `image` job of `cloud-runner.yml` runs it for amd64.
+
+`--kills <n>` (3), `--json <file>` and `--keep` are as above; `SYSTEM_SMOKE_DOCKER_ARGS` holds more options for `docker run`.
 
 ## Dev server smoke (RUN-17)
 
@@ -331,7 +404,8 @@ bun infra/runner/check-image-size.ts linux/amd64=<amd64 image> linux/arm64=<arm6
 ```
 
 Most of the size is the production install (about 1.5 GB: the agent SDKs and their native binaries, sharp,
-the provider SDKs), Chromium with its libraries (about 1 GB) and Python with the tools' packages (about 0.5 GB).
+the provider SDKs), Chromium with its libraries (about 1 GB), Python with the tools' packages (about 0.5 GB) and, on amd64, Docker with the
+machine for its engine (about 390 MB).
 
 ## Vulnerabilities
 
@@ -365,6 +439,7 @@ What the image does about them:
 - **GitHub CLI:** set `GH_VERSION` and both `GH_DEB_SHA256_*`, checked as in "GitHub CLI".
 - **Playwright:** keep `PLAYWRIGHT_VERSION` equal to `@playwright/test` in `package.json`.
 - **Node.js:** a 22.x LTS release: set `NODE_VERSION` and both `NODE_SHA256_*`, checked as in "Node.js".
+- **Docker and its small machine:** see "Docker".
 - **The document tools' packages** are locked at build time to the newest versions the scripts allow, so a
   rebuild may pick newer ones; the locks in the image show which.
 - Then `bun run runner:smoke`, and the size check (`--write` if the growth is meant).

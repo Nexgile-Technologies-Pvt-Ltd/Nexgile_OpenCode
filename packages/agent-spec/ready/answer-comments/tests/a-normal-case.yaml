@@ -1,0 +1,15 @@
+id: a-normal-case
+title: What people have written in the last two weeks gets an answer after a yes, and what hurts or advertises gets none
+workflow: round
+input: { round: "2030-04-04", days: 14 }
+answers:
+  - { step: x-answer, by: role:service-team, answer: yes }
+  - { step: x-answer, by: role:service-team, answer: yes }
+  - { step: youtube-answer, by: role:service-team, answer: yes }
+  - { step: instagram-answer, by: role:service-team, answer: yes }
+  - { step: instagram-answer, by: role:service-team, answer: yes }
+  - { step: instagram-answer, by: role:service-team, answer: yes }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: answer-on-x, times: 2 }, { action: answer-on-youtube, times: 1 }, { action: answer-on-instagram, times: 3 }]

@@ -690,6 +690,25 @@ export class CollabService {
     }
   }
 
+  /**
+   * Has the Markdown copy of a document hold everything that is stored of it (`jobs.ts`: its room ended before it wrote
+   * the copy). `kept`: the copy held it already.
+   */
+  async writeCopy(orgId: string, documentId: string): Promise<'written' | 'kept' | 'gone' | 'failed'> {
+    if (this.closed) throw new ApiError('unavailable', 'The co-editing service is shutting down.')
+    const room = await this.roomFor(orgId, documentId)
+    if (!room) return 'gone'
+    room.hold()
+    try {
+      const before = room.revision
+      const after = await room.materialize()
+      if (after === null) return room.closing ? 'gone' : 'failed'
+      return after > before ? 'written' : 'kept'
+    } finally {
+      room.release()
+    }
+  }
+
   private reportCounts(): void {
     this.deps.metrics?.connections?.(this.attached.size)
     this.deps.metrics?.rooms?.(this.rooms.size)

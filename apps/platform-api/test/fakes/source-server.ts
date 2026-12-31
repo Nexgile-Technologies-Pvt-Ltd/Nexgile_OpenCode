@@ -18,6 +18,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { Readable } from 'node:stream'
 
 export interface SourceRequest {
   method: string
@@ -31,8 +32,8 @@ export interface SourceRequest {
 export interface SourceAnswer {
   status: number
   headers?: Record<string, string>
-  /** An object is sent as JSON. */
-  body?: string | Uint8Array | object
+  /** An object is sent as JSON, a stream piece by piece: it is in no memory as a whole. */
+  body?: string | Uint8Array | ReadableStream<Uint8Array> | object
 }
 
 export type SourceFault =
@@ -45,6 +46,8 @@ export interface FaultMatch {
   host?: string
   /** The path and query: a part of it, or a pattern. */
   path?: string | RegExp
+  /** A pattern of what was sent: a call of GraphQL is known by its words only. */
+  sent?: RegExp
   /** Matching requests answered as usual first (0). */
   skip?: number
   /** Requests it answers (1); `Infinity` until it is removed. */
@@ -100,6 +103,7 @@ const signInOf = ({ authorization = '', 'x-figma-token': token }: Record<string,
 function matches(match: FaultMatch, request: SourceRequest): boolean {
   if (match.method && match.method.toUpperCase() !== request.method) return false
   if (match.host && match.host.toLowerCase() !== request.host) return false
+  if (match.sent && !match.sent.test(new TextDecoder().decode(request.body))) return false
   const path = request.url.pathname + request.url.search
   return match.path === undefined || (typeof match.path === 'string' ? path.includes(match.path) : match.path.test(path))
 }
@@ -159,6 +163,15 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
       }
     } else result = await fake.handle(request)
 
+    if (result.body instanceof ReadableStream) {
+      entry.status = result.status
+      response.writeHead(result.status, { connection: 'close', ...result.headers })
+      const body = Readable.fromWeb(result.body as unknown as Parameters<typeof Readable.fromWeb>[0])
+      // whoever has read enough goes away in the middle
+      response.on('close', () => body.destroy())
+      body.on('error', () => response.destroy())
+      return void body.pipe(response)
+    }
     const json = result.body !== undefined && typeof result.body === 'object' && !(result.body instanceof Uint8Array)
     const bytes = json ? Buffer.from(JSON.stringify(result.body)) : Buffer.from((result.body as string | Uint8Array | undefined) ?? '')
     // each request has a connection of its own: a client sends a request again by itself when a used one is cut

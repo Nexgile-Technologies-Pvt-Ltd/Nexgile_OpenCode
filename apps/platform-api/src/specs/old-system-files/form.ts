@@ -5,7 +5,7 @@
  * Another reader's program depends on it: a member that is taken away or means something else asks for a new `version`; one that is
  * added does not.
  */
-import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SPEC_DIFFERENCE_STATES, OLD_SPEC_OUTCOMES, OLD_SYSTEM_FILE_RULES, REQUIREMENT_SOURCE_KINDS, RULE_GRADES, CODE_TODAY_WHYS } from '@nexgile/platform-client'
+import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SPEC_DIFFERENCE_STATES, OLD_SPEC_OUTCOMES, OLD_SYSTEM_FILE_RULES, REQUIREMENT_SOURCE_KINDS, RULE_GRADES, RULE_WISH_KINDS, CODE_TODAY_WHYS } from '@nexgile/platform-client'
 import { RULE_CERTAINTIES } from '@nexgile/spec-model/rule-certainty'
 import { z } from 'zod'
 
@@ -79,6 +79,19 @@ const Rule = z.strictObject({
   sources: z
     .array(z.strictObject({ kind: z.enum(REQUIREMENT_SOURCE_KINDS), count: z.int().min(1) }))
     .describe('What else the document names for it, such as a meeting, a file or a decision: of each kind how many. Their words are not in this file; the page of the rule has them, for whoever may read them.'),
+  askedBy: z
+    .strictObject({
+      kind: z.enum(RULE_WISH_KINDS).describe('ticket: of the ticket system. request: an entry of a file of change requests. change: merged work.'),
+      name: z.string().describe('What people call it, for example SHP-77.'),
+      title: z.string(),
+      askedOn: z.string().nullable().describe('YYYY-MM-DD'),
+      doneOn: z.string().nullable().describe('YYYY-MM-DD'),
+      url: z.string().nullable(),
+      fit: Count.nullable().describe('How well it fits, 0 to 100, as it was compared. Null: a person named it, and it was not compared.'),
+      kept: z.boolean().describe('A person said that it is the reason. false: it was compared, and nobody looked at it.'),
+    })
+    .optional()
+    .describe('Why the rule is as it is: who asked for it. Absent: nothing was compared, or nobody wrote it down.'),
   tests: z.array(z.strictObject({ key: z.string(), title: z.string() })),
 })
 export type DataRule = z.output<typeof Rule>

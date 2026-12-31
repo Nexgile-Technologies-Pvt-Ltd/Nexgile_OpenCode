@@ -8,7 +8,8 @@
  * later. Who decided, when and by which rule is never marked: it stays as long as the record.
  */
 
-import { FIT_BY, FIT_RULES, SENSELESS, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
+import { WAY_ONLY } from '@nexgile/agent-ontology/questions'
+import { FIT_BY, FIT_RULES, FOLLOWS, SENSELESS, SEVERITIES, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
@@ -39,18 +40,34 @@ const time = z.iso.datetime({ offset: true })
 const count = z.int().min(0)
 const v1 = z.literal(1)
 const v2 = z.literal(2)
+const v3 = z.literal(3)
 
 const tool = z.strictObject({ kind: z.enum(['read', 'action']), id: name })
 const problem = z.strictObject({ code: name, message: words, details: json.optional() })
 /** From version 2 of its events on: the words and the details are personal, each by itself, and the rest stays. */
 /** The address of a public page, such as the terms of a system: it comes from a description of ours. */
 const page = z.string().max(1_000).regex(/^https:\/\/[!-~]+$/)
+/** What one step of a question to documents did (`WayStep`). A text of the question is named by its place among the values. */
+const fieldOfMap = z.tuple([name, name])
+const wayValue = { text: count.optional(), value: name.optional() }
+const wayStep = z.discriminatedUnion('is', [
+  z.strictObject({ is: z.enum(['rows', 'beside', 'perhaps_beside']), table: name }),
+  z.strictObject({ is: z.literal('only'), field: fieldOfMap, how: z.enum(WAY_ONLY), ...wayValue }),
+  z.strictObject({ is: z.literal('one_of'), field: fieldOfMap, values: z.array(z.strictObject(wayValue)).max(10_000) }),
+  z.strictObject({ is: z.literal('times'), field: fieldOfMap, spans: z.array(z.tuple([name, name])).max(1_000) }),
+  z.strictObject({ is: z.literal('conditions'), count }),
+  z.strictObject({ is: z.literal('lines'), by: z.array(z.union([z.strictObject({ field: fieldOfMap, part: name.optional() }), z.strictObject({ is: z.enum(['choice', 'number']) })])).max(1_000) }),
+  z.strictObject({ is: z.literal('order'), column: count, isDescending: z.boolean() }),
+  z.strictObject({ is: z.literal('first'), count }),
+])
 const recordedProblem = z.strictObject({ code: name, by: z.enum(PROBLEM_SAID_BY).nullable(), message: personal(words), details: personal(json.optional()) })
 /** The policies that allowed an action, and the approval that was given for it. */
 const allowedBy = z.array(name).max(1_000)
 const model = z.strictObject({ connection: name, model: name, version: name.nullable() })
 const usage = z.strictObject({ input: count, output: count, cacheRead: count, cacheWrite: count, estimated: z.boolean() })
 const places = z.array(z.string().max(2_000)).max(100)
+/** Where the rules of an area say how bad a find is. */
+const howBad = { severity: z.enum(SEVERITIES).optional(), follows: z.enum(FOLLOWS).optional() }
 const document = z.strictObject({
   page: name,
   title: words,
@@ -107,6 +124,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name, package: name.optional(), agent: name.optional() }),
       input: personal(json),
       headers: personal(z.record(name, words)),
+      connections: z.record(name, name).optional(),
       uses: z.array(z.union([z.strictObject({ package: name, range: name, version: name, digest: name }), z.strictObject({ package: name, range: name, problem: words })])).optional(),
     }),
   },
@@ -196,6 +214,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       drawn: z.strictObject({ connection: name, model: name, width: count, height: count, words: personal(words.nullable()) }).nullable(),
     }),
   },
+  'file.not_written': { 1: z.strictObject({ type: z.literal('file.not_written'), v: v1, step: name, file: name, name: personal(words), misfits: count }) },
   'sheet.made': {
     1: z.strictObject({ type: z.literal('sheet.made'), v: v1, step: name, sheet: count, version: count, kind: z.enum(['page', 'chart', 'table', 'document', 'diagram', 'picture', 'code']), basedOn: count.nullable(), size: count, digest: name }),
   },
@@ -213,6 +232,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   },
   'file.rows': { 1: z.strictObject({ type: z.literal('file.rows'), v: v1, step: name, file: name, result: name, sheet: name.nullable(), rows: count }) },
   'file.corrected': { 1: z.strictObject({ type: z.literal('file.corrected'), v: v1, file: name, page: count, word: count, was: personal(words), now: personal(words) }) },
+  'file.page_read': { 1: z.strictObject({ type: z.literal('file.page_read'), v: v1, file: name, page: count, reader: name, model: name.nullable(), pieces: count, unsure: count, why: name.nullable(), costUsd: decimal }) },
+  'file.reading_asked': { 1: z.strictObject({ type: z.literal('file.reading_asked'), v: v1, file: name, level: name.nullable(), page: count.nullable(), pages: count }) },
+  'file.piece_corrected': { 1: z.strictObject({ type: z.literal('file.piece_corrected'), v: v1, file: name, page: count, piece: count, kind: name, was: personal(jsonObject), now: personal(jsonObject.nullable()) }) },
   'file.shown': { 1: z.strictObject({ type: z.literal('file.shown'), v: v1, step: name, file: name, pages: z.array(count).max(100), unread: z.array(count).max(100), covered: count }) },
   'step.started': { 1: z.strictObject({ type: z.literal('step.started'), v: v1, step: name, kind: name }) },
   'step.finished': {
@@ -278,6 +300,21 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       row: name.nullable(),
       rows: z.array(name).max(PACKAGE_LIMITS.rows),
       gives: personal(z.array(jsonObject).max(PACKAGE_LIMITS.rows).nullable()),
+      person: z.null(),
+      input: personal(jsonObject),
+      output: personal(jsonObject),
+    }),
+    3: z.strictObject({
+      type: z.literal('rule.decided'),
+      v: v3,
+      step: name,
+      rule: name,
+      by: z.literal('table'),
+      variant: name.nullable(),
+      row: name.nullable(),
+      // a variant can have rows of its own beside those of the basis
+      rows: z.array(name).max(2 * PACKAGE_LIMITS.rows).nullable(),
+      gives: personal(z.array(jsonObject).max(2 * PACKAGE_LIMITS.rows).nullable()),
       person: z.null(),
       input: personal(jsonObject),
       output: personal(jsonObject),
@@ -590,7 +627,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       saw: personal(words.nullable()),
       notes: z.array(words).max(100),
       documents: personal(z.array(document).max(1_000)),
-      used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds }).nullable(),
+      used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds, documents: count.optional() }).nullable(),
       before: z.boolean(),
       leaves: z.strictObject({ system: name, docs: page, hours: count, stays: z.array(name).max(20) }).nullable(),
     }),
@@ -883,6 +920,8 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       limits: z.strictObject({ rows: count, bytes: count.nullable() }),
       example: name.optional(),
       partly: z.array(name).max(1_000).optional(),
+      brief: longText.optional(),
+      way: personal(z.array(wayStep).max(1_000).optional()),
     }),
   },
   'other_agent.told': {
@@ -926,11 +965,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       requestKey: name.nullable(),
       place: z.enum(CONTENT_PLACES),
       verdict: z.enum(['pass', 'ask', 'refuse']),
-      found: z.array(z.strictObject({ kind: z.enum(CONTENT_KINDS), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places })).max(100),
+      found: z.array(z.strictObject({ kind: z.enum(CONTENT_KINDS), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places, ...howBad })).max(100),
       harms: z.array(z.strictObject({ harm: z.enum(CONTENT_HARMS), level: z.enum(HARM_LEVELS), rule: z.enum(HARM_RULES), count, paths: places })).max(CONTENT_HARMS.length).optional(),
       // a reason can name somebody
-      checks: z.array(z.strictObject({ check: name, says: z.enum(CHECK_SAYS), reason: personal(words.nullable()), isAway: z.literal(true).optional() })).max(100).optional(),
-      marks: z.array(z.strictObject({ kind: z.enum(CONTENT_MARKS), count, paths: places, by: name.optional() })).max(1_000),
+      checks: z.array(z.strictObject({
+        check: name, says: z.enum(CHECK_SAYS), reason: personal(words.nullable()), isAway: z.literal(true).optional(), isForGood: z.literal(true).optional(),
+        judged: z.strictObject({ question: name.nullable(), rule: words, sets: z.array(name).max(50), severity: z.enum(SEVERITIES), path: z.string().max(2_000), sentence: personal(words), words: personal(words.nullable()), asks: name.optional() }).optional(),
+      })).max(100).optional(),
+      judging: z.strictObject({ asked: count, calls: count, costUsd: decimal, tookMs: milliseconds, without: name.nullable() }).optional(),
+      marks: z.array(z.strictObject({ kind: z.enum(CONTENT_MARKS), count, paths: places, by: name.optional(), ...howBad })).max(1_000),
       gaps: z.array(z.strictObject({ kind: z.enum(CONTENT_GAPS), count, paths: places, by: name.optional() })).max(1_000),
       raisesApproval: z.boolean(),
     }),

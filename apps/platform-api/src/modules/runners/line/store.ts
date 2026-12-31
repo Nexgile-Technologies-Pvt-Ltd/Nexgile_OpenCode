@@ -86,9 +86,13 @@ export async function waitingRows(tx: OrgTx): Promise<LineRow[]> {
   return tx.named('runners.line_waiting')<LineRow>`select ${COLUMNS(tx)} from workspace_line l where l.org_id = ${tx.orgId} and l.state = 'waiting' order by l.asked_at, l.id`
 }
 
-/** Whether anybody waits in this organisation. Cheap: most of the time nobody does. */
-export async function somebodyWaits(tx: OrgTx): Promise<boolean> {
-  const rows = await tx.named('runners.line_somebody')`select 1 from workspace_line where org_id = ${tx.orgId} and state = 'waiting' limit 1`
+/**
+ * Whether anybody waits in this organisation. Cheap: most of the time nobody does. `forUs`: for the plan or for our environment, so that a new one has to wait
+ * behind them. Who waits for a machine of a pool (MCH-10) holds up nobody else.
+ */
+export async function somebodyWaits(tx: OrgTx, opts: { forUs?: boolean } = {}): Promise<boolean> {
+  const rows = await tx.named('runners.line_somebody')`
+    select 1 from workspace_line where org_id = ${tx.orgId} and state = 'waiting' and (${opts.forUs !== true} or blocked_by is distinct from 'machine') limit 1`
   return rows.length > 0
 }
 
@@ -186,6 +190,8 @@ export interface MachineRow {
   id: string
   name: string
   kind: MachineKind
+  /** The workspace itself, or the one that the thread of this machine belongs to (MCH-1). */
+  homeId: string
   projectId: string | null
   ownerUserId: string
   desiredState: WorkspaceDesiredState
@@ -206,9 +212,9 @@ const REMOVAL_MS = 5 * 60_000
  */
 export async function machines(tx: OrgTx, at: Date): Promise<MachineRow[]> {
   return tx.named('runners.line_machines')<MachineRow>`
-    select w.id, w.name, w.kind, w.spec_project_id as "projectId", w.owner_user_id as "ownerUserId", w.desired_state as "desiredState", w.state, w.state_changed_at as "stateChangedAt",
+    select w.id, home.name, w.kind, home.id as "homeId", w.spec_project_id as "projectId", w.owner_user_id as "ownerUserId", w.desired_state as "desiredState", w.state, w.state_changed_at as "stateChangedAt",
       w.last_active_at as "lastActiveAt", w.next_wake_at as "nextWakeAt", w.desired_state <> 'running' as "isDraining"
-    from workspaces w
+    from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
     where w.org_id = ${tx.orgId} and w.state <> 'deleted' and (
       runner_capacity_holds(w.desired_state, w.state) = 1 or w.state in ('provisioning', 'starting', 'running')
       or (w.state = 'deleting' and w.state_changed_at > ${new Date(at.getTime() - REMOVAL_MS)}
@@ -317,7 +323,7 @@ export async function quietAgentWorkspaces(db: Db, before: Date): Promise<Array<
     async (tx: Tx) => {
       const rows = await tx.named('runners.line_quiet')<{ org_id: string }>`
         select org_id, min(greatest(last_active_at, state_changed_at)) as quiet from workspaces
-        where kind <> 'interactive' and state = 'running' and desired_state = 'running' and greatest(last_active_at, state_changed_at) <= ${before}
+        where kind not in ('interactive', 'thread') and state = 'running' and desired_state = 'running' and greatest(last_active_at, state_changed_at) <= ${before}
         group by org_id order by quiet, org_id limit 20`
       return rows.map((r) => ({ orgId: r.org_id }))
     },

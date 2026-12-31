@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { NUMBER_IDS } from '../../../../scripts/specs-depth/targets.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { REPO_ROOT } from '../support/people.ts'
 
@@ -63,7 +64,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('every number of the last night, and every one of thirty runs, opens', async ({ page }) => {
   await openPage(page, 'thirty.html')
   const names = await page.locator('button[data-number]').allTextContents()
-  expect(names).toHaveLength(18)
+  expect(names).toHaveLength(NUMBER_IDS.length)
+  expect(names.length).toBeGreaterThan(17)
   for (const name of names) {
     await page.getByRole('button', { name, exact: true }).click()
     await expect(sheet(page).getByRole('heading', { name, exact: true })).toBeVisible()

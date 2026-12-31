@@ -8,15 +8,16 @@
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LoaderCircle, Minus, Plus } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { REVIEW_WALK_LIMITS, type ReviewWalkQuestion, type SpecComment } from '@nexgile/platform-client'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { ChoiceCard } from '../../components/ChoiceCard'
 import { KindChip } from '../../components/KindChip'
 import { shownText } from '../../editor/shown-text'
 import { COMMENT_BUTTON } from '../buttons'
-import { OtherPlace } from '../FindingCards'
+import { OtherPlace } from '../OtherPlace'
 import type { Finding } from '../kinds'
 import { commentAuthor, type MentionCandidate } from '../model'
 import { changeWords } from '../OfferActions'
@@ -253,51 +254,12 @@ function Choice({ id, name, n, choice, isChosen, isLocked, onChoose }: { id: str
   const { title, pro, con, change } = choice
   const what = change ? changeWords(change, t) : t('specs.comments.walk.keep')
   return (
-    <label
-      className={`relative flex cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2.5 has-focus-visible:ring-2 has-focus-visible:ring-accent has-focus-visible:ring-offset-1 has-disabled:cursor-default ${isChosen ? 'border-accent-solid ring-1 ring-accent-solid' : 'border-border hover:bg-fill-hover'}`}
-      title={what}
-      data-walk-choice={n}
-    >
-      {/* a child of the label itself: the rule for thumbs (thumb.css) then knows that the whole card is its area */}
-      <input type="radio" name={name} className="absolute inset-0 size-full cursor-[inherit] opacity-0" checked={isChosen} disabled={isLocked} onChange={onChoose} aria-labelledby={`${id}-title`} aria-describedby={`${id}-sides ${id}-what`} />
-      <span className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
-        <span aria-hidden="true" className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-label-sm font-medium ${isChosen ? 'bg-accent-solid text-on-accent' : 'bg-foreground/[0.07]'}`}>
-          {n}
-        </span>
-        <span id={`${id}-title`} className="min-w-0 flex-1 basis-40 text-label-sm font-semibold wrap-anywhere">
-          {title}
-        </span>
-        {choice.isRecommended && (
-          <span className="ms-7 shrink-0 rounded-md border border-transparent bg-accent-solid/10 px-1.5 py-0.5 text-label-sm font-medium text-accent" data-walk-recommended="">
-            {t('specs.comments.walk.recommended')}
-          </span>
-        )}
-      </span>
-      <span id={`${id}-sides`} className="flex flex-col gap-0.5 text-label-sm empty:hidden">
-        {pro && (
-          <span className="flex items-start gap-1 text-success" data-walk-pro="">
-            <Plus aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-            <span className="min-w-0 wrap-anywhere">
-              <span className="sr-only">{t('specs.comments.walk.pro')} </span>
-              {pro}
-            </span>
-          </span>
-        )}
-        {con && (
-          <span className="flex items-start gap-1 text-destructive" data-walk-con="">
-            <Minus aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-            <span className="min-w-0 wrap-anywhere">
-              <span className="sr-only">{t('specs.comments.walk.con')} </span>
-              {con}
-            </span>
-          </span>
-        )}
-      </span>
+    <ChoiceCard id={id} name={name} n={n} title={title} pro={pro} con={con} recommended={choice.isRecommended ? t('specs.comments.walk.recommended') : null} isChosen={isChosen} isLocked={isLocked} onChoose={onChoose} of="walk" tip={what} describedBy={`${id}-what`}>
       {/* the text beside the card shows it; another document does not */}
       <span id={`${id}-what`} className={change?.side !== 'here' ? 'text-label-sm text-muted-foreground wrap-anywhere' : 'sr-only'} data-walk-what="">
         {change?.side === 'there' && change.place ? t('specs.comments.walk.inOther', { name: change.place.name, what }) : what}
       </span>
-    </label>
+    </ChoiceCard>
   )
 }
 

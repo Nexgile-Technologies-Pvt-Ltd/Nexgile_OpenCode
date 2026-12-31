@@ -7,7 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { SYSTEMS_TUNNEL_PATH } from '@nexgile/platform-client/internal'
 import { TUNNEL_LIMITS, TunnelStream } from '@nexgile/tunnel'
 import { SYSTEM_LIMITS } from '../rules.ts'
-import { A, anotherCopy, call, clearSystems, closeSystemsWorld, DATABASE, dial, echo, first, flip, FLAG, list, offering, open, openSystemsWorld, P, PACKAGES, read, refusalOf, relays, serving, tell, until, w, workspace, type Copy, type Serving } from './systems-world.ts'
+import { A, anotherCopy, call, clearSystems, closeSystemsWorld, DATABASE, dial, echo, first, flip, FLAG, list, machineOfThread, offering, open, openSystemsWorld, P, PACKAGES, read, refusalOf, relays, serving, tell, until, w, workspace, type Copy, type Serving } from './systems-world.ts'
 
 const HOST = 'db.acme.internal'
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
@@ -51,6 +51,21 @@ describe('a connection', () => {
     expect(served.orders).toEqual([{ do: 'tunnel', id: expect.any(String), source: 'orders-db', host: HOST, by: { workspace: expect.stringMatching(/^Relayed/), person: P.owner.email } }])
     await until(isClean)
     expect(await uses()).toMatchObject([{ workspace: { id }, person: { id: P.owner.userId }, connections: 1, refused: 0, bytesUp: 18, bytesDown: 18 }])
+  })
+
+  test('from the machine of a thread is one of its workspace, which the page names, until that machine is stopped', async () => {
+    const { id, served } = await ready()
+    const machine = await machineOfThread(id)
+    const line = await dial(machine.session, HOST, 5432, { person: P.owner.userId })
+    await line.opened
+    line.write('select 1;')
+    expect((await read(line, 9)).toString()).toBe('select 1;')
+    expect(served.orders[0]!.by).toEqual({ workspace: expect.stringMatching(/^Relayed/), person: P.owner.email })
+    expect(await w.t.admin`select workspace_id from relay_tunnels where org_id = ${A}`).toEqual([{ workspace_id: id }] as never)
+    await w.t.admin`update runner_instances set stopped_at = now() where workspace_id = ${machine.id}`
+    await new Promise((resolve) => line.once('close', resolve))
+    await until(isClean)
+    expect(await uses()).toMatchObject([{ workspace: { id }, person: { id: P.owner.userId }, connections: 1 }])
   })
 
   test('finds the system by each of its names, however the program writes it, and by its port alone', async () => {

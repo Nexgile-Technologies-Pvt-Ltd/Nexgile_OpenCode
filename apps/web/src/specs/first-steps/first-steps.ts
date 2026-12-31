@@ -8,7 +8,7 @@
  */
 import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
 import { FIRST_DRAFT_REQUESTS } from '../agent/first-draft'
-import { connectAgentPath, designPath, knowledgePath, projectSettingsPath, specPath, startChangePath, workItemPath, workItemsPath } from '../paths'
+import { connectAgentPath, designPath, featurePath, knowledgePath, projectSettingsPath, specPath, startChangePath, workItemPath, workItemsPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 
 /** The steps are for whoever may write in the whole project; the server answers others with none. */
@@ -92,13 +92,16 @@ function placeWithAgent(step: ProjectFirstStep, next: ProjectFirstSteps['next'],
     case 'requirement': {
       const begun = next.requirement
       if (!begun) return { href: startChangePath(orgSlug, projectKey), controls: ['[data-change-form] textarea'] }
-      return { href: specPath(orgSlug, projectKey, begun.slug, begun.begins), ask: { key: FIRST_DRAFT_REQUESTS[begun.begins], title: begun.title } }
+      return { href: begun.isFeature ? featurePath(orgSlug, projectKey, begun.slug) : specPath(orgSlug, projectKey, begun.slug, begun.begins), ask: { key: FIRST_DRAFT_REQUESTS[begun.begins], title: begun.title } }
     }
     case 'design':
+      // DPH-7: the page of a feature has the button for it
+      if (next.design?.isFeature) return { href: featurePath(orgSlug, projectKey, next.design.slug), controls: ['[data-next-design]', '[data-feature-design-write]', '[data-feature-design-write-myself]'] }
       return next.design ? { href: specPath(orgSlug, projectKey, next.design.slug, 'design'), ask: { key: FIRST_DRAFT_REQUESTS.design, title: next.design.title } } : { href: designPath(orgSlug, projectKey), controls: ['[data-map-empty] [data-piece-action="main"]', '[data-map-add-button]'] }
     case 'work_items': {
       const planned = next.workItems
       if (!planned) return { href: workItemsPath(orgSlug, projectKey), controls: [WORK_EMPTY] }
+      if (planned.isFeature) return { href: featurePath(orgSlug, projectKey, planned.slug), controls: ['[data-next-work-items]', ...TEXT] }
       const href = specPath(orgSlug, projectKey, planned.slug, 'tasks')
       return planned.hasTasks ? { href, controls: ['[data-create-work-items-button]'] } : { href, ask: { key: FIRST_DRAFT_REQUESTS.tasks, title: planned.title } }
     }

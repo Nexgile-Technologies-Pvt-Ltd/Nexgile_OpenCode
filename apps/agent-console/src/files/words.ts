@@ -6,7 +6,7 @@ import type { FileOfCase } from './recognised.ts'
 
 const KINDS: Record<KindWord, TextKey> = {
   pdf: 'files.kind.pdf', picture: 'files.kind.picture', word: 'files.kind.word', excel: 'files.kind.excel', powerpoint: 'files.kind.powerpoint', text: 'files.kind.text', csv: 'files.kind.csv',
-  web: 'files.kind.web', zip: 'files.kind.zip', email: 'files.kind.email', sound: 'files.kind.sound', film: 'files.kind.film', program: 'files.kind.program', other: 'files.kind.other',
+  web: 'files.kind.web', json: 'files.kind.json', xml: 'files.kind.xml', zip: 'files.kind.zip', email: 'files.kind.email', sound: 'files.kind.sound', film: 'files.kind.film', program: 'files.kind.program', other: 'files.kind.other',
 }
 
 /** `PDF` for `application/pdf`, in the language of the person. */
@@ -16,7 +16,7 @@ export const kindWord = (t: Texts['t'], kind: KindWord): string => t(KINDS[kind]
 /** The drawing beside its name. */
 export const iconOf = (type: string | null): IconName => {
   const kind = type === null ? 'other' : wordOfType(type)
-  return kind === 'picture' ? 'picture' : kind === 'zip' ? 'archive' : 'file'
+  return kind === 'picture' ? 'picture' : kind === 'zip' ? 'archive' : kind === 'web' ? 'globe' : kind === 'json' || kind === 'xml' ? 'code' : 'file'
 }
 
 /** One file in it that is locked says nothing about the others. */

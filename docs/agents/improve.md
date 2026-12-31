@@ -64,7 +64,7 @@ On the step **Tests** of a project, behind "What goes wrong most", stand "Looks 
 
 ### A finding
 
-Each group of such a look, and of one that you begin with the button, is a **finding** in Studio, under **Findings** on the first page. The same mistake next week is the same finding with more cases, and never a second one, also when the Runtime has deleted the first cases in the meantime. A mistake that was there only once is no finding, unless a judge calls it critical or high.
+Each group of such a look, and of one that you begin with the button, is a **finding** in Studio, under **Findings** on the first page, which begins with [all agents](#all-agents). The same mistake next week is the same finding with more cases, and never a second one, also when the Runtime has deleted the first cases in the meantime. A mistake that was there only once is no finding, unless a judge calls it critical or high.
 
 A finding has a sentence, a kind, its first and last time, its share of all runs, the numbers of its newest five runs with the way to them in the Console, and a **severity**. A program alone works it out, so the same numbers always give the same word:
 
@@ -94,7 +94,80 @@ Up to 1 is low, 2 is medium, 3 and 4 are high, and 5 is critical. When a [judge]
 - **A change that was tried for it by itself** stands on its page as every other one does, with "Proposal, tried by itself" and "waits for a person". Two people can do something at once: the second one is told, and nothing is overwritten.
 - **Something that a text cannot repair:** a document, a rule or a tool is missing, or a system fails. Then the finding says what is needed, where, and to whom it goes: the owner of the entry in the project, or whoever answers for the agent.
 
-Findings, their words and their history stay as long as the project, the newest 2,000 of it. Everything on these pages has a [route for programs](studio-for-programs.md) with the same rights: `GET …/studio/findings`, `GET …/improve/findings/:findingId`, `POST …/state`, `GET` and `PUT …/improve/watches`.
+Findings, their words and their history stay as long as the project, the newest 2,000 of it. Everything on these pages has a [route for programs](studio-for-programs.md) with the same rights: `GET …/studio/findings`, `GET …/improve/findings/:findingId`, `POST …/state` and `…/give`, `GET` and `PUT …/improve/watches`, and for [all agents](#all-agents) `GET …/studio/findings/agents`, `/report` and `/audit`, `PUT …/studio/findings/looks/:limitId`. Only a person says who is told: those routes take no token.
+
+## All agents
+
+An organisation has 60 agents in five Runtimes. Who needs help this week? **Findings** on the first page of Studio, `/o/<organisation>/studio/findings`, has each agent that does real work, the one with the worst findings first:
+
+| Column | What it says |
+| --- | --- |
+| Agent | Its name and its project. When it works in several places, each of them with its version |
+| Open findings | How many of each severity wait for somebody, how many are late, came back or need more than a text |
+| Trend of 14 days | What [judges](quality.md) gave on average on each day, from 1 to 5, and whether it falls, rises or stays: the first third of the days against the last, each run counted once. A difference of less than 0.2 is chance |
+| Runs | In the same days |
+| Last look, next look | "Not by itself" when nobody turned it on. When the area does not let its work be used, it says so |
+| Proposals | How many wait for a yes or no |
+
+- **Filters:** open, critical, waiting proposals, came back, late, mine; and by unit, project, owner, severity and kind. They stand in the address, so you can send it to somebody.
+- **"Mine"** is what you were given, and what nobody was given of an agent that you answer for. Has the agent no owner, it is for whoever made the project.
+- **The name of an agent** opens its findings, with the looks at its work beside them.
+- **A Runtime that is silent** does not look like one where all is well: its agents say "not heard of since", with the time. Their numbers are as old as that.
+- **An agent that is gone** from its project stays in the list as long as it has findings, and says so.
+- **Two people see two lists.** Everybody sees the projects that they may see, and the numbers count only these. Nothing says that there are others.
+
+### Give a finding to somebody
+
+On the page of a finding, under **Who does it**, choose a person who may see the project, a day until which it should be done, and a note. They are told at once. A day that is over is refused; a finding whose day is over is **late**, by the clock of whoever looks. Whoever leaves the organisation, or may not see the project any more, does not keep it: it is nobody's again, and its history says so. What somebody gave, and to whom, stands in the history and in the [audit log](../cloud/audit-log.md) as `studio.finding.given`.
+
+### Many agents
+
+**Turn the look on for many** takes the agents that the page shows. Choose them, how often, for which findings a change is tried, and one amount for a month **for all of them together**. When it is used up, no new look begins for any of them before next month.
+
+- An agent stands there once for each area with real work. Those whose area does not let its work be used are listed with the reason. At most 200 go at once.
+- An agent that already has money of its own moves to the common limit, and what it has spent this month counts there.
+- Take a limit that is there to give it more money, or more agents. An agent leaves it on its own page, where it gets an amount of its own again.
+- Whoever may change a project may do it for its agents. What could not be turned on is said for each agent, and the others are on.
+
+### Messages
+
+| What | When | Who |
+| --- | --- | --- |
+| A new critical finding, or one that is critical now | At once, within a minute after the look | Whoever looks after it, else the owner of the agent, else whoever made the project. When nobody of them is there, the managers of the project, or else the Owners and Admins |
+| One that came back | At once | The same |
+| One that you are given | At once | The person |
+| Everything new, proposals that wait, and what is late | Once a day or once a week, **in one message** for all agents | Whoever looks after something of it. Whoever wants can hear of all agents that they may see |
+
+- **A message never says what was said in the work of an agent.** It names the agent, how bad it is, what kind and how often, and has a button to the page. The sentence of the finding stands on the page alone.
+- **Each person chooses** under **Who is told, and how** on the page: as a notice, by email, or not; the day message at which hour, each day or on Mondays, by their own clock. Nobody gets a second one on a day, however many agents they look after. On a day with nothing new there is none; what still waits is said again after seven days.
+- **The organisation can fix a way for everybody.** Owners and Admins do that on the same page. Then it arrives whatever a person chose, and the switch in their account is locked and says why.
+- Nobody hears of a project that they may not see.
+
+### Chats
+
+Owners and Admins can add up to 20 chats and addresses that hear of it too, each for all projects or for one unit with those below it:
+
+| Kind | What you enter |
+| --- | --- |
+| Teams | The address of a workflow that posts to a channel what it receives |
+| Slack | The address of an incoming webhook |
+| Own address | Any `https` address that takes a message in JSON |
+
+- A chat has many readers. So it hears only of projects that every member may see, or of those of its unit. A project that only some people may see is never named in a chat of all units.
+- The address is a secret and is never shown again: whoever has it can write into the chat. The page shows its host.
+- **Send a test** says at once whether it arrives. When a message does not arrive, it is sent again after 1, 5 and 30 minutes, 2 and 6 hours, and the page says why it did not work.
+- A message to an own address has the form of [Standard Webhooks](https://www.standardwebhooks.com): `webhook-id`, `webhook-timestamp` and `webhook-signature`, signed with a key that is shown once when you add it. The same `webhook-id` twice is the same message. Its `type` is `studio.finding.critical`, `studio.finding.back`, `studio.findings.digest` or `studio.findings.test`, and `data` has the names, numbers and the link of the email.
+- An address inside of your own network cannot be reached from Studio.
+
+### Report
+
+**Report for a head** says for each month of the last three to 24 how many mistakes were found, how many of them critical, how many were repaired, how many came back, how long it took, and what the looks cost, for all or for one unit or project. **Save as a file** gives the same as a table.
+
+**Runs saved** is a guess out of counted runs and says so: the share of runs that went wrong before the repair, of all runs since then, without those that went wrong all the same. The amount beside it is what so many runs cost.
+
+### For auditors
+
+Whoever has the right to read the [audit log](../cloud/audit-log.md) sees every finding of every project under **For auditors**, also of projects that they may not open: which agent, by its name in the package, how bad, how often, who looks after it, what became of it and when. No sentence of a finding, no note and no word of a case stands there, and none in the file.
 
 ## A proposed change
 
@@ -176,6 +249,8 @@ Somebody [had runs judged](quality.md#judge-the-runs-that-you-choose) and marks 
 | --- | --- |
 | `not_allowed`: the area does not let its work be used | Set `improvesIn` in the area with the real work |
 | The look that begins by itself does not begin | The card says why: the money of the month is used up, the Runtime is away or too old, the area does not allow it any more, or the project has no package name |
+| An agent is "not heard of since" | Its Runtime says nothing. Look at it under **Runtimes** |
+| Nobody was told of a critical finding | Look at **Who is told, and how**: did the person turn it off? Fix it for everybody there |
 | A finding is "Back again" though you repaired it | Its history names the release. Was it released with the version that has the repair? If the mistake was repaired outside, say "Somewhere else" |
 | No group, though people complain | Nobody has written it down: [marks](quality.md) and judges are what it reads |
 | Many cases that nobody can read | Whoever marked them wrote no reason, their data was deleted, or a [rule of the area](content-checks.md) keeps them from a model |
@@ -202,6 +277,7 @@ What these models get wrong: a small part of the ways that they write is left ou
 
 - `packages/agent-spec/src/improve/findings.ts` makes findings out of a report: the severity, what is the same, and what is back. It is a program without a database, a clock or a model.
 - `apps/platform-api/src/studio/improve/looking.ts` is the job that looks around once a minute, `watches.ts` is what people set, and `findings.ts` what they say. `apps/web/src/studio/findings` are the pages, with their browser tests in `apps/web/e2e/studio/findings.e2e.ts`.
+- `apps/platform-api/src/studio/improve/all` is the page over all agents: `agents.ts` puts it together, `worst.ts` sorts it, `many.ts` turns looks on, `news.ts` and `digest.ts` say what is new, `chats.ts` sends to chats, `report.ts` counts the months and `audit-view.ts` is the list without texts. `apps/web/src/studio/findings/all` are the pages, with their browser tests in `apps/web/e2e/studio/all-findings.e2e.ts`.
 - `packages/agent-spec/src/improve`: the edits and how they are laid over a package, what Studio asks for and what comes back, and the comparison of both sides, which the page counts with too.
 - `packages/agent-runtime/src/improve`: the groups (`groups.ts`), what may leave (`safe-text.ts`), the cases (`cases.ts`), the ways (`writer.ts`), the tries (`try.ts`) and whether the mistake is still there (`mistake.ts`). `apps/agent-runtime/src/studio-improving.ts` takes the orders of Studio.
 - `apps/agent-runtime/src/__tests__/improve-world.ts` is an area in which agents make four mistakes that were planted, and one that no text repairs. `studio-improving.integration.ts` has each of them repaired, `studio-improving-talks.integration.ts` has an agent that people talk with, `studio-improving-bounds.integration.ts` tries what an improvement may not do, and `studio-improving-killed.integration.ts` kills the program in the middle (`KILLS=50 AWAY_MS=30000`).

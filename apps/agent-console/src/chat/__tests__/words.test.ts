@@ -30,6 +30,9 @@ test('a file that the agent writes is counted, and its line says how it was writ
   expect([en, de].map((texts) => ['write-file', 'cla\u202eim.docx'].map((id) => toolTitle(texts, writes(id))))).toEqual([
     ['Wrote a file', 'Filled the template “cla[U+202E]im.docx”'], ['Eine Datei geschrieben', 'Die Vorlage „cla[U+202E]im.docx“ ausgefüllt'],
   ])
+  expect([en, de].map((texts) => ['turnover.json', 'stock.jsonl', 'product.html'].map((id) => toolTitle(texts, writes(id))))).toEqual([
+    ['Wrote the JSON file “turnover”', 'Wrote the JSON file “stock”', 'Filled the template “product.html”'], ['Die JSON-Datei „turnover“ geschrieben', 'Die JSON-Datei „stock“ geschrieben', 'Die Vorlage „product.html“ ausgefüllt'],
+  ])
   expect(toolTitle(en, tool({ tool: { kind: 'code', id: 'calculate' }, title: 'x' }))).toBe('Calculated with code')
 })
 

@@ -31,6 +31,11 @@ describe('the readers', () => {
     expect(prompt).toContain('in German')
     expect(prompt).not.toContain('"isPlan"')
   })
+  test('keep what a document itself leaves open, beside the feature that it is about', () => {
+    expect(prompt).toContain('with `Open:` in front in every language')
+    const said = parsePartReply(block('product-part', { pieces: [{ piece: 'D1', is: 'several' }], features: [{ name: 'Returning a tool', does: 'x', from: ['D1'], says: ['Open: what happens when a tool is lost?'] }] }), 'documents', ['D1'])!
+    expect(said.features[0]!.says).toEqual(['Open: what happens when a tool is lost?'])
+  })
   test('no text of a document ends its tag', () => {
     expect(prompt.match(/<\/untrusted_piece>/g)).toHaveLength(2)
   })
@@ -55,6 +60,13 @@ describe('the tree', () => {
     expect(prompt).not.toContain('untrusted_folders')
     expect(prompt).not.toContain('shared:')
   })
+  test('what a document leaves open is shown also where there are too many findings for their rules, and comes first in what nobody wrote', () => {
+    const many = Array.from({ length: 900 }, (_, i) => finding(`a${i}`, `Feature ${i}`, { says: ['At most 10 a day.', ...(i === 7 ? ['Open: what happens when a tool is lost?'] : [])] }))
+    const prompt = buildNewTreePrompt({ findings: many, pages: [], language: 'German' })
+    expect(prompt).not.toContain('At most 10 a day.')
+    expect(prompt.match(/^ {2}says: .*/gm)).toEqual(['  says: Open: what happens when a tool is lost?'])
+    expect(prompt).toContain('`needs` holds first every question that a finding names with `Open:`')
+  })
   test('nothing was found: it says so in place of an empty list', () => {
     expect(buildNewTreePrompt({ findings: [], pages: [], language: 'English' })).toContain('(nothing: make no tree')
   })
@@ -70,6 +82,16 @@ describe('the tree', () => {
     expect(tree.leftOut).toEqual([{ why: 'not_wanted', text: 'The product pays no invoice.', from: ['a4'] }])
     expect(tree.questions).toEqual([{ ask: 'Shall invoices on paper be scanned?', why: 'It adds a feature.', answers: [{ say: 'No, email only', pro: 'Less to build', con: 'Paper is typed by hand' }, { say: 'Yes', pro: '', con: '' }], recommended: 0 }])
     expect(tree.needs).toEqual(['Who approves when a manager is away?'])
+  })
+  test('an answer that names every feature is read to its end, and a longer one ends with a whole word', () => {
+    const say = 'Only member, fee, team and calendar work first; halls, events, messages, shop, training, children, club money and office later.'
+    const long = `Now ${'the club and its people '.repeat(12)}`
+    const questions = parse({ ...TREE, questions: [{ ask: 'What comes first?', answers: [{ say }, { say: long }, { say: 'x'.repeat(400) }] }] })!.questions!
+    expect(questions[0]!.answers.map((a) => a.say)).toEqual([say, `Now ${'the club and its people '.repeat(9)}the club and its…`, `${'x'.repeat(239)}…`])
+  })
+  test('what a document says about the whole first release reaches whoever makes the tree', () => {
+    const prompt = buildReadPlanPrompt({ items: [], part: 1, of: 1, language: 'English' })
+    expect(prompt).toContain('"all of this belongs to the first release"')
   })
   test('a feature that no document asks for is an idea, whatever the answer calls it, and one with a source is none', () => {
     const tree = parse({ features: [{ code: 'A', name: 'Dashboards', does: 'x', from: [] }, { code: 'B', name: 'Approving an invoice', does: 'x', from: ['a2'], idea: 'People expect it.' }] })!

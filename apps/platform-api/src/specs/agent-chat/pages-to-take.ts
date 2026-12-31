@@ -9,6 +9,7 @@
  * - `pageToRead` is the page as `applyProposal` would make it at this moment (`pageOfProposal`).
  * - WHL-3: the pages of a run that made a tree are read by everybody who may read the run, not only by the person it works for
  *   (`openAnswers`). They are taken over by that person, as before.
+ * - BIG-3: a page that was sent to somebody (page-sends/) is theirs, too: to read, and to take over.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -20,6 +21,7 @@ import {
   type PageFlag,
   type PageToTake,
   type PagesToTake,
+  type PageWithChanges,
   type PageToTakeState,
   type PageToTakeText,
   type PageToTakeSource,
@@ -30,14 +32,17 @@ import { unwrittenSections } from '@nexgile/spec-model/feature-template'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople } from '../authz.ts'
-import { leftByChecks, leftKey, type LeftOfPage } from '../depth/check-left.ts'
+import { isChange, lookAtChanges, peopleNamed, type ProposedChange } from './changes-to-take.ts'
+import { leftByChecks, leftKey, type LeftFlag, type LeftOfPage } from '../depth/check-left.ts'
 import { fitText } from '../fit-text.ts'
 import { flagsOfProposal } from '../flags/stored.ts'
 import { parentsFirst } from '../recovery/service.ts'
 import type { RunRow } from '../recovery/store.ts'
 import { readMerges } from '../recovery/work-store.ts'
+import { acceptsOneByOne, needsApproval } from '../page-takes/one-by-one.ts'
+import { lastTake, takeJson, type TakeOf } from '../page-takes/store.ts'
 import type { SourceOfText } from '../requirement-sources.ts'
-import { restrictedAmong } from '../restricted/files.ts'
+import { chatOfSent, closedChats, NOT_SENT, readSends, type Sends } from '../page-sends/store.ts'
 import type { SpecsContext } from '../store.ts'
 import { firstDocumentKind, pageOfProposal, sourcesOfProposals, type DocumentProposal, type ProposalSource } from './proposals.ts'
 import { sourceInUse, type AgentChatEnv } from './service.ts'
@@ -89,7 +94,7 @@ const cut = (text: string): string => {
 }
 
 interface Known {
-  /** The open points that the pages rest on, by id. */
+  /** The open points that the pages rest on and that nobody decided yet, by id. */
   points: ReadonlyMap<string, { title: string; kind: 'contradiction' | 'assumption' }>
   /** The names of files, as far as they are still there. */
   files: ReadonlyMap<string, string>
@@ -105,18 +110,25 @@ const keyOf = (messageId: string, proposalId: string) => `${messageId}:${proposa
 const lostName = (s: ProposalSource, files: Known['files']): string =>
   'fileId' in s ? (files.get(s.fileId) ?? s.section ?? '') : 'ticket' in s ? s.ticket : 'point' in s ? s.point : 'code' in s ? s.code.path : 'cell' in s ? s.cell.table : ''
 
+/** The words of a question alone, to see whether two are one. */
+const plain = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
 /** Why somebody should look at a page before it is taken over, the most important first. */
 function flagsOf(page: Proposed, rests: { sources: readonly SourceOfText[]; lost: readonly ProposalSource[] }, known: Known): PageFlag[] {
   const of = known.runs.get(keyOf(page.messageId, page.proposal.id))
+  const said = flagsOfProposal(page.proposal as AgentChatProposal)
+  // WLK-1: a question that the page asks itself is one, also when the second agent found the case that it leaves open
+  const asks = said.map((f) => plain(f.question)).filter((q) => q !== '')
+  const isAsked = (f: LeftFlag): boolean => f.reason === 'asked' && asks.some((q) => q === plain(f.text) || (plain(f.text).split(' ').length >= 3 && ` ${q} `.includes(` ${plain(f.text)} `)))
   const flags: PageFlag[] = [
     // SOU-2: its question alone, for the words of the other place are not everybody's to read
-    ...flagsOfProposal(page.proposal as AgentChatProposal).map((f): PageFlag => ({ kind: f.kind, reason: 'said', anchor: f.anchor, text: cut(f.question) })),
+    ...said.map((f): PageFlag => ({ kind: f.kind, reason: 'said', anchor: f.anchor, text: cut(f.question) })),
     ...rests.sources.flatMap(({ anchor, checked }): PageFlag[] => {
       const point = checked.kind === 'open_point' && checked.refId ? known.points.get(checked.refId) : undefined
       return point ? [{ kind: point.kind === 'contradiction' ? 'contradicts' : 'unclear', reason: 'point', anchor: anchor.id, text: cut(point.title) }] : []
     }),
     ...(of?.rules ?? []).map((r): PageFlag => ({ kind: r.isWrong ? 'differs' : 'unclear', reason: 'rule', anchor: r.anchor, text: cut(r.text) })),
-    ...(known.checks.get(leftKey(page.messageId, page.proposal.id))?.flags ?? []).map((f): PageFlag => ({ ...f, text: cut(f.text) })),
+    ...(known.checks.get(leftKey(page.messageId, page.proposal.id))?.flags ?? []).filter((f) => !isAsked(f)).map((f): PageFlag => ({ ...f, text: cut(f.text) })),
     ...unwrittenSections(page.proposal.markdown).map((heading): PageFlag => ({ kind: 'missing', reason: 'sections', anchor: null, text: cut(heading) })),
     ...rests.lost.map((s): PageFlag => ({ kind: 'missing', reason: 'sources', anchor: s.anchor, text: cut(lostName(s, known.files)) })),
     ...(of?.sameAs ? [{ kind: 'twice', reason: 'twice', anchor: null, text: cut(of.sameAs) } satisfies PageFlag] : []),
@@ -128,7 +140,7 @@ function flagsOf(page: Proposed, rests: { sources: readonly SourceOfText[]; lost
 async function pointsOf(tx: OrgTx, ids: readonly string[]): Promise<Known['points']> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('specs.pages_to_take.points')<{ id: string; title: string; kind: 'contradiction' | 'assumption' }>`
-    select id, title, kind from open_points where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+    select id, title, kind from open_points where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and state in ('open', 'proposed')`
   return new Map(rows.map((r) => [r.id, r]))
 }
 
@@ -191,27 +203,20 @@ async function madeOf(tx: OrgTx, pages: readonly Proposed[]): Promise<Made> {
   return { titles: new Map(there.map((d) => [d.id, d.title])), waiting: new Set(waiting.map((s) => s.id)) }
 }
 
-function stateOf(page: Proposed, reader: string, made: Made): PageToTakeState {
+function stateOf(page: Proposed, isTheirs: boolean, made: Made): PageToTakeState {
   const { applied } = page.proposal
   if (applied?.created) {
     if (!made.titles.has(applied.created.id)) return 'gone'
     // the suggestions on it are the project's: whoever may decide them takes them over
     return applied.suggestionIds?.some((id) => made.waiting.has(id)) ? 'text_waits' : 'taken'
   }
-  if (page.userId !== reader || page.chatId === null) return 'not_yours'
+  if (!isTheirs || page.chatId === null) return 'not_yours'
   return page.isWriting ? 'writing' : 'waits'
 }
 
 /** The order of the list: what a person has to look at, what waits, what they can do nothing about, what is there. */
 const PLACE: Readonly<Record<PageToTakeState, number>> = { waits: 1, text_waits: 1, writing: 2, not_yours: 3, taken: 4, gone: 5 }
 const placeOf = (p: PageToTake): number => (p.flag && PLACE[p.state] === 1 ? 0 : PLACE[p.state])
-
-async function peopleNamed(tx: OrgTx, ids: ReadonlyArray<string | null>): Promise<Map<string, string>> {
-  const wanted = [...new Set(ids.filter((id): id is string => id !== null))]
-  if (wanted.length === 0) return new Map()
-  const rows = await tx.named('specs.pages_to_take.people')<{ id: string; name: string | null }>`select id, display_name as name from users where id = any(${uuidArray(wanted)}::uuid[])`
-  return new Map(rows.map((r) => [r.id, r.name ?? '']))
-}
 
 const underOf = (p: DocumentProposal, titles: ReadonlyMap<string, string>): string | null => {
   if (p.documentType === 'feature') return p.parent ? (titles.get(p.parent) ?? p.parent) : null
@@ -238,9 +243,10 @@ interface Looked {
 }
 
 /** How each of these pages stands, what is in it, and why it has a flag. */
-async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, pages: readonly Proposed[], open: ReadonlySet<string> = NOBODY_ELSES): Promise<Looked[]> {
+async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, pages: readonly Proposed[], sends: Sends, open: ReadonlySet<string> = NOBODY_ELSES): Promise<Looked[]> {
   const made = await madeOf(tx, pages)
-  const states = pages.map((p) => stateOf(p, userId, made))
+  const sentOf = pages.map((p) => sends.of({ messageId: p.messageId, proposalId: p.proposal.id }))
+  const states = pages.map((p, i) => stateOf(p, p.userId === userId || sentOf[i]?.isToMe === true, made))
   const mayRead = (i: number) => states[i] === 'not_yours' && open.has(pages[i]!.messageId)
   /** What it says is for the person of the chat, until it is a page of the project; that of a run with a tree is for everybody who reads the run. */
   const isShown = (i: number) => states[i] === 'waits' || states[i] === 'writing' || states[i] === 'text_waits' || states[i] === 'taken' || mayRead(i)
@@ -274,10 +280,13 @@ async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string,
         documentType: proposal.documentType,
         title: (created && made.titles.get(created.id)) ?? proposal.title,
         summary: isShown(i) ? proposal.summary : '',
+        change: null,
         under: underOf(proposal, titles),
         state: states[i]!,
         ...(mayRead(i) ? { mayRead: true } : {}),
         of: p.userId !== null && p.userId !== userId ? { id: p.userId, name: people.get(p.userId) ?? '' } : null,
+        sent: sentOf[i] ?? null,
+        oneByOne: false,
         created: states[i] === 'gone' ? null : created,
         suggestionIds: states[i] === 'text_waits' ? (proposal.applied?.suggestionIds ?? []).filter((id) => made.waiting.has(id)) : [],
         requirements: requirements.length,
@@ -293,6 +302,12 @@ async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string,
   })
 }
 
+/** One card at this moment, as **Take over** of many pages asks before it makes each (BIG-3). */
+export async function pageNow(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, at: { chatId: string; messageId: string; proposal: DocumentProposal }): Promise<Pick<PageToTake, 'flag' | 'checking' | 'isLookedAt'>> {
+  const [{ page }] = (await look(env, tx, userId, projectId, [{ ...at, isWriting: false, userId }], NOT_SENT)) as [Looked]
+  return page
+}
+
 /** Whether somebody may take a page of the project over, and, when not, who may. */
 async function takers(tx: OrgTx, userId: string, projectId: string): Promise<Pick<PagesToTake, 'mayTake' | 'whoMay'>> {
   const project = await findLiveProject(tx, projectId)
@@ -306,13 +321,23 @@ async function takers(tx: OrgTx, userId: string, projectId: string): Promise<Pic
   return { mayTake: false, whoMay: people.sort((a, b) => rank[a.role] - rank[b.role] || a.name!.localeCompare(b.name!)).slice(0, L.names).map((p) => p.name!) }
 }
 
-async function listed(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, title: string | null, all: readonly Proposed[], open?: ReadonlySet<string>): Promise<PagesToTake> {
+/** The changes of pages that exist, which an answer proposed (BIG-3). */
+const changesIn = (row: AnswerRow): ProposedChange[] =>
+  (row.proposals ?? []).filter(isChange).map((proposal) => ({ chatId: row.isDeleted ? null : row.chatId, messageId: row.messageId, isWriting: row.status === 'streaming', userId: row.userId, proposal }))
+
+async function listed(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, of: TakeOf, title: string | null, all: readonly Proposed[], changes: readonly ProposedChange[], open?: ReadonlySet<string>): Promise<PagesToTake> {
   const inOrder = parentsFirst(all.map((page) => ({ page, kind: page.proposal.documentType === 'feature' ? ('feature' as const) : ('system_design' as const), name: page.proposal.name ?? '', parent: page.proposal.parent ?? null }))).map((p) => p.page)
   const shown = inOrder.slice(0, L.pages)
-  const items = (await look(env, tx, userId, projectId, shown, open)).map((l) => l.page)
+  const now = new Date(env.specs.now())
+  const sends = await readSends(tx, projectId, userId, [...shown, ...changes])
+  const changed = await lookAtChanges(tx, userId, projectId, changes, sends, now)
+  const looked = [...(await look(env, tx, userId, projectId, shown, sends, open)), ...changed.slice(0, L.pages - shown.length)].map((l) => l.page)
+  const isAlone = looked.some((p) => needsApproval(p.documentType)) && (await acceptsOneByOne(tx))
+  const items = looked.map((p) => (isAlone && needsApproval(p.documentType) ? { ...p, oneByOne: true } : p))
   const kind = (p: PageToTake) => (p.flag ? FINDING_KINDS.indexOf(p.flag.kind) : FINDING_KINDS.length)
   const sorted = items.map((page, i) => ({ page, i })).sort((a, b) => placeOf(a.page) - placeOf(b.page) || (placeOf(a.page) === 0 ? kind(a.page) - kind(b.page) || b.page.flags - a.page.flags : 0) || a.i - b.i)
-  return { projectId, title, items: sorted.map((s) => s.page), more: inOrder.length - shown.length, ...(await takers(tx, userId, projectId)) }
+  const take = await lastTake(tx, userId, of, now)
+  return { projectId, title, items: sorted.map((s) => s.page), more: inOrder.length + changed.length - items.length, ...(await takers(tx, userId, projectId)), take: take && (await takeJson(tx, take, now)) }
 }
 
 /** The pages that the agent wrote in a chat, or in one answer of it. */
@@ -322,7 +347,7 @@ export async function pagesOfChat(env: PagesEnv, tx: OrgTx, userId: string, chat
     select ${ANSWERS(tx)}
     where m.org_id = ${tx.orgId} and m.chat_id = ${chat.id} and m.role = 'agent' and jsonb_array_length(m.proposals) > 0 and (${messageId ?? null}::uuid is null or m.id = ${messageId ?? null}::uuid)
     order by m.created_at, m.id`
-  return listed(env, tx, userId, chat.projectId, chat.title, rows.flatMap((row) => pagesIn(env, tx, userId, row)))
+  return listed(env, tx, userId, chat.projectId, { chatId: chat.id }, chat.title, rows.flatMap((row) => pagesIn(env, tx, userId, row)), rows.flatMap(changesIn))
 }
 
 /** Of every answer that is somebody else's nothing is read. */
@@ -332,18 +357,28 @@ type RunRef = Pick<RunRow, 'id' | 'projectId' | 'treeVersion'>
 
 /**
  * WHL-3: the answers of a run whose pages this person reads although the run works for somebody else. Its pages belong to the run once it
- * made a tree. But an agent reads what the person it works for may read: a branch that got words of a file which the reader may not open
- * keeps its pages for that person, all of them, for what it read is in its conversation from then on (TRC-9).
+ * made a tree, but for the branches in {@link closedChats}.
  */
 export async function openAnswers(tx: OrgTx, userId: string, run: RunRef, rows: ReadonlyArray<{ messageId: string; chatId: string; userId: string | null }>): Promise<ReadonlySet<string>> {
   if (run.treeVersion === 0) return NOBODY_ELSES
-  const others = rows.filter((r) => r.userId !== userId)
-  const given = await tx.named('specs.pages_to_take.given')<{ chatId: string; fileId: string }>`
-    select distinct m.chat_id as "chatId", g.id as "fileId" from spec_agent_chat_messages m cross join lateral unnest(m.given_files) g(id)
-    where m.org_id = ${tx.orgId} and m.chat_id = any(${uuidArray([...new Set(others.map((r) => r.chatId))])}::uuid[])`
-  const closed = new Set((await restrictedAmong(tx, run.projectId, [userId], given.map((g) => g.fileId))).filter((f) => f.readers !== null && !f.readers.includes(userId)).map((f) => f.id))
-  const kept = new Set(given.filter((g) => closed.has(g.fileId)).map((g) => g.chatId))
+  const kept = await closedChats(tx, run.projectId, userId, rows.flatMap((r) => (r.userId === userId ? [] : [r.chatId])))
   return new Set(rows.filter((r) => r.userId === userId || !kept.has(r.chatId)).map((r) => r.messageId))
+}
+
+/**
+ * WLK-2: the pages that were there before the run, on which something that it suggested waits: the overview of the system that it made with the map, a
+ * page of the product. They are no cards, so whoever took over every page of the run would not hear of them. What waits on a page that was made from a
+ * card of the same answer is the text of that card (`text_waits`).
+ */
+async function changedByRun(tx: OrgTx, run: RunRef): Promise<PageWithChanges[]> {
+  return tx.named('specs.pages_to_take.changed_by_run')<PageWithChanges>`
+    select d.id as "documentId", d.kind as "documentType", d.name, d.title, count(*)::int as waiting, (array_agg(s.id order by s.created_at, s.id))[1] as "suggestionId"
+    from (select distinct chat_id, message_id from recovery_jobs where org_id = ${tx.orgId} and run_id = ${run.id} and chat_id is not null) j
+      join spec_suggestions s on s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = j.chat_id::text and s.source_ref->>'agentChatMessageId' = j.message_id::text and s.status = 'pending'
+      join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
+    where d.project_id = ${run.projectId} and d.deleted_at is null and d.name is not null and d.kind in ('product', 'steering', 'system_design', 'feature')
+      and not exists (select 1 from recovery_documents r where r.org_id = ${tx.orgId} and r.run_id = ${run.id} and r.document_id = d.id and r.message_id = j.message_id)
+    group by d.id order by min(s.created_at), d.id limit ${L.there}`
 }
 
 /** The pages that the areas of a long run wrote. */
@@ -352,16 +387,32 @@ export async function pagesOfRun(env: PagesEnv, tx: OrgTx, userId: string, run: 
     select d.proposal_id as "proposalId", a.* from recovery_documents d
       join lateral (select ${ANSWERS(tx)} where m.org_id = d.org_id and m.id = d.message_id) a on true
     where d.org_id = ${tx.orgId} and d.run_id = ${run.id} order by d.created_at, d.id`
-  return listed(env, tx, userId, run.projectId, null, rows.flatMap(({ proposalId, ...row }) => pagesIn(env, tx, userId, row).filter((p) => p.proposal.id === proposalId)), await openAnswers(tx, userId, run, rows))
+  const pages = await listed(env, tx, userId, run.projectId, { runId: run.id }, null, rows.flatMap(({ proposalId, ...row }) => pagesIn(env, tx, userId, row).filter((p) => p.proposal.id === proposalId)), [], await openAnswers(tx, userId, run, rows))
+  const there = await changedByRun(tx, run)
+  return there.length > 0 ? { ...pages, there } : pages
 }
 
-/** One of them as it will be when it is taken over now, with what it rests on. */
-export async function pageToRead(env: PagesEnv, tx: OrgTx, userId: string, at: { chatId: string; messageId: string; proposalId: string }): Promise<PageToTakeText> {
-  const chat = await ownChat(tx, at.chatId, userId)
+/** The pages of the project that are with this person, the last sent first. */
+export async function pagesSentTo(env: PagesEnv, tx: OrgTx, userId: string, projectId: string): Promise<PagesToTake> {
+  const rows = await tx.named('specs.pages_to_take.sent')<AnswerRow & { ids: string[] }>`
+    select w.ids, a.* from (select message_id, array_agg(proposal_id) as ids, max(sent_at) as at from page_sends where org_id = ${tx.orgId} and project_id = ${projectId} and sent_to = ${userId} group by message_id) w
+      join lateral (select ${ANSWERS(tx)} where m.org_id = ${tx.orgId} and m.id = w.message_id and c.deleted_at is null) a on true order by w.at desc, a."messageId"`
+  const closed = await closedChats(tx, projectId, userId, rows.map((r) => r.chatId))
+  const open = rows.filter((r) => !closed.has(r.chatId))
+  return listed(env, tx, userId, projectId, { sentIn: projectId }, null, open.flatMap((row) => pagesIn(env, tx, userId, row).filter((p) => row.ids.includes(p.proposal.id))), open.flatMap((row) => changesIn(row).filter((c) => row.ids.includes(c.proposal.id))))
+}
+
+/** One of them as it will be when it is taken over now, with what it rests on. `isSent`: it is with the reader, who is not the person of the chat. */
+export async function pageToRead(env: PagesEnv, tx: OrgTx, userId: string, at: { chatId: string; messageId: string; proposalId: string }, { isSent = false }: { isSent?: boolean } = {}): Promise<PageToTakeText> {
+  const chat = isSent ? await chatOfSent(tx, at, userId) : await ownChat(tx, at.chatId, userId)
   const [row] = await tx.named('specs.pages_to_take.answer')<AnswerRow>`select ${ANSWERS(tx)} where m.org_id = ${tx.orgId} and m.chat_id = ${chat.id} and m.id = ${at.messageId} and m.role = 'agent'`
   const proposed = row && pagesIn(env, tx, userId, row).find((p) => p.proposal.id === at.proposalId)
-  if (!proposed) throw new ApiError('not_found')
-  return textOf(env, tx, userId, chat.projectId, proposed)
+  if (proposed) return textOf(env, tx, userId, chat.projectId, proposed)
+  const change = row && changesIn(row).find((c) => c.proposal.id === at.proposalId)
+  const [read] = change ? await lookAtChanges(tx, userId, chat.projectId, [change], await readSends(tx, chat.projectId, userId, [change]), new Date(env.specs.now())) : []
+  if (!change || !read) throw new ApiError('not_found')
+  const isRead = read.page.state === 'waits' || read.page.state === 'writing' || read.page.state === 'text_waits'
+  return { page: read.page, kind: read.kind, markdown: '', leftOut: [], flags: read.flags.slice(0, L.flags), sources: [], changes: isRead ? change.proposal.changes : [] }
 }
 
 /** WHL-3: the same of a page of a run, for everybody who may read the run. */
@@ -375,10 +426,10 @@ export async function pageOfRunToRead(env: PagesEnv, tx: OrgTx, userId: string, 
 }
 
 async function textOf(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, proposed: Proposed, open?: ReadonlySet<string>): Promise<PageToTakeText> {
-  const [{ page, flags, sources, known }] = (await look(env, tx, userId, projectId, [proposed], open)) as [Looked]
+  const [{ page, flags, sources, known }] = (await look(env, tx, userId, projectId, [proposed], await readSends(tx, projectId, userId, [proposed]), open)) as [Looked]
   const isRead = page.state === 'waits' || page.state === 'writing' || page.state === 'text_waits' || page.mayRead === true
   const text = isRead ? await pageOfProposal(tx, env.specs, projectId, proposed.proposal) : { kind: kindOf(proposed.proposal), markdown: '', leftOut: [] }
-  return { page, kind: text.kind, markdown: text.markdown, leftOut: text.leftOut, flags: flags.slice(0, L.flags), sources: sources.map((s) => sourceJson(s, known)) }
+  return { page, kind: text.kind, markdown: text.markdown, leftOut: text.leftOut, flags: flags.slice(0, L.flags), sources: sources.map((s) => sourceJson(s, known)), changes: [] }
 }
 
 function sourceJson({ anchor, checked: s }: SourceOfText, known: Known): PageToTakeSource {

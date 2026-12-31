@@ -1,6 +1,7 @@
 /** Files that somebody has handed in to begin a run with, for tests of the routes. */
-import { type GivenPages, type KeptPage, type OwnerOfFile, type PageReader, ReadPages } from '@nexgile/agent-runtime/recognition'
+import { type GivenPages, type KeptPage, type OwnerOfFile, type PageReader, PagePieces, type PiecesAnswer, ReadPages } from '@nexgile/agent-runtime/recognition'
 import { type FileRow, getFile, getRelease, getRun } from '@nexgile/agent-runtime/store'
+import { StoredCaseFiles, StoredFilesToSend } from '@nexgile/agent-runtime/people'
 import { type FileToWrite, StoredWrittenFiles } from '@nexgile/agent-runtime/written-files'
 import type { JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { eventOfFile } from '@nexgile/agent-runtime/files'
@@ -72,19 +73,35 @@ export interface Writing {
   template?: string
   /** A PDF is made of it too, and that one is given back. */
   pdf?: boolean
+  /** In another way than out of `content`. */
+  source?: FileToWrite['order']['source']
 }
 
 /** For an installation without the service for Office programs: no test needs such a program on its machine. */
 const PRINTS = { print: async () => ({ ok: true as const, pdf: pdfFile([{ lines: ['Made of a file'] }]) }) }
 
 /** A step of this run writes a file out of a text, or out of rows with `content` as the name of the sheet, as the engine has it done. Another text with the same name in the same case is the next version. */
-export async function writeIn(program: Program, run: string, content: string, { area = 'finance', name = 'Letter', as = 'docx', agent, data = {}, template, pdf = false }: Writing = {}): Promise<FileRow> {
+export async function writeIn(program: Program, run: string, content: string, writing: Writing = {}): Promise<FileRow> {
+  const written = await writeOrNot(program, run, content, writing)
+  if ('misfits' in written) throw new Error(`It does not fit: ${JSON.stringify(written)}`)
+  return written
+}
+/** The same for a value that does not fit its shape: what is there to look at in place of a file. */
+export async function draftIn(program: Program, run: string, writing: Writing & Required<Pick<Writing, 'source'>>): Promise<{ file: string; name: string; misfits: number }> {
+  const written = await writeOrNot(program, run, '', { as: 'json', ...writing })
+  if (!('misfits' in written)) throw new Error('It fits.')
+  return written
+}
+async function writeOrNot(program: Program, run: string, content: string, { area = 'finance', name = 'Letter', as = 'docx', agent, data = {}, template, pdf = false, source }: Writing) {
   const { store, files, clock, settings } = program.runtime
   const caseId = (await store.inArea(area, (tx) => getRun(tx, run), 'test'))!.caseId
-  const writer = new StoredWrittenFiles({ store, keys: settings.encryptionKeys, clock, files, isOn: () => true, office: null, printer: settings.office ? files.printer : PRINTS, countPages: (bytes) => files.shower.count(bytes, 'pdf') })
+  const writer = new StoredWrittenFiles({ store, keys: settings.encryptionKeys, clock, files, isOn: () => true, office: null, printer: settings.office ? files.printer : PRINTS, countPages: (bytes) => files.shower.count(bytes, 'pdf'), given: new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: new StoredCaseFiles({ store, keys: settings.encryptionKeys }), rulesFor: async () => 'nothing' }) })
   const by = { scope: { areaId: area, runId: run, caseId, releaseDigest: 'none' }, by: agent === undefined ? { kind: 'workflow' as const, id: 'letters' } : { kind: 'agent' as const, id: agent }, step: 'write' }
-  const written = await writer.write(by, { name, as, template: template ?? null, order: { source: as === 'xlsx' || as === 'csv' ? { way: 'rows', as, name: content } : { way: 'content', as, text: content }, data, type: { kind: 'unknown' }, timeZone: 'Europe/Berlin' } })
-  if (written.kind === 'refused') throw new Error(written.message)
+  const written = await writer.write(by, { name, as, template: template ?? null, order: { source: source ?? (as === 'xlsx' || as === 'csv' ? { way: 'rows', as, name: content } : { way: 'content', as, text: content, name } as FileToWrite['order']['source']), data, type: { kind: 'unknown' }, timeZone: 'Europe/Berlin' } })
+  if (written.kind === 'refused') {
+    if (written.unfit) return written.unfit
+    throw new Error(written.message)
+  }
   if (!pdf) return written.file
   const printed = await writer.print(by, { file: written.file, bytes: written.bytes, isTrial: false })
   if (printed.kind === 'refused') throw new Error(printed.message)
@@ -130,6 +147,25 @@ export async function photoOfRun(program: Program, lines: readonly string[] = ['
   const row = await program.runtime.store.inArea('finance', (tx) => getFile(tx, made.file), 'test')
   if (row!.caseId !== null) await readIn(program, { ...made, caseId: row!.caseId }, lines)
   return made
+}
+
+/** The same, with one thing on the page that somebody wrote by hand (BLD-4). */
+export async function noteOfRun(program: Program): Promise<{ file: string; run: string }> {
+  const made = await photoOfRun(program)
+  const row = await program.runtime.store.inArea('finance', (tx) => getFile(tx, made.file), 'test')
+  if (row!.caseId === null) return made
+  await findOnPage(program, { areaId: 'finance', runId: made.run, caseId: row!.caseId }, { id: made.file, form: 'picture', bytes: new Uint8Array(1) }, 1, {
+    says: { kind: 'read', costUsd: null, found: { width: 1000, height: 1400, angle: 0, pieces: [{ kind: 'handwriting', text: 'two missing', certainty: 60, place: { x: 500, y: 300, w: 400, h: 60 } }] } },
+  })
+  return made
+}
+
+/** As if a reader had looked for everything on this page, whose words were read before. `by`: the role of a model, or the name of a service, in the settings of the area. */
+export async function findOnPage(program: Program, owner: OwnerOfFile, file: GivenPages, page: number, { says, by = 'here', model = null }: { says: PiecesAnswer; by?: string; model?: string | null }): Promise<void> {
+  const { store, clock, settings, record, files } = program.runtime
+  const plan = { level: 'everything' as const, name: by, model, reader: { read: async () => says }, atOnce: 1, mostPages: 9, money: null }
+  const pages = [...(await files.pages.kept(owner, file.id)).values()].filter((one) => one.page === page)
+  await new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: async () => plan, isStopped: async () => false }).read(owner, file, pages)
 }
 
 /** A small picture. */

@@ -5,9 +5,15 @@
  *
  * The clock of sessions, rows, tokens and limits is the world's fake clock.
  */
+import { mkdtempSync, rmSync } from 'node:fs'
 import net from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createLocalJWKSet } from 'jose'
-import type { PreviewDescribeArgs } from '@nexgile/platform-client/internal'
+import type { WebEditorStatus } from '@nexgile/platform-client'
+import { type PreviewCommentArgs, type PreviewDescribeArgs, type PreviewLinkArgs, type PreviewStartArgs, type PreviewStartResult, WebEditorOpenArgs, WebEditorPersonArgs } from '@nexgile/platform-client/internal'
+import type { GitState } from '../../../cloud-runner/src/git-state.ts'
+import type { PreviewApps } from '../../../cloud-runner/src/preview-apps.ts'
 import { createRunnerPreviews, previewTokenVerifier, type RunnerPreviews } from '../../../cloud-runner/src/previews.ts'
 import type { JwksCache } from '../../../cloud-runner/src/jwks.ts'
 import type { RunnerEventEntry } from '../../../cloud-runner/src/events-outbox.ts'
@@ -19,6 +25,7 @@ import type { AppDeps } from '../../src/http/deps.ts'
 import { Lifecycle } from '../../src/lifecycle.ts'
 import type { DoorOf, PreviewsDoor } from '../../src/modules/previews/door.ts'
 import { previewsDoor, previewSocketRoute } from '../../src/modules/previews/index.ts'
+import { OFF } from '../../src/modules/web-editor/editor.ts'
 import { createRunnerServices, type RunnerServices } from '../../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../src/modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
@@ -48,7 +55,32 @@ export interface Shared {
   workspaceId: string
 }
 
+export interface Engine {
+  /** The branch and the commit of the app's folder. */
+  code: GitState | null
+  /** What the runner answers when a visitor waits for the app. */
+  start: PreviewStartResult
+  asked: Array<{ owner: string; port: number; again: boolean }>
+  comments: PreviewCommentArgs[]
+  links: Array<{ thread: string; preview: { url: string; until: string } | null; sharedUntil?: string | null }>
+  threads: Map<string, string>
+}
+
+/** The editor of one person, as the workspace's side knows it (SHW-6). The test's app is its page. */
+export interface StandInEditor {
+  status: WebEditorStatus
+  /** The page of the next answer. */
+  page: string | null
+  isShown: boolean
+  asked: WebEditorOpenArgs[]
+  closed: number
+}
+
 export interface PreviewsWorld {
+  /** By person; one is there from the first time that somebody asks for it, and it runs when a test says `ready`. */
+  editors: Map<string, StandInEditor>
+  /** What the runner answers to `webEditor:open` instead; null: what `editors` says. */
+  editorAnswer: { now: (() => unknown) | null }
   w: OrgsWorld
   ctx: TwoOrgContext
   app: WorldApp
@@ -64,6 +96,8 @@ export interface PreviewsWorld {
   /** The apps that listen in the workspaces: owner and port to a real port of this machine. */
   listening: Array<{ owner: string; port: number; at: number }>
   chats: Set<string>
+  /** What the workspace's side says and hears about the shared apps (SHW-2); each test sets it as it needs it. */
+  engine: Engine
   log: ReturnType<typeof createCapturingLogger>
   metrics: ReturnType<typeof createHttpMetrics>
   /** Megabytes that `/big` gave away. */
@@ -80,7 +114,11 @@ export interface PreviewsWorld {
   /** A request to the address of a preview. */
   go(shared: Pick<Shared, 'name'>, path: string, init?: RequestInit & { cookie?: string; port?: number }): Promise<Response>
   socket(shared: Pick<Shared, 'name'>, path: string, options?: { headers?: Record<string, string>; protocols?: string[]; cookie?: string }): WebSocket
+  /** The workspace's runner speaks to the platform: a call of an internal route with its session token. */
+  asRunner(workspaceId: string): Promise<(route: string, body: unknown) => Promise<{ status: number; body: Record<string, unknown> }>>
   flags(...args: string[]): Promise<void>
+  /** The same for another switch. */
+  flag(key: string, ...args: string[]): Promise<void>
   close(): Promise<void>
 }
 
@@ -95,7 +133,10 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
   const ctx = await twoOrgs(w, 'preview')
   const [seen, events, chats]: [Seen[], RunnerEventEntry[], Set<string>] = [[], [], new Set([CHAT])]
   const listening: PreviewsWorld['listening'] = []
+  const engine: Engine = { code: null, start: { state: 'unknown', command: null }, asked: [], comments: [], links: [], threads: new Map() }
   const given = { mb: 0 }
+  /** The connection from platform-api to the runner that the last request came over. */
+  const way: { socket: net.Socket | null } = { socket: null }
 
   const site = Bun.serve({
     hostname: '127.0.0.1', port: 0, idleTimeout: 0, maxRequestBodySize: 1024 * 1024 * 1024,
@@ -109,6 +150,10 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
         if (pathname === '/no-socket') return new Response('no', { status: 403 })
         const protocol = request.headers.get('sec-websocket-protocol')?.split(',').at(-1)?.trim()
         return server.upgrade(request, { data: { path: pathname }, ...(protocol && { headers: { 'sec-websocket-protocol': protocol } }) } as never) ? undefined : new Response('no', { status: 400 })
+      }
+      if (pathname === '/way-breaks') {
+        way.socket?.destroy()
+        return new Response('nobody hears this')
       }
       if (pathname === '/count') {
         let bytes = 0
@@ -153,9 +198,31 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     const jwks = { keySet: async () => set, refetchForUnknownKid: async () => set } as unknown as JwksCache
     return previewTokenVerifier({ jwks, issuer: BASE, workspaceId: claims.ws ?? '', runnerId: claims.rid ?? '', now: () => w.clock.now })(token)
   }
+  const editors: PreviewsWorld['editors'] = new Map()
+  const editorAnswer: PreviewsWorld['editorAnswer'] = { now: null }
+  const editorOf = (person: string): StandInEditor => {
+    const one = editors.get(person) ?? { status: OFF, page: null, isShown: false, asked: [], closed: 0 }
+    editors.set(person, one)
+    return one
+  }
+  /** What stands in a sandbox: it says OK to a port, then it is the app there. */
+  const folder = mkdtempSync(join(tmpdir(), 'nexgile-editor-way-'))
+  const bridge = net.createServer((socket) => {
+    socket.on('error', () => undefined)
+    socket.once('data', () => {
+      socket.write('OK\n')
+      const inner = net.connect(site.port!, '127.0.0.1')
+      inner.on('error', () => undefined)
+      socket.pipe(inner).pipe(socket)
+    })
+  })
+  const editorSocket = join(folder, 'in.sock')
+  await new Promise<void>((resolve) => bridge.listen(editorSocket, resolve))
   const previews = createRunnerPreviews({
     verify,
+    editorOf: (person) => (editors.get(person)?.status.phase === 'ready' ? { socket: editorSocket, port: 8765, key: `the-key-of-${person}` } : null),
     ports: {
+      ports: async () => listening.map(({ owner, port }) => ({ owner, port, terminalId: `t-${port}` })),
       attempt: async (port, order = {}) => {
         const found = listening.find((one) => one.port === port && (order.onlyOwner === undefined || one.owner === order.onlyOwner))
         if (!found) return { result: 'no_listener' }
@@ -170,10 +237,55 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     chatExists: (id) => chats.has(id),
     chatTitle: () => 'The start page',
     commandOf: () => 'npm run dev -- --port 5173',
+    threadOfChat: (id) => (engine.threads.has(id) ? { threadId: engine.threads.get(id)! } : undefined),
+    chatOfThread: (id) => [...engine.threads].find(([, thread]) => thread === id)?.[0],
+    gitOf: () => engine.code,
+    apps: {
+      portOf: (_owner, port) => port,
+      folderOf: async () => '/workspace',
+      keep: async () => {},
+      forget: () => {},
+      start: async (owner, port, again) => {
+        engine.asked.push({ owner, port, again })
+        return engine.start
+      },
+    } satisfies Pick<PreviewApps, 'portOf' | 'folderOf' | 'keep' | 'forget' | 'start'> as unknown as PreviewApps,
+    comment: async (_thread, comment) => {
+      if (engine.comments.some(({ id }) => id === comment.id)) return { state: 'sent', isAgain: true }
+      engine.comments.push(comment)
+      return { state: 'sent' }
+    },
+    link: async (thread, preview, sharedUntil) => {
+      engine.links.push({ thread, preview, ...(sharedUntil !== undefined && { sharedUntil }) })
+      return true
+    },
     emit: (entries) => void events.push(...entries),
   })
-  const runner = await startTestRunner({ request: previews.request, upgrade: previews.upgrade })
+  const runner = await startTestRunner({
+    request: (req, res) => {
+      way.socket = req.socket
+      return previews.request(req, res)
+    },
+    upgrade: previews.upgrade,
+  })
   runner.handle('previews:describe', (args) => previews.describe(args as PreviewDescribeArgs))
+  runner.handle('previews:apps', () => previews.running())
+  runner.handle('previews:start', (args) => previews.start(args as PreviewStartArgs))
+  runner.handle('previews:comment', (args) => previews.comment(args as PreviewCommentArgs))
+  runner.handle('webEditor:open', (said) => {
+    if (editorAnswer.now) return editorAnswer.now()
+    const args = WebEditorOpenArgs.parse(said)
+    const one = editorOf(args.person)
+    one.asked.push(args)
+    return { status: one.status, page: one.status.phase === 'ready' ? one.page : null, isShown: one.isShown }
+  })
+  runner.handle('webEditor:state', (said) => editorOf(WebEditorPersonArgs.parse(said).person).status)
+  runner.handle('webEditor:close', (said) => {
+    const one = editorOf(WebEditorPersonArgs.parse(said).person)
+    one.closed += 1
+    return (one.status = OFF)
+  })
+  runner.handle('previews:link', (args) => previews.link(args as PreviewLinkArgs))
 
   const provider = new FakeRunnerProvider({ endpoint: () => runner.endpoint() })
   const quiet = createCapturingLogger({ env: 'test', version: 'test' })
@@ -186,7 +298,7 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
   const serve: PreviewsWorld['serve'] = (more = {}, deps = {}, doorOptions = options.more) => {
     const log = createCapturingLogger({ env: 'test', version: 'test' })
     const metrics = createHttpMetrics()
-    const app = w.app({ config: { port: 0, internalPort: 0, ...config, ...more }, deps: { runners, metrics, logger: log.logger, authorizer: dbAuthorizer(w.t.db), lifecycle: new Lifecycle(), ...deps } })
+    const app = w.app({ config: { port: 0, internalPort: 0, ...config, ...more }, deps: { runners, metrics, logger: log.logger, authorizer: dbAuthorizer(w.t.db, { addresses: { refuses: (...asked) => app.deps.addressLists.refuses(...asked) } }), lifecycle: new Lifecycle(), ...deps } })
     const door = previewsDoor(app.deps, doorOptions)!
     const webSockets = new WebSocketRouteRegistry()
     if (door) webSockets.register(previewSocketRoute(door))
@@ -195,14 +307,16 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     return { app, servers, door, metrics, log }
   }
   const { app, servers, door, metrics, log } = serve()
+  await door.listen()
 
-  const flags = async (...args: string[]): Promise<void> => {
+  const flag = async (key: string, ...args: string[]): Promise<void> => {
     const err: string[] = []
-    const code = await runAdmin(['flags', 'set', 'cloud.previews', ...args, '--reason', 'previews test', '--operator', 'ops@nexgile.test'], {}, { io: { out: () => {}, err: (line) => void err.push(line) }, db: w.t.db, config: w.config })
+    const code = await runAdmin(['flags', 'set', key, ...args, '--reason', 'previews test', '--operator', 'ops@nexgile.test'], {}, { io: { out: () => {}, err: (line) => void err.push(line) }, db: w.t.db, config: w.config })
     if (code !== 0) throw new Error(err.join(' | '))
     w.clock.now += 11_000
     for (const one of served) await one.app.deps.flags.refresh()
   }
+  const flags = (...args: string[]): Promise<void> => flag('cloud.previews', ...args)
   await flags('--enabled', 'true', '--percent', '100')
 
   const settle = async (id: string, orgId = ctx.orgA.id): Promise<void> => {
@@ -239,7 +353,7 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     fetch(`${at(port)}${path}`, { redirect: 'manual', ...init, headers: { host: hostOf(shared), ...(cookie && { cookie }), ...(init.headers as Record<string, string>) } })
 
   return {
-    w, ctx, given, app, servers, door, runners, runner, previews, seen, events, listening, chats, log, metrics, appPort: site.port!, serve, workspace, settle, go, flags,
+    w, ctx, editors, editorAnswer, flag, given, app, servers, door, runners, runner, previews, seen, events, listening, chats, engine, log, metrics, appPort: site.port!, serve, workspace, settle, go, flags,
     async share(workspaceId, body = {}, by = ctx.members.A.owner) {
       const out = await app.call(by, 'POST', `/api/v1/orgs/${orgOf(by)}/workspaces/${workspaceId}/previews`, { port: PORT, sessionId: CHAT, ...body })
       if (out.status !== 200) throw new Error(`share answered ${out.status} ${out.text}`)
@@ -258,7 +372,19 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     },
     socket: (shared, path, { headers = {}, protocols, cookie } = {}) =>
       new WebSocket(`${at().replace('http', 'ws')}${path}`, { headers: { host: hostOf(shared), ...(cookie && { cookie }), ...headers }, ...(protocols && { protocols }) } as unknown as string[]),
+    async asRunner(id) {
+      const call = async (route: string, token: string, body: unknown) => {
+        const answer = await app.request(`/internal/v1/runner/${route}`, { listener: 'internal', method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        return { status: answer.status, body: (await answer.json()) as Record<string, unknown> }
+      }
+      const { status, body } = await call('register', provider.bootstrapTokenOf(id)!, { runnerVersion: '1.4.0-test', protocolVersion: 1 })
+      if (status !== 200) throw new Error(`register answered ${status} ${JSON.stringify(body)}`)
+      return (route, more) => call(route, body.sessionToken as string, more)
+    },
     async close() {
+      await door.close()
+      bridge.close()
+      rmSync(folder, { recursive: true, force: true })
       for (const one of served) one.servers.forceClose()
       runner.close()
       void site.stop(true)

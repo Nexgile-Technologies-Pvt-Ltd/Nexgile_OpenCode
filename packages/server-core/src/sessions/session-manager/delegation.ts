@@ -82,7 +82,8 @@ import { sessionLog } from './runtime'
 import { tokenUsageNow } from './turn-usage-count'
 import type { SessionManager } from '../SessionManager'
 import type { SessionCompletionEvent } from './turn-helpers'
-import { actsForOf, setWorksFor, worksForOf } from './turn-persons'
+import { budgetEndText } from './budget-end'
+import { actsForOf, comesFrom, setWorksFor, spendingOf, worksForOf, type SessionWork } from './turn-persons'
 
 /** How long after a turn's completion a child is checked again (a mode switch or a queued message may start a new turn). */
 const SETTLE_MS = 300
@@ -379,6 +380,9 @@ function wakeTeamMember(manager: SessionManager, member: WokenMember): void {
 }
 
 /** Create the child session in its mode, on its mode's profile and effort. */
+/** A sub-task does its parent's work, and its parent waits for its answer: at the end of a budget it is told, and asks again when there is money (CTL-1). */
+const subtaskWork = (manager: SessionManager, parent: ManagedSession): SessionWork => ({ kind: spendingOf(parent, id => manager.sessions.get(id)).work, goesOnBy: 'sender', from: comesFrom(parent) })
+
 async function startChild(
   manager: SessionManager,
   parent: ManagedSession,
@@ -393,7 +397,7 @@ async function startChild(
     // The parent's level: an Ask chat's sub-task asks for its own edits too
     permissionMode: clampPermissionMode(undefined, getPermissionMode(parent.id)),
     unattended: !isAttendedSession(parent) || undefined,
-  }, { worksFor: worksForOf(parent) })
+  }, { worksFor: worksForOf(parent), work: subtaskWork(manager, parent) })
   const childId = session.id
   childRecords.set(childId, { parentId: parent.id, modeSlug: mode.slug, mode, task: task.message, background, status: 'running' })
   // The mode's model:, the profile it remembers and its effort: (Coding Agent G6, #363)
@@ -512,6 +516,7 @@ function runOnce(
         if (pending.result !== undefined) {
           return pending.settle({ status: 'completed', result: pending.result, viaAttemptCompletion: true })
         }
+        if (evt.budgetEnd) return pending.settle({ status: 'failed', error: budgetEndText(evt.budgetEnd) })
         if (evt.reason === 'interrupted') return pending.settle({ status: 'stopped' })
         if (evt.reason === 'error' || evt.reason === 'timeout') {
           return void goesOnWithNextModel(manager, pending, evt).then(goesOn => goesOn || pending.settle({ status: 'failed', error: evt.errorText?.trim() || evt.finalText?.trim() || `the turn ended with ${evt.reason}` }))
@@ -893,7 +898,7 @@ export async function delegateMessageTask(
   const mode = resolved.mode
   if (!record) childRecords.set(childId, { parentId, modeSlug: mode.slug, task: childSession.name ?? '', background: false, status: 'completed' })
   // What it is asked now is asked for the person whose request its parent works on
-  setWorksFor(childSession, worksForOf(parent))
+  setWorksFor(childSession, worksForOf(parent), { ...(childSession.work ?? subtaskWork(this, parent)), from: [...new Set([...childSession.work?.from ?? [], ...comesFrom(parent)])] })
   sessionLog.info(`Session ${parentId}: message_task to ${childId}${background ? ' (background)' : ''}`)
 
   if (background) {
@@ -928,7 +933,7 @@ export async function tryOutInChild(this: SessionManager, parentId: string, inpu
     memoryEnabled: false,
     permissionMode: 'safe',
     unattended: true,
-  }, { worksFor: worksForOf(parent) })
+  }, { worksFor: worksForOf(parent), work: subtaskWork(this, parent) })
   childRecords.set(childId, { parentId, modeSlug: mode.slug, mode, task: input.name, background: false, status: 'running' })
   setTryOutCallbacks(childId, input.tools)
   setSessionUnwatched(childId, true)

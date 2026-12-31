@@ -24,7 +24,7 @@ import { example, makeProject, projectPath } from './support/projects.ts'
 import { filterBy, isReady, names, registryOf, rows } from './support/registry.ts'
 import { ADMIN, approveAll, as, filesOf, makeKey, releasesPath } from './support/releases.ts'
 import { startProgram, type RuntimeProgram } from './support/runtime-program.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, studioPaths } from './support/studio.ts'
 import { checked, tablesPath } from './support/tables.ts'
 import { testsPath } from './support/tests.ts'
 
@@ -449,6 +449,7 @@ test('with the switch off Studio is as it was before, and what was made with it 
   const there = await begun(page, org)
   const before = await filesOf(page.request, org, there.project)
   await setGaps(page.request, org, 'lib', false)
+  await noGaps(page.request, org)
   await signInAs(page, org.owner.email, studioPaths.home(org.slug))
   const pages = PAGES(org, there.project, there.skill)
 

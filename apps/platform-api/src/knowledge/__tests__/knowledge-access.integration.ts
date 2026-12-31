@@ -278,6 +278,8 @@ const requestId = () => `access-${++requests}-${'x'.repeat(8)}`
 /** `needs_person`: TRC-9, the call waits for the person of the chat, because not everybody of the project may read the file. */
 const TOOLS: Record<string, Entry<Args>> = {
   search_knowledge: { shows: () => ({ organisation: place.slug, project: 'SYN', query: 'depot', limit: 20 }) },
+  // EAS-5: beside what was written here it finds files, and says how many a label keeps from it
+  search_specs: { shows: () => ({ organisation: place.slug, project: 'SYN', query: 'depot', limit: 20 }) },
   read_knowledge_outline: { about: 'plan', ask: (t) => ({ organisation: place.slug, fileId: t.id }), reader: 'ok', names: true },
   read_knowledge_file: { about: 'plan', ask: (t) => ({ organisation: place.slug, fileId: t.id }), reader: 'ok', names: true },
   list_knowledge_folders: { shows: () => ({ organisation: place.slug, project: 'SYN' }) },
@@ -303,6 +305,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   check_platform_upgrade: { about: 'plan', ask: (t) => ({ findings: [{ component: place.component, verdict: 'touched', reason: 'It reads the old address', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
   // LNK-1: with a page in `of`, the file is a source without a name for who may not open it (specs/__tests__/connections.integration.ts)
   get_connections: { about: 'plan', ask: (t) => ({ organisation: place.slug, project: 'SYN', of: `knowledge:${t.id}`, depth: 3 }), reader: 'ok', names: true },
+  // NXT-1: a list of actions from the notes of a meeting, which are a file. This organisation allows no action elsewhere: a reader is told so, nobody else learns that the file is there
+  look_what_follows: { about: 'plan', ask: (t) => ({ organisation: place.slug, project: 'SYN', meeting: t.id }), reader: 'forbidden' },
   // a source keeps the file: a reader is told so, and nobody else learns that it is there
   propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'invalid_input' },
 
@@ -327,7 +331,6 @@ const TOOLS: Record<string, Entry<Args>> = {
   read_code_file_as_rules: { none: 'a file of a repository' },
   read_config_tables: { none: 'rows of a table that a person imported into the project; they are no knowledge files' },
   read_frames: { none: 'the frames in Figma that requirements rest on; they are no knowledge files' },
-  search_specs: { none: 'finds what was written here; search_knowledge finds files' },
   list_topics: { none: 'the topics of a project, and passages of the documents written here' },
   record_topics: { none: 'what the documents written here say about a topic' },
   record_requirement_cases: { none: 'which criteria of a page written here answer a case' },
@@ -1091,7 +1094,7 @@ describe('files with a confidentiality label', () => {
   ]
 
   /** The tools that name a file as a source of something: what they say when it is not there for the agent. */
-  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_summary: 'invalid_input', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
+  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_summary: 'invalid_input', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input', look_what_follows: 'not_found' }
 
   beforeAll(async () => {
     await w.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule) values (${label}, ${A}, 'Falkensee label', 'microsoft', 'search_only')`
@@ -1104,7 +1107,11 @@ describe('files with a confidentiality label', () => {
 
   for (const { what, rule, connections, on, gets } of CASES) {
     describe(what, () => {
-      beforeAll(() => setRule(rule, connections))
+      beforeAll(async () => {
+        // a file by itself is shown for a minute after its source was asked: a slow computer needs longer for the tests above
+        await readBy()
+        await setRule(rule, connections)
+      })
 
       for (const [name, entry] of named(TOOLS, 'about')) {
         const { about, ask, reader } = entry as About<Args>
@@ -1122,7 +1129,7 @@ describe('files with a confidentiality label', () => {
         test(name, async () => {
           const got = await callTool(P.editor, name, 'shows' in entry ? entry.shows() : (entry as Rests<Args>).rests(), on)
           expect([got.status, gets || traces(got.said)]).toEqual(['ok', gets || []])
-          if (name === 'search_knowledge') expect(Number(/"keptByLabel":(\d+)/.exec(got.said)?.[1] ?? 0) > 0).toBe(!gets)
+          if (['search_knowledge', 'search_specs'].includes(name)) expect(Number(/"keptByLabel":(\d+)/.exec(got.said)?.[1] ?? 0) > 0).toBe(!gets)
         })
       }
     })
@@ -1143,6 +1150,7 @@ describe('files with a confidentiality label', () => {
       }
       return got
     }
+    await readBy()
     await setRule('allow')
     const before = await all()
     await setRule('search_only')
@@ -1169,6 +1177,7 @@ describe('a file of a source that is shared with another project alone', () => {
     const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
     other = await w.t.db.withOrg(A, async (tx) => (await createProject(tx, sctx, actor, { name: 'Sorting', key: 'SORT', description: 'SRC-8', visibility: 'private' })).id, { userId: P.owner.userId })
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, actor, other, P.editor.userId, 'editor'), { userId: P.owner.userId })
+    await readBy()
     // the reader took one of these away above
     const linked = await app.call(P.editor, 'POST', `${org()}/documents/${place.requirements}/knowledge-links`, { fileId: secret.plan.id })
     secret.link = { id: linked.body.link.id as string, externalId: '' }

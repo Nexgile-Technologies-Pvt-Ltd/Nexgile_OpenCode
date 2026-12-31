@@ -30,6 +30,8 @@ export interface StoredTreeContext {
   names: ReadonlyMap<string, string>
   /** What the files of Knowledge are, by their ids; one that is not here is not named. */
   sources: ReadonlyMap<string, { kind: RecoverySourceKind; title: string }>
+  /** WLK-3: the features that pages tell of already, by their codes, with the titles of these pages (written-before.ts). */
+  already?: ReadonlyMap<string, readonly string[]>
   newId(): string
   language?: SpecLanguage
 }
@@ -74,6 +76,7 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     ...(f.later ? { later: true as const } : {}),
     ...(f.idea === undefined ? {} : { idea: cut(f.idea, L.ideaChars) }),
     ...(f.requirements === undefined ? {} : { requirements: f.requirements }),
+    ...(ctx.already?.has(f.code) ? { state: 'left_out' as const, reason: cut(ctx.already.get(f.code)!.join(', '), L.reasonChars) || null } : {}),
     parts: (below.get(f.code) ?? []).map(draftOf),
   })
   return {

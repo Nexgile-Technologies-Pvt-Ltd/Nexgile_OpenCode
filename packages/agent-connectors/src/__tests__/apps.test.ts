@@ -126,8 +126,13 @@ describe.each(appIds())('%s', (id) => {
 
   test('the test of a connection reads whose account it is', () => {
     expect(difference(requestOf(app, app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
-    const { name, id, is_setting: setting } = app.account
-    const read = (place: typeof name) => String(setting !== undefined && valueAt(examples.account.answer, place) !== undefined ? examples.settings![setting] : valueAt(examples.account.answer, place))
+    const { name, id, is_setting: setting, as_xml: isXml } = app.account
+    if (app.sign_in.none) {
+      // the answer proves only that it is this system. What a text of XML has in it, the tests of the Runtime read
+      expect([name, examples.account.name, examples.account.id, isXml ? null : valueAt(examples.account.answer, id) == null]).toEqual([undefined, undefined, undefined, isXml ? null : false])
+      return
+    }
+    const read = (place: typeof name) => place === undefined ? undefined : String(setting !== undefined && valueAt(examples.account.answer, place) !== undefined ? examples.settings![setting] : valueAt(examples.account.answer, place))
     expect([read(name), read(id)]).toEqual([examples.account.name, examples.account.id])
   })
 
@@ -171,6 +176,15 @@ test('the guide of a system has the table of its rights, and it is of today', ()
   expect(guideOf(appOf('google-maps'))).toBeNull()
 })
 
+test('the guide of SharePoint says why a change has no way back, and names no other', () => {
+  const guide = readFileSync(join(import.meta.dir, '../../../../docs/agents/microsoft-sharepoint.md'), 'utf8')
+  const table = guide.split('## What has no way back, and why')[1]!.split('\n## ')[0]!.split('\n').filter((line) => line.startsWith('| `'))
+  const named = table.flatMap((line) => [...line.split('|')[1]!.matchAll(/`([\w-]+)`/g)].map(([, name]) => name!))
+  const parts = new Set(['mail', 'mail-folders', 'files', 'versions', 'sites', 'lists', 'list-care', 'rights'])
+  const { actions } = appOf('microsoft-365')
+  const without = Object.entries(actions).filter(([, { changes, undo, part }]) => changes && undo === null && parts.has(part!)).map(([name]) => name)
+  expect(named.sort()).toEqual(without.sort())
+})
 test('the page about ready connections counts the systems, their actions and their starts, and it is of today', () => {
   const apps = appIds().map(appOf)
   const list = listOfSystems(apps)

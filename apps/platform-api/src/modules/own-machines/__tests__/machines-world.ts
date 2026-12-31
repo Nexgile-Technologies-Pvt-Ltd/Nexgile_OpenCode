@@ -2,9 +2,12 @@
  * What the database tests of MCH-9 share: two organisations, one or two copies of platform-api with real listeners behind one address that can be cut
  * (./network.ts), and programs on machines: the connection of `nexgile-machine` itself (`apps/own-machine/src/line.ts`), with made-up work behind it.
  */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { connect, createServer } from 'node:net'
+import { join } from 'node:path'
 import { newKey, type Identity } from '../../../../../own-machine/src/identity.ts'
-import { Line, type LineTiming } from '../../../../../own-machine/src/line.ts'
-import { through } from '../../../../../own-machine/src/doors.ts'
+import { Line, type Asked, type LineTiming } from '../../../../../own-machine/src/line.ts'
+import { Doors, SOCKET, through } from '../../../../../own-machine/src/doors.ts'
 import { pairWith, Refused } from '../../../../../own-machine/src/way.ts'
 import { Work } from '../../../../../own-machine/src/work.ts'
 import { ORG_ROLES } from '@nexgile/platform-client'
@@ -19,11 +22,17 @@ import { createHttpMetrics } from '../../../observability/metrics.ts'
 import { createRunnerServices, type RunnerServices } from '../../runners/index.ts'
 import { runnerLabels, volumeSpec, type RunnerProvider } from '../../runners/provider.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
+import { OBJECT_CLASSES } from '../../storage/classes.ts'
+import { deploymentDefaults } from '../../usage/index.ts'
+import { createUsageMetrics } from '../../usage/metrics.ts'
+import { createQuotaService } from '../../usage/quotas.ts'
+import { planRunnerQuota } from '../../usage/runner-quota.ts'
 import { newestFirst, SnapshotError, type SnapshotRef, type VolumeSnapshots } from '../../runners/volume-snapshots.ts'
+import { runnerTunnelRoute } from '../../../relay/systems/sockets.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import type { DoorsDeps } from '../doors.ts'
 import { OWN_MACHINES_FLAG, OwnMachineServices } from '../index.ts'
-import { CallAnswer, HealthAnswer, MachineCall, MachineReport, readAs, type MachineSpec, type StreamOpen } from '../wire/messages.ts'
+import { CallAnswer, HealthAnswer, MachineCall, MachineReport, readAs, type MachineSpec, type Welcome } from '../wire/messages.ts'
 import type { MuxStream } from '../wire/mux.ts'
 import { TestNetwork } from './network.ts'
 
@@ -56,7 +65,8 @@ export interface MachinesWorld {
   ctx: TwoOrgContext
   network: TestNetwork
   copies: Copy[]
-  flip(enabled: boolean): Promise<void>
+  /** The switch of the machines, or another one. */
+  flip(enabled: boolean, flag?: string): Promise<void>
   /** Another copy of platform-api on the same database and clock, not yet behind the address. */
   copy(options?: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps>; timing?: DoorsDeps['timing']; cloud?: null }): Promise<Copy>
   key(who?: Person, body?: unknown, orgId?: string): Promise<CreatedMachineKey>
@@ -77,7 +87,7 @@ export interface ProgramOptions {
   identity?: Identity
   report?: () => Partial<Omit<MachineReport, 'now' | 'self'>>
   onCall?: (call: MachineCall) => unknown
-  onAsked?: (stream: MuxStream, header: Extract<StreamOpen, { k: 'call' | 'ws' | 'health' }>) => boolean
+  onAsked?: (stream: MuxStream, header: Asked) => boolean
   timing?: Partial<LineTiming>
   clockMs?: number
   start?: boolean
@@ -126,11 +136,15 @@ export interface TestProgram {
   identity: Identity
   calls: MachineCall[]
   refusals: string[]
+  /** What the platform said each time that it let it in. */
+  welcomes: Welcome[]
   logs: Array<Record<string, unknown>>
   self: MachineSelf
   snapshots: Map<string, { ref: SnapshotRef }>
   /** A request that a runner of `workspaceId` makes on this machine. */
   ask(workspaceId: string, method: string, path: string, options?: { headers?: Record<string, string>; body?: unknown }): Promise<{ status: number; body: any }>
+  /** The address of the platform for what runs in that workspace: the network gateway of the workspace on this machine, and its door behind it. */
+  gatewayOf(workspaceId: string): Promise<string>
   stop(): Promise<void>
 }
 
@@ -138,6 +152,8 @@ export interface WorldOptions {
   /** Runners of our cloud beside the machines (default: none, as in a test everywhere else). */
   cloud?: RunnerProvider
   runners?: Partial<PlatformConfig['runners']>
+  /** The limits are those of the organisation's plan (`org_plans`), as in the product, and not the settings of the installation. */
+  hasPlans?: boolean
 }
 
 export async function machinesWorld(tag: string, world_: WorldOptions = {}): Promise<MachinesWorld> {
@@ -168,6 +184,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
       enabled: (orgId) => flags.isEnabled(OWN_MACHINES_FLAG, { orgId }),
       timing: options.timing ?? FAST,
     })
+    const quotas = () => createQuotaService({ defaults: deploymentDefaults({ ...w.config, ...config }), classes: OBJECT_CLASSES, auditSink: w.deps.auditSink, rateLimitStore, log: log.logger, metrics: createUsageMetrics(metrics.registry), now: () => new Date(w.clock.now) })
     const runners = createRunnerServices({
       config: { ...w.config, ...config },
       db: w.t.db,
@@ -178,12 +195,16 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
       now: () => w.clock.now,
       provider: options.cloud === null ? null : (world_.cloud ?? null),
       machines: machines.runners,
+      flags,
+      ...(world_.hasPlans && { quota: planRunnerQuota(quotas()) }),
       inProcess: false,
     })
     const app = w.app({ config, deps: { flags, logger: log.logger, metrics, rateLimitStore, ownMachines: machines, runners, ...options.deps } })
     const webSockets = new WebSocketRouteRegistry()
     webSockets.register(machines.doors.route)
-    const servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets })
+    const internalWebSockets = new WebSocketRouteRegistry()
+    internalWebSockets.register(runnerTunnelRoute(app.deps))
+    const servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets, internalWebSockets })
     const made: Copy = {
       app,
       machines,
@@ -212,8 +233,8 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
     ctx,
     network,
     copies,
-    async flip(enabled) {
-      switches.rows.set(OWN_MACHINES_FLAG, { enabled, percent: 100 })
+    async flip(enabled, flag = OWN_MACHINES_FLAG) {
+      switches.rows.set(flag, { enabled, percent: 100 })
       await flags.refresh()
     },
     copy,
@@ -242,15 +263,16 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
         const key = options.key ?? (await world.key()).key
         const own = newKey()
         const ask = () => pairWith(way, { key, publicKey: own.publicKey, name: options.name ?? 'build-01', machine: self })
-        // ten a minute from one address
+        // ten a minute from one address, and the minute before counts in part
         const paired = await ask().catch((err: unknown) => {
           if (!(err instanceof Refused) || err.status !== 429) throw err
-          w.clock.now += 61_000
+          w.clock.now += 121_000
           return ask()
         })
         identity = { machineId: paired.machineId, server: way.server, name: paired.name, organisation: paired.organisation, certificate: { ...paired.certificate, privateKey: own.privateKey }, before: null, next: null }
       }
-      const program: TestProgram = { line: null!, identity, calls: [], refusals: [], logs: [], self, snapshots: new Map(), ask: null!, stop: () => program.line.stop() }
+      const stops: Array<() => void> = []
+      const program: TestProgram = { line: null!, identity, calls: [], refusals: [], welcomes: [], logs: [], self, snapshots: new Map(), ask: null!, gatewayOf: null!, stop: () => (stops.splice(0).forEach((stop) => stop()), program.line.stop()) }
       const say = (level: string) => (event: string, fields: Record<string, unknown> = {}) => void program.logs.push({ level, event, ...fields })
       const log = { info: say('info'), warn: say('warn') }
       let work: Work | null = null
@@ -265,6 +287,19 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
         const res = await through({ begin: (header) => program.line.begin(header), log }, workspaceId, request)
         const text = await res.text()
         return { status: res.status, body: text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text }
+      }
+      program.gatewayOf = async (workspaceId) => {
+        const folder = mkdtempSync('/tmp/nxm-doors-')
+        const doors = new Doors(folder, { begin: (header) => program.line.begin(header), log })
+        const path = join(doors.open(workspaceId), SOCKET)
+        const gateway = createServer((socket) => {
+          const to = connect(path)
+          for (const one of [socket, to]) one.on('error', () => {})
+          socket.pipe(to).pipe(socket)
+        })
+        await new Promise<void>((done) => gateway.listen(0, '127.0.0.1', done))
+        stops.push(() => (gateway.close(), doors.stop(), rmSync(folder, { recursive: true, force: true })))
+        return `http://127.0.0.1:${(gateway.address() as { port: number }).port}`
       }
       program.line = new Line({
         way,
@@ -297,6 +332,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
             },
           })
         },
+        onConnected: (welcome) => void program.welcomes.push(welcome),
         onRefused: (code) => void program.refusals.push(code),
         log,
         now: () => w.clock.now + (options.clockMs ?? 0),
@@ -322,14 +358,14 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
   return world
 }
 
-/** Until `look` answers something, or a time is over. */
-export async function until<T>(look: () => T | Promise<T>, withinMs = 5_000, what = 'it'): Promise<NonNullable<T>> {
+/** Until `look` answers something, or a time is over. `everyMs`: longer for what is asked of the API, which counts the requests of a person. */
+export async function until<T>(look: () => T | Promise<T>, withinMs = 5_000, what = 'it', everyMs = 20): Promise<NonNullable<T>> {
   const end = performance.now() + withinMs
   for (;;) {
     const found = await look()
     if (found) return found as NonNullable<T>
     if (performance.now() > end) throw new Error(`${what} did not happen within ${withinMs} ms`)
-    await Bun.sleep(20)
+    await Bun.sleep(everyMs)
   }
 }
 

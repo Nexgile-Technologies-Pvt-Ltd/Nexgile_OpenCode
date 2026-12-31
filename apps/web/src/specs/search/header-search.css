@@ -1,0 +1,10 @@
+/* The results are wider than the field, and lie over the page */
+.header-search {
+  width: clamp(15rem, 20vw, 19rem);
+
+  & [data-search-input] { height: 2.375rem; padding-inline: 2.25rem 6.25rem; }
+  & [data-search-input]:not(:placeholder-shown) { padding-inline-end: .75rem; }
+  & [data-search-box] > svg { inset-block-start: .6875rem; }
+  & kbd { font: inherit; font-size: .75rem; color: var(--text-secondary); }
+  & [data-search-popup] { inset-inline-start: auto; width: min(34rem, calc(100vw - 1rem)); font-size: .875rem; line-height: 1.25rem; }
+}

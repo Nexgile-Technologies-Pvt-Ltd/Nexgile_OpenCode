@@ -230,8 +230,10 @@ describe.skipIf(!UNIX_SOCKETS)('credential socket (plain-HTTP fake GitHub, NEXGI
         expect(r.code).toBe(0)
         expect(r.stdout).toBe('quit=1\n')
         expect(r.stderr).toContain('the runner did not answer the credential request')
-        // The helper sent one request line with the repository, and no credential of its own
-        expect(received.join('')).toBe(`${JSON.stringify({ op: 'git', protocol: 'http', host: '127.0.0.1:4110', path: 'acme-dev/hello-world.git' })}\n`)
+        // The helper sent one request line with the repository, and no credential of its own; and once more when nobody said a
+        // word, as when the runner replaces its socket in that moment
+        const line = `${JSON.stringify({ op: 'git', protocol: 'http', host: '127.0.0.1:4110', path: 'acme-dev/hello-world.git' })}\n`
+        expect(received).toEqual(answer === '' ? [line, line] : [line])
       } finally {
         await new Promise<void>(r => fake.close(() => r()))
         rmSync(fakePath, { force: true })

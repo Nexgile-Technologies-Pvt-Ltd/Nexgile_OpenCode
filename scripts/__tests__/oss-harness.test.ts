@@ -1,11 +1,14 @@
 import { afterAll, describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { CLOUD_CHANNELS } from '../../packages/protocol/src/cloud-availability.ts'
 import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
+import { buildMeetingCasesPrompt } from '../../packages/spec-model/src/meeting-cases.ts'
+import { buildMeetingPointsPrompt } from '../../packages/spec-model/src/meeting-points.ts'
 import { buildComparePrompt, buildReadPartPrompt, buildTreePrompt, buildTreeRepairPrompt } from '../../packages/spec-model/src/product-reading.ts'
+import { buildRuleFitsPrompt } from '../../packages/spec-model/src/rule-reasons-prompt.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, isOfOtherPlan, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
 import { buildOrKeep, imageBuildEnv, proxyCaDockerfile, stackStep } from '../oss-harness/machine.ts'
@@ -211,14 +214,28 @@ describe('the recorder', () => {
       buildTreePrompt({ findings: [], pages: [], folders: [], repositories: [], language }),
       buildTreeRepairPrompt({ tree: { features: [], shared: [], leftOut: [] } as never, names: [], without: [], language }),
       buildComparePrompt({ features: [], language }),
+      // SOU-5
+      buildRuleFitsPrompt({ rules: [], wishes: [] }),
     ]
     for (const question of questions) {
       expect(sent(question)).toEqual({ type: 'disabled' })
       expect(sent([{ type: 'text', text: question }])).toEqual({ type: 'disabled' })
     }
+    // DPH-5: every question of a check of depth, by its first line
+    const own = ['depth-check.ts', 'depth-sources.ts'].flatMap((file) => [...readFileSync(join(import.meta.dir, '../../packages/spec-model/src', file), 'utf8').matchAll(/'(# Specs agent job: [^']+)',/g)].map((m) => m[1]!))
+    expect(own).toHaveLength(7)
+    for (const line of own) expect(sent(`${line}\n\nThe page:`)).toEqual({ type: 'disabled' })
     // an agent with tools, such as a chat in which somebody quotes such a question, thinks as before
     expect(sent(questions[0], { tools: [{ type: 'function' }] })).toBeUndefined()
     expect(sent('Write the page about returns.', { tools: [] })).toBeUndefined()
+  })
+
+  it('says the same for the jobs that think in their answer, which have tools (SOU-4)', () => {
+    const sent = (content: string) => JSON.parse(upstreamBody(JSON.stringify({ model: 'x', messages: [{ role: 'user', content }], tools: [{ type: 'function' }] }), 'deepseek-flash')).thinking
+    const meeting = { name: 'Weekly', passages: [], pages: [], language: 'English', tools: null }
+    const reading = (inDepth: boolean) => buildMeetingPointsPrompt({ ...meeting, part: 1, parts: 1, folders: [], phases: [], before: [], inDepth })
+    expect([buildMeetingCasesPrompt({ ...meeting, isWhole: true, decisions: [], others: [], cases: [] }), reading(true)].map(sent)).toEqual([{ type: 'disabled' }, { type: 'disabled' }])
+    expect(sent(reading(false))).toBeUndefined()
   })
 
   it('adds the key, passes the answer on, counts it, and stops at the budget', async () => {

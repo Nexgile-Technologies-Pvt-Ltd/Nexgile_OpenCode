@@ -38,8 +38,8 @@ function reached(entries: readonly string[]): { files: Set<string>; packages: Se
 describe('the content checks without the rest of the Runtime', () => {
   const { files, packages } = reached([ENTRY])
 
-  test('reach the finder of names and its models, so this test follows what a program loads', () => {
-    for (const file of ['meaning/worker.ts', 'meaning/model.bin', 'harm/model.bin', 'harm/second/model.bin', 'checks.ts']) expect(files).toContain(`${RUNTIME}/src/content-checks/${file}`)
+  test('reach the finders and their models, so this test follows what a program loads', () => {
+    for (const file of ['meaning/worker.ts', 'meaning/model.bin', 'harm/model.bin', 'harm/second/model.bin', 'places/model.bin', 'checks.ts']) expect(files).toContain(`${RUNTIME}/src/content-checks/${file}`)
   })
 
   test('are in the image of Studio, each file at its place', () => {

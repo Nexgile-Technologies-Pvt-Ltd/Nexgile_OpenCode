@@ -12,6 +12,7 @@ import type { z } from 'zod'
 import { likePattern } from '../../automations/test-runs.ts'
 import { ofProject } from '../../knowledge/shared/rule.ts'
 import { unbreakTags } from '../../text-search/breaks.ts'
+import { withHashJoins } from '../hash-joins.ts'
 import { readKey, type TextRead } from '../repo-sync/files-once.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
@@ -483,21 +484,9 @@ export interface ObjectCursor {
 
 const RANKS: readonly PlatformRisk[] = ['high', 'medium', 'low']
 
-/**
- * Runs `work` without joins that look through one side again for each row of the other. An inventory of 20,000 components was
- * just written when its page is opened: the statistics of the tables do not know it yet, so the planner expects one row, and the
- * lists took 2 to 15 seconds instead of 0.2.
- */
-async function withHashJoins<T>(tx: OrgTx, work: () => Promise<T>): Promise<T> {
-  await tx.named('specs.platform_upgrades.hash_joins')`select set_config('enable_nestloop', 'off', true)`
-  const done = await work()
-  // after an error the setting ends with the transaction
-  await tx.named('specs.platform_upgrades.any_joins')`select set_config('enable_nestloop', 'on', true)`
-  return done
-}
-
 /** The components in the order of the lists: the greatest risk first, then by name. With `after` null also how many there are. */
 export async function readObjects(tx: OrgTx, of: ObjectsOf, risks: ReadonlyMap<string, PlatformRisk>, f: ObjectFilters, page: { limit: number; after: ObjectCursor | null }): Promise<{ rows: ObjectRow[]; total: number }> {
+  // an inventory of 20,000 components was just written when its page is opened: the lists took 2 to 15 seconds instead of 0.2
   return withHashJoins(tx, () => objectsPage(tx, of, risks, f, page))
 }
 

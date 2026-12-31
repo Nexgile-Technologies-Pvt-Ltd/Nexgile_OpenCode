@@ -16,7 +16,8 @@
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import type { PushKind, PushPayload, PushShows } from '@nexgile/platform-client'
 import type { Authorizer } from '../../authz/authorize.ts'
-import { workspaceWriters } from '../../modules/runners/access.ts'
+import { ofThePlatform } from '../../modules/address-lists/came-from.ts'
+import { workspacePeopleWho } from '../../modules/runners/access.ts'
 import { sessionState } from '../../modules/identity/session-expiry.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { RetryJobAt } from '../../jobs/registry.ts'
@@ -65,6 +66,8 @@ export interface PushSenderOptions {
   transport: PushTransport
   authorizer: Authorizer
   isOn(orgId: string, userId?: string): boolean
+  /** Whether the organisation refuses people from somewhere (CTL-4). */
+  isHeld(orgId: string): boolean
   publicUrl: string
   log: Logger
   metrics?: PushMetrics
@@ -211,7 +214,7 @@ export class PushSender {
           select d.device_id::text as "deviceId", count(*)::int as n from push_deliveries d join push_messages m on m.org_id = d.org_id and m.id = d.message_id
           where m.org_id = ${orgId} and m.user_id = ${userId} and m.created_at > ${new Date(now.getTime() - 4 * DAY)} and d.closed_at > ${new Date(now.getTime() - DAY)} group by 1`
         const org = await orgWords(tx)
-        return { left, shown, org, shows: await orgShows(tx), tooMany: new Set(quiet.filter((q) => q.n >= PUSH_SEND.takenBackADay).map((q) => q.deviceId)) }
+        return { left, shown, org, shows: await this.orgShows(tx), tooMany: new Set(quiet.filter((q) => q.n >= PUSH_SEND.takenBackADay).map((q) => q.deviceId)) }
       },
       { name: 'push.refresh' },
     )
@@ -264,7 +267,7 @@ export class PushSender {
         const { workspaceId, projectSlug, threadId } = m.payload
         if (typeof workspaceId !== 'string' || typeof projectSlug !== 'string' || typeof threadId !== 'string') return null
         // the right may be gone since the press
-        const may = (await workspaceWriters(tx, workspaceId)).includes(m.userId)
+        const may = (await workspacePeopleWho(tx, workspaceId, 'cowork.approve')).includes(m.userId)
         return { ...m, waitId: m.waitId, answered: m.answered, may, thread: { orgId, workspaceId, projectSlug, threadId, userId: m.userId } }
       },
       { name: 'push.answer' },
@@ -387,7 +390,12 @@ export class PushSender {
   }
 
   private async shows(tx: OrgTx, own: PushShows): Promise<PushShows> {
-    return least(own, await orgShows(tx))
+    return least(own, await this.orgShows(tx))
+  }
+
+  /** A phone is anywhere: where an organisation listed its addresses, a message says only that something waits (CTL-4). */
+  private async orgShows(tx: OrgTx): Promise<PushShows> {
+    return this.o.isHeld(tx.orgId) ? 'waits' : orgShows(tx)
   }
 
   /** `carrier`: the message that the devices get, in the name of all of `ids`. */
@@ -401,7 +409,7 @@ export class PushSender {
     const userId = (await tx.named('push.whose')<{ userId: string }>`select user_id::text as "userId" from push_messages where org_id = ${tx.orgId} and id = ${carrier}`)[0]!.userId
     for (const d of devices) {
       // a device shows only what its own sign-in would open: an organisation can ask for a sign-in of its own (PLT-18)
-      const may = await this.o.authorizer.check(tx, { kind: 'user', userId, sessionId: d.sessionId, identityProviderId: d.identityProviderId }, 'org.read', { orgId: tx.orgId })
+      const may = await this.o.authorizer.check(tx, ofThePlatform({ kind: 'user', userId, sessionId: d.sessionId, identityProviderId: d.identityProviderId } as const), 'org.read', { orgId: tx.orgId })
       const refused = !may.allow && (may.reason === 'sso_required' || may.reason === 'suspended')
       await tx.named('push.delivery_add')`
         insert into push_deliveries (org_id, message_id, device_id, status, next_at, last_error)
@@ -429,7 +437,7 @@ export class PushSender {
           select d.message_id::text as "messageId", d.device_id::text as "deviceId", m.group_key as "group" from push_deliveries d join push_messages m on m.org_id = d.org_id and m.id = d.message_id
           where m.org_id = ${orgId} and m.user_id = ${userId} and m.status = 'closed' and m.group_key <> ${group} and d.status = 'sent' and d.closed_at is null and m.created_at > ${new Date(now - 7 * DAY)}
             and not exists (select from push_messages o where o.org_id = m.org_id and o.user_id = m.user_id and o.group_key = m.group_key and o.status in ('pending', 'sent')) order by m.id desc limit 200`
-        return { m, items, due, old, org: await orgWords(tx), shows: await orgShows(tx) }
+        return { m, items, due, old, org: await orgWords(tx), shows: await this.orgShows(tx) }
       },
       { name: 'push.deliver' },
     )

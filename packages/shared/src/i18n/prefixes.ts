@@ -52,11 +52,15 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   commands: 'shared',
   common: 'shared',
   crash: 'shared',
+  // The card of an answer to a question about data, in a chat and on a page that was kept.
+  dataAnswer: 'shared',
   datatable: 'shared',
   debug: 'shared',
   deliverables: 'shared',
   designArtifact: 'shared',
   dialog: 'shared',
+  // The microphone and the bar with the words, in the chat and in every long field.
+  dictation: 'shared',
   diff: 'shared',
   editPopover: 'shared',
   editor: 'shared',
@@ -142,6 +146,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   slash: 'shared',
   sourceControl: 'shared',
   sourceInfo: 'shared',
+  sourceSignInCard: 'shared',
   sourcesList: 'shared',
   // Second-level groups are owned per group: see SPECS_GROUPS.
   specs: 'shared',
@@ -253,6 +258,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   designMap: 'specs',
   // MAP-4: how each feature works inside, one lasting design for each
   featureDesigns: 'specs',
+  // DPH-7: one page for each feature, and what comes next on it
+  onePage: 'specs',
   // MAP-5: what must not be touched, on the map, beside a design and where it is marked
   doNotTouch: 'specs',
   // PGE-6: what is open on a page, said beside it
@@ -336,6 +343,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   transition: 'specs',
   // Specs product: RPO epic (the page of a long recovery run, RPO-7).
   recovery: 'specs',
+  // Specs product: WHL-6, the one start of such a run over the whole product.
+  wholeProduct: 'specs',
   // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
   // passing on what somebody looks after, SGN-9; who stands in for whom, SGN-8).
   docFiles: 'specs',
@@ -348,6 +357,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   programmes: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
   // specs that change the same, IMP-6).
+  // NXT-2: several models answer a question and judge each other.
+  severalAnswers: 'specs',
   security: 'specs',
   urgentFixes: 'specs',
   overlaps: 'specs',
@@ -445,12 +456,15 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // RUL-9: all old specs of a folder or a source, compared with today's documents.
   oldSpecs: 'specs',
   pastWork: 'specs',
+  ruleReasons: 'specs',
   // OLD-1: an old system in seven steps, from its code to rules that experts trust.
   oldSystem: 'specs',
   // OLD-2: what each piece of code is about, business or technical.
   codeSort: 'specs',
   // OLD-5: a sample of the rules of an old system that experts grade, and how sure it makes.
   ruleSamples: 'specs',
+  // EAS-6: the verdicts of experts without an account, as a table that goes out and comes back.
+  verdictFiles: 'specs',
   // OLD-7: what an old system does, published as pages, Excel, PDF and JSON: the page, and the words in the files.
   oldSystemFiles: 'specs',
   // Where a page says something else than the code does today, in files that are given away (QAL-2).
@@ -463,8 +477,12 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   depth: 'specs',
   // DPH-5: a second agent looks whether a page is complete.
   depthCheck: 'specs',
+  // DPH-8: what the agent took from a picture or from notes, before it writes.
+  taken: 'specs',
   // SOU-3: a value, a name or a rule that changed, and every other place that still has the old one.
   valueChange: 'specs',
+  // NXT-1: one list of what to do in all connected systems, with a yes before anything is written.
+  outsideActions: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).
@@ -491,6 +509,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   meanwhile: 'specs',
   // Specs product: SSK epic (project skills of the Specs agent).
   skills: 'specs',
+  // EAS-3: the steps through a list, one thing after the other.
+  walk: 'specs',
 }
 
 /**
@@ -532,6 +552,30 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
+  // CTL-3: the name of a right, and what it opens, by the id of the right.
+  'web.roles.right.*': 'apps/web/src/roles/RightsTable.tsx',
+  // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
+  'web.settings.people.file.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
+  'web.settings.people.way.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
+  // SEE-5: what several are changed to, why somebody stays, what a filter of a column says and what somebody looks after.
+  'web.settings.people.change.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.does.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.kept.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.leaves.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.rule.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.things.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.line.*': 'apps/web/src/settings/pages/people/PersonCard.tsx',
+  'web.settings.ai.maker.answer.*': 'apps/web/src/settings/MakerFacts.tsx',
+  'web.settings.ai.maker.can.*': 'apps/web/src/settings/MakerFacts.tsx',
+  'web.settings.ai.maker.learning.*': 'apps/web/src/settings/MakerFacts.tsx',
+  'web.settings.ai.maker.limit.*': 'apps/web/src/settings/MakerFacts.tsx',
+  'web.settings.ai.maker.place.*': 'apps/web/src/settings/MakerFacts.tsx',
+  'web.settings.ai.maker.thinks.*': 'apps/web/src/settings/MakerFacts.tsx',
+  'web.settings.audit.kind.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.target.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.look.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.seal.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.overview.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
   'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
@@ -542,6 +586,23 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SCN-1: what a finding is about, and the two kinds of files that the list is written into.
   'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
   'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
+  'web.security.batch.by.*': 'apps/web/src/cloud/security/group-words.ts',
+  // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
+  'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
+  'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
+  'web.data.ways.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
+  'web.data.wrong.*': 'apps/web/src/cloud/data/words.ts',
+  'web.data.reason.*': 'apps/web/src/cloud/data/words.ts',
+  'web.data.shown.*': 'apps/web/src/cloud/data/words.ts',
+  'web.data.hidden.only.*': 'apps/web/src/cloud/data/words.ts',
+  'web.data.check.step.*': 'apps/web/src/cloud/data/CheckCard.tsx',
+  'web.data.check.answer.*': 'apps/web/src/cloud/data/CheckCard.tsx',
+  'web.data.seen.part.*': 'apps/web/src/cloud/data/SeenCard.tsx',
+  'web.data.tables.state.*': 'apps/web/src/cloud/data/SeenCard.tsx',
+  'web.data.limits.field.*': 'apps/web/src/cloud/data/LimitsCard.tsx',
+  'web.data.people.of.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
+  'web.data.people.hint.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
+  'web.data.record.state.*': 'apps/web/src/cloud/data/RecordCard.tsx',
   'web.notifications.inbox.findings.*': 'apps/web/src/notifications/catalogue.ts',
   // EVR-1: the kinds of messages, what a message shows, and a device by what it is, what became of it and why it was taken off.
   'web.notifications.push.kinds.*': 'apps/web/src/account/push/KindsCard.tsx',
@@ -549,6 +610,11 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.push.shows.*': 'apps/web/src/account/push/QuietCard.tsx',
   'web.notifications.push.devices.*': 'apps/web/src/account/push/DevicesCard.tsx',
   'web.notifications.push.install.*': 'apps/web/src/account/push/InstallCard.tsx',
+  // MCH-3: why a build of an environment failed, why a field of its files is not used, what the files give, and the state of the newest build.
+  'web.settings.environments.failure.*': 'apps/web/src/settings/pages/environments-model.ts',
+  'web.settings.environments.note.*': 'apps/web/src/settings/pages/environments-model.ts',
+  'web.settings.environments.gives.*': 'apps/web/src/settings/pages/EnvironmentBuild.tsx',
+  'web.settings.environments.state.*': 'apps/web/src/settings/pages/environments-model.ts',
   // The menus of the document's toolbar, by the group of their actions.
   'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // LIV-2: what the agent did for an answer, by what was read, searched, written or asked.
@@ -561,6 +627,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.budgets.work.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
   // WHL-5: the sentences that the report of a long run and its file have in common, by why, what and who.
   'specs.recovery.report.*': 'packages/spec-model/src/run-report-words.ts',
+  // WHL-4: a number of the run, the state of a helper, what waits, each by its name.
+  'specs.recovery.work.*': 'apps/web/src/specs/recovery/WritingBoard.tsx',
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
   'specs.differences.again.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
@@ -627,6 +695,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.inbox.stepEnds.*': 'apps/web/src/notifications/catalogue.ts',
   // Why an automation of a Specs project paused itself.
   'web.notifications.inbox.automationPaused.*': 'apps/web/src/notifications/catalogue.ts',
+  'web.notifications.inbox.taskFull.*': 'apps/web/src/notifications/catalogue.ts',
+  'web.notifications.inbox.taskOff.*': 'apps/web/src/notifications/catalogue.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
@@ -670,8 +740,18 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.allRuntimes.per.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
   'studio.allRuntimes.why.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
   'studio.runtimes.state.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
+  'studio.registry.answer.*': 'apps/platform-api/src/studio/registry/csv.ts',
+  'studio.registry.can.*': 'apps/platform-api/src/studio/registry/csv.ts',
   'studio.registry.csv.*': 'apps/platform-api/src/studio/registry/csv.ts',
+  'studio.registry.fieldBy.*': 'apps/web/src/studio/agents/register/FieldsCard.tsx',
+  'studio.registry.fieldColumn.*': 'apps/web/src/studio/agents/register/FieldsCard.tsx',
+  'studio.registry.fieldKind.*': 'apps/web/src/studio/agents/register/FieldsCard.tsx',
+  'studio.registry.file.row.*': 'apps/web/src/studio/agents/register/FileDialog.tsx',
+  'studio.registry.file.why.*': 'apps/web/src/studio/agents/register/FileDialog.tsx',
+  'studio.registry.misfit.*': 'apps/web/src/studio/agents/register/note-words.ts',
+  'studio.registry.used.*': 'apps/web/src/studio/agents/register/filter-words.ts',
   'studio.registry.kind.*': 'apps/platform-api/src/studio/registry/csv.ts',
+  'studio.registry.starts.*': 'apps/platform-api/src/studio/registry/csv.ts',
   'studio.registry.state.*': 'apps/platform-api/src/studio/registry/csv.ts',
   'studio.registry.nobody': 'apps/platform-api/src/studio/registry/csv.ts',
   'studio.registry.unnamed': 'apps/platform-api/src/studio/registry/csv.ts',
@@ -719,12 +799,30 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.harm.role.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
   'studio.contentRules.harm.rule.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
   'studio.contentRules.harm.says.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  // GRD-7: what a model still reads of a hidden date and of a hidden link.
+  'studio.contentRules.hiddenAs.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.hiddenAs.date.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.hiddenAs.link.*': 'apps/web/src/studio/content-rules/words.ts',
+  // GRD-4: rules in words that a model judges, by what follows, where they hold and why a text was not judged.
+  'studio.contentRules.judged.away.*': 'apps/web/src/studio/content-rules/AgainstStandards.tsx',
+  'studio.contentRules.judged.cost.*': 'apps/web/src/studio/content-rules/judged-words.ts',
+  'studio.contentRules.judged.follow.*': 'apps/web/src/studio/content-rules/judged-words.ts',
+  'studio.contentRules.judged.most.*': 'apps/web/src/studio/content-rules/AgainstStandards.tsx',
+  'studio.contentRules.judged.most.unit.*': 'apps/web/src/studio/content-rules/AgainstStandards.tsx',
+  'studio.contentRules.judged.often.column.*': 'apps/web/src/studio/content-rules/HowOften.tsx',
+  'studio.contentRules.judged.often.problem.*': 'apps/web/src/studio/content-rules/HowOften.tsx',
+  'studio.contentRules.judged.often.verdict.*': 'apps/web/src/studio/content-rules/HowOften.tsx',
+  'studio.contentRules.judged.try.as.*': 'apps/web/src/studio/content-rules/TryJudged.tsx',
+  'studio.contentRules.judged.where.*': 'apps/web/src/studio/content-rules/judged-words.ts',
+  'studio.contentRules.judged.without.*': 'apps/web/src/studio/content-rules/judged-words.ts',
+  'studio.contentRules.judged.without.then.*': 'apps/web/src/studio/content-rules/judged-words.ts',
   'studio.contentRules.kinds.choice.*': 'apps/web/src/studio/content-rules/PersonalData.tsx',
   'studio.contentRules.kinds.column.*': 'apps/web/src/studio/content-rules/PersonalData.tsx',
   'studio.contentRules.marks.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.marks.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.memory.*': 'apps/web/src/studio/content-rules/words.ts',
-  'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Others.tsx',
+  'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Models.tsx',
+  'studio.contentRules.where.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.notHeld.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.outside.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.reach.*': 'apps/web/src/studio/content-rules/words.ts',
@@ -745,6 +843,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.sets.proofState.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.repair.*': 'apps/web/src/studio/content-rules/RuleParts.tsx',
   'studio.contentRules.sets.report.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
+  'studio.contentRules.sets.request.answer.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
+  'studio.contentRules.sets.request.what.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
   'studio.contentRules.sets.says.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.state.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.time.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
@@ -801,6 +901,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.try.right.other.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.right.what.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.sheet.*': 'apps/web/src/studio/try/chat/sheet-words.ts',
+  'studio.try.table.way.*': 'apps/web/src/studio/try/TableOfTool.tsx',
   'studio.tables.dmn.left.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.note.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.refused.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
@@ -810,6 +911,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.edit.state.*': 'apps/web/src/studio/edit/EditNotes.tsx',
   'studio.edit.both.*': 'apps/web/src/studio/edit/EditNotes.tsx',
   'studio.edit.step.*': 'apps/web/src/studio/edit/StepPanel.tsx',
+  'studio.edit.web.*': 'apps/web/src/studio/edit/WebRow.tsx',
   'studio.edit.newTemplate.kinds.*': 'apps/web/src/studio/edit/NewTemplateDialog.tsx',
   'studio.edit.places.state.*': 'apps/web/src/studio/edit/TemplatePlaces.tsx',
   'studio.edit.parts.*': 'apps/web/src/studio/edit/PartsPanel.tsx',
@@ -837,6 +939,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.judges.lines.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.looksAt.*': 'apps/web/src/studio/judges/words.ts',
   'studio.judges.page.*': 'apps/web/src/studio/judges/JudgeFacts.tsx',
+  'studio.judges.program.begin.*': 'apps/web/src/studio/judges/program-draft.ts',
+  'studio.judges.program.value.kinds.*': 'apps/web/src/studio/judges/ProgramValues.tsx',
   'studio.judges.realWork.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.sees.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.texts.*': 'apps/web/src/studio/judges/AddAnswers.tsx',
@@ -885,6 +989,17 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.map.service.reading.*': 'apps/web/src/studio/ontology/service/FromWhere.tsx',
   'studio.map.service.refused.*': 'apps/web/src/studio/ontology/service/FromWhere.tsx',
   'studio.map.service.taken.*': 'apps/web/src/studio/ontology/service/FromWhere.tsx',
+  'studio.map.texts.ended.*': 'apps/web/src/studio/ontology/texts/words.ts',
+  'studio.map.texts.from.*': 'apps/web/src/studio/ontology/texts/CallCard.tsx',
+  'studio.map.texts.kind.*': 'apps/web/src/studio/ontology/texts/CallCard.tsx',
+  'studio.map.texts.list.of.*': 'apps/web/src/studio/ontology/texts/CallList.tsx',
+  'studio.map.texts.look.promise.*': 'apps/web/src/studio/ontology/texts/Beside.tsx',
+  'studio.map.texts.measure.side.*': 'apps/web/src/studio/ontology/texts/Beside.tsx',
+  'studio.map.texts.refused.*': 'apps/web/src/studio/ontology/texts/words.ts',
+  'studio.map.texts.round.of.*': 'apps/web/src/studio/ontology/texts/RoundPart.tsx',
+  'studio.map.texts.state.*': 'apps/web/src/studio/ontology/texts/parts.tsx',
+  'studio.map.texts.thrown.*': 'apps/web/src/studio/ontology/texts/CallCard.tsx',
+  'studio.map.texts.weak.*': 'apps/web/src/studio/ontology/texts/CallCard.tsx',
   'studio.map.state.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   // EVL-4: the tests of a project. What a value has to be, the lists of a set, why a case waits and what a file is like.
   'studio.tables.columns.kinds.*': 'apps/web/src/studio/tables/ColumnDialog.tsx',
@@ -893,9 +1008,27 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tables.problem.*': 'apps/web/src/studio/tables/Findings.tsx',
   'studio.tables.spelling.*': 'apps/web/src/studio/tables/table-words.ts',
   'studio.tables.state.*': 'apps/web/src/studio/tables/TableEditor.tsx',
+  'studio.tables.variants.both.what.*': 'apps/web/src/studio/tables/Findings.tsx',
+  'studio.tables.variants.choice.*': 'apps/web/src/studio/tables/variants/VariantDialog.tsx',
+  'studio.tables.variants.compare.*': 'apps/web/src/studio/tables/variants/CompareDialog.tsx',
+  'studio.tables.variants.wrongValues.*': 'apps/web/src/studio/tables/variants/VariantDialog.tsx',
   'studio.tables.written.*': 'apps/web/src/studio/tables/Findings.tsx',
   'studio.tables.ways.*': 'apps/web/src/studio/tables/ways.ts',
   'studio.tests.wrong.*': 'apps/web/src/studio/tests/parts.tsx',
+  // EVA-6: sets out of real runs, and a set as a file.
+  'studio.tests.runs.list.*': 'apps/web/src/studio/tests/SetPage.tsx',
+  'studio.tests.runs.none.*': 'apps/web/src/studio/tests/runs/RunsPage.tsx',
+  'studio.tests.runs.column.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.mark.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.say.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.did.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.says.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.state.*': 'apps/web/src/studio/tests/runs/end.ts',
+  'studio.tests.runs.kind.*': 'apps/web/src/studio/tests/runs/Replaced.tsx',
+  'studio.tests.runs.replaced.*': 'apps/web/src/studio/tests/runs/Replaced.tsx',
+  'studio.tests.runs.into.*': 'apps/web/src/studio/tests/runs/IntoProject.tsx',
+  'studio.tests.runs.refused.*': 'apps/web/src/studio/tests/problems.ts',
+  'studio.tests.saved.*': 'apps/web/src/studio/tests/SavedPage.tsx',
   'studio.tests.kinds.*': 'apps/web/src/studio/tests/SetForm.tsx',
   'studio.tests.sets.tests.*': 'apps/web/src/studio/tests/Overview.tsx',
   'studio.tests.package.why.*': 'apps/web/src/studio/tests/Overview.tsx',
@@ -913,6 +1046,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tests.file.kept.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.found.place.*': 'apps/web/src/studio/tests/FileCases.tsx',
   'studio.tours.said.*': 'apps/web/src/studio/tours/StudioTours.tsx',
+  'studio.findings.audit.csv.*': 'apps/platform-api/src/studio/improve/all/audit-view.ts',
+  'studio.findings.report.csv.*': 'apps/platform-api/src/studio/improve/all/report.ts',
+  // The message that a press on "Send a test" sends to Teams, Slack or an own address.
+  'studio.findings.chatTest.*': 'apps/platform-api/src/studio/improve/all/chat-words.ts',
   'studio.trend.csv.*': 'apps/platform-api/src/studio/trend/csv.ts',
   'studio.trend.about.*': 'apps/web/src/studio/trend/Trend.tsx',
   'studio.trend.measure.*': 'apps/web/src/studio/trend/Trend.tsx',

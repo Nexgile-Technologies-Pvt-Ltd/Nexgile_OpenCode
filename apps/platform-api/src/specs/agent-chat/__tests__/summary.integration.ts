@@ -333,7 +333,8 @@ describe('going on in a new chat', () => {
     const { chat: next } = await wentOn(chat.id)
     const first = (await ask(next.id)).req!
     for (const prompt of [first.prompt, first.promptWithoutTools]) expect(prompt).toContain(`## The summary of the chat before this one\n\n${AGENT_CHAT_SUMMARY_NOTE}\n\n${summaryText()}\n\n## The question\n\nWhat did we decide?`)
-    expect([first.fresh, first.llmConnection, first.model]).toEqual([true, undefined, undefined])
+    // the default of the organisation answers, not the quick model that wrote the summary
+    expect([first.fresh, first.llmConnection, first.model]).toEqual([true, expect.stringContaining('org-'), 'deepseek-chat'])
     const second = (await ask(next.id, 'And why?')).req!
     // a session that is gone gets the summary again; one that holds the chat has it
     expect([second.fresh, second.prompt.includes(DECISION), second.followUp.includes(DECISION)]).toEqual([undefined, true, false])

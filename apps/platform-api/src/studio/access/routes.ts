@@ -21,7 +21,7 @@ const SHARE = { action: 'studio.project.share', orgFrom: 'params.orgId' } as con
 const MANAGE = { action: 'studio.people.manage', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-const by = (ctx: RequestContext): AccessActor => ({ ...actorOf(ctx), role: orgScope(ctx).role })
+const by = (ctx: RequestContext): AccessActor => ({ ...actorOf(ctx), standing: orgScope(ctx).standing })
 /** Who sees a project is said for all its branches at once (BLD-8). One that is not there is refused by whoever opens it. */
 const whole = async (ctx: RequestContext, projectId: string): Promise<string> => (await mainOf(orgScope(ctx).tx, projectId)) ?? projectId
 

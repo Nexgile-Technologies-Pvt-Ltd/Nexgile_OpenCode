@@ -40,7 +40,11 @@ export function toolTitle({ t }: Texts, { tool, title }: Pick<Part<'tool'>, 'too
   if (drawsPicture({ tool })) return t('chat.tool.draws')
   // it has its name when it is there
   if (tool.kind === 'sheet') return title === tool.id ? t(tool.id === 'show-sheet' ? 'chat.tool.shows' : 'chat.tool.looksAt') : t(tool.id === 'show-sheet' ? 'chat.tool.showed' : 'chat.tool.looked', { title: visible(title) })
-  if (tool.kind === 'write') return tool.id === 'write-file' ? t('chat.tool.writes') : t('chat.tool.fills', { template: visible(tool.id) })
+  if (tool.kind === 'write') {
+    if (tool.id === 'write-file') return t('chat.tool.writes')
+    // of a file for programs, the package has a shape and no template
+    return /\.jsonl?$/.test(tool.id) ? t('chat.tool.gives', { name: visible(tool.id.replace(/\.jsonl?$/, '')) }) : t('chat.tool.fills', { template: visible(tool.id) })
+  }
   return visible(title)
 }
 

@@ -7,13 +7,14 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal } from '../contracts/json.ts'
 import { type AreaTx, one, partOf, sqlOf } from './internal.ts'
 import { BAD_RUN_STATES, type KeptColumn, mayBeSeen, newestRuns, type RunFinder, thatFit, withOwnPlan } from './run-facts.ts'
+import { SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
 import type { StarterKind } from './runs.ts'
 
 export const ROWS_BY = ['run', 'conversation', 'case'] as const
 export type RowsBy = (typeof ROWS_BY)[number]
 
-/** By what the rows can go. In a row of several runs: the time is that of the newest one, the time to the first word the longest, the score the lowest, and all others are sums. */
-export const ROW_NUMBERS = ['worked', 'waited', 'first_word', 'cost', 'saved', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'tool_calls', 'score', 'runs', 'errors'] as const
+/** By what the rows can go. In a row of several runs: the time is that of the newest one, the time to the first word the longest, the score the lowest, the severity the worst that a rule has found, and all others are sums. */
+export const ROW_NUMBERS = ['worked', 'waited', 'first_word', 'cost', 'saved', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'tool_calls', 'score', 'severity', 'runs', 'errors'] as const
 export type RowNumber = (typeof ROW_NUMBERS)[number]
 export type RowSort = 'at' | RowNumber
 
@@ -52,7 +53,7 @@ const isBad = (tx: AreaTx): SqlFragment => partOf(tx)`f.state = any(string_to_ar
 /** How long it had worked at that moment, so that a run which goes on keeps its place from page to page. */
 const workedAt = (tx: AreaTx, at: Date): SqlFragment => partOf(tx)`(case when f.working_since is null then f.worked_ms else f.worked_ms + ms_since(f.working_since, greatest(${at}::timestamptz, f.working_since)) end)`
 
-/** The number of one run. That of the judges stands in `q`. */
+/** The number of one run. That of the judges stands in `q`, and that of the rules in `w`: 1 is low, and 4 critical. */
 const valueOf: Readonly<Record<RowNumber, (tx: AreaTx, until: Date) => SqlFragment>> = {
   worked: workedAt,
   waited: (tx) => partOf(tx)`f.person_ms`,
@@ -66,11 +67,15 @@ const valueOf: Readonly<Record<RowNumber, (tx: AreaTx, until: Date) => SqlFragme
   tokens_thinking: (tx) => partOf(tx)`f.tokens_thinking`,
   tool_calls: (tx) => partOf(tx)`f.tool_calls`,
   score: (tx) => partOf(tx)`q.score`,
+  severity: (tx) => partOf(tx)`w.severity`,
   runs: (tx) => partOf(tx)`1`,
   errors: (tx) => partOf(tx)`(case when ${isBad(tx)} then 1 else 0 end)`,
 }
-const together = (tx: AreaTx, name: RowNumber, value: SqlFragment): SqlFragment => (name === 'score' ? partOf(tx)`min(${value})` : name === 'first_word' ? partOf(tx)`max(${value})` : partOf(tx)`sum(${value})`)
+const together = (tx: AreaTx, name: RowNumber, value: SqlFragment): SqlFragment => (name === 'score' ? partOf(tx)`min(${value})` : name === 'first_word' || name === 'severity' ? partOf(tx)`max(${value})` : partOf(tx)`sum(${value})`)
 const scoresOf = (tx: AreaTx): SqlFragment => partOf(tx)`left join (select run_id, avg(score) as score from quality_runs where area_id = ${tx.area} and state = 'judged' group by run_id) q on q.run_id = f.run_id`
+
+const RANK = `{${SEVERITIES.join(',')}}`
+const worstOf = (tx: AreaTx): SqlFragment => partOf(tx)`left join (select run_id, max(array_position(${RANK}::text[], severity)) as severity from rule_finds where area_id = ${tx.area} and run_id is not null group by run_id) w on w.run_id = f.run_id`
 
 /**
  * The number by which a row goes, as a number of the processor: with the exact ones, a million cases take half a second longer. The sums of whole numbers are
@@ -109,7 +114,7 @@ function everyRow(tx: AreaTx, { by, sort, finder: asked, until }: Pick<RowsAsked
   const fits = part`${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)} ${by === 'conversation' ? part`and ${inTalk(tx)}` : part``}`
   if (sort === 'at') return by === 'run' ? part`select f.run_id as id, f.run_id as key, f.at from run_facts f where ${fits}` : part`select (array_agg(f.run_id order by f.at desc, f.run_id desc))[1] as id, f.case_id as key, max(f.at) as at from run_facts f where ${fits} group by f.case_id`
   const value = part`${valueOf[sort](tx, until)}::float8`
-  const from = part`from run_facts f ${sort === 'score' ? scoresOf(tx) : part``} where ${fits}`
+  const from = part`from run_facts f ${sort === 'score' ? scoresOf(tx) : sort === 'severity' ? worstOf(tx) : part``} where ${fits}`
   if (by === 'run') return part`select f.run_id as id, f.run_id as key, f.at, ${rankOf(tx, sort, value)} as value ${from}`
   // with `offset`, PostgreSQL works out the number of each run before it brings them together, with all its helpers and not with one program for a million of them
   return part`select f.case_id as id, f.case_id as key, max(f.at) as at, ${rankOf(tx, sort, together(tx, sort, part`f.value`))} as value from (select f.case_id, f.at, ${value} as value ${from} offset '0'::bigint) f group by f.case_id`
@@ -171,12 +176,14 @@ export interface RunRowFacts {
   errors: number
   firstAt: Date
   lastAt: Date
-  numbers: Record<Exclude<RowNumber, 'runs' | 'errors' | 'cost' | 'saved' | 'score'>, number | null>
+  numbers: Record<Exclude<RowNumber, 'runs' | 'errors' | 'cost' | 'saved' | 'score' | 'severity'>, number | null>
   costUsd: Decimal
   /** Null: nobody knows it of any of them. */
   savedUsd: Decimal | null
   /** From 1 to 5. */
   score: number | null
+  /** The worst that a rule of the area has found in them. Null: nothing. */
+  severity: Severity | null
   /** Of these numbers, at least one run did not tell its own, so they are "at least". */
   untold: RowNumber[]
   packages: string[]
@@ -193,6 +200,8 @@ export interface RunRowFacts {
   people: string[]
   tags: string[]
   costCentres: string[]
+  /** With which of several connections of the area they work (TOL-2). */
+  choices: Array<{ package: string; name: string; key: string }>
   channels: string[]
   languages: string[]
   marks: { good: number; bad: number }
@@ -200,7 +209,7 @@ export interface RunRowFacts {
 }
 
 const TOLD = ['worked', 'waited', 'first_word', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'tool_calls'] as const satisfies readonly RowNumber[]
-const NUMBERS_SHOWN = [...TOLD, 'cost', 'saved', 'score'] as const satisfies readonly RowNumber[]
+const NUMBERS_SHOWN = [...TOLD, 'cost', 'saved', 'score', 'severity'] as const satisfies readonly RowNumber[]
 /** Without one of these, nobody has told it. Without another one, there was none in the run. */
 const CAN_BE_UNTOLD = ['worked', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'saved'] as const satisfies readonly RowNumber[]
 
@@ -220,11 +229,12 @@ export async function readRunRows(tx: AreaTx, { by, finder: asked, until, keys }
         array[${list(NUMBERS_SHOWN.map((name) => part`${valueOf[name](tx, until)}::numeric`))}] as v
       from keys k join run_facts f on f.area_id = ${tx.area} and ${by === 'run' ? part`f.run_id` : part`f.case_id`} = k.key
         cross join lateral (select avg(score) as score from quality_runs where area_id = f.area_id and run_id = f.run_id and state = 'judged') q
+        cross join lateral (select max(array_position(${RANK}::text[], severity)) as severity from rule_finds where area_id = f.area_id and run_id = f.run_id) w
       where ${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)} ${by === 'conversation' ? part`and ${inTalk(tx)}` : part``}
     ),
     sums as (
       select place, count(*) as runs, count(*) filter (where is_bad) as errors, min(at) as first_at, max(at) as last_at, (array_agg(run_id order by at desc, run_id desc))[1] as run_id, min(case_id) as case_id,
-        json_build_object(${list(TOLD.map((name) => part`${name}::text, ${sumOf(name)}`))}) as numbers, ${sumOf('cost')} as cost, ${sumOf('saved')} as saved, ${sumOf('score')} as score,
+        json_build_object(${list(TOLD.map((name) => part`${name}::text, ${sumOf(name)}`))}) as numbers, ${sumOf('cost')} as cost, ${sumOf('saved')} as saved, ${sumOf('score')} as score, (${RANK}::text[])[${sumOf('severity')}::int] as severity,
         array_remove(array[${list(CAN_BE_UNTOLD.map((name) => part`case when bool_or(${placeIn(name)} is null) then ${name}::text end`))}], null) as untold,
         json_agg(distinct package) as packages, json_agg(distinct jsonb_build_object('package', package, 'id', workflow)) as workflows, json_agg(distinct error) filter (where error is not null) as codes,
         json_agg(distinct cost_centre) filter (where cost_centre is not null) as centres, json_agg(distinct jsonb_build_object('kind', started_by_kind, 'id', started_by)) filter (where started_by_kind <> 'workflow') as starters
@@ -236,6 +246,8 @@ export async function readRunRows(tx: AreaTx, { by, finder: asked, until, keys }
     people as (select s.place, json_agg(distinct p.for_person) as people from seen s join starts p on p.area_id = ${tx.area} and p.run_id = s.run_id where p.for_person is not null group by s.place),
     tags as (select s.place, json_agg(distinct t.tag) as tags from seen s join run_tags t on t.area_id = ${tx.area} and t.run_id = s.run_id group by s.place),
     marks as (select s.place, count(*) filter (where m.is_good) as good, count(*) filter (where not m.is_good) as bad from seen s join run_marks m on m.area_id = ${tx.area} and m.run_id = s.run_id group by s.place),
+    chosen as (select s.place, json_agg(distinct jsonb_build_object('package', s.package, 'name', c.name, 'key', c.value ->> 'key')) as choices from seen s
+      join runs r on r.area_id = ${tx.area} and r.id = s.run_id and r.connections is not null cross join lateral jsonb_each(r.connections) c (name, value) group by s.place),
     turns as (select s.place, json_agg(distinct t.channel) filter (where t.channel is not null) as channels, json_agg(distinct t.language) filter (where t.language is not null) as languages from seen s join conversation_turns t on t.area_id = ${tx.area} and t.run_id = s.run_id group by s.place),
     given as (select s.place, count(*) as files from seen s join files g on g.area_id = ${tx.area} and g.run_id = s.run_id and g.state = 'ready' group by s.place)
     select json_build_object(
@@ -243,12 +255,12 @@ export async function readRunRows(tx: AreaTx, { by, finder: asked, until, keys }
       'runs', s.runs, 'errors', s.errors, 'firstAt', s.first_at, 'lastAt', s.last_at,
       'of', (select count(*) from run_facts f where f.case_id = s.case_id and ${mayBeSeen(tx, { ...seenUntil({}, until), ...(finder.forPerson !== undefined && { forPerson: finder.forPerson }) })}),
       'numbers', s.numbers, 'untold', s.untold,
-      'costUsd', trim_scale(s.cost)::text, 'savedUsd', trim_scale(s.saved)::text, 'score', s.score,
+      'costUsd', trim_scale(s.cost)::text, 'savedUsd', trim_scale(s.saved)::text, 'score', s.score, 'severity', s.severity,
       'packages', s.packages, 'workflows', s.workflows, 'errorCodes', coalesce(s.codes, '[]'), 'costCentres', coalesce(s.centres, '[]'), 'starters', coalesce(s.starters, '[]'),
-      'uses', coalesce(used.uses, '[]'), 'took', coalesce(took.took, '[]'), 'versions', coalesce(versions.versions, '[]'), 'people', coalesce(people.people, '[]'), 'tags', coalesce(tags.tags, '[]'),
+      'uses', coalesce(used.uses, '[]'), 'took', coalesce(took.took, '[]'), 'versions', coalesce(versions.versions, '[]'), 'people', coalesce(people.people, '[]'), 'tags', coalesce(tags.tags, '[]'), 'choices', coalesce(chosen.choices, '[]'),
       'marks', json_build_object('good', coalesce(marks.good, 0), 'bad', coalesce(marks.bad, 0)), 'channels', coalesce(turns.channels, '[]'), 'languages', coalesce(turns.languages, '[]'), 'files', coalesce(given.files, 0)
     )::text as row
-    from keys k join sums s using (place) left join used using (place) left join took using (place) left join versions using (place) left join people using (place) left join tags using (place) left join marks using (place) left join turns using (place) left join given using (place)
+    from keys k join sums s using (place) left join used using (place) left join took using (place) left join versions using (place) left join people using (place) left join tags using (place) left join chosen using (place) left join marks using (place) left join turns using (place) left join given using (place)
     order by k.place`
   return rows.map(({ row }) => {
     const { uses, took, firstAt, lastAt, ...facts } = JSON.parse(row) as Omit<RunRowFacts, 'firstAt' | 'lastAt' | 'agents' | 'tools' | 'models'> & { uses: Array<{ package: string; use: string }>; took: RunRowFacts['tools']; firstAt: string; lastAt: string }

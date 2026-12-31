@@ -1,9 +1,13 @@
 /** The agent of a workbench waits for a yes, such as for a pull request (TOL-5): what would happen, and the decision, for whoever may take it, right beside its work. */
 import { useId, useState } from 'react'
+import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
 import { deedOf } from '../../inbox/own-question.ts'
+import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import { Decide } from '../../inbox/pages/Decide.tsx'
 import { ChangeOf } from '../../inbox/pages/OnChange.tsx'
 import type { InboxPlace } from '../../inbox/pages/parts.tsx'
+import { useReadFirst } from '../../inbox/read-first.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -29,6 +33,7 @@ export function AsksOnBench({ area, me, approval, times, refresh, hold }: AsksOn
   const known = useAnswer('approvals.get', { params: { area: area.id, approval } }, { every: EVERY_MS })
   const view = known.data
   const [isHeld, setHeld] = useState(false)
+  const first = useReadFirst(view)
   const way = <Link to={areaPath(area.id, 'inbox', approval)} className="font-medium underline underline-offset-2">{t('workbenches.asks.look')}</Link>
   // whoever watches the work may have nothing to do with the question
   if (!view || view.values !== 'shown') return <Notice title={t('workbenches.asks.action')}><p>{t('workbenches.asks.action.more')}</p>{view && <p className="mt-2">{way}</p>}</Notice>
@@ -47,9 +52,10 @@ export function AsksOnBench({ area, me, approval, times, refresh, hold }: AsksOn
   return (
     <section aria-labelledby={id} className="space-y-3 rounded-xl border bg-paper p-4 text-label" data-asks={approval}>
       <h3 id={id} className="text-label-lg font-semibold break-words">{t('workbenches.asks.deed', { deed: deedOf(texts, view) })}</h3>
-      {view.push && <ChangeOf area={area.id} view={{ id: view.id, push: view.push }} times={times} />}
-      {/* what everybody will read is decided where it can be read */}
-      {view.shows === null && (view.you.may || isHeld) && <Decide place={{ area, me, search: '', goOn }} view={view} at={known.at} refresh={known.refresh} times={times} card={{ holds, over }} />}
+      {view.push && <ChangeOf area={area.id} view={{ id: view.id, push: view.push }} times={times} onRead={first.onChange} />}
+      {/* what everybody will read, such as the text of a pull request, is decided where it can be read */}
+      {view.shows && <OpenPage<ComesOfItProps> page={COMES_OF_IT} area={area.id} view={view} times={times} onShown={first.onText} />}
+      {(isHeld || (view.you.may && first.isRead)) && <Decide place={{ area, me, search: '', goOn }} view={view} at={known.at} refresh={known.refresh} times={times} card={{ holds, over }} />}
       <p>{way}</p>
     </section>
   )

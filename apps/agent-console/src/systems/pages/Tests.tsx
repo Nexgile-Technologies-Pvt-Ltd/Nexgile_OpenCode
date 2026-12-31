@@ -38,7 +38,7 @@ function One({ connection, area, app: { id: app, name: system }, isAdministrator
         <h2 id={`test-${name}`} className="min-w-0 text-label-lg font-semibold break-words">
           {name}
         </h2>
-        <StatePill state={stateOf(connection)} />
+        <StatePill state={stateOf(connection)} isFree={way === 'none'} />
         <Checked at={connection.checkedAt} timeZone={timeZone} />
       </div>
       {way === 'person' ? (

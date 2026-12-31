@@ -3,7 +3,7 @@
  * services an area may use, as the settings say it, and the part that goes on with what people delete together, also after this program or another one was stopped in the middle.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { deleteOnward, ENTRY_KINDS, MEMORY_SERVICE_NAMES, type MemoryPeople, type MemoryRules, type PersonLink, SERVICE_WITHIN_MS, USUAL_OWNERS } from '@nexgile/agent-runtime/agent-memory'
+import { deleteOnward, ENTRY_KINDS, FADING, type HealthRules, IMPORTANCE, type KindRule, MEMORY_SERVICE_NAMES, type MemoryPeople, type MemoryRules, NO_KIND_RULE, type PersonLink, SERVICE_WITHIN_MS, USUAL_HEALTH, USUAL_KINDS, USUAL_OWNERS } from '@nexgile/agent-runtime/agent-memory'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { FieldNameSchema } from '@nexgile/agent-spec/schema'
@@ -26,6 +26,9 @@ const Links = z.unknown().transform((given, ctx): PersonLink[] => {
   })
 })
 
+/** Whoever has none of them does not see the page Memory (`READERS` of its routes). */
+const MEMORY_ROLES = ['operator', 'auditor'] as const
+const MOST_OWN_KINDS = 20
 const DAY_MS = 24 * 60 * 60 * 1000
 /** So long an entry of a program is kept when nothing else is said. */
 const PROGRAM_DAYS = 365
@@ -44,21 +47,82 @@ const Fields = z.unknown().transform((given, ctx): string[] => {
 })
 const KindName = z.string().trim().regex(/^\p{L}[\p{L}\p{N} _-]{0,39}$/u, 'needs letters, numbers, spaces, "_" and "-", at most 40, and begins with a letter')
 
+const isUsualKind = (kind: string): boolean => (ENTRY_KINDS as readonly string[]).includes(kind)
+const Names = (what: string, name: z.ZodType<string>) => z.array(name).min(1, `names nobody, so nobody would have such an entry. Leave "${what}" out when everybody may`).max(100).transform((names) => [...new Set(names)]).nullish().transform((v) => v ?? null)
+const AgentName = z.string().regex(/^[a-z0-9][\w-]*(\/[A-Za-z0-9][\w-]*)?$/, 'is not a package, such as offers, or an agent of one, such as offers/writer')
+const Importance = z.enum(IMPORTANCE, { error: `is none of ${IMPORTANCE.join(', ')}` })
+const Fades = z.enum(FADING, { error: `is none of ${FADING.join(', ')}` })
+/** What the area says about one kind of entries. */
+const Kind = z
+  .strictObject({
+    words: z.array(z.string().trim().min(2).max(60).regex(/[\p{L}\p{N}]/u, 'has no letter and no number')).max(50).nullish().transform((v): string[] => [...new Set(v)]),
+    importance: Importance.nullish().transform((v) => v ?? null),
+    fades: Fades.nullish().transform((v) => v ?? null),
+    agents: Names('agents', AgentName),
+    programs: Names('programs', z.string().trim().min(1).max(200)),
+    roles: Names('roles', z.enum(MEMORY_ROLES, { error: `is not one of the roles that see the memory: ${MEMORY_ROLES.join(', ')}` })),
+  })
+  .nullish()
+  .transform((v): KindRule => v ?? NO_KIND_RULE)
+/** Its own kinds as a list, or every kind with what the area says about it, its own ones among them. */
+const Kinds = z.unknown().transform((given, ctx): Pick<MemoryRules, 'kinds' | 'ofKind'> => {
+  if (given === undefined || given === null) return { kinds: [], ofKind: {} }
+  const isList = Array.isArray(given)
+  const problem = (path: Array<string | number>, message: string): void => void ctx.addIssue({ code: 'custom', path, message })
+  if (typeof given !== 'object') {
+    problem([], 'needs a list of kinds, or each kind with what holds for it')
+    return z.NEVER
+  }
+  const [names, ofKind]: [string[], Record<string, KindRule>] = [[], {}]
+  for (const [at, [key, rule]] of (isList ? given.map((name: unknown): [unknown, unknown] => [name, null]) : Object.entries(given)).entries()) {
+    const path = isList ? [at] : [String(key)]
+    const name = KindName.safeParse(key)
+    if (!name.success) problem(path, name.error.issues[0]!.message)
+    else if (isList && isUsualKind(name.data)) problem(path, 'is a kind that each area has already')
+    else {
+      if (!isUsualKind(name.data)) names.push(name.data)
+      const said = Kind.safeParse(rule)
+      if (!said.success) for (const issue of said.error.issues) problem([...path, ...issue.path.map((part) => (typeof part === 'number' ? part : String(part)))], issue.message)
+      else if (!isDeepStrictEqual(said.data, NO_KIND_RULE)) ofKind[name.data] = said.data
+    }
+  }
+  const kinds = [...new Set(names)]
+  if (kinds.length > MOST_OWN_KINDS) problem([], `names more than ${MOST_OWN_KINDS} kinds of its own`)
+  return { kinds, ofKind }
+})
+
+const HealthSaid = z.strictObject({
+  at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'is no time of day, such as "02:00"').nullish().transform((v) => v ?? USUAL_HEALTH.at),
+  days: z.int().min(1).max(3_650).nullish().transform((v) => v ?? USUAL_HEALTH.days),
+  usd: z.number().min(0).max(1_000).nullish().transform((v) => v ?? USUAL_HEALTH.usd),
+})
+/** `false`: nobody looks for what is wrong. */
+const Health = z.unknown().transform((given, ctx): HealthRules | null => {
+  if (given === false) return null
+  const said = HealthSaid.nullish().safeParse(given)
+  if (said.success) return said.data ?? USUAL_HEALTH
+  for (const issue of said.error.issues) ctx.issues.push({ ...issue, input: given } as (typeof ctx.issues)[number])
+  return z.NEVER
+})
+
 export interface MemoryOfArea extends MemoryRules {
   /** Which memory services of other companies its administrators may connect, by their names. Null: each one that the Runtime knows. Empty: none, and what agents remember stays in this network. */
   services: string[] | null
   /** So long a step waits for such a service, in seconds. Then it goes on with what the database of the Runtime has. */
   waitSeconds: number
+  /** When the Runtime looks every night for what is wrong in the memory, and what that may cost. Null: it does not. */
+  health: HealthRules | null
 }
-const USUAL: MemoryOfArea = { people: {}, owners: USUAL_OWNERS, kinds: [], programs: { ask: false, longestMs: PROGRAM_DAYS * DAY_MS }, services: null, waitSeconds: SERVICE_WITHIN_MS / 1000 }
+const USUAL: MemoryOfArea = { people: {}, owners: USUAL_OWNERS, ...USUAL_KINDS, programs: { ask: false, longestMs: PROGRAM_DAYS * DAY_MS }, services: null, waitSeconds: SERVICE_WITHIN_MS / 1000, health: USUAL_HEALTH }
 
 /** The settings say nothing of their own there. */
-export const isUsualFor = (name: 'owners' | 'programs', memory: MemoryOfArea): boolean => isDeepStrictEqual(memory[name], USUAL[name])
+export const isUsualFor = (name: 'owners' | 'programs' | 'kinds' | 'usualKinds' | 'ofKind' | 'weight' | 'health', memory: MemoryOfArea): boolean => isDeepStrictEqual(memory[name], USUAL[name])
 
 /** `memory` of an area. */
 export const memorySchema = z
   .strictObject({
     services: z.array(z.enum(MEMORY_SERVICE_NAMES, { error: `is none of the memory services that the Runtime knows: ${MEMORY_SERVICE_NAMES.join(', ')}` })).nullish().transform((v): string[] | null => (v ? [...new Set(v)] : null)),
+    health: Health.prefault(null),
     waitSeconds: z.number().min(0.2).max(30).nullish().transform((v) => v ?? USUAL.waitSeconds),
     people: z
       .record(FieldNameSchema, Links)
@@ -73,19 +137,23 @@ export const memorySchema = z
       })
       .nullish()
       .transform((v): MemoryRules['owners'] => ({ ...USUAL_OWNERS, ...v })),
-    kinds: z
-      .array(KindName)
-      .max(20, 'names more than 20 kinds')
-      .superRefine((kinds, ctx) => {
-        for (const [at, kind] of kinds.entries()) if ((ENTRY_KINDS as readonly string[]).includes(kind)) ctx.addIssue({ code: 'custom', path: [at], message: 'is a kind that each area has already' })
-      })
+    kinds: Kinds.prefault(null),
+    usualKinds: z.array(z.enum(ENTRY_KINDS, { error: `is none of the usual kinds: ${ENTRY_KINDS.join(', ')}` })).nullish().transform((v): string[] | null => (v ? ENTRY_KINDS.filter((kind) => v.includes(kind)) : null)),
+    weight: z
+      .strictObject({ importance: Importance.nullish().transform((v) => v ?? 'usual'), fades: Fades.nullish().transform((v) => v ?? 'never'), readingKeeps: z.boolean().nullish().transform((v) => v ?? false) })
       .nullish()
-      .transform((v): string[] => [...new Set(v)]),
+      .transform((v): MemoryRules['weight'] => v ?? USUAL.weight),
     programs: z
       .strictObject({ ask: z.boolean().nullish().transform((v) => v ?? false), days: z.int().min(1).max(3_650).nullish().transform((v) => v ?? PROGRAM_DAYS) })
       .nullish()
       .transform((v): MemoryRules['programs'] => (v ? { ask: v.ask, longestMs: v.days * DAY_MS } : USUAL.programs)),
   })
+  .superRefine(({ kinds: { kinds, ofKind }, usualKinds }, ctx) => {
+    const left = usualKinds === null ? [] : Object.keys(ofKind).filter((kind) => isUsualKind(kind) && !usualKinds.includes(kind))
+    for (const kind of left) ctx.addIssue({ code: 'custom', path: ['kinds', kind], message: 'is not among the "usualKinds" of this area' })
+    if (usualKinds?.length === 0 && kinds.length === 0) ctx.addIssue({ code: 'custom', path: ['usualKinds'], message: 'leaves no kind at all. Name one, or a kind of your own under "kinds"' })
+  })
+  .transform(({ kinds, ...rest }): MemoryOfArea => ({ ...rest, ...kinds }))
   .nullish()
   .transform((v): MemoryOfArea => v ?? USUAL)
 

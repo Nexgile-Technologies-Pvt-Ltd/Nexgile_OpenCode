@@ -217,7 +217,7 @@ test('who reads only, another organisation, and the page as it was with the swit
   }
   expect((await meetingOf(shop, file)).points.flatMap((p) => p.questions).map((q) => q.state)).toEqual(['open', 'open'])
 
-  await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const { page: own } = team.owner
   await own.setViewportSize(DESK)
   await openShown(own, team, address, panelOf(own))

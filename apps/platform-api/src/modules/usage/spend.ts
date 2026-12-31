@@ -1,14 +1,15 @@
 /**
  * What the work of an organisation costs (CTL-1, docs/cloud/budgets.md): one entry for each use of a model, whoever pays it, and sums of a quarter of an hour
- * for the organisation and for each person (migration 0604). Every place that records use of a model goes through `ai-use.ts`, which writes here too.
+ * for the organisation, for each person and for each group (migrations 0621, 0722). Every place that records use of a model goes through `ai-use.ts`, which writes here too.
  *
  * Only for an organisation whose switch `cloud.person_budgets` is on. When it is turned on, what `usage_events` knows of the two months before is copied once,
  * so that a budget for this month counts the whole month.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { SpendWork } from '@nexgile/platform-client'
+import { OWN_USE_DAYS_KEPT, type SpendWork } from '@nexgile/platform-client'
 import { quarterOf } from './local-days.ts'
 import { ROLLUP_SLOTS } from './record.ts'
+import { keepName, placeOf, placesOfAll, readGroupBudgets } from './spend-groups.ts'
 
 export interface SpendInput {
   /** Unique in the organisation: the same use reported twice counts once. */
@@ -31,11 +32,17 @@ export interface SpendInput {
 /** The subject of `spend_buckets`: the organisation is ''. */
 export const ORG_SUBJECT = ''
 export const personSubject = (userId: string): string => `user:${userId}`
+export const groupSubject = (groupId: string): string => `group:${groupId}`
 /** The model of an entry for what a workspace used and never reported. */
 export const UNREPORTED = '(not reported)'
 export const gapKey = (purseId: string): string => `purse:${purseId}`
+/** How long the rows of `spend_entries` are kept (`usage.retention`). */
+export const ENTRY_DAYS = OWN_USE_DAYS_KEPT
 /** How far back the use from before the switch is copied: a month that goes on, and the one before it. */
 export const HISTORY_DAYS = 62
+
+/** A turn is not longer than this: more is a clock that was set, or somebody's hand. */
+const LONGEST_TURN_MS = 86_400_000
 
 /** One organisation's spending at a time: whoever decides, or changes what was decided on, holds this until its transaction ends. */
 export async function lockSpend(tx: OrgTx): Promise<void> {
@@ -45,19 +52,20 @@ export async function lockSpend(tx: OrgTx): Promise<void> {
 interface Change {
   at: Date
   userId: string | null
+  groupId: string | null
   work: SpendWork
   /** Less than 0 when use that was counted as never reported came after all. */
   microusd: number
 }
 
-/** Many people write the organisation's sum at once, and each takes one of its slots; a person has one. A gap and what ends it use slot 0. */
+/** Many people write the sums of the organisation and of a group at once, and each takes one of the slots; a person has one. A gap and what ends it use slot 0. */
 async function addToBuckets(tx: OrgTx, changes: readonly Change[], slot = Math.floor(Math.random() * ROLLUP_SLOTS)): Promise<void> {
   const rows = changes
     .filter((c) => c.microusd !== 0)
     .flatMap((c) => {
       const at = quarterOf(c.at)
       const row = { at, work: c.work, microusd: c.microusd }
-      return [{ ...row, subject: ORG_SUBJECT, slot }, ...(c.userId ? [{ ...row, subject: personSubject(c.userId), slot: 0 }] : [])]
+      return [{ ...row, subject: ORG_SUBJECT, slot }, ...(c.userId ? [{ ...row, subject: personSubject(c.userId), slot: 0 }] : []), ...(c.groupId ? [{ ...row, subject: groupSubject(c.groupId), slot }] : [])]
     })
     // Always in this order: two that write the same rows then wait for each other, and never both
     .sort((a, b) => a.at.getTime() - b.at.getTime() || (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0) || a.microusd - b.microusd)
@@ -68,17 +76,47 @@ async function addToBuckets(tx: OrgTx, changes: readonly Change[], slot = Math.f
   }
 }
 
+/** So long a list of repositories is kept. */
+const REPOSITORIES_MAX = 1000
+/** The names of the repositories that a workspace has now, in the order of the alphabet: a thread's machine (MCH-1) works on those of its workspace. */
+async function repositoriesOf(tx: OrgTx, workspaceId: string | null): Promise<string | null> {
+  if (!workspaceId) return null
+  const [row] = await tx.named('spend.repositories')<{ names: string | null }>`
+    select string_agg(r.full_name, ', ' order by lower(r.full_name)) as names
+    from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = coalesce(w.thread_of, w.id) join repositories r on r.org_id = w.org_id and r.id = wr.repository_id
+    where w.org_id = ${tx.orgId} and w.id = ${workspaceId}`
+  return row?.names?.slice(0, REPOSITORIES_MAX) ?? null
+}
+
+/** The group that somebody's use is recorded for now. */
+async function groupNow(tx: OrgTx, userId: string | null): Promise<string | null> {
+  if (userId === null) return null
+  const { counts } = await placeOf(tx, userId, await readGroupBudgets(tx))
+  if (counts) await keepName(tx, counts)
+  return counts?.id ?? null
+}
+
 /** Adds one use. False: it was there already. */
 export async function recordSpend(tx: OrgTx, input: SpendInput): Promise<boolean> {
+  const [purse] = input.purseId ? await tx.named('spend.purse_group')<{ groupId: string | null }>`select group_id::text as "groupId" from spend_purses where org_id = ${tx.orgId} and id = ${input.purseId}` : []
+  const groupId = purse ? purse.groupId : await groupNow(tx, input.userId)
   const added = await tx.named('spend.entry')`
-    insert into spend_entries (org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id)
-    values (${tx.orgId}, ${input.key}, ${input.at}, ${input.userId}::uuid, ${input.workspaceId}::uuid, ${input.sessionId ?? null}, ${input.threadId ?? null}, ${input.work},
-      ${input.model.slice(0, 200) || 'unknown'}, ${input.connectionKind}, ${input.microusd}, ${input.priced}, ${input.purseId ?? null}::uuid)
+    insert into spend_entries (org_id, key, at, user_id, group_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, repositories)
+    values (${tx.orgId}, ${input.key}, ${input.at}, ${input.userId}::uuid, ${groupId}::uuid, ${input.workspaceId}::uuid, ${input.sessionId ?? null}, ${input.threadId ?? null}, ${input.work},
+      ${input.model.slice(0, 200) || 'unknown'}, ${input.connectionKind}, ${input.microusd}, ${input.priced}, ${input.purseId ?? null}::uuid, ${await repositoriesOf(tx, input.workspaceId)})
     on conflict (org_id, key) do nothing returning key`
   if (added.length === 0) return false
   const back = input.purseId ? await countInPurse(tx, input.purseId, input.microusd) : null
-  await addToBuckets(tx, [...(back ? [back] : []), input], back ? 0 : undefined)
+  await addToBuckets(tx, [...(back ? [back] : []), { ...input, groupId }], back ? 0 : undefined)
   return true
+}
+
+/** How long an agent worked in a turn that ended (CTL-12). It costs nothing: what the turn cost came with the use of its model. */
+export async function recordTurn(tx: OrgTx, turn: { key: string; at: Date; userId: string | null; workspaceId: string; sessionId: string; threadId: string | null; work: SpendWork; model: string | null; ms: number }): Promise<void> {
+  await tx.named('spend.turn')`
+    insert into spend_entries (org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, work_ms)
+    values (${tx.orgId}, ${turn.key}, ${turn.at}, ${turn.userId}::uuid, ${turn.workspaceId}, ${turn.sessionId}, ${turn.threadId}, ${turn.work}, ${turn.model?.slice(0, 200) || 'unknown'}, 'byok', 0, ${Math.min(turn.ms, LONGEST_TURN_MS)})
+    on conflict (org_id, key) do nothing`
 }
 
 /** What came as use from a purse: the runner holds that much less. What was counted as never reported is reported after all: what to take away again. */
@@ -88,19 +126,21 @@ async function countInPurse(tx: OrgTx, purseId: string, microusd: number): Promi
   if (!purse || purse.gap === 0 || microusd === 0) return null
   const back = Math.min(purse.gap, microusd)
   await tx.named('spend.purse_gap_less')`update spend_purses set gap_microusd = gap_microusd - ${back} where org_id = ${tx.orgId} and id = ${purseId}`
-  const [entry] = await tx.named('spend.gap_less')<{ at: Date; userId: string | null; work: SpendWork }>`
-    update spend_entries set microusd = microusd - ${back} where org_id = ${tx.orgId} and key = ${gapKey(purseId)} returning at, user_id::text as "userId", work`
+  const [entry] = await tx.named('spend.gap_less')<Omit<Change, 'microusd'>>`
+    update spend_entries set microusd = microusd - ${back} where org_id = ${tx.orgId} and key = ${gapKey(purseId)} returning at, user_id::text as "userId", group_id::text as "groupId", work`
   return entry ? { ...entry, microusd: -back } : null
 }
 
-/** What a workspace said it used and never reported counts as spent, for the person and the kind of work of its purse. */
-export async function recordGap(tx: OrgTx, purse: { id: string; workspaceId: string | null; userId: string | null; work: SpendWork; at: Date }, microusd: number): Promise<void> {
+/** What a workspace said it used and never reported counts as spent, for the person, the group and the kind of work of its purse. */
+export async function recordGap(tx: OrgTx, purse: { id: string; workspaceId: string | null; userId: string | null; groupId: string | null; work: SpendWork; at: Date }, microusd: number): Promise<void> {
   await tx.named('spend.purse_gap')`update spend_purses set gap_microusd = gap_microusd + ${microusd} where org_id = ${tx.orgId} and id = ${purse.id}`
-  const [entry] = await tx.named('spend.gap')<{ at: Date }>`
-    insert into spend_entries (org_id, key, at, user_id, workspace_id, work, model, connection_kind, microusd, priced, purse_id)
-    values (${tx.orgId}, ${gapKey(purse.id)}, ${purse.at}, ${purse.userId}::uuid, ${purse.workspaceId}::uuid, ${purse.work}, ${UNREPORTED}, 'byok', ${microusd}, true, ${purse.id})
-    on conflict (org_id, key) do update set microusd = spend_entries.microusd + excluded.microusd returning at`
-  await addToBuckets(tx, [{ at: entry!.at, userId: purse.userId, work: purse.work, microusd }], 0)
+  // A purse that is settled a second time adds to the entry of the first, for the person and the group that this one names
+  const [entry] = await tx.named('spend.gap')<Omit<Change, 'microusd'>>`
+    insert into spend_entries (org_id, key, at, user_id, group_id, workspace_id, work, model, connection_kind, microusd, priced, purse_id, repositories)
+    values (${tx.orgId}, ${gapKey(purse.id)}, ${purse.at}, ${purse.userId}::uuid, ${purse.groupId}::uuid, ${purse.workspaceId}::uuid, ${purse.work}, ${UNREPORTED}, 'byok', ${microusd}, true, ${purse.id},
+      ${await repositoriesOf(tx, purse.workspaceId)})
+    on conflict (org_id, key) do update set microusd = spend_entries.microusd + excluded.microusd returning at, user_id::text as "userId", group_id::text as "groupId", work`
+  await addToBuckets(tx, [{ ...entry!, microusd }], 0)
 }
 
 export interface SumAsked {
@@ -153,7 +193,7 @@ export async function ensureHistory(tx: OrgTx, now: Date): Promise<boolean> {
     with copied as (
       insert into spend_entries (org_id, key, at, user_id, workspace_id, work, model, connection_kind, microusd)
       select e.org_id, regexp_replace(e.idempotency_key, ':ai\\.cost_estimate_microusd$', ''), e.occurred_at, m.user_id, e.workspace_id,
-        case w.kind when 'specs_agent' then 'specs' when 'studio_agent' then 'studio' when 'review_agent' then 'review' else 'other' end,
+        case w.kind when 'specs_agent' then 'specs' when 'studio_agent' then 'studio' when 'review_agent' then 'review' when 'search_agent' then 'scan' else 'other' end,
         left(coalesce(nullif(e.dimensions->>'model', ''), 'unknown'), 200), case when e.dimensions->>'connectionKind' = 'platform' then 'platform' else 'byok' end, e.quantity
       from usage_events e
       left join workspaces w on w.org_id = e.org_id and w.id = e.workspace_id
@@ -167,6 +207,36 @@ export async function ensureHistory(tx: OrgTx, now: Date): Promise<boolean> {
       select 'user:' || user_id, to_timestamp(floor(extract(epoch from at) / 900) * 900), work, sum(microusd) from copied where user_id is not null group by 1, 2, 3
     )
     insert into spend_buckets (org_id, subject, at, work, slot, microusd) select ${tx.orgId}, subject, at, work, 0, microusd from sums
+    on conflict (org_id, subject, at, work, slot) do update set microusd = spend_buckets.microusd + excluded.microusd`
+  return false
+}
+
+/**
+ * Gives the use of this month and the one before it to the group that each person counts in now, once for an organisation: what was used before groups were
+ * recorded, so that a budget for a group counts the whole month and the report of the month before has them too. True: an earlier transaction did it.
+ */
+export async function ensureGroups(tx: OrgTx, now: Date): Promise<boolean> {
+  const [known] = await tx.named('spend.groups_known')<{ done: boolean }>`select groups_at is not null as done from spend_orgs where org_id = ${tx.orgId}`
+  if (known?.done) return true
+  await lockSpend(tx)
+  const mine = await tx.named('spend.groups_mark')`
+    insert into spend_orgs (org_id, groups_at) values (${tx.orgId}, ${now})
+    on conflict (org_id) do update set groups_at = excluded.groups_at where spend_orgs.groups_at is null returning org_id`
+  if (mine.length === 0) return false
+  const places = await placesOfAll(tx, await readGroupBudgets(tx))
+  const rows = [...places].flatMap(([userId, { counts }]) => (counts ? [{ userId, groupId: counts.id }] : []))
+  if (rows.length === 0) return false
+  for (const group of new Map([...places.values()].flatMap(({ counts }) => (counts ? [[counts.id, counts] as const] : []))).values()) await keepName(tx, group)
+  const since = new Date(now.getTime() - HISTORY_DAYS * 86_400_000)
+  await tx.named('spend.groups_history')`
+    with people as (select * from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as p("userId" uuid, "groupId" uuid)),
+      purses as (update spend_purses s set group_id = p."groupId" from people p where s.org_id = ${tx.orgId} and s.user_id = p."userId" and s.group_id is null and s.settled_at is null),
+      given as (
+        update spend_entries e set group_id = p."groupId" from people p where e.org_id = ${tx.orgId} and e.user_id = p."userId" and e.group_id is null and e.at >= ${since}
+        returning e.group_id, e.at, e.work, e.microusd
+      )
+    insert into spend_buckets (org_id, subject, at, work, slot, microusd)
+    select ${tx.orgId}, 'group:' || group_id, to_timestamp(floor(extract(epoch from at) / 900) * 900), work, 0, sum(microusd) from given where microusd > 0 group by 2, 3, 4
     on conflict (org_id, subject, at, work, slot) do update set microusd = spend_buckets.microusd + excluded.microusd`
   return false
 }

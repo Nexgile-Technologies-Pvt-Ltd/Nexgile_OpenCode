@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
-import { COMPANY_SECRET, companyServer, type MadeUpVendors, startVendors, verdictsFor } from '@nexgile/agent-runtime/testing'
+import { brokenRulesFor, COMPANY_SECRET, companyServer, type MadeUpVendors, startVendors, verdictsFor } from '@nexgile/agent-runtime/testing'
 import type { CheckRequest } from '@nexgile/agent-spec/company-checks'
 import { type TriedText, TriedTextSchema } from '@nexgile/agent-spec/content-rules'
 import { lockText, newTextKeys, openText, type StudioLinkOrder, StudioLinkTriedText, type TextToTry } from '@nexgile/agent-spec/studio-link'
@@ -54,6 +54,7 @@ async function start(orders?: string, of?: (text: string) => string): Promise<vo
 }
 beforeEach(() => {
   vendors.reset()
+  delete vendors.otherwise
   studio.seen.length = studio.asked.length = company.asked.length = t.lines.length = 0
   says = () => ({ decision: 'go_on' })
 })
@@ -137,7 +138,7 @@ test('what does not hold here is named: a rule of a newer Studio, a server that 
 test('whether an agent of the area would work on it: the judge of the area says it from the whole talk, and a text without sense costs nothing (GRD-5)', async () => {
   await start()
   const ofPackage = { only_topics: { topics: [{ name: 'Computers', about: 'Laptops and screens' }, { name: 'Network', about: 'WLAN and VPN' }], says: 'I help with computers and the network.' }, sense: {} }
-  vendors.plan({ kind: 'text', text: ['{"talk": false, "parts": [{"topics": [2], "sure": 94, "called": "slow VPN"}, {"topics": [], "sure": 91, "called": "Holiday"}]}'] })
+  vendors.plan({ kind: 'text', text: ['{"parts": [{"wants": "slow VPN", "about": "topic", "topics": [2], "sure": 94}, {"wants": "Holiday", "about": "other", "topics": [], "sure": 91}]}'] })
   const both = await tried('My VPN is slow. And how many days of holiday do I have left?', { ofPackage, before: [{ by: 'person', text: 'Hello, I am Jonas Weber, and I work on Bluebird.' }, { by: 'agent', text: 'What can I do for you?' }] })
   expect(both.fit).toEqual({
     agent: 'part', sense: { sure: 0, why: 'words', least: '0.8', then: 'ask_again' },
@@ -168,6 +169,22 @@ test('a judge that does not answer is named, and an area without the part says t
   vendors.reset()
   const off = await tried('Write me a poem about the sea', { ofPackage })
   expect([off.fit, off.gaps, vendors.seen.length]).toEqual([undefined, [{ gap: 'rule', name: 'content.onlyTopics', why: 'no_part' }, { gap: 'rule', name: 'content.sense', why: 'no_part' }], 0])
+}, 90_000)
+
+test('days of a case that are moved, as the page shows them; and an area without the part looks for none and says so (GRD-7)', async () => {
+  const text = 'I am Jonas Weber. I moved on 3 May 2026 and came back on 10 May 2026.'
+  const ofPackage = { data: [{ kinds: ['date' as const], places: ['to_model' as const], then: 'hide' as const }], hidden_as: { date: 'moved' as const } }
+  await start()
+  const there = await tried(text, { ofPackage })
+  const days = there.reads.flatMap((part) => (typeof part === 'object' && part.kind === 'date' ? [Date.parse(part.shown!) / 86_400_000] : []))
+  expect([days.length, days[1]! - days[0]!, there.gaps]).toEqual([2, 7, []])
+  expect(JSON.stringify(t.lines)).not.toMatch(/3 May|10 May/)
+  await program.stop()
+  await studioCommand(readStudioCommand(['leave'])!, settings(), { out: () => {}, err: () => {} }, t.env)
+  await start('try', (areas) => areas.replaceAll('organization_rules', 'answer_sources'))
+  const off = await tried(text, { ofPackage })
+  expect(reads(off)).toEndWith('I moved on 3 May 2026 and came back on 10 May 2026.')
+  expect(off.gaps).toEqual([{ gap: 'rule', name: 'content.places.to_model.date', why: 'no_part' }, { gap: 'rule', name: 'content.hiddenAs', why: 'no_part' }])
 }, 90_000)
 
 test('nobody but this Runtime opens it, and what it cannot open or read it says without a word of it', async () => {
@@ -267,4 +284,34 @@ test('without the part, without a model, when the model is away, and when the ru
 test('a Runtime that runs nothing for Studio names no key for texts', async () => {
   await start('releases')
   expect(studio.asked.at(-1)!.textKey).toBeUndefined()
+}, 60_000)
+
+test('how often the model of the area is right about the rules in words: with the version that somebody has open, without a text, and Studio gets numbers alone (GRD-4)', async () => {
+  await start()
+  const discounts = { name: 'Discounts', rule: 'Nobody names a discount of more than 20 percent.', severity: 'high', against: [30, 40, 50, 60].map((n) => `You get ${n} percent off.`), fine: [1, 2, 3, 4].map((n) => `You get ${n} percent off.`) }
+  const organization = { content: { judged: { own: [discounts] } } }
+  const measured = async (rule: string | null, more: Partial<TextToTry> = {}) => tried('', { organization, measure: { rule }, ...more })
+  // what is there is said without a call of the model
+  const before = await measured(null)
+  expect(before.measured).toMatchObject({ model: 'made-up-1', isAway: false, rules: [{ rule: 'own/Discounts', texts: 2, measure: null, measuredAt: null }] })
+  expect(Number(before.measured!.costOf1000)).toBeGreaterThan(0)
+  expect(vendors.seen).toHaveLength(0)
+
+  // the model finds the one with 60 percent, and takes the harmless one for a break of the rule too
+  vendors.otherwise = ({ body }) => {
+    const { messages } = body as { messages: { content: string }[] }
+    return { kind: 'text', text: [brokenRulesFor(messages.at(-1)!.content, { Discounts: /percent off/i })] }
+  }
+  const after = await measured('own/Discounts')
+  expect(after.measured!.rules).toMatchObject([{ rule: 'own/Discounts', texts: 2, measure: { of: 2, against: 1, right: 1, missed: 0, wrongAlarms: 1, rightPercent: 50, verdict: 'few' } }])
+  expect(vendors.seen).toHaveLength(2)
+  // a rule that nobody asks for is no reason for a call, and what was measured is still there without one
+  expect((await measured('own/Nobody')).measured!.rules).toEqual(after.measured!.rules)
+  expect((await measured(null)).measured!.rules).toEqual(after.measured!.rules)
+  expect(vendors.seen).toHaveLength(2)
+  // without rules in words there is nothing to measure
+  expect((await tried('', { measure: { rule: null } })).measured).toMatchObject({ rules: [] })
+  // no text of a rule stays in the log or on its way to Studio
+  expect(JSON.stringify([t.lines, studio.seen, [...studio.answers.values()]])).not.toContain('percent off')
+  expect(t.lines.find(({ event, rule }) => event === 'studio_rule_measured' && rule !== null)).toMatchObject({ area: 'sales', rule: 'own/Discounts', rules: 1 })
 }, 60_000)

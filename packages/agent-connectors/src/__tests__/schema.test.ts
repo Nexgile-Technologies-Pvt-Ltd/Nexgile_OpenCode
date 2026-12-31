@@ -17,6 +17,14 @@ test('the example is taken as it is', () => {
   expect(said(() => {})).toBe('taken')
 })
 
+/** A system that tells everybody the same. */
+function asNobody(app: any): void {
+  app.sign_in = { none: true }
+  app.rights = {}
+  delete app.account.name
+  for (const [id, action] of Object.entries<any>(app.actions)) if (action.changes) delete app.actions[id]; else action.right = []
+  delete app.starts
+}
 function withCertificate(app: Record<string, any>, as: 'client' | 'grant'): Record<string, any> {
   app.sign_in.certificate = { token_url: 'https://todoist.com/oauth/token', as, algorithm: 'RS256' }
   return app.sign_in.certificate
@@ -44,6 +52,12 @@ function withProgram(a: Record<string, any>, extra: Record<string, string>): voi
 }
 function withCompany(a: Record<string, any>): void {
   a.settings = { company: { title: { en: 'x', de: 'x' }, example: '1', optional: true } }
+}
+/** Its hooks lie at an address that not everybody has, and take a signature in the place of the key. */
+function signsAtHooks(a: Record<string, any>): void {
+  a.settings = { hooks: { title: { en: 'x', de: 'x' }, example: 'hooks.example.com', optional: true } }
+  a.addresses.hooks = 'https://${settings.hooks}'
+  a.sign_in.key.as = { header: 'X-Key', signs: { at: ['hooks'], title: { en: 'Words for signing', de: 'Wörter zum Unterschreiben' } } }
 }
 function withLook(a: Record<string, any>): void {
   Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } })
@@ -147,10 +161,27 @@ const REFUSED: Array<[string, Change, string]> = [
   ['more for the token of a program from what a call has', (a) => { withProgram(a, { of: '${input.id}' }) }, 'sign_in.program.extra: Only ${settings.…} can stand here.'],
   ['a key behind "?" at an address that is not there', (a) => { a.sign_in.key.as = { header: 'X-Key', in_address: { name: 'key', at: ['maps'] } } }, '"addresses" has no "maps".'],
   ['a key behind "?" at nobody\'s address', (a) => { a.sign_in.key.as = { header: 'X-Key', in_address: { name: 'key', at: [] } } }, 'sign_in.key.as'],
+  ['a key that asks about itself at no path', (a) => { a.sign_in.key.as = { header: 'X-Key', asks_itself: 'keys' } }, 'sign_in.key.as'],
+  ['a smaller key with a right that is not there', (a) => { a.sign_in.key.first = { title: { en: 'x', de: 'x' }, rights: ['fly'] } }, 'sign_in.key.first.rights: "rights" does not say what "fly" is.'],
+  ['a smaller key that opens nothing', (a) => { a.rights.other = { title: { en: 'x', de: 'x' } }; a.sign_in.key.first = { title: { en: 'x', de: 'x' }, rights: ['other'] } }, 'sign_in.key.first.rights: A smaller key opens some of the actions, and not all of them.'],
+  ['a smaller key that opens everything', (a) => { a.sign_in.key.first = { title: { en: 'x', de: 'x' }, rights: Object.keys(a.rights) } }, 'A smaller key opens some of the actions, and not all of them.'],
+  ['an address that is signed for and is not there', (a) => { signsAtHooks(a); a.sign_in.key.as.signs.at = ['maps'] }, '"addresses" has no "maps".'],
+  ['a signature in the place of the key where all the actions are', (a) => { signsAtHooks(a); a.sign_in.key.as.signs.at = ['api'] }, 'The address "api" takes the key itself.'],
+  ['a signature for a place of files', (a) => { signsAtHooks(a); a.stores = ['hooks'] }, 'The place for files "hooks" takes no sign-in.'],
+  ['a setting that can be missing, in an address with the key', (a) => { signsAtHooks(a); delete a.sign_in.key.as.signs }, 'The setting "hooks" can be missing'],
   ['an empty list that is left out, of nobody knows which list', (a) => { a.actions['read-task'].answer.no_list = 'empty' }, 'actions.read-task.answer.no_list: Say in "list" where the list stands when there is one.'],
   ['words of a refusal behind it and beside it', (a) => { a.actions['read-task'].answer.says_no = { at: 'status', yes: 'OK', words: 'text', beside: 'message' } }, 'Say once where the words stand'],
   ['no address "api"', (a) => { a.addresses = { other: 'https://a.example.com' } }, 'One address has the name "api".'],
   ['no way to sign in', (a) => { a.sign_in = {} }, 'Say how somebody signs in'],
+  ['nobody who signs in, beside a key', (a) => { asNobody(a); a.sign_in.key = structuredClone((good as any).sign_in.key) }, 'sign_in.none: Nobody signs in, so there is no other way beside it.'],
+  ['nobody who signs in, who has a name', (a) => { asNobody(a); a.account.name = 'content' }, 'account.name: Nobody signs in, so there is no account that has a name.'],
+  ['nobody who signs in, who has rights', (a) => { asNobody(a); a.rights = structuredClone((good as any).rights) }, 'rights: Nobody signs in, so nobody has a right.'],
+  ['nobody who signs in, who changes something', (a) => { asNobody(a); a.actions['make-task'] = structuredClone((good as any).actions['make-task']) }, 'actions.make-task.changes: Nobody signs in, so nobody could say who has changed something.'],
+  ['an account without a name where somebody signs in', (a) => { delete a.account.name }, 'account.name: Say where the answer has it.'],
+  ['calls that count together at an address that is not there', (a) => { a.pace = { together: [{ at: ['files'], every: '3s' }] } }, 'pace.together.0.at: "addresses" has no "files".'],
+  ['calls that count together twice', (a) => { a.pace = { together: [{ at: ['api'], every: '3s' }, { at: ['api'], per_hour: 10 }] } }, 'pace.together.1.at: "api" is counted once more above.'],
+  ['calls that count together without a limit, and with two', (a) => { a.pace = { together: [{ at: ['api'] }] } }, 'Say either "every" or "per_hour".'],
+  ['calls that count together with two limits', (a) => { a.pace = { together: [{ at: ['api'], every: '3s', per_hour: 10 }] } }, 'Say either "every" or "per_hour".'],
   ['a right that nobody explains', (a) => { a.actions['make-task'].right = 'task:add' }, '"rights" does not say what "task:add" is.'],
   ['a right within itself', (a) => { a.rights['data:read'].includes = ['data:read'] }, 'There is no other right "data:read".'],
   ['a change that does not say how it is undone', (a) => { delete a.actions['make-task'].undo }, 'Name the action that takes it back, or write null.'],
@@ -256,7 +287,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
-  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, or beside a key or a program when there is another way to sign in.'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, in an address that "signs" names, or beside a key or a program when there is another way to sign in.'],
   ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
@@ -293,6 +324,8 @@ const REFUSED: Array<[string, Change, string]> = [
   ['mailboxes beside a service account', (a) => { withServiceAccount(withMailboxes(a)) }, 'A service account has a list of its own.'],
   ['a right for a field that is not there', (a) => { a.actions['read-task'].right_with = { place: 'data:read' } }, 'The input has no field "place".'],
   ['a right for a field that nobody describes', (a) => { withMailboxes(a).actions['read-task'].right_with.mailbox = 'nothing' }, 'actions.read-task.right_with.mailbox'],
+  ['a right that is good to have and that nobody describes', (a) => { Object.assign(a.actions['read-task'], { right_too: 'nothing' }) }, '"rights" does not say what "nothing" is.'],
+  ['a right that is good to have for a request, which cannot do without', (a) => { Object.assign(a.actions['read-task'], { right_too: 'data:delete' }) }, 'Only a function can do without it.'],
   ['a name for a program where none signs in', (a) => { a.rights['data:read'].of_program = 'x' }, 'No program signs in here'],
   ['a program that is itself where none signs in', (a) => { a.account.of_program = 'itself' }, 'No program signs in here.'],
   ['a certificate for an account that nobody describes', (a) => { withCertificate(a, 'grant') }, 'so say with "account" what it is called'],
@@ -395,6 +428,9 @@ const TAKEN: Array<[string, Change]> = [
   ['a key with a setting beside it', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'x' } }; a.sign_in.key.as = { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } }],
   ['a program that says for which company it asks, beside a key that does without', (a) => { withProgram(a, { kind: 'company', of: '${settings.company}' }); withCompany(a) }],
   ['a key that one address of the system takes behind "?" only', (a) => { a.addresses.old = 'https://old.example.com'; a.sign_in.key.as = { header: 'X-Key', in_address: { name: 'key', at: ['old'] } } }],
+  ['an address that takes a signature with other words, and that not everybody fills in', signsAtHooks],
+  ['nobody who signs in', asNobody],
+  ['calls that count together, whoever makes them', (a) => { a.pace = { at_once: 1, together: [{ at: ['api'], every: '3s' }] } }],
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['a key that is a part of the address, and the bot of a channel, which never gets what only a person can have', (a) => { a.sign_in.key.as = { path: '/bot' }; a.sign_in.channel = true; a.rights['data:read'].of_program = null }],
   ['headings over the actions, and the day on which one came', (a) => { inParts(a); a.actions['delete-task'].added = '2026-12-30' }],

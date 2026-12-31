@@ -14,13 +14,13 @@ export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
 /** The second area of the settings of most tests (sound-settings.ts). */
 const AS_WRITTEN = 'sales'
 
-/** What is off also in the mode "all on": parts in every area, or by area. `as-written`: the test is about the switches themselves, and has them as its settings say. */
+/** What is off also in the mode "all on": parts in every area that is not `sales`, or by area. `as-written`: the test is about the switches themselves, and has them as its settings say. */
 export type Off = 'as-written' | readonly AreaFeature[] | Readonly<Record<string, readonly AreaFeature[] | 'as-written'>>
 
 const isByArea = (off: Off): off is Extract<Off, Readonly<Record<string, unknown>>> => typeof off === 'object' && !Array.isArray(off)
 const offIn = (off: Off, area: string): readonly AreaFeature[] | 'as-written' => {
-  const own = isByArea(off) ? off[area] : off
-  return own ?? (area === AS_WRITTEN ? 'as-written' : [])
+  if (isByArea(off)) return off[area] ?? (area === AS_WRITTEN ? 'as-written' : [])
+  return area === AS_WRITTEN ? 'as-written' : off
 }
 
 /** The parts of an area in this mode. What stands on a part that is off is off with it. */

@@ -7,14 +7,23 @@ import type { GitHubClient } from '../modules/git/github/client.ts'
 import type { InstallationTokenService } from '../modules/git/github/tokens.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../modules/runners/index.ts'
+import type { GitHostClient } from '../specs/repo-sync/git-host.ts'
+import type { AzureDevOpsHostClient } from '../specs/repo-sync/azure-host-client.ts'
+import type { BitbucketHostClient } from '../specs/repo-sync/bitbucket-host-client.ts'
+import type { GitLabHostClient } from '../specs/repo-sync/gitlab-host-client.ts'
+import { azureHost, bitbucketHost, gitlabHost, hostOn, repoSyncHost, type RepositoryPlace } from '../specs/repo-sync/hosts.ts'
+import { requestsHost, type RequestsPlace } from '../pull-requests/hosts/index.ts'
+import type { RequestsToRead } from '../specs/repo-sync/request-to-read.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 
 export const REVIEW_FLAG = 'cloud.auto_review' as const
+/** PRQ-9: small pull requests are approved by a rule of the organisation. */
+export const APPROVE_FLAG = 'cloud.auto_approve' as const
 
 /** What a review may take. Tests make the times shorter. */
 export interface ReviewLimits {
-  /** US dollars for all questions of one review. */
+  /** US dollars for all reviews of one pull request, where the repository has no limit of its own. */
   maxCostUsd: number
   /** One question to an agent. */
   timeoutMs: number
@@ -53,7 +62,11 @@ export interface ReviewMetrics {
   seconds: Pick<Histogram, 'observe'>
   /** `pull_request_review_findings_total{severity}`: shown ones; `dropped` for those that the second look did not confirm. */
   findings: Pick<Counter, 'inc'>
+  /** PRQ-9: `pull_request_approvals_total{end,why}`. */
+  approvals?: Pick<Counter, 'inc'>
 }
+
+type ConnectedPlace = Pick<RepositoryPlace, 'installationId' | 'gitRepositoryId'>
 
 export interface ReviewEnv {
   db: Db
@@ -62,6 +75,8 @@ export interface ReviewEnv {
   now(): number
   /** The switch, for the organisation. */
   enabled(orgId: string): boolean
+  /** PRQ-9: that switch and `cloud.auto_approve`, for the organisation. */
+  approves(orgId: string): boolean
   github: {
     client: GitHubClient
     /** Null when the App is not configured: nothing is reviewed. */
@@ -70,6 +85,20 @@ export interface ReviewEnv {
     /** The address of its pages. */
     webUrl: string
   }
+  /** PRQ-3: the hosts that are reached with the credential of a connection. */
+  connected: {
+    gitlab(orgId: string, place: ConnectedPlace): GitLabHostClient
+    azure(orgId: string, place: ConnectedPlace): AzureDevOpsHostClient
+    bitbucket(orgId: string, place: ConnectedPlace): BitbucketHostClient
+  }
+  /** PRQ-2: the files of a repository on its host, for the rules of a team; `write` only for a pull request that a person asks for. */
+  files: {
+    read(orgId: string, repository: RepositoryPlace): GitHostClient
+    write(orgId: string, repository: RepositoryPlace): GitHostClient
+    isHostOn(orgId: string, provider: string): boolean
+  }
+  /** PRQ-9: a pull request with its checks, reviewers and files, as the page of pull requests reads it. */
+  requests(orgId: string, repository: RequestsPlace): RequestsToRead
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createReviewWorkspace' | 'retireReviewWorkspaces' | 'retireUnusedReviewWorkspaces'> & Partial<Pick<RunnerServices, 'line'>>
   /** The code graph of the review's workspace; null: a review goes without it. */
@@ -89,6 +118,7 @@ export function reviewEnv(deps: AppDeps): ReviewEnv {
     audit: deps.auditSink,
     now: deps.now,
     enabled: (orgId) => deps.flags.isEnabled(REVIEW_FLAG, { orgId }),
+    approves: (orgId) => deps.flags.isEnabled(REVIEW_FLAG, { orgId }) && deps.flags.isEnabled(APPROVE_FLAG, { orgId }),
     github: {
       client: deps.git.client,
       tokens: deps.git.tokens,
@@ -102,12 +132,15 @@ export function reviewEnv(deps: AppDeps): ReviewEnv {
           })),
       webUrl: deps.git.github.webUrl,
     },
+    connected: { gitlab: gitlabHost(deps), azure: azureHost(deps), bitbucket: bitbucketHost(deps) },
+    files: { read: repoSyncHost(deps, 'repository_read'), write: repoSyncHost(deps, 'spec_export'), isHostOn: hostOn(deps) },
+    requests: requestsHost(deps),
     runnerCalls: deps.runnerCalls,
     runners: deps.runners,
     codeIndex: { ...codeIndexEnvOf(deps), call: callCodeIndex },
     orgDailyCostUsd: deps.config.specsAgent.orgDailyCostUsd,
     publicUrl: deps.config.publicUrl,
     limits: REVIEW_LIMITS,
-    metrics: { reviews: deps.metrics.pullRequestReviews, seconds: deps.metrics.pullRequestReviewSeconds, findings: deps.metrics.pullRequestReviewFindings },
+    metrics: { reviews: deps.metrics.pullRequestReviews, seconds: deps.metrics.pullRequestReviewSeconds, findings: deps.metrics.pullRequestReviewFindings, approvals: deps.metrics.pullRequestApprovals },
   }
 }

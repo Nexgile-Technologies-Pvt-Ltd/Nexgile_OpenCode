@@ -19,7 +19,7 @@ export function fakePushService(origin: () => string) {
     /** null: none of its addresses. */
     async answer(request: SourceRequest): Promise<SourceAnswer | null> {
       const { method, headers, url } = request
-      const answer = push().answer(new Request(url, { method, headers, ...(method === 'POST' && { body: Buffer.from(request.body) }) }))
+      const answer = push().answer(new Request(url.href, { method, headers, ...(method === 'POST' && { body: Buffer.from(request.body) }) }))
       if (!answer) return null
       const { status, headers: sent } = await answer
       return { status, headers: Object.fromEntries(sent) }

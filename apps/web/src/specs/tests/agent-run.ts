@@ -199,6 +199,7 @@ const END_KEYS: Readonly<Record<string, string>> = {
   running_limit: 'specs.tests.agent.end.runningLimit',
   runner_time_limit: 'specs.tests.agent.end.runnerTimeLimit',
   plan_limit: 'specs.tests.agent.end.planLimit',
+  budget_ended: 'specs.tests.agent.end.budgetEnded',
   lost: 'specs.tests.agent.end.lost',
   production_environment: 'specs.tests.agent.end.production',
   turn_failed: 'specs.tests.agent.end.turnFailed',

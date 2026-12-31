@@ -6,7 +6,8 @@
  * - A line has points from 0 to 100, what being wrong about it costs (it happens often, money, law, safety), and one sentence why.
  *   The points mean the same in every answer, so that a hundred lines and the next hundred can stand in one list.
  * - The words of a line come from code, handbooks and tickets of others: they are data, wrapped as every Specs prompt wraps them.
- * - The agent orders. It decides nothing, and no line goes away because of it.
+ * - Two lines can ask the same: two pages about one thing, or a page and the tree. The agent names the other line, and the report has the question once.
+ * - The agent orders. It decides nothing, and no line goes away because of it: those that ask the same stand together, and a person takes them apart.
  */
 import { answerJson } from './answer-json.ts';
 import { escapeUntrustedData } from './untrusted.ts';
@@ -27,6 +28,9 @@ export const REPORT_ORDER_LIMITS = {
   titleChars: 300,
   sideChars: 400,
   sides: 4,
+  /** Lines of earlier answers that a line can ask the same as, and characters of each. */
+  before: 300,
+  beforeChars: 160,
   /** Points of a line that nothing speaks for. */
   max: 100,
 } as const;
@@ -47,6 +51,15 @@ export interface LineWeight {
   costs: ReportCost[];
   /** Null: nobody said why. */
   reason: string | null;
+}
+
+/** Another line that asks the same, by its place: among those of this answer, or among those of earlier ones. */
+export interface SameLine {
+  of: 'lines' | 'before';
+  at: number;
+}
+export interface OrderedLine extends LineWeight {
+  same: SameLine | null;
 }
 
 /** Where a line stands before anybody weighed it: two that contradict each other before one that stands on paper only, and that before a page that is there twice. */
@@ -111,7 +124,8 @@ function lineText(line: LineToWeigh, i: number): string {
 }
 
 /** `language`: the English name of the language that the project is written in. */
-export function buildReportOrderPrompt({ product, lines, language }: { product: string; lines: readonly LineToWeigh[]; language: string }): string {
+export function buildReportOrderPrompt({ product, lines, before = [], language }: { product: string; lines: readonly LineToWeigh[]; /** Lines that earlier answers weighed, for `same`. */ before?: readonly Pick<LineToWeigh, 'title' | 'about'>[]; language: string }): string {
+  const known = before.slice(0, L.before);
   return `${[
     '# Specs agent job: weigh what a person has to decide',
     '',
@@ -129,6 +143,7 @@ export function buildReportOrderPrompt({ product, lines, language }: { product: 
     '  - 0 to 14: only words differ, or the same is written two times.',
     '- `costs`: what makes it costly, any of "often" (it happens many times a day or to most people), "money", "law", "safety"; an empty list when it is none of these.',
     `- \`why\`: one short sentence in ${language}, at most 20 words, in plain words, that says what happens when it stays wrong. Say what happens to whom, not that it is important. Use only what the line says, and invent no number and no law by name. When a person is named in the line, write their role instead of their name.`,
+    `- \`same\`: only when another line asks the very same, so that one answer of one person settles both: the number of that line${known.length > 0 ? ' (or "b" and its number for one of <untrusted_lines_before>)' : ''}. Of two or more of them, all name the same one, and that one names none. Two lines about the same subject are not the same when they need two answers: "how long is a basket kept" and "how many pieces may be in it" are two. When you are not sure, leave it out.`,
     '',
     'Weigh what the line is about, not how loud its words are. A small word in a contract can cost more than a page that is there twice.',
     '',
@@ -139,18 +154,28 @@ export function buildReportOrderPrompt({ product, lines, language }: { product: 
     `<untrusted_lines product="${shown(product, 200).replaceAll('"', "'")}">`,
     ...lines.map(lineText),
     '</untrusted_lines>',
+    ...(known.length > 0 ? ['', '<untrusted_lines_before>', ...known.map((l, i) => `b${i + 1}. ${shown(l.title, L.beforeChars)}${l.about ? ` (about: ${shown(l.about, 100)})` : ''}`), '</untrusted_lines_before>'] : []),
     '',
     '## Answer',
     '',
     'One fenced JSON block with one entry for each line, and nothing after it:',
     '```json',
-    '{"lines": [{"line": 1, "points": 72, "costs": ["money"], "why": "<one sentence>"}]}',
+    '{"lines": [{"line": 1, "points": 72, "costs": ["money"], "why": "<one sentence>"}, {"line": 2, "points": 70, "costs": ["money"], "why": "<one sentence>", "same": 1}]}',
     '```',
   ].join('\n')}\n`;
 }
 
+/** `7` or `"7"`: a line of this answer; `"b7"`: one of an earlier answer. Never the line itself. */
+function sameLine(same: unknown, line: number, count: number, before: number): SameLine | null {
+  const found = /^(b?)(\d{1,5})$/i.exec(typeof same === 'number' || typeof same === 'string' ? String(same).trim() : '');
+  if (!found) return null;
+  const [of, at] = [found[1] ? ('before' as const) : ('lines' as const), Number(found[2]) - 1];
+  if (at < 0 || at >= (of === 'before' ? before : count) || (of === 'lines' && at === line)) return null;
+  return { of, at };
+}
+
 /** What the agent said of each line, by its place in the list; lines that it left out are not there. Null: the answer has no such list. */
-export function parseReportOrder(text: string, count: number): Map<number, LineWeight> | null {
+export function parseReportOrder(text: string, count: number, before = 0): Map<number, OrderedLine> | null {
   for (const json of answerJson(text, 'lines')) {
     let value: unknown;
     try {
@@ -161,9 +186,9 @@ export function parseReportOrder(text: string, count: number): Map<number, LineW
     }
     const lines = (value as { lines?: unknown } | null)?.lines;
     if (!Array.isArray(lines)) continue;
-    const out = new Map<number, LineWeight>();
+    const out = new Map<number, OrderedLine>();
     for (const entry of lines) {
-      const { line, points, costs, why } = (entry ?? {}) as Record<string, unknown>;
+      const { line, points, costs, why, same } = (entry ?? {}) as Record<string, unknown>;
       if (typeof line !== 'number' || !Number.isInteger(line) || line < 1 || line > count || out.has(line - 1)) continue;
       const reason = typeof why === 'string' ? cut(oneLine(why), L.reasonChars) : '';
       if (typeof points !== 'number' || !Number.isFinite(points) || reason === '') continue;
@@ -171,6 +196,7 @@ export function parseReportOrder(text: string, count: number): Map<number, LineW
         score: Math.min(L.max, Math.max(0, points)),
         costs: Array.isArray(costs) ? REPORT_COSTS.filter((c) => costs.includes(c)) : [],
         reason,
+        same: sameLine(same, line - 1, count, Math.min(before, L.before)),
       });
     }
     return out;

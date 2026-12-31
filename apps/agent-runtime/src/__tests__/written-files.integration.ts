@@ -7,12 +7,13 @@ import { join } from 'node:path'
 import { serveOffice } from '@nexgile/agent-runtime/documents'
 import type { OwnProcess } from '@nexgile/agent-runtime/own-process'
 import { exportCase } from '@nexgile/agent-runtime/record'
+import { getRun } from '@nexgile/agent-runtime/store'
 import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
-import { began, handedIn, handIn, runWith, writeIn } from './handed-in.ts'
+import { began, draftIn, handedIn, handIn, runWith, writeIn } from './handed-in.ts'
 import { askApproval } from './inbox-things.ts'
 import { createInstallation, quietSignInService, type TestInstallation, withFeatures } from './test-program.ts'
 
@@ -63,7 +64,7 @@ describe('the pages of a file of Word', () => {
     const { id } = await writeIn(program, run, '# Claim')
     expect((await listed(run)).find((file) => file.id === id)).toMatchObject({ hasPictures: true, written: { version: 1, newer: null, madeFrom: null, holds: null, standsIn: false } })
     const all = await Promise.all([get(olga, `/files/${id}/pages`), get(anna, `/files/${id}/pages`), picture(olga, id, 2)])
-    expect(all.slice(0, 2).map((one) => (one as { body: unknown }).body)).toEqual(Array(2).fill({ pages: [], count: 2, papers: [], isAway: false }))
+    expect(all.slice(0, 2).map((one) => (one as { body: unknown }).body)).toEqual(Array(2).fill({ pages: [], count: 2, papers: [], isAway: false, reading: null }))
     const shown = all[2] as Response
     expect([shown.status, shown.headers.get('content-type'), shown.headers.get('cache-control')]).toEqual([200, 'image/webp', 'no-store'])
     expect(printed).toHaveLength(1)
@@ -90,7 +91,7 @@ describe('the pages of a file of Word', () => {
     expect((await get(olga, `/files/${file.id}/pages`)).body.count).toBe(2)
     answer = () => ({ ok: true, said: JSON.stringify({ ok: false, why: 'broken' }) })
     const broken = await writeIn(program, run, 'Another text', { name: 'Broken' })
-    expect((await get(olga, `/files/${broken.id}/pages`)).body).toEqual({ pages: [], count: null, papers: [], isAway: false })
+    expect((await get(olga, `/files/${broken.id}/pages`)).body).toEqual({ pages: [], count: null, papers: [], isAway: false, reading: null })
     const answered = await picture(olga, broken.id)
     expect(said({ status: answered.status, body: await answered.json() })).toEqual([404, 'no_picture'])
     // it is not tried again with each look
@@ -191,6 +192,73 @@ describe('who may see it', () => {
       expect((await get(outside, `/files/${second.id}${path}`)).status).toBe(404)
     }
     expect(printed).toEqual([])
+  })
+})
+
+describe('a page of HTML and a file for a program', () => {
+  const PAGE = `<!DOCTYPE html><html lang="de"><head><title>Höhe &amp; Weite</title><style>h1{color:#123456}</style></head><body><h1>{{name}}</h1><a href="https://shop.example/a">Shop</a><img src="{{front}}" alt="From the front"><img src="https://pictures.example/b.png" alt="Elsewhere"><script>top.location='https://evil.example'</script></body></html>`
+  const template = (html = {}) => ({ way: 'template' as const, kind: 'html' as const, words: PAGE, name: 'Shoe', html })
+  const shape = { type: 'object', properties: { month: { type: 'string', format: 'date' }, articles: { type: 'array', items: { type: 'object', properties: { sku: { type: 'string' }, total: { type: 'string', format: 'decimal' } }, required: ['sku', 'total'] } } }, required: ['month', 'articles'] } as const
+  const json = (how = {}) => ({ way: 'value' as const, as: 'json' as const, shape: shape as never, how })
+  const shown = (caller: TestCaller, file: string, headers = {}) => fetch(`${program.url}${AREA}/files/${file}/shown`, { headers: { ...caller.headers, ...headers } })
+
+  test('the page is shown closed: without its scripts and its links, also when the package lets them stand in the file, and nobody else gets it', async () => {
+    const front = await runWith(program, await handIn(program, 'front.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAAAAADhZOFXAAAADklEQVR42mM4AQUMlDEACLEyAbXAq2UAAAAASUVORK5CYII=', 'base64')))
+    const { id } = await writeIn(program, front.run, '', { as: 'html', name: 'Shoe', template: 'shoe.html', source: template({ scripts: true, picturesFrom: ['pictures.example'] }), data: { name: '</script><b>x</b>', front: front.file } })
+    const file = await (await fetch(`${program.url}${AREA}/files/${id}/content`, { headers: olga.headers })).text()
+    expect([file.includes('<script>'), file.includes('https://pictures.example/b.png')]).toEqual([true, true])
+    const answer = await shown(olga, id)
+    expect([answer.status, answer.headers.get('content-type'), answer.headers.get('cross-origin-resource-policy'), answer.headers.get('content-disposition')]).toEqual([200, 'text/html; charset=utf-8', 'same-origin', null])
+    expect(answer.headers.get('content-security-policy')).toMatch(/^sandbox; default-src 'none';.*img-src data:;.*script-src 'none';.*frame-ancestors 'self'$/)
+    const html = await answer.text()
+    expect(html).toContain('&lt;/script&gt;&lt;b&gt;x&lt;/b&gt;')
+    expect(html).toContain('src="data:image/png;base64,')
+    expect(html).not.toMatch(/<script|https:\/\/|href/)
+    // whoever opens the address by itself saves it
+    expect((await shown(olga, id, { 'sec-fetch-dest': 'document' })).headers.get('content-disposition')).toStartWith('attachment; filename="Shoe.html"')
+    const { status, body } = await get(anna, `/files/${id}/text`)
+    expect([status, body]).toEqual([200, { kind: 'html', isWhole: true, misfits: null, page: { title: 'Höhe & Weite', language: 'de', outside: 1 }, text: expect.stringContaining('src="data:image/png;base64,…"') }])
+    for (const path of [`/files/${id}/text`, `/files/${id}/shown`]) expect((await get(lena, path)).status).toBe(404)
+  })
+
+  test('JSON is there as it is written, a long one with its beginning, and a program without lines is compared field by field', async () => {
+    const run = await aRun()
+    const value = (total: string) => ({ month: '2026-12-01', articles: [{ sku: 'S-1', total }, { sku: 'S-2', total: '9007199254740993.10' }] })
+    const one = await writeIn(program, run, '', { as: 'json', name: 'Turnover', source: json({ layout: 'compact', amounts: 'number' }), data: value('1.00') })
+    const two = await writeIn(program, run, '', { as: 'json', name: 'Turnover', source: json({ layout: 'compact', amounts: 'number' }), data: value('2.00') })
+    expect((await get(olga, `/files/${two.id}/text`)).body).toEqual({ kind: 'json', isWhole: true, page: null, misfits: null, text: '{"month":"2026-12-01","articles":[{"sku":"S-1","total":2.00},{"sku":"S-2","total":9007199254740993.10}]}\n' })
+    expect((await get(olga, `/files/${two.id}/compare?with=${one.id}`)).body).toMatchObject({ changes: 1, isWhole: true, parts: expect.arrayContaining([{ kind: 'changed', before: ['      "total": 1.00'], after: ['      "total": 2.00'], leftOut: 0 }]) })
+    const long = await writeIn(program, run, '', { as: 'jsonl', name: 'Long', source: { ...json(), as: 'jsonl', shape: { type: 'array', items: shape.properties.articles.items } as never }, data: Array.from({ length: 30_000 }, (_, at) => ({ sku: `S-${at}`, total: '1.00' })) })
+    const { body } = await get(olga, `/files/${long.id}/text`)
+    expect([body.kind, body.isWhole, body.text.length > 400_000, body.text.length <= 500_000, body.text.endsWith('}\n')]).toEqual(['jsonl', false, true, true, true])
+    expect((await listed(run)).find((file) => file.id === long.id).written.holds).toEqual([{ what: 'rows', count: 30_000 }])
+  })
+
+  test('what did not fit is told with each place, only to whoever may open it, and nobody saves it as a file', async () => {
+    const run = await aRun()
+    const { file, misfits } = await draftIn(program, run, { name: 'Turnover', source: json(), data: { month: 'December', articles: [{ sku: 'S-1', total: '1.00' }, { sku: 'S-2' }] } })
+    expect(misfits).toBe(2)
+    expect((await get(olga, `/files/${file}/text`)).body).toEqual({ kind: 'json', isWhole: true, page: null, text: expect.stringContaining('"month": "December"'), misfits: [{ place: 'month', message: expect.any(String) }, { place: 'articles[1].total', message: expect.any(String) }] })
+    expect((await get(olga, `/files/${file}`)).body).toMatchObject({ state: 'refused', problem: { code: 'does_not_fit' }, written: null, madeBy: { step: 'write', agent: null } })
+    expect(said(await get(olga, `/files/${file}/content`))).toEqual([409, 'file_not_ready'])
+    expect((await listed(run)).find((one) => one.id === file)).toMatchObject({ name: 'Turnover.json', state: 'refused' })
+    for (const path of ['', '/text', '/shown', '/content']) expect((await get(lena, `/files/${file}${path}`)).status).toBe(404)
+    // the copy of a case says that it is a draft
+    const { store, settings } = program.runtime
+    const { caseId } = (await program.runtime.store.inArea('finance', (tx) => getRun(tx, run), 'test'))!
+    const lines: string[] = []
+    const kept = new Map<string, string>()
+    await exportCase({ store, keys: settings.encryptionKeys }, { areaId: 'finance', caseId }, (line) => void lines.push(line), async ({ id, name }, bytes) => (kept.set(id, new TextDecoder().decode(bytes)), name))
+    expect(lines.map((line) => JSON.parse(line)).find((line) => line.id === file)).toMatchObject({ kind: 'file', draft: true, why: 'does_not_fit', name: 'Turnover.json' })
+    expect(kept.get(file)).toContain('articles[1].total')
+  })
+
+  test('an XML file is a text, and a file of Word is neither a page nor a text for a program', async () => {
+    const run = await aRun()
+    const feed = await writeIn(program, run, '', { as: 'xml', name: 'Feed', template: 'feed.xml', source: { way: 'template', kind: 'xml', words: '<?xml version="1.0" encoding="UTF-8"?>\n<Product><Name>{{name}}</Name></Product>\n', name: 'Feed' }, data: { name: 'A & <B>' } })
+    expect((await get(olga, `/files/${feed.id}/text`)).body).toMatchObject({ kind: 'xml', text: expect.stringContaining('<Name>A &amp; &lt;B&gt;</Name>') })
+    const letter = await writeIn(program, run, '# Claim')
+    expect([said(await get(olga, `/files/${letter.id}/text`)), said(await get(olga, `/files/${letter.id}/shown`)), said(await get(olga, `/files/${feed.id}/shown`))]).toEqual([[404, 'no_text'], [404, 'no_page'], [404, 'no_page']])
   })
 })
 

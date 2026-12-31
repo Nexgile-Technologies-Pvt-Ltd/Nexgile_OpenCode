@@ -595,7 +595,9 @@ test('the key, and the secret key, open no other route of the service', async ()
         asked++
         await res.body?.cancel()
         // 401; a body of another kind than JSON is refused before that; the way back of a sign-in elsewhere tells the browser that it is signed out
-        const signedOut = res.status === 303 && new URL(res.headers.get('location')!, BASE).searchParams.get('result') === 'signed_out'
+        // (whoever comes back from a chat program is sent to the start page, which asks for the sign-in)
+        const to = res.status === 303 ? new URL(res.headers.get('location')!, BASE) : null
+        const signedOut = to?.searchParams.get('result') === 'signed_out' || (route.id === 'chatPrograms.installed' && to?.href === new URL('/', BASE).href)
         if (res.status !== 401 && res.status !== 415 && !signedOut) opened.push(`${route.method} ${route.path} ${res.status} ${res.headers.get('location') ?? ''}`)
       }
     }

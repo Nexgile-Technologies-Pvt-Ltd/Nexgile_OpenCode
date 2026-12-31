@@ -11,7 +11,7 @@ import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nex
 import { lookAt } from '@nexgile/agent-spec/files'
 import { groupsOfStep, isOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, STEP_KINDS, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
-import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
+import { STUDIO_MAP_FILE_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { written } from '@nexgile/agent-spec/signs'
 import { nameOfStep, pictureOf, type PictureStep } from '@nexgile/agent-picture'
@@ -27,9 +27,10 @@ import { EmptyState } from '../EmptyState'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
 import { useNotThere } from '../canvas/linked-place'
-import { TalkInstead, talkingIn } from '../canvas/TalkInstead'
+import { UseItLink } from '../programs/UseItLink'
+import { MOST_OPENED, TalkInstead, talkingIn } from '../canvas/TalkInstead'
 import type { Pulling } from '../canvas/pull'
-import { Aside, WorkflowCanvas, type CanvasEditing, type CanvasHandle } from '../canvas/WorkflowCanvas'
+import { Aside, BAR_LINK, WorkflowCanvas, type CanvasEditing, type CanvasHandle } from '../canvas/WorkflowCanvas'
 import { FOCUS, SaidHere } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
@@ -89,10 +90,18 @@ interface Question {
   after(): void
 }
 
-/** The page of a project that people talk with has a button for so many of its agents. All of them are among its parts. */
-const MOST_OPENED = 3
+/** With this in its address, the same page shows the proposal of a model and not the forms (`../pick-model`). */
+const LEAVES_WITH = ['model']
 
-export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
+
+interface EditWorkflowsProps extends ProjectViewProps {
+  client?: StudioClient
+  keeper?: DraftKeeper
+  /** The person comes back from a page about what the open form is about, so the focus goes into the form. */
+  beginsInForm?: boolean
+}
+
+export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper, beginsInForm = false }: EditWorkflowsProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
@@ -141,7 +150,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const canvas = useRef<CanvasHandle>(null)
   const heading = useRef<HTMLHeadingElement | null>(null)
   /** What gets the focus as soon as it is drawn. */
-  const wanted = useRef<{ heading: true } | { step: string } | null>(null)
+  const wanted = useRef<{ heading: true } | { step: string } | null>(beginsInForm && wantedThing !== null ? { heading: true } : null)
   useEffect(() => {
     const next = wanted.current
     if (next === null) return
@@ -382,7 +391,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   const isStuck = now.code.changes.size > 0 && (isLocked || now.isWaiting || now.secrets.length > 0 || !now.isSaving)
   const [leave, setLeave] = useState<{ go(): void; signsOut: boolean } | null>(null)
-  useEffect(() => (isStuck ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut })) : undefined), [isStuck])
+  useEffect(() => (isStuck ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut }), LEAVES_WITH) : undefined), [isStuck])
 
   // --- The page --------------------------------------------------------------------------------------------------------------------------
 
@@ -408,7 +417,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     onGone: (title) => pulled.current.onGone(title),
   }), [isLocked, picture, context, files, workflow])
   const mapHrefOf = ({ part, id }: Thing) => {
-    const kind = STUDIO_MAP_KINDS.find((one) => `${one}s` === part)
+    const kind = STUDIO_MAP_FILE_KINDS.find((one) => `${one}s` === part)
     return kind ? studioProjectPath(org.slug, project.id, 'map', { entry: `${kind}/${id}` }) : null
   }
   const onNew: OnNew = (part, use, forWhat) => setMaking({ part, use, forWhat, problem: null })
@@ -480,7 +489,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     <InCode hrefOf={hrefOfLine}>
       {shown
         ? (
-            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} others={otherTitles} editing={canvasEditing} notes={notesOf?.canvas} {...(marks && { marks })}>
+            <WorkflowCanvas links={<UseItLink projectId={project.id} kind="workflow" id={shown.id} className={BAR_LINK} />} ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} others={otherTitles} editing={canvasEditing} notes={notesOf?.canvas} {...(marks && { marks })}>
               {workflows.length > 1 && (
                 <div className="flex min-w-0 items-center gap-2">
                   <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>
@@ -497,7 +506,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
               {notes}
               <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
                 {talking.length > 0 ? (
-                  <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null}>
+                  <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null} projectId={project.id}>
                     {talking.slice(0, MOST_OPENED).map(({ id, title }) => <SecondaryButton key={id} onClick={() => openThing({ part: 'agents', id })} data-talk-open={id}>{t('studio.canvas.talk.open', { name: written(title) })}</SecondaryButton>)}
                     <SecondaryButton onClick={() => setMaking({ part: 'workflows', problem: null })} disabled={isLocked} data-first-workflow="">{t('studio.edit.firstWorkflow')}</SecondaryButton>
                   </TalkInstead>

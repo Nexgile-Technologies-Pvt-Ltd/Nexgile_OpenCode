@@ -1,0 +1,79 @@
+/**
+ * PRQ-6: one request of a workspace's Git that the platform passes on to the Git server of a repository: how the server is reached,
+ * and the organisation's own access to it, for what is not done as a person (fetches, and the files of Git LFS).
+ */
+import type { AppDeps } from '../../../http/deps.ts'
+import { checkTarget, SafeFetchError } from '../../../http/safe-fetch.ts'
+import { azureRunnerTokens } from '../azure-devops/runner-token.ts'
+import { rulesOf } from '../connections.ts'
+import { GitTokenUnavailableError } from '../token-credentials.ts'
+import { credentialOf, tokenOf } from '../token-store.ts'
+import { basic } from './host-git.ts'
+import { HostAway } from './hosts.ts'
+import { hostName, PersonRefusal } from './words.ts'
+import type { PersonRepository, Place } from './workspace.ts'
+
+export interface Job<P extends Place = Place> {
+  deps: AppDeps
+  who: P
+  repository: PersonRepository
+  userAgent: string
+  /** Ends when the runner goes away, or when it may not any more. */
+  signal: AbortSignal
+}
+
+/**
+ * Asks the server. The addresses of GitHub are the deployment's; every other is a customer's, and is checked before each request as
+ * `safeFetch` does it. No redirect is followed here. Throws `HostAway` when nothing answers.
+ */
+export async function askServer({ deps, repository, userAgent, signal }: Job, url: string, authorization: string, init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string>; duplex?: 'half' } = {}): Promise<Response> {
+  const asked: RequestInit = {
+    signal, ...init, redirect: 'manual',
+    // Azure DevOps answers with a page to sign in otherwise
+    headers: { ...init.headers, authorization, 'user-agent': userAgent, ...(repository.provider === 'azure_devops' ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}) },
+  }
+  try {
+    if (repository.provider === 'github') return await fetch(url, asked)
+    const rules = rulesOf(deps.gitTokens)
+    await checkTarget(url, rules)
+    return await (rules.fetch ?? fetch)(url, asked)
+  } catch (err) {
+    if (signal.aborted && signal.reason instanceof Error) throw signal.reason
+    throw new HostAway(err instanceof SafeFetchError ? `The Git server may not be asked (${err.reason}).` : 'The Git server did not answer.')
+  }
+}
+
+/** The organisation's own access, as its server takes it for Git, and what must be in no answer. */
+export interface OwnAccess {
+  authorization: string
+  secrets: readonly string[]
+}
+
+const asBasic = (user: string, token: string): OwnAccess => ({ authorization: basic(user, token), secrets: [token, basic(user, token).slice('Basic '.length)] })
+
+/** Throws `PersonRefusal` while the connection has none that works, which an Owner or Admin sees to. */
+export async function ownAccess({ deps, who, repository }: Pick<Job, 'deps' | 'who' | 'repository'>): Promise<OwnAccess> {
+  const { orgId } = who
+  const { provider, installationId } = repository
+  if (provider === 'github') {
+    if (!deps.git.tokens) throw new HostAway('GitHub is not set up here.')
+    const { token } = await deps.git.tokens.installationToken({ orgId, installationId, repositoryIds: [repository.id], permissionSet: 'runner', purpose: 'platform' })
+    return asBasic('x-access-token', token)
+  }
+  const { gitTokens } = deps
+  const azure = provider === 'azure_devops' ? (await azureRunnerTokens(gitTokens, orgId, [installationId])).get(installationId) : undefined
+  if (azure instanceof GitTokenUnavailableError) throw azure.reason === 'unreachable' ? new HostAway(azure.message) : new PersonRefusal(403, azure.message)
+  if (azure?.authScheme === 'bearer') return { authorization: `Bearer ${azure.token}`, secrets: [azure.token] }
+  const found = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const credential = await credentialOf(tx, installationId)
+      if (!credential || credential.relay || credential.state !== 'valid' || (credential.tokenExpiresAt && credential.tokenExpiresAt.getTime() <= deps.now())) return null
+      const token = azure?.token ?? (await tokenOf(tx, gitTokens.decryptForOrg, installationId))
+      return token ? { user: credential.username, token } : null
+    },
+    { name: 'git.person.own_access' },
+  )
+  if (!found) throw new PersonRefusal(403, `The organisation's connection to ${hostName(repository)} has no access that works: an owner or admin must replace it (Settings, Git).`)
+  return asBasic(found.user, found.token)
+}

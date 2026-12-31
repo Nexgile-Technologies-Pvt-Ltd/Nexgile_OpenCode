@@ -906,6 +906,22 @@ At most five findings of each kind are said for one table. The [page of the tabl
 - **The check says:** The row "too-much" never decides anything, because the row "paid" above takes all its cases.
 - **Repair:** Move the row in line 22 of ontology/rules/refund-allowed.yaml further up, or take it out.
 
+### VARIANT_HOLDS_AGAINST_CHANGE
+
+**A warning.** The basis of a decision table was changed in a cell in which a variant has a value of its own. The variant keeps its own value, and that may be right. But nobody has looked since, and the other variants all follow the basis.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ cells:
+-  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "4000.00" } } } }
++  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "5000.00" } } } }
+   too-much: { when: { amount: { more: "300.00" } } }
+```
+
+- **The check says:** The basis has changed "amount" in the row "paid" from "at most 4000.00" to "at most 5000.00", and the variant "Austria" keeps its own value, "at most 300.00".
+- **Repair:** Look whether the own value still holds in line 36 of ontology/rules/refund-allowed.yaml. If it does, write what the basis says now under "basis" of that row; if not, take the cell out of the variant.
+
 <!-- end -->
 
 ## Teams of agents
@@ -1458,6 +1474,147 @@ People can talk with an agent whose memory, or that of a helper, is about a fiel
 - **The check says:** People can talk with the agent "orders", and its memory is about "customerId". Nobody gives an input in a conversation, so nobody could say whose memory it is.
 - **Repair:** Take "chat" out in line 11 of agents/orders.yaml, or "about" out of the memory in "agents/orders.yaml": then all cases of the area share one memory. Or make a second agent for conversations, without this memory.
 
+### PUBLIC_FOR_OTHERS
+
+An agent is made for people without an account, and it is open to somebody else, or not to them. Who has no account has the role "role:visitor" and no other. An agent for visitors and for employees at once would have the tools of one of them wrong.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ chat:
+-  open_to: [role:visitor, role:employee]
++  open_to: [role:visitor]
+   time_zone: Europe/Berlin
+```
+
+- **The check says:** The agent "help" is made for people without an account, and "open_to" names "role:visitor" and "role:employee". Who has no account has the role "role:visitor" and no other.
+- **Repair:** Write open_to: [role:visitor] in line 23 of agents/help.yaml. For people of the company, make a second agent with tools of its own.
+
+### PUBLIC_HAS_MORE
+
+An agent for people without an account has something that no visitor gets: a team, a memory, a computer, files, or a person who looks at its answers. Everybody on the internet would use it, and what one visitor says would reach another one.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:search-help, read:get-order, read:get-parcel, rule:sending-costs]
+-memory: { what: What visitors like, keep: 30d }
+ output:
+```
+
+- **The check says:** The agent "help" is made for people without an account, and it remembers something from one talk for the next. What one visitor says would reach the others.
+- **Repair:** Take "memory" out in line 17 of agents/help.yaml, or make a second agent for people of the company that has it.
+
+### PUBLIC_TOOL
+
+An agent for people without an account has a tool that is not named for them, or that no visitor may have. Everybody on the internet could change something, let a system of the company work, or see what nobody has thought about.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
++  - { use: rule:sending-costs }
+ texts:
+```
+
+- **The check says:** The agent "help" is made for people without an account, and "tools" of "public" does not say that they may have "rule:sending-costs".
+- **Repair:** Write { use: rule:sending-costs } into "tools" of "public" when everybody on the internet may see what it gives, or take it out in line 16 of agents/help.yaml.
+
+### PUBLIC_WITHOUT_PROOF
+
+People without an account can see something about a person, and nobody has to prove who they are. Whoever tries numbers sees the orders of all customers.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:search-help }
+-- { use: read:get-order }
++- { use: read:get-order, proof: { email: email } }
+ - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+```
+
+- **The check says:** Everybody on the internet could see what "read:get-order" gives, and "email" says something about a person.
+- **Repair:** Say how somebody proves that it is theirs in line 32 of agents/help.yaml: { use: read:get-order, proof: { email: email } }, or proof: { number: customerNumber, asks: { en: Your customer number } }. Or take "email" out of "output" in ontology/reads/get-order.yaml.
+
+### PUBLIC_MAYBE_PERSONAL
+
+**A warning.** People without an account can see a field whose name sounds like something about a person. Nobody has to mark a field as personal, so it is easily forgotten, and everybody on the internet sees it.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:get-order, proof: { email: email } }
+-- { use: read:get-parcel, }
++- { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+ - { use: rule:sending-costs }
+```
+
+- **The check says:** Everybody on the internet can see what "read:get-parcel" gives, and "phone" sounds like something about a person.
+- **Repair:** Say how somebody proves that it is theirs in line 33 of agents/help.yaml: { use: read:get-parcel, proof: { email: email } }, or proof: { number: customerNumber, asks: { en: Your customer number } }. When it is about no person, give the field another name, such as "shopPhone".
+
+### PUBLIC_PROOF
+
+The proof of a tool for people without an account names a field that its result does not have, or that cannot be compared. Nobody could ever prove that something is theirs, so no visitor would get an answer.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:search-help }
+-- { use: read:get-order, proof: { email: customer.email } }
++- { use: read:get-order, proof: { email: email } }
+ - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+```
+
+- **The check says:** "read:get-order" gives no field "customer.email", so nobody could compare what a person has proven.
+- **Repair:** Write the name of a field of "output" in ontology/reads/get-order.yaml, or add "customer.email" there.
+
+### PUBLIC_HAND_OVER
+
+A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer. The case would never begin, and nobody would hear of them.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     talk: { type: string, title: What was said before, maxLength: 100000 }
+-  required: [contact, message, talk]
++  required: [contact, message]
+ deadline: 7d
+```
+
+- **The check says:** The workflow "service" needs "talk" too, and the window asks only for a message and a way to answer. Its case would never begin.
+- **Repair:** Take "talk" out of "required" in workflows/service.yaml, or make a workflow of its own for the visitors.
+
+### PUBLIC_WORDS_MISSING
+
+**A warning.** The window of an agent has some words in one language, and not in the other one. Visitors who read the other language do not see the questions, or how they reach the company.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ data: Was Sie schreiben, lesen dieses Programm und unsere Hilfe. Wir löschen es nach 30 Tagen, oder sofort, wenn Sie es sagen.
++questions: [Wo ist meine Bestellung?, Wie wechsle ich eine Birne?, Wie schicke ich eine Lampe zurück?, Was kostet der Versand?]
+ closed: Wir haben heute viele Fragen beantwortet. Morgen sind wir wieder da.
+```
+
+- **The check says:** The window has "questions" in "en", and not in "de".
+- **Repair:** Write "questions" for "de" in line 43 of agents/help.yaml, or take it out of "en".
+
+### VISITOR_DECIDES
+
+A package has an agent for people without an account, and somewhere the role of the visitors decides, approves or starts something. That is everybody on the internet.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: ask
+-to: role:visitor
++to: role:service
+ question: |
+```
+
+- **The check says:** "role:visitor" stands here, and since the agent "help" is made for people without an account, that is everybody on the internet. They only talk with it: they start, decide and approve nothing.
+- **Repair:** Write the role of people of the company in line 20 of workflows/service.yaml, such as "role:service".
+
 <!-- end -->
 
 ## Files that people give
@@ -1813,6 +1970,22 @@ A judge says how bad a result is that it never gives, or that is good. Nobody wo
 - **The check says:** No result of this judge is "critical": up to 1 is written, and from 1 on an answer is good.
 - **Repair:** Write 0, the only result that is not good, in line 7 of judges/polite.yaml, or take the line out.
 
+### JUDGE_VALUES
+
+The values in the file of a judge are not those that the function "judge" of its program takes. The program would end with a mistake each time, and no answer would ever be judged.
+
+`judges/sums.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: Sums are right
+-code: { language: python, script: sums, values: { tolerence: "0.01" } }
++code: { language: python, script: sums, values: { tolerance: "0.01" } }
+ for: every_test
+```
+
+- **The check says:** The file judges/sums.yaml has the value "tolerence", and the function "judge" does not take it. Did you mean "tolerance"?
+- **Repair:** Write "tolerance" into "values" of judges/sums.yaml.
+
 ### JUDGE_REAL_WORK
 
 A judge says that it is for real work of a kind that it cannot judge. It would never have a result there, and whoever chooses it believes that the work is judged.
@@ -2091,7 +2264,7 @@ A script is not written as its language wants it. Every run would fail at this s
 
 ### SCRIPT_WITHOUT_RUN
 
-A script has no function "run" that takes the input and gives a result. The step would have nothing to call, or no result for the steps after it.
+A script has no function "run" that takes the input and gives a result, or the program of a judge has no function "judge" that gives a mark. The step would have nothing to call, or no result for the steps after it, and the judge would judge nothing.
 
 `scripts/days-late.py`, where `-` is wrong and `+` is right:
 
@@ -2106,22 +2279,22 @@ A script has no function "run" that takes the input and gives a result. The step
 
 ### SCRIPT_WRONG_RESULT
 
-A result that stands in a script does not fit the output of its step. The step would fail each time that the script takes this way.
+A result that stands in a script does not fit the output of its step, or is no mark of its judge. The step would fail each time that the script takes this way, and an answer would not be judged.
 
-`scripts/days-late.py`, where `-` is wrong and `+` is right:
+`scripts/sums.py`, where `-` is wrong and `+` is right:
 
 ```diff
- claim = Decimal(input["value"]) * days * Decimal("0.005")
--return {"days": days}
-+return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+     return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+-return {"mark": 7, "reason": f"{len(lines)} lines make {summed}"}
++return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
 ```
 
-- **The check says:** The field "claim" is missing in this result, and the output of the step "days-late" of workflows/late-delivery.yaml needs it.
-- **Repair:** Add "claim" to the result in line 11 of scripts/days-late.py, or take it out of "required" in the step "days-late" of workflows/late-delivery.yaml.
+- **The check says:** The program gave the mark 7, and this judge says "right" or "wrong".
+- **Repair:** Give "right" or "wrong" as "mark" in line 10 of scripts/sums.py, with "reason" as text.
 
 ### SCRIPT_RESULT_LEFT_OUT
 
-**A warning.** A script gives a field that the output of its step does not name. The field is left out, and no later step ever sees it.
+**A warning.** A script gives a field that the output of its step does not name, or that no judge takes. The field is left out, and nobody ever sees it.
 
 `scripts/days-late.py`, where `-` is wrong and `+` is right:
 
@@ -2136,19 +2309,19 @@ A result that stands in a script does not fit the output of its step. The step w
 
 ### SCRIPT_UNKNOWN_FIELD
 
-A script takes a field from its input that the step does not give it. The field is never there, so the script fails or works with nothing.
+A script takes a field from its input that the step, or the judge, does not give it. The field is never there, so the script fails or works with nothing.
 
-`scripts/days-late.py`, where `-` is wrong and `+` is right:
+`scripts/sums.py`, where `-` is wrong and `+` is right:
 
 ```diff
- def run(input):
--    due = date.fromisoformat(input["due_date"])
-+    due = date.fromisoformat(input["due"])
-     came = date.fromisoformat(input["came"])
+ def judge(seen, tolerance="0.01"):
+-    lines = seen["calls"]["lines"]
++    lines = seen["output"]["lines"]
+     total = Decimal(seen["output"]["total"])
 ```
 
-- **The check says:** The input of the step "days-late" of workflows/late-delivery.yaml has no field "due_date".
-- **Repair:** Add the field to "input" of the step "days-late" of workflows/late-delivery.yaml, or take it out in line 6 of scripts/days-late.py.
+- **The check says:** The judge "sums" does not see "calls": its file does not name it in "sees".
+- **Repair:** Add "calls" to "sees" of judges/sums.yaml, or take it out in line 5 of scripts/sums.py.
 
 ### SCRIPT_NOT_IN_BOX
 
@@ -2181,7 +2354,7 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 
 ### SCRIPT_UNUSED
 
-**A warning.** No step uses a script. A second person has to read every script before a release, and this one for nothing.
+**A warning.** No step uses a script, and no judge. A second person has to read every script before a release, and this one for nothing.
 
 `scripts/old.py`, where `-` is wrong and `+` is right:
 
@@ -2199,8 +2372,8 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 -    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
 ```
 
-- **The check says:** No step uses the script "old".
-- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script".
+- **The check says:** No step uses the script "old", and no judge.
+- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script" or in "code" of a judge.
 
 <!-- end -->
 
@@ -2829,6 +3002,37 @@ A list cannot become a table: its entries have no fields, a column names a field
 
 - **The check says:** No step and no agent uses the template "week.pptx".
 - **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
+
+### TAKEN_OUT_OF_PAGE
+
+**A warning.** Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside. It could do something on the computer of whoever opens the file. A script or a picture from outside stays only where the package says so.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+ </style>
+-<script>count("{{sku}}")</script>
+ </head>
+```
+
+- **The check says:** In line 22: a script will not be in the file: &lt;script>
+- **Repair:** Take it out of the template. If people need it, write "html: { scripts: true }" where the template is named: then whoever approves this package approves the script.
+
+### PICTURE_WITHOUT_WORDS
+
+**A warning.** A picture in a template of HTML has no words. Whoever has the page read out does not hear that something is there.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+   <li><img src="{{side}}" alt="{{name}}, from the side"></li>
+-  <li><img src="{{sole}}"></li>
++  <li><img src="{{sole}}" alt="The sole of {{name}}"></li>
+ </ul>
+```
+
+- **The check says:** In line 32: the picture has no "alt", and whoever cannot see it hears nothing of it.
+- **Repair:** Write what is on it, alt="…", or alt="" for a picture that only decorates.
 
 ### FILE_NAME_CHANGED
 

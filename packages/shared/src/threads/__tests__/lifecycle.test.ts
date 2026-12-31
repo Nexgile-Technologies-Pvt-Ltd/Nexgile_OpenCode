@@ -14,7 +14,7 @@ import {
   reminderNotice,
   resumable,
   resumeRefusal,
-  resumeText,
+  resumeText, unreadAtStop,
   RUNNING_ELSEWHERE_REFUSAL,
   waitsOver,
   type NoticeView,
@@ -41,6 +41,21 @@ describe('Resume', () => {
     expect(resumable({ ...closed, resolvedAt: AT })).toBe(false)
     expect(resumable({ ...closed, sessionId: undefined })).toBe(false)
     expect(appClosedThreads([closed, base({ id: 't2', stopped: { reason: 'paused', at: AT } })]).map(t => t.id)).toEqual(['t1'])
+  })
+
+  it('tells it again what it may not have read, and only that', () => {
+    const said = (type: string, content: string) => ({ type, content })
+    expect(unreadAtStop([])).toEqual([])
+    expect(unreadAtStop([said('user', 'Do it'), said('assistant', 'Yes'), said('user', 'And blue. '), said('user', 'Or red.')])).toEqual(['And blue.', 'Or red.'])
+    // The agent began with them
+    for (const type of ['assistant', 'tool', 'plan']) expect(unreadAtStop([said('user', 'Do it'), said(type, 'x')])).toEqual([])
+    // What the thread hears in another way: the chat's own line, and the notes that go with the resume
+    expect(unreadAtStop([said('user', 'Do it'), { ...said('user', 'In the line.'), isQueued: true }])).toEqual(['Do it'])
+    expect(unreadAtStop([said('user', 'Do it'), said('user', 'Also the docs.')], ['Eddie wrote: Also the docs.'])).toEqual(['Do it'])
+    // A line of the app is no answer, and an earlier resume no words
+    expect(unreadAtStop([said('user', 'Do it'), said('status', 'Stopped'), said('user', resumeText('app_closed', { automatic: true })), said('info', 'x')])).toEqual(['Do it'])
+    expect(resumeText('app_closed', { unread: ['And blue.', 'Or red.'] })).toEndWith('They were:\n\nAnd blue.\n\nOr red.')
+    expect(resumeText('app_closed', { unread: [] })).toBe(resumeText('app_closed'))
   })
 
   it('says where it stopped, labels it, and tells the coordinator quietly', () => {

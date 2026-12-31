@@ -72,6 +72,14 @@ Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
 - `skills:read` and `skills:write` (SAG-03): the Skills Library in the desktop app: see, publish and install skills.
   First-party clients only as well.
 
+- `cowork:read` and `cowork:write` (DOR-3): see the workspaces and threads of the person in Cowork, and start threads, write to them and stop them, at
+  `/mcp` ([Start and follow threads from another AI tool](threads-from-other-tools.md)). Every client may ask for them. They are the API token scopes
+  `threads:read` and `threads:write` under another name.
+
+`cowork:*` exist only while the switch `cloud.start_outside` is on for anybody: the metadata documents of `/mcp` and of the server name them then, and so does the
+401 of `/mcp` (`scope="…"`), because some clients ask for that alone. A client that asks for them while the switch is off signs in without
+them, and gets `invalid_scope` when it asks for nothing else. A person in no organisation with the switch is not asked for them.
+
 A request without `scope` gets `specs:read` and `specs:write`. Organisation access is never stored in a token: every call is authorised again
 by PLT-04, so a person removed from an organisation loses access on the next call.
 
@@ -137,6 +145,10 @@ the app's host (a metadata document's or `client_uri`'s), the host the answer go
 sign-in you started when every redirect URI of the app is on this computer, the person's email and what each scope
 lets the app do. The buttons are Cancel, **Allow read only** (when the app asks for both scopes) and Allow, in that
 Tab order.
+
+An app that asks for `cowork:*` gets a page of its own, **Another AI tool wants to connect**: the rights in Cowork with the organisations in which they
+count (`coworkIn`), those in Specs, the line "It can never approve, merge or raise a limit", and all that the other page says of the app. Its buttons are
+**Allow**, **Allow read only** and **Do not allow**. When the person has it nowhere and the app asks for nothing else, only **Do not allow** is there.
 
 The decision (`POST …/decision`, `{ allow, scopes? }`) answers `{ redirectTo }`, where the page sends the tab:
 

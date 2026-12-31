@@ -214,6 +214,7 @@ import { saveNamedScreenshot, screenshot as takeScreenshot, screenshotRegion as 
 import { BrowserSitePolicyCheck, type SitePolicySource } from './site-policy'
 import { checkUploadPaths, type UploadRules } from './uploads'
 import { playwrightCdpTarget, refreshTitle } from './playwright-target'
+import { hasCloudRight } from '@nexgile/shared/protocol/cloud-rights'
 
 /** A page nobody used for this long is parked: its profile kept, its context closed. */
 export const PAGE_PARK_AFTER_MS = 10 * 60_000
@@ -290,6 +291,11 @@ export interface HeadlessBrowserPaneManagerOptions {
   memberOf?: (sessionId: string) => string | null
   /** The project folder whose `.nexgile/browser.json` applies to a session. */
   projectFolderOf?: (sessionId: string, workspaceId: string | null) => string | null
+  /**
+   * CTL-3: why whoever the browser works for has none of its saved sign-ins and test accounts, or undefined. `sessionId`: the chat whose agent uses
+   * it; null for a person's own browser, whose `member` it is. A browser that is open keeps the sign-ins that it has.
+   */
+  signInsRefusal?: (of: { sessionId: string | null; member: string | null }) => string | undefined
   /** Settings' site lists and the project files' rules (`storedSitePolicySource`; `NO_SITE_RULES` in tests). */
   sitePolicy: SitePolicySource
   /** Which files a page may be given; the workspace's folders under server-core's rules by default. */
@@ -631,6 +637,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       changed: browser => this.emitStateChange(browser as HeadlessInstance),
       noteStep: (browser, text) => { (browser as HeadlessInstance).steps.note(text, { url: this.stepUrl(browser as HeadlessInstance) }, this.now()) },
       showsPasswordField: browser => this.showsPasswordField(browser as HeadlessInstance),
+      refusal: browser => this.signInsRefusal(browser as HeadlessInstance),
       context: browser => (browser as HeadlessInstance).live?.context ?? null,
     })
     const recordingClock = options.recordingClock ?? {
@@ -837,6 +844,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return (this.options.readProject ?? readTypedSecretsProject)(this.projectFolderFor(instance), instance.boundSessionId ?? instance.ownerSessionId)
   }
 
+  private signInsRefusal(instance: Pick<HeadlessInstance, 'ownerType' | 'boundSessionId' | 'ownerSessionId' | 'member'>): string | undefined {
+    const sessionId = instance.ownerType === 'manual' ? null : instance.boundSessionId ?? instance.ownerSessionId
+    return this.options.signInsRefusal?.({ sessionId, member: instance.member })
+  }
+
   /** Whether the page shows a password field (so a sign-in has not gone through); null when it cannot tell. */
   private async showsPasswordField(instance: HeadlessInstance): Promise<boolean | null> {
     const live = instance.live
@@ -873,7 +885,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       workspaceId,
       browserSession,
       member: manual ? manual.member : this.options.memberOf?.(sessionId) ?? null,
-      savedProfile: browserSession === DEFAULT_BROWSER_SESSION && !browserStorageIsSessions(sessionId),
+      savedProfile: browserSession === DEFAULT_BROWSER_SESSION && !browserStorageIsSessions(sessionId)
+        && !this.options.signInsRefusal?.({ sessionId: manual ? null : sessionId, member: manual ? manual.member : this.options.memberOf?.(sessionId) ?? null }),
       now: this.now(),
       viewport: this.options.viewport ?? DEFAULT_VIEWPORT,
       ...(manual ? { ownerType: manual.ownerType, openedBy: manual.openedBy } : {}),
@@ -1998,13 +2011,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.inputQueues.set(instance, queue)
     const pointer = this.pointers.get(instance) ?? { buttons: 0 }
     this.pointers.set(instance, pointer)
+    // On the picture this person has now; the queue may take a while
+    const seen = this.liveView.frameGeometry(id, caller.clientId)
     const result = await queue.run(async () => {
       if (events.length === 0) return { accepted: true, applied: 0 } as BrowserPanelInputResult
       instance.busy++
       try {
         const live = await this.use(instance)
         const geometry = () => {
-          const frame = this.liveView.frameGeometry(id)
+          const frame = seen ?? this.liveView.frameGeometry(id)
           const page = this.pageSizeOf(instance)
           return frame
             ? { frameWidth: frame.width, frameHeight: frame.height, pageWidth: frame.pageWidth, pageHeight: frame.pageHeight }
@@ -2053,7 +2068,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
    * element picker runs, their pointer and Escape reach it without the browser.
    */
   private inputRefusalFor(instance: HeadlessInstance, caller: BrowserPanelCaller, events: readonly BrowserPanelInput[] | null): 'not-holder' | null {
-    if (caller.role === 'viewer') return 'not-holder'
+    if (!hasCloudRight(caller, 'cowork.browser.use')) return 'not-holder'
     if (inputRefusal(instance, caller) === null) return null
     const picker = instance.live?.picker
     const toPicker = picker && picker.sub === caller.sub && events !== null && events.length > 0
@@ -2207,7 +2222,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
    */
   createInstance(id?: string, options?: CreateBrowserInstanceOptions, caller?: BrowserPanelCaller): string {
     if (id && this.instances.has(id)) return id
-    if (caller?.role === 'viewer') throw forbidden('A viewer can watch the browsers here but not open one.')
+    if (caller && !hasCloudRight(caller, 'cowork.browser.use')) throw forbidden('A viewer can watch the browsers here but not open one.')
     if (options?.ownerType === 'session' && options.ownerSessionId) {
       return this.createForSession(options.ownerSessionId, { workspaceId: options.workspaceId, browserSession: options.browserSession })
     }
@@ -3012,7 +3027,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** What `type` and `fill` send: a test account's value when the text names one (RUN-18), else the text. */
   private async typedText(instance: HeadlessInstance, live: LivePage, text: string): Promise<TypedText> {
-    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url)
+    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url, this.signInsRefusal(instance))
     if (typed.target?.field === 'password') {
       this.signIns.noteTypedPassword(instance)
       await this.filmCovers.know(typed.text)

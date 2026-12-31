@@ -5,7 +5,7 @@
 import { casedRequirementsOf } from './cased-requirements.ts';
 import { EARS_LANGUAGES } from './ears-languages.ts';
 import { isItalicNote } from './feature-rules.ts';
-import { featurePageSectionOf } from './feature-template.ts';
+import { featurePageSectionOf, isOptionalSection, unwrittenSections } from './feature-template.ts';
 
 interface Piece {
   /** 0 for what stands before the first heading. */
@@ -37,9 +37,12 @@ const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** `Requirement 3: `, `Anforderung 3 – `, `REQ-CHK-003: `, `3.2 `, `4) ` before a title. */
 const BEFORE_TITLE = new RegExp(`^(?:(?:${REQUIREMENT_WORDS.map(escaped).join('|')})\\s*\\d+(?:\\.\\d+)*|(?:req|ac)-[a-z0-9-]+\\d(?:\\.\\d+)?|\\d+(?:\\.\\d+)*[.):]?(?=\\s))\\s*[:.)–—-]?\\s*`, 'iu');
 
+/** An agent that plans a page often writes its titles as the page has them: `### REQ-CHK-003: Pay by card`. */
+const withoutMarks = (title: string) => title.replace(/^\s*#{1,6}(?=\s)/, '').trim();
+
 /** A title as it is compared: without its number, marks and case. */
 export function titleKeyOf(title: string): string {
-  const plain = title
+  const plain = withoutMarks(title)
     .replace(/[*_`~]/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .trim();
@@ -178,6 +181,20 @@ export function joinPieces(before: string, piece: string, kind = ''): string {
   return `${flat(page).join('\n\n')}\n`;
 }
 
+/** A line as it is compared, without the marks of its form. */
+const plainLine = (line: string) => line.replace(/[*_`~#>\\]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * The line of the heading that `quote` stands under in a page, or that it is; the one of its last line when it goes over several. Empty where
+ * nothing or more than one place has these words, and above the first heading.
+ */
+export function headingOver(markdown: string, quote: string): string {
+  const last = quote.split(/\r?\n/).map(plainLine).filter(Boolean).at(-1);
+  if (!last) return '';
+  const there = piecesOf(markdown).filter((piece) => piece.lines.some((line) => plainLine(line).includes(last)));
+  return there.length === 1 && there[0]!.level > 0 ? there[0]!.lines[0]!.trim() : '';
+}
+
 export interface WrittenTitles {
   /** What is counted: numbered requirements when the page has some, else its parts. */
   unit: 'requirements' | 'parts';
@@ -188,11 +205,17 @@ export interface WrittenTitles {
 
 const OPEN_QUESTIONS = new Set(['open questions', 'open points', 'offene fragen', 'offene punkte', 'questions ouvertes', 'points ouverts']);
 /** Whether a title that was planned names a part of a page and no requirement: "Overview", "Open questions". */
-export const isPartOfPage = (title: string): boolean => OPEN_QUESTIONS.has(titleKeyOf(title)) || featurePageSectionOf(title) !== null;
+export const isPartOfPage = (title: string): boolean => OPEN_QUESTIONS.has(titleKeyOf(title)) || featurePageSectionOf(withoutMarks(title)) !== null;
+
+/**
+ * The sections of a text that a page may do without and under which nothing stands, or only a line in italics ("_None._"): whoever wrote it had
+ * nothing to say there.
+ */
+export const sectionsWithNothing = (markdown: string): string[] => unwrittenSections(markdown).filter((heading) => OPEN_QUESTIONS.has(titleKeyOf(heading)) || isOptionalSection(heading));
 
 /**
  * The titles that stand in a text: of its requirements when it has some, else of its parts (the highest headings of which there is more than one), and any other heading that is
- * one of `planned`.
+ * one of `planned`. A section of a feature's page that was planned in other words ("Out of scope") is there under the project's own heading.
  */
 export function writtenTitles(markdown: string, kind: string, planned: readonly string[] = []): WrittenTitles {
   const requirements = casedRequirementsOf(markdown, kind === 'spec' ? 'requirements' : kind).map((r) => r.title || r.anchor);
@@ -201,14 +224,19 @@ export function writtenTitles(markdown: string, kind: string, planned: readonly 
   const headings = piecesOf(markdown).filter((p) => p.level > 0);
   const top = [1, 2, 3].find((level) => headings.filter((h) => h.level === level).length > (level === 1 ? 1 : 0)) ?? 1;
   const keys = new Set(planned.map(titleKeyOf));
+  const there = new Set(headings.map((h) => titleKeyOf(h.title)));
+  const sections = new Map(kind === 'feature' ? planned.filter((title) => !there.has(titleKeyOf(title))).map((title) => [featurePageSectionOf(withoutMarks(title)), title] as const) : []);
   const titles = new Map<string, string>();
   // a heading with nothing under it, or only the guidance of a template, is not written yet
   const isWritten = (body: string) => body !== '' && !isGuidance(body);
   headings.forEach((h, i) => {
-    const key = titleKeyOf(h.title);
+    const own = titleKeyOf(h.title);
+    const section = keys.has(own) ? null : featurePageSectionOf(h.title);
+    const title = (section !== null && sections.get(section)) || h.title;
+    const key = titleKeyOf(title);
     let end = i + 1;
     while (end < headings.length && headings[end]!.level > h.level) end++;
-    if ((keys.has(key) || (h.level === top && counted.size === 0)) && !counted.has(key) && !titles.has(key) && headings.slice(i, end).some((p) => isWritten(bodyOf(p.lines)))) titles.set(key, h.title);
+    if ((keys.has(key) || (h.level === top && counted.size === 0)) && !counted.has(key) && !titles.has(key) && headings.slice(i, end).some((p) => isWritten(bodyOf(p.lines)))) titles.set(key, title);
   });
   return counted.size > 0 ? { unit: 'requirements', titles: requirements, parts: [...titles.values()] } : { unit: 'parts', titles: [...titles.values()], parts: [] };
 }

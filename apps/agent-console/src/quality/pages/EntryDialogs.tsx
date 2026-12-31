@@ -17,7 +17,8 @@ import {
   CALLS_LOOKED_AT, type Choices, type DraftField, draftOf, type Expected, expectedOf, firstDraft, type FormPart, type JudgeChoice, judgesIn, KIND_OF, type KindDraft, moneyOf, MORE_PARTS, newName, offerOf, type PartDraft, partsFor, priceOf, type Problems, type QualityDraft, type QualityValue, RUNS_OF_PRICE, valueOf, withJudges, withoutJudge, withPart,
 } from '../form.ts'
 import { nounsOf } from '../kinds.ts'
-import { type AgentScore, HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type ScaleOfJudge, type UpTo, whyText } from '../words.ts'
+import { type AgentScore, HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type OwnValues, type ScaleOfJudge, type UpTo, whyText } from '../words.ts'
+import { OwnValuesFields } from './OwnValuesFields.tsx'
 import { SeverityFields } from './SeverityFields.tsx'
 
 export const settingOf = (id: string): string => `quality.${id}`
@@ -56,7 +57,7 @@ function DraftFields({ draft, problems, choices, judged, has = {}, isTwo, change
         <Field field="agent" label={t('quality.form.agent')} error={errorOf('agent')}>
           {(shared) => (
             // another agent has other judges and does other work
-            <select {...shared} value={draft.agent} onChange={(event) => change({ ...draft, agent: event.target.value, isOff: false, judges: [], severities: {}, more: {} })}>
+            <select {...shared} value={draft.agent} onChange={(event) => change({ ...draft, agent: event.target.value, isOff: false, judges: [], severities: {}, values: {}, more: {} })}>
               <option value="">{t(choices.data ? 'inbox.field.choose' : 'shell.loading')}</option>
               {agents.map((one) => (
                 <option key={keyOf(one)} value={keyOf(one)}>
@@ -164,7 +165,7 @@ function PartFields({ part, isOnly, draft, agent, has, expected, errorOf, change
   const one: PartDraft | undefined = id === 'first' ? (draft.isOff ? undefined : draft) : more
   const works = worksOf(texts, part)
   const at = (field: keyof PartDraft | 'money' | 'quietMinutes'): DraftField => (id === 'first' ? (field as keyof PartDraft) : `${id}.${field}`)
-  const number = (field: Exclude<keyof PartDraft, 'judges' | 'severities'>, label: string, { hint, isWhole }: { hint?: string; isWhole?: boolean } = {}) => (
+  const number = (field: Exclude<keyof PartDraft, 'judges' | 'severities' | 'values'>, label: string, { hint, isWhole }: { hint?: string; isWhole?: boolean } = {}) => (
     <NumberField field={at(field)} label={label} hint={hint} isWhole={isWhole} error={errorOf(at(field))} value={one![field]} change={(text) => change({ ...one!, [field]: text })} />
   )
   const isCalls = id === 'calls'
@@ -231,12 +232,12 @@ function Judges({ field, works, draft, able, others, has, error, isShort, change
   // one of them is taken already: nobody has to look for it. What somebody opens or folds stays so
   const [wasOpen] = useState(() => possible.some(({ id }) => draft.judges.includes(id)))
   const row = (judge: Omit<RowProps, 'draft' | 'change'>) => <JudgeRow key={judge.id} {...judge} draft={draft} change={change} />
-  const rows = (judges: readonly JudgeChoice[]) => judges.map(({ severity, ...one }) => row({ ...one, ofPackage: severity, says: <>{one.fits && <span className="block">{whyText(texts, one.fits)}</span>}<CostOf judge={one} works={works} /></>}))
+  const rows = (judges: readonly JudgeChoice[]) => judges.map(({ severity, ...one }) => row({ ...one, ofPackage: severity, ownValues: one.program?.values ?? null, says: <>{one.fits && <span className="block">{whyText(texts, one.fits)}</span>}<CostOf judge={one} works={works} /></>}))
   return (
     <ChoicesOf field={field} label={t('quality.form.judges')} error={error}>
       <div ref={box} tabIndex={-1} className="space-y-3">
         {able.length + past.length === 0 && <p className="text-label text-secondary">{t('quality.form.judges.none')}</p>}
-        {past.length > 0 && <div>{past.map(({ id, title, scale, ofPackage }) => row({ id, title, about: null, scale, ofPackage, proposed: null, says: t('quality.form.judge.past')}))}</div>}
+        {past.length > 0 && <div>{past.map(({ id, title, scale, ofPackage, program }) => row({ id, title, about: null, scale, ofPackage, proposed: null, ownValues: program?.values ?? null, says: t('quality.form.judge.past')}))}</div>}
         {own.length > 0 && <Group title={t('quality.fit.own')}>{rows(own)}</Group>}
         {offered.length > 0 && (
           <Group title={t('quality.fit.offered')}>
@@ -298,12 +299,14 @@ interface RowProps {
   scale: ScaleOfJudge | null
   ofPackage: UpTo | null
   proposed: UpTo | null
+  /** Of a program, its values as its file has them. */
+  ownValues: OwnValues | null
   says: ReactNode
   draft: PartDraft
   change: JudgesProps['change']
 }
 
-function JudgeRow({ id: judge, title, about, scale, ofPackage, proposed, says, draft, change }: RowProps) {
+function JudgeRow({ id: judge, title, about, scale, ofPackage, proposed, ownValues, says, draft, change }: RowProps) {
   const id = useId()
   const isOn = draft.judges.includes(judge)
   return (
@@ -320,6 +323,15 @@ function JudgeRow({ id: judge, title, about, scale, ofPackage, proposed, says, d
       </label>
       {isOn && scale && (
         <div className="ps-6">
+          {ownValues && (
+            <OwnValuesFields
+              title={title} file={ownValues} value={draft.values?.[judge]}
+              onChange={(values) => {
+                const { [judge]: _, ...rest } = draft.values ?? {}
+                change({ ...draft, values: values ? { ...rest, [judge]: values } : rest })
+              }}
+            />
+          )}
           <SeverityFields
             title={title} scale={scale} value={draft.severities[judge]} ofPackage={ofPackage} proposed={proposed}
             onChange={(upTo) => {
@@ -333,8 +345,9 @@ function JudgeRow({ id: judge, title, about, scale, ofPackage, proposed, says, d
   )
 }
 
-function CostOf({ judge: { role, isMissing, costUsd }, works }: { judge: Pick<JudgeChoice, 'role' | 'isMissing' | 'costUsd'>; works: string }) {
+function CostOf({ judge: { role, isMissing, hasNoBox, costUsd }, works }: { judge: Pick<JudgeChoice, 'role' | 'isMissing' | 'hasNoBox' | 'costUsd'>; works: string }) {
   const { t, language } = useTexts()
+  if (hasNoBox) return t('quality.form.judge.noBox')
   if (role === null) return t('quality.form.judge.program')
   if (isMissing) return t('quality.form.judge.noModel', { role: visible(role) })
   return costUsd === null ? t('quality.form.judge.noPrice') : t('quality.form.judge.cost', { amount: dollarsIn(language, (costUsd * RUNS_OF_PRICE).toFixed(6)), works })
@@ -360,13 +373,17 @@ function ExpectedOf({ works, expected: { runs, judged, costUsd, forMoney }, mone
 }
 
 const scalesOf = (agent: Choices[number] | undefined): Map<string, ScaleOfJudge> => new Map(agent?.judges.map(({ id, scale }) => [id, scale]))
+const programsOf = (agent: Choices[number] | undefined): Map<string, OwnValues> => new Map(agent?.judges.flatMap(({ id, program }) => (program ? [[id, program.values]] : [])))
 
 /** The fields of a dialog, with what is wrong at them. */
 function useDraft(first: () => QualityDraft, choices: KnownChoices) {
   const [draft, setDraft] = useState(first)
   const [problems, setProblems] = useState<Problems>({})
   const box = useRef<HTMLDivElement>(null)
-  const read = () => valueOf(draft, scalesOf(choices.data?.agents.find((one) => keyOf(one) === draft.agent)))
+  const read = () => {
+    const agent = choices.data?.agents.find((one) => keyOf(one) === draft.agent)
+    return valueOf(draft, scalesOf(agent), programsOf(agent))
+  }
   return {
     draft, problems, box, setDraft, setProblems,
     /** False, and the first wrong field has the focus: nothing is sent. */

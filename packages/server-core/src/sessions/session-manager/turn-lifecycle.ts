@@ -6,23 +6,31 @@
  */
 
 import { AbortReason } from '@nexgile/shared/agent'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
+import { getManagedSettings, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
+import { saidBySets } from '@nexgile/shared/rule-sets/in-force'
 import { appendToSessionDraft } from '@nexgile/shared/config'
-import { updateSessionMetadata } from '@nexgile/shared/sessions'
 import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks, turnTimeLimitMs } from './runtime'
+import { endBudgetWait } from './budget-end'
+import { sessionModelNow } from './mini-completion'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
+import { thisProcess } from './process-mark'
 import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
+import { stopDatabaseQuestions } from './databases'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
 import { sealTurnCheckpoint } from './checkpoints'
 import { endTurnGit } from './person-git'
+import { turnOfTaskEnded } from './task-limits'
+import { beginTurnSignIns, endTurnSignIns, waitsForSignIn } from './own-sign-ins'
 
 /**
  * Centralized setter for session processing state.
@@ -36,15 +44,22 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
   if (!was && processing) {
     sessionRuntimeHooks.onSessionStarted()
     startTurnLimit.call(this, managed)
-    managed.turnInFlight = { startedAt: Date.now(), pid: process.pid }
+    managed.turnInFlight = { startedAt: Date.now(), ...thisProcess() }
+    endBudgetWait(this, managed)
+    beginTurnSignIns.call(this, managed)
     this.persistSession(managed)
   } else if (was && !processing) {
     clearTurnLimit(managed)
     sessionRuntimeHooks.onSessionStopped()
     // While Nexgile stops, a turn that ends otherwise than with its answer was cut off (onProcessingStopped)
-    if (!this.quitting) managed.turnInFlight = undefined
+    if (!this.quitting) {
+      managed.turnInFlight = undefined
+      managed.unheard = undefined
+    }
     this.persistSession(managed)
     endTurnGit.call(this, managed)
+    turnOfTaskEnded.call(this, managed)
+    endTurnSignIns.call(this, managed)
   }
 }
 
@@ -73,18 +88,33 @@ function clearTurnLimit(managed: ManagedSession): void {
   managed.turnLimitTimer = undefined
 }
 
-/** Say why, then stop the turn as the person's Stop does (what the agent wrote stays). */
 async function stopTurnAtTimeLimit(this: SessionManager, managed: ManagedSession, limitMs: number): Promise<void> {
   if (!managed.isProcessing || managed.stopRequested) return
   const minutes = Math.max(1, Math.round(limitMs / 60_000))
-  const text = translated('cloud.task.durationLimit', turnTimeLimitNotice(minutes), { minutes: String(minutes) })
+  sessionLog.warn(`Session ${managed.id}: the turn ran longer than the turn time limit (${minutes} min) and is stopped`)
+  await stopTurnSaying.call(this, managed, translated('cloud.task.durationLimit', turnTimeLimitNotice(minutes), { minutes: String(minutes) }))
+}
+
+/** Say why, then stop the turn as the person's Stop does (what the agent wrote stays). */
+async function stopTurnSaying(this: SessionManager, managed: ManagedSession, text: string): Promise<void> {
   const notice: Message = { id: generateMessageId(), role: 'info', content: text, timestamp: this.monotonic(), infoLevel: 'warning' }
   managed.messages.push(notice)
   managed.turnLimitNotice = text
   this.persistSession(managed)
   this.sendEvent({ type: 'info', sessionId: managed.id, message: text, level: 'warning', timestamp: notice.timestamp }, managed.workspace.id)
-  sessionLog.warn(`Session ${managed.id}: the turn ran longer than the turn time limit (${minutes} min) and is stopped`)
   await this.cancelProcessing(managed.id)
+}
+
+/** The sets of rules say something else now (CTL-6): a turn whose model is not allowed any more stops and says why. */
+export async function stopTurnsNotAllowed(this: SessionManager): Promise<void> {
+  for (const managed of [...this.sessions.values()]) {
+    if (!managed.isProcessing || managed.stopRequested) continue
+    const model = sessionModelNow(managed)
+    const notAllowed = model && !isAutoModel(model) ? modelNotAllowedMessage(getManagedSettings(managed.id), model) : null
+    if (!notAllowed) continue
+    sessionLog.info(`Session ${managed.id}: its model is not allowed any more, and its turn is stopped`)
+    await stopTurnSaying.call(this, managed, `${notAllowed.replace(/\.$/, '')}${saidBySets(managed.id, 'models')}.`)
+  }
 }
 
 export async function cancelProcessing(this: SessionManager, sessionId: string, silent = false, options: { ownEnd?: boolean } = {}): Promise<void> {
@@ -138,6 +168,8 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   this.cancelPendingUserQuestions(managed.id)
   // Sub-tasks this session waits for (new_task, MSH-07) stop with it
   stopDelegationsOf(this, managed.id)
+  // and what it asks a database (WIS-4)
+  stopDatabaseQuestions(managed.id)
 
   // Track interruption so the next user message gets a context note
   // telling the LLM the previous response was cut short. Not when the host ended the turn by itself:
@@ -379,8 +411,8 @@ export async function onProcessingStopped(
     const turnStartFinalMessageId = managed.turnStartFinalMessageId
     managed.turnStartFinalMessageId = undefined
 
-    // The next chat that waits for the workspace's screen gets it (MCH-7)
-    this.computerUseHost?.release?.(sessionId)
+    // The next chat that waits for the workspace's screen gets it (MCH-7); the film of a try is ended first
+    if (!this.screenTries.has(sessionId)) this.computerUseHost?.release?.(sessionId)
 
     // Clear agent control overlay between turns. The session keeps browser
     // ownership (boundSessionId) — only the visual overlay is removed.
@@ -421,7 +453,9 @@ export async function onProcessingStopped(
         // User is not watching - mark as unread for NEW badge
         if (!managed.hasUnread) {
           managed.hasUnread = true
-          await updateSessionMetadata(managed.workspace.rootPath, sessionId, { hasUnread: true })
+          // The whole chat, not only this field in the file as it is: the turn's last answer may still wait to be written
+          this.persistSession(managed)
+          await this.flushSession(sessionId)
           this.emitUnreadSummaryChanged()
         }
       }
@@ -496,6 +530,11 @@ export async function onProcessingStopped(
       managed.turnCompletionResult = undefined
       const limitNotice = managed.turnLimitNotice
       managed.turnLimitNotice = undefined
+      const budgetEnd = managed.turnBudgetEnd
+      managed.turnBudgetEnd = undefined
+      const mistakes = managed.turnMistakes
+      managed.turnMistakes = undefined
+      const waitsFor = waitsForSignIn(managed)
       const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
       this.emitSessionComplete({
         sessionId,
@@ -507,6 +546,9 @@ export async function onProcessingStopped(
           ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
           : undefined),
         ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastError(managed.messages)?.errorCode } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
+        ...(reason !== 'complete' && budgetEnd ? { budgetEnd, ...(managed.budgetWait ? { goesOn: true } : {}) } : {}),
+        ...(reason !== 'complete' && mistakes ? { mistakes } : {}),
+        ...(waitsFor && !managed.signInNotice ? { waitsFor } : {}),
         backgroundWorkRunning: this.countRunningBackgroundWork(managed),
         fromUser: managed.turnFromUser !== false,
         tokenUsage: managed.tokenUsage,

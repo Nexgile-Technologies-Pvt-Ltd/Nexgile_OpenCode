@@ -52,11 +52,13 @@ const sideways = (page: Page) => page.evaluate(() => document.documentElement.sc
 const focusedRow = (page: Page) => page.evaluate(() => (document.activeElement?.getAttribute('role') === 'treeitem' ? document.activeElement.querySelector('.tree-name > span:last-child')!.textContent : document.activeElement?.outerHTML.slice(0, 120)))
 
 const SAVED_ROWS = ['    001 Survives sign-in', '    002 Old baskets', ...Array.from({ length: 10 }, (_, i) => `    ${String(i + 3).padStart(3, '0')} Rule ${i + 3} of a saved basket`)]
-const AFTER_SAVED = ['  Basket merge', 'Checkout', '  Payment', '    Card payment', '  Order confirmation', 'The shop as a whole', 'Features', '  Sign in']
+/** What the product is and what it can do: with "Specs in full depth" the features stand before the folders of the changes. */
+const TOP = ['Product overview', 'Sign in', '  By a code']
+const AFTER_SAVED = ['  Basket merge', 'Checkout', '  Payment', '    Card payment', '  Order confirmation', 'The shop as a whole']
 /** The whole tree while Saved basket is open. */
-const TREE = ['Product overview', 'Basket', '  Saved basket', ...SAVED_ROWS, ...AFTER_SAVED]
+const TREE = [...TOP, 'Basket', '  Saved basket', ...SAVED_ROWS, ...AFTER_SAVED]
 /** While Order confirmation is open. */
-const ORDER = ['Product overview', 'Basket', '  Saved basket', '  Basket merge', 'Checkout', '  Payment', '    Card payment', '  Order confirmation', '    001 What the mail says', 'The shop as a whole', 'Features', '  Sign in']
+const ORDER = [...TOP, 'Basket', '  Saved basket', '  Basket merge', 'Checkout', '  Payment', '    Card payment', '  Order confirmation', '    001 What the mail says', 'The shop as a whole']
 
 /** The requirement below Order confirmation, while that stands in a folder and while it stands in none. */
 const [WORDS, WORDS_UP] = ['    001 What the mail says', '  001 What the mail says']
@@ -284,7 +286,7 @@ test.describe('the tree beside a document', () => {
     const second = await suggest(saved, 'SHALL do what "Rule 5 of a saved basket" needs', 'SHALL do nothing')
     const inDesign = await suggest(specs.card.documents.design!, 'The provider keeps the card.', 'We keep no card.')
     const inFeature = await suggest(features['sign-in'], 'Who somebody is.', 'How we know who somebody is.')
-    await expect.poll(() => pencils(page), SOON).toEqual(['Basket 2', 'Saved basket 2', 'Features 1', 'Sign in 1'])
+    await expect.poll(() => pencils(page), SOON).toEqual(['Sign in 1', 'Basket 2', 'Saved basket 2'])
     await expect.poll(() => pencils(victor), SOON).toEqual(['Checkout 1', 'Payment 1', 'Card payment 1'])
     await expect(featureRow(eddie).locator('[data-suggestions-mark="1"]')).toBeVisible(SOON)
     await expect(featureRow(eddie)).toHaveAccessibleName(new RegExp(words(1)))
@@ -305,9 +307,9 @@ test.describe('the tree beside a document', () => {
 
     // decided one after the other: every number follows, without a reload
     await decide('accept', first)
-    await expect.poll(() => pencils(page), SOON).toEqual(['Basket 1', 'Saved basket 1', 'Features 1', 'Sign in 1'])
+    await expect.poll(() => pencils(page), SOON).toEqual(['Sign in 1', 'Basket 1', 'Saved basket 1'])
     for (const each of [second, inDesign]) await decide('reject', each)
-    await expect.poll(() => pencils(page), SOON).toEqual(['Features 1', 'Sign in 1'])
+    await expect.poll(() => pencils(page), SOON).toEqual(['Sign in 1'])
     await expect.poll(() => pencils(victor), SOON).toEqual([])
     await decide('accept', inFeature)
     await expect.poll(() => pencils(page), SOON).toEqual([])
@@ -344,21 +346,21 @@ test.describe('the tree beside a document', () => {
       await choose(page, 'Card payment', 'move')
       await page.getByRole('dialog').getByRole('radio', { name: 'Basket' }).check()
       await page.locator('[data-move-save]').click()
-      const moved = ['Product overview', 'Basket', '  Saved basket', '  Two baskets', '  Card payment', 'Checkout', '  Paying', '  Order confirmation', WORDS, 'The shop as a whole', 'Features', '  Sign in']
+      const moved = [...TOP, 'Basket', '  Saved basket', '  Two baskets', '  Card payment', 'Checkout', '  Paying', '  Order confirmation', WORDS, 'The shop as a whole']
       await expectLines(page, moved)
       await expectLines(eddie, moved)
       await choose(page, 'Card payment', 'up')
-      await expectLines(page, ['Product overview', 'Basket', '  Saved basket', '  Card payment', '  Two baskets', ...moved.slice(5)])
+      await expectLines(page, [...TOP, 'Basket', '  Saved basket', '  Card payment', '  Two baskets', ...moved.slice(7)])
       await expect(said(page)).toContainText('Card payment')
       await choose(page, 'Two baskets', 'takeOut')
-      await expectLines(page, ['Product overview', 'Basket', '  Saved basket', '  Card payment', 'Checkout', '  Paying', '  Order confirmation', WORDS, 'The shop as a whole', 'Two baskets', 'Features', '  Sign in'])
+      await expectLines(page, [...TOP, 'Basket', '  Saved basket', '  Card payment', 'Checkout', '  Paying', '  Order confirmation', WORDS, 'The shop as a whole', 'Two baskets'])
     })
 
     await test.step('by dragging: a spec into a folder, a folder into another one, and what cannot be', async () => {
       await dragOnto(rowOf(page, 'Two baskets'), rowOf(page, 'Paying'))
-      await expectLines(page, ['Product overview', 'Basket', '  Saved basket', '  Card payment', 'Checkout', '  Paying', '    Two baskets', '  Order confirmation', WORDS, 'The shop as a whole', 'Features', '  Sign in'])
+      await expectLines(page, [...TOP, 'Basket', '  Saved basket', '  Card payment', 'Checkout', '  Paying', '    Two baskets', '  Order confirmation', WORDS, 'The shop as a whole'])
       await dragOnto(rowOf(page, 'Paying'), rowOf(page, 'Basket'))
-      const all = ['Product overview', 'Basket', '  Saved basket', '  Card payment', '  Paying', '    Two baskets', 'Checkout', '  Order confirmation', WORDS, 'The shop as a whole', 'Features', '  Sign in']
+      const all = [...TOP, 'Basket', '  Saved basket', '  Card payment', '  Paying', '    Two baskets', 'Checkout', '  Order confirmation', WORDS, 'The shop as a whole']
       await expectLines(page, all)
       await expectLines(eddie, all)
       // a folder never goes into one that is in it, and a feature is no part of a folder
@@ -371,14 +373,14 @@ test.describe('the tree beside a document', () => {
     await test.step('with the keyboard alone: Alt and the arrows', async () => {
       await rowOf(page, 'Order confirmation').focus()
       await page.keyboard.press('Alt+ArrowLeft')
-      await expectLines(page, ['Product overview', 'Basket', '  Saved basket', '  Card payment', '  Paying', '    Two baskets', 'Checkout', 'The shop as a whole', 'Order confirmation', WORDS_UP, 'Features', '  Sign in'])
+      await expectLines(page, [...TOP, 'Basket', '  Saved basket', '  Card payment', '  Paying', '    Two baskets', 'Checkout', 'The shop as a whole', 'Order confirmation', WORDS_UP])
       expect(await focusedRow(page)).toBe('Order confirmation')
       // in no folder there is no order: it says so, and nothing moves
       await page.keyboard.press('Alt+ArrowUp')
       await expect(said(page)).toHaveAttribute('data-tree-said', 'refused')
       await rowOf(page, 'Checkout').focus()
       await page.keyboard.press('Alt+ArrowUp')
-      const up = ['Product overview', 'Checkout', 'Basket', '  Saved basket', '  Card payment', '  Paying', '    Two baskets', 'The shop as a whole', 'Order confirmation', WORDS_UP, 'Features', '  Sign in']
+      const up = [...TOP, 'Checkout', 'Basket', '  Saved basket', '  Card payment', '  Paying', '    Two baskets', 'The shop as a whole', 'Order confirmation', WORDS_UP]
       await expectLines(page, up)
       await expectLines(eddie, up)
     })
@@ -411,15 +413,15 @@ test.describe('the tree beside a document', () => {
       await expect(rowOf(page, 'Delivery address')).toHaveAttribute('aria-level', '1')
     })
 
-    await test.step('features: under another one and out again', async () => {
-      await rowOf(page, 'Sign in').locator('[data-tree-toggle]').click()
-      await expect(rowOf(page, 'By a code')).toHaveAttribute('aria-level', '3')
-      await dragOnto(rowOf(page, 'By a code'), rowOf(page, 'Features'))
-      await expect(rowOf(page, 'By a code')).toHaveAttribute('aria-level', '2')
-      await rowOf(page, 'By a code').focus()
-      await page.keyboard.press('Alt+ArrowRight')
-      await expect(rowOf(page, 'By a code')).toHaveAttribute('aria-level', '3')
-      expect(await actionsOf(page, 'Features')).toEqual(['page'])
+    await test.step('features: out of the one above and under it again', async () => {
+      const code = rowOf(page, 'By a code')
+      await expect(code).toHaveAttribute('aria-level', '2')
+      await code.focus()
+      await page.keyboard.press('Alt+ArrowLeft')
+      await expect(code).toHaveAttribute('aria-level', '1')
+      await dragOnto(code, rowOf(page, 'Sign in'))
+      await expect(code).toHaveAttribute('aria-level', '2')
+      expect(await actionsOf(page, 'Sign in')).toContain('down')
     })
   })
 
@@ -433,7 +435,7 @@ test.describe('the tree beside a document', () => {
     await rowOf(page, 'Saved basket').hover()
     await rowOf(page, 'Saved basket').locator('[data-tree-toggle]').click()
     await rowOf(page, 'Checkout').click()
-    const closed = ['Product overview', 'Basket', '  Saved basket', '  Basket merge', 'Checkout', 'The shop as a whole', 'Features', '  Sign in']
+    const closed = [...TOP, 'Basket', '  Saved basket', '  Basket merge', 'Checkout', 'The shop as a whole']
     await expectLines(page, closed)
     await reloadShown(page, team, ready(page))
     await expectLines(page, closed)
@@ -444,7 +446,7 @@ test.describe('the tree beside a document', () => {
 
     // The next document opens to its requirements, and its folders although they were closed
     await openAt(page, team, url('card'))
-    const card = ['Product overview', 'Basket', '  Saved basket', '  Basket merge', 'Checkout', '  Payment', '    Card payment', '      001 Pay by card', '      002 The card is refused', '  Order confirmation', 'The shop as a whole', 'Features', '  Sign in']
+    const card = [...TOP, 'Basket', '  Saved basket', '  Basket merge', 'Checkout', '  Payment', '    Card payment', '      001 Pay by card', '      002 The card is refused', '  Order confirmation', 'The shop as a whole']
     await expectLines(page, card)
     // Somebody else puts it into a folder that is closed here: it stays in sight
     await nameOf(page, 'Saved basket').click()
@@ -462,7 +464,10 @@ test.describe('the tree beside a document', () => {
     await openAt(page, team, url('card', 'design'))
     await expect(page.getByRole('navigation', { name: en('specs.tree.designs') })).toBeVisible()
     await expect.poll(() => treeLines(page).then((lines) => lines.filter((line) => !/^ {4,}\S/.test(line) || line.includes('Card') || line.includes('Overview')))).toEqual(expect.arrayContaining(['Basket', '  Basket merge', 'Checkout', '  Payment', '    Card payment', '      Overview', 'The shop as a whole']))
-    expect((await treeLines(page)).join('\n')).not.toMatch(/Product overview|Features|Sign in/)
+    const designs = (await treeLines(page)).join('\n')
+    expect(designs).not.toMatch(/Product overview|Features/)
+    // and of each feature, the smaller under the larger
+    expect(designs).toMatch(/By feature\n {2}Sign in\n {4}By a code$/)
     await nameOf(page, 'Architecture').first().click()
     await expect(heading(page, 'Architecture')).toBeInViewport()
     expect(hashOf(page)).toBe('#architecture')
@@ -481,8 +486,7 @@ test.describe('the tree beside a document', () => {
     await openAt(viewer, team, url('saved'))
     await expect(rowOf(viewer, 'Basket').locator('[data-count="1"]')).toBeVisible()
     await expect(viewer.locator('[data-tree-add-button]')).toHaveCount(0)
-    // the one menu that is there leads to the page of the features
-    expect(await viewer.locator('.document-tree [data-row-menu]').evaluateAll((menus) => menus.map((menu) => menu.getAttribute('data-row-menu')))).toEqual(['features'])
+    await expect(viewer.locator('.document-tree [data-row-menu]')).toHaveCount(0)
     await expect(viewer.locator('.document-tree [draggable="true"]')).toHaveCount(0)
     await rowOf(viewer, 'Basket merge').focus()
     await viewer.keyboard.press('Alt+ArrowUp')
@@ -497,7 +501,7 @@ test.describe('the tree beside a document', () => {
     await client.call('specs.areas.put', { params: { orgId: team.orgId, projectId: project.id, userId: userIdOf(team, 'member@acme.test') }, body: { role: 'editor', documentIds: [shop.features['by-code']] } })
     mia.consoleGuard.allow(/status of 40[34]/)
     await openAt(mia.page, team, url('merge'))
-    await expect.poll(() => treeLines(mia.page)).toEqual(['Basket', '  Basket merge', '    001 One basket after sign-in', 'Features', '  By a code'])
+    await expect.poll(() => treeLines(mia.page)).toEqual(['By a code', '  Overview', '  Words', '  Requirements', '  Rules', '  Not part of this', '  Changes', '    Basket merge', '      001 One basket after sign-in'])
 
     // A guest with the whole project reads the tree; one of another company gets nothing of it
     const email = newAddress('guest')
@@ -619,7 +623,7 @@ test.describe('the tree beside a document', () => {
     await expect(rowOf(page, 'Saved basket')).toHaveAttribute('aria-expanded', 'true')
     await step('ArrowRight', 'Survives sign-in')
     await step('ArrowDown', 'Old baskets')
-    await step('End', 'Sign in')
+    await step('End', 'The shop as a whole')
     await step('Home', 'Product overview')
     await step('c', 'Checkout')
     // The menu of a row by keyboard, and back to the row

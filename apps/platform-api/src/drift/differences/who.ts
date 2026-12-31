@@ -13,6 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { DifferenceAskedTooWhy, DifferenceAskedWhy } from '@nexgile/platform-client'
 import { projectAdmins } from '../../automations/store.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { runsProject } from '../../specs/authz.ts'
 import { keptOf } from '../../specs/source-changes/rows.ts'
 import { readDriftSettings, responsibleOf } from '../settings.ts'
 import { decidersOf } from './rights.ts'
@@ -97,7 +98,7 @@ export async function whoFits(tx: OrgTx, projectId: string, ids: readonly string
 
 /** The project's own Owners and Admins; the organisation's, when it has none. By name. */
 async function adminsWhoDecide(tx: OrgTx, projectId: string, deciders: Fits['deciders']): Promise<string[]> {
-  const admins = [...deciders.values()].filter((p) => p.role === 'owner' || p.role === 'admin').sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'en') || (a.id < b.id ? -1 : 1))
+  const admins = [...deciders.values()].filter((p) => runsProject(p.role)).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'en') || (a.id < b.id ? -1 : 1))
   const named = new Set(await projectAdmins(tx, projectId))
   const own = admins.filter((p) => named.has(p.id))
   return (own.length > 0 ? own : admins).map((p) => p.id)

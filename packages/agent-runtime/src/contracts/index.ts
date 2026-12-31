@@ -31,7 +31,7 @@ export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway
 export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'
 export type { FitRules, TextFits } from './fit.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
-export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BACK, AT_WORK, busyPauseMs, type CallMemory, type Turn, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, isBusy, isHeaderValue, type LeavesRecord, LEFT_OUT_BECAUSE, LONGEST_BUSY_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type PlacedFile, type ReadUse, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, SHOWN_KINDS, type ShownBefore, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
+export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BACK, AT_WORK, busyPauseMs, type CallMemory, type Turn, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, type Heard, isBusy, isHeaderValue, type LeavesRecord, LEFT_OUT_BECAUSE, LONGEST_BUSY_MS, LONGEST_AT_WORK_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type PlacedFile, type ReadUse, STILL_AT_WORK, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, SHOWN_KINDS, type ShownBefore, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
 export type { AskedDatabase } from './questions.ts'
 export { ATTEMPT_STATES, CannotLookYet, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
@@ -42,6 +42,8 @@ export {
   CONTENT_GAPS,
   CHECK_SAYS,
   type CheckFinding,
+  type JudgedFinding,
+  type Judging,
   type ContentAbout,
   CONTENT_HARMS,
   CONTENT_KINDS,
@@ -50,6 +52,9 @@ export {
   CONTENT_PLACES,
   CONTENT_RULES,
   CONTENT_SHAPES,
+  PLACE_MEANINGS,
+  SHAPES_BY_CHOICE,
+  USUAL_SHAPES,
   HARM_LEVELS,
   HARM_RULES,
   ORDER_MARKS,

@@ -21,7 +21,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { connectModel } from './support/connect-model.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -47,6 +47,8 @@ interface EmptyPlace {
   of: string
   /** Its ways, the main one first. */
   ways: readonly string[]
+  /** The one after the main one, with its words from elsewhere: a whole folder at once (EAS-4). */
+  second?: string
   /** Those after them that have their words from elsewhere (MAP-2). */
   more?: readonly string[]
   /** Its first way drafts from a requirement: while the project has none, that is where one begins. */
@@ -71,12 +73,17 @@ const PLACES: readonly EmptyPlace[] = [
   { path: '/items', place: 'items', rests: true, of: 'work', ways: ['make', 'write'], word: 'work-item', question: 'workItem', leads: async page => expect(asked(page).last()).toContainText(en('specs.help.ask.workItems'), { timeout: 30_000 }) },
   { path: '/tests', place: 'tests', rests: true, of: 'tests', ways: ['draft', 'write', 'import'], word: 'test', question: 'test', leads: async page => expect(page.getByRole('dialog').locator('[data-draft-open-agent]')).toBeVisible() },
   { path: '/feedback', place: 'feedback', of: 'feedback', ways: ['connect', 'write'], word: 'feedback-theme', question: 'theme', leads: async page => expect(page).toHaveURL(/\/feedback\/connect$/) },
-  { path: '/knowledge', place: 'knowledge', of: 'knowledge', ways: ['addFiles', 'note'], word: 'knowledge', question: 'knowledge', leads: async () => {} },
+  { path: '/knowledge', place: 'knowledge', of: 'knowledge', ways: ['addFiles', 'note'], second: en('specs.knowledge.adding.addFolder'), word: 'knowledge', question: 'knowledge', leads: async () => {} },
   { path: '/automations', place: 'automations', of: 'automations', ways: ['choose', 'write'], word: 'automation', question: 'automation', leads: async page => expect(page.locator('[data-line-switch]:focus, [data-recommended-add]:focus')).toBeVisible() },
 ]
 const placeOf = (path: string) => PLACES.find(one => one.path === path)!
+/** WHL-6: with the depth of Specs the page of the requirements begins the whole product, not a change from the code. */
+const WHOLE = en('specs.wholeProduct.title')
 /** What a place offers to somebody who may write, with the agent. */
-const labelsOf = (one: EmptyPlace, hasRequirement: boolean) => [...one.ways.map((way, index) => words(one.rests && index === 0 && !hasRequirement ? 'first' : `${one.of}.${way}`)), ...(one.more ?? [])]
+const labelsOf = (one: EmptyPlace, hasRequirement: boolean, isDeep: boolean) => {
+  const [first, ...others] = one.ways.map((way, index) => (isDeep && one.place === 'specs' && way === 'fromCode') ? WHOLE : words(one.rests && index === 0 && !hasRequirement ? 'first' : `${one.of}.${way}`))
+  return [first, ...(one.second ? [one.second] : []), ...others, ...(one.more ?? [])]
+}
 
 /** A project with nothing in it. */
 async function shop(team: SpecsTeam, key = 'SHOP') {
@@ -114,6 +121,7 @@ test('Owner and Editor: each of the seven places says what it is for, and one pr
   const till = await createProject(team, { name: 'The till', key: 'TILL' })
   await connectModel(team)
   await addProjectMember(team, till.id, EDITOR, 'editor')
+  const isDeep = await isInDepth(team)
   for (const [who, person, key] of [['Owner', page, 'SHOP'], ['Editor', team.people[EDITOR]!.page, 'TILL']] as const) {
     for (const [one, hasRequirement] of [...PLACES.map(one => [one, false] as const), ...PLACES.filter(one => one.rests).map(one => [one, true] as const)]) {
       const name = `${who} ${one.path}${hasRequirement ? ' with a requirement' : ''}`
@@ -121,7 +129,7 @@ test('Owner and Editor: each of the seven places says what it is for, and one pr
       await openShown(person, team, `${home(team, key)}${one.path}`, mainWay(person))
       await showsItself(person, one)
       const labels = await ways(person).allTextContents()
-      expect(labels, name).toEqual(labelsOf(one, hasRequirement))
+      expect(labels, name).toEqual(labelsOf(one, hasRequirement, isDeep))
       await expect(empty(person).locator('[data-empty-note]'), name).toHaveCount(0)
       await expect(person.locator('main :is(button, a).bg-accent-solid:not([data-agent-drawer] *)'), `${name}: nothing else asks to be pressed first`).toHaveCount(1)
       // the card stands beside it, about the word of this place
@@ -168,9 +176,15 @@ test('the other ways lead somewhere too: a form, a window, the sources, a new au
   await press('/requirements', 'write')
   await expect(dialog.locator('[data-new-spec-fields]')).toBeVisible()
   await closes('/requirements')
-  await press('/requirements', 'fromCode')
-  await expect(page).toHaveURL(/\/new\?from=code$/)
-  await expect(page.locator('[data-new-change]').getByText(en('specs.newChange.code.none'))).toBeVisible()
+  if (await isInDepth(team)) {
+    await openShown(page, team, `${home(team)}/requirements`, mainWay(page))
+    await empty(page).locator('[data-whole-product]').click()
+    await expect(page.locator('[data-start-form]')).toBeVisible({ timeout: 30_000 })
+  } else {
+    await press('/requirements', 'fromCode')
+    await expect(page).toHaveURL(/\/new\?from=code$/)
+    await expect(page.locator('[data-new-change]').getByText(en('specs.newChange.code.none'))).toBeVisible()
+  }
   await press('/design', 'part')
   await expect(dialog).toBeVisible()
   await closes('/design')
@@ -591,7 +605,7 @@ test('what is switched off is not offered: without the agent the first way is to
     await expect.poll(async () => {
       await openShown(page, team, `${home(team)}/requirements`, mainWay(page))
       return ways(page).allTextContents()
-    }, { timeout: 60_000 }).toEqual([words('requirements.write')])
+    }, { timeout: 60_000 }).toEqual([words('requirements.write'), ...((await isInDepth(team)) ? [WHOLE] : [])])
     await expect(empty(page)).toContainText(words('requirements.sentenceAlone'))
     for (const [path, left] of [['/design', [en('specs.designMap.empty.fromCode'), en('specs.designMap.empty.part')]], ['/items', [words('work.write')]], ['/tests', [words('tests.write'), words('tests.import')]]] as const) {
       await openShown(page, team, `${home(team)}${path}`, mainWay(page))

@@ -162,7 +162,8 @@ const sourceOf = (x: LinkRow['x']): Parameters<typeof opensSource>[0] & { kind: 
 function sourceNode(walk: Walk, ref: string, x: NonNullable<LinkRow['x']>, quote: string | null): OpenConnectionNode {
   const { kind, missingFileId, passageRemovedAt, label } = sourceOf(x)
   const url = field(x, 'url')
-  const base = { ref, key: null, state: null, fact: null, place: url ? { url: cut(url, 2048) } : {} }
+  const fits: ConnectionFact | null = typeof x.fit === 'number' ? { code: 'fits', fit: x.fit } : null
+  const base = { ref, key: null, state: null, fact: fits, place: url ? { url: cut(url, 2048) } : {} }
   if (kind === 'knowledge') return { ...base, kind: 'knowledge', title: label ?? '', state: missingFileId ? 'not_in_project' : passageRemovedAt ? 'removed' : 'deleted' }
   const said = walk.details.said.get(field(x, 'id') ?? '')
   const body = kind === 'comment' ? commentWords(said?.body ?? '') : null
@@ -174,7 +175,7 @@ function sourceNode(walk: Walk, ref: string, x: NonNullable<LinkRow['x']>, quote
     // an open point by its number and what it asks
     key: kind === 'open_point' ? label : null,
     title: cut(oneLine(kind === 'open_point' ? (field(x, 'point') ?? '') : (body ?? label ?? quote ?? url ?? '')), TITLE_CHARS),
-    fact: at ? { code: 'said', name: name?.slice(0, 200) ?? null, at: new Date(at).toISOString() } : null,
+    fact: at ? { code: 'said', name: name?.slice(0, 200) ?? null, at: new Date(at).toISOString() } : fits,
   }
 }
 
@@ -245,11 +246,14 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
         const headings = new Set(rows.flatMap((r) => field(r.x, 'heading') ?? []))
         const seconds = new Set(rows.flatMap((r) => walk.details.spoken.get(passageOf(r) ?? '')?.second ?? []))
         const fact: ConnectionFact | null = seconds.size === 1 ? { code: 'minute', second: [...seconds][0]! } : headings.size === 1 ? { code: 'heading', text: cut([...headings][0]!, 300) } : null
-        return { ref, kind, key: null, title: cut(file.name, TITLE_CHARS), state: walk.details.withdrawn.has(id) ? 'withdrawn' : 'here', fact, place: {} }
+        // SOU-5: it may be the reason of a rule, and no source of anything here
+        const fit = Math.max(0, ...rows.map((r) => (typeof r.x?.fit === 'number' ? r.x.fit : 0)))
+        const isCompared = rows.length > 0 && rows.every((r) => typeof r.x?.fit === 'number')
+        return { ref, kind, key: null, title: cut(file.name, TITLE_CHARS), state: walk.details.withdrawn.has(id) ? 'withdrawn' : 'here', fact: isCompared ? { code: 'fits', fit } : fact, place: {} }
       }
       case 'work_item': {
         const i = details.items.get(id)
-        return i ? { ref, kind, key: `${project.key}-${i.number}`, title: i.title, state: i.status, fact: i.statusName ? { code: 'status', name: cut(i.statusName, 40) } : null, place: {} } : null
+        return i ? { ref, kind, key: `${project.key}-${i.number}`, title: i.title, state: i.status, fact: i.fromPast ? { code: 'from_past' } : i.statusName ? { code: 'status', name: cut(i.statusName, 40) } : null, place: {} } : null
       }
       case 'theme': {
         const h = details.themes.get(id)
@@ -354,6 +358,8 @@ function compareThings(a: Thing, b: Thing): number {
   if (a.step !== b.step) return a.step - b.step
   if (a.kind !== b.kind) return CONNECTION_KINDS.indexOf(a.kind) - CONNECTION_KINDS.indexOf(b.kind)
   if (!a.node || !b.node) return a.node ? -1 : b.node ? 1 : a.id < b.id ? -1 : 1
+  const past = (x: Thing) => (x.node?.fact?.code === 'from_past' ? 1 : 0)
+  if (past(a) !== past(b)) return past(a) - past(b)
   if (a.node.place.anchor && b.node.place.anchor && a.node.place.documentId === b.node.place.documentId) return compareAnchorIds(a.node.place.anchor, b.node.place.anchor)
   return numberOf(a.node.key) - numberOf(b.node.key) || a.node.title.localeCompare(b.node.title, 'en') || (a.id < b.id ? -1 : 1)
 }

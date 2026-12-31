@@ -16,10 +16,9 @@
  * - Ids, refs and tags are the only values passed to the host or the Docker CLI.
  */
 
-/** `environment`: the disk of a build that new workspaces start from (MCH-3). It outlives the workspace of the build. */
-export type SnapshotReason = 'scheduled' | 'stop' | 'manual' | 'environment'
+export type SnapshotReason = 'scheduled' | 'stop' | 'manual'
 
-export const SNAPSHOT_REASONS: readonly SnapshotReason[] = Object.freeze(['scheduled', 'stop', 'manual', 'environment'])
+export const SNAPSHOT_REASONS: readonly SnapshotReason[] = Object.freeze(['scheduled', 'stop', 'manual'])
 
 export interface SnapshotRef {
   id: string

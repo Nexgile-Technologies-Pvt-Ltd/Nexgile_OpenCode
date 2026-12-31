@@ -2,7 +2,7 @@
 import type { ChatConnectionKind, TryWrong } from '@nexgile/platform-client'
 import { failed, lasted, type Look, numbersOf, passed, type TryAt, type TryPlan, waiting } from '../../specs/connection-tries/plan.ts'
 import { refusalsSince } from '../../specs/connection-tries/refusals.ts'
-import { connectStep } from '../connections/try.ts'
+import { connectStep, orNotLetIn } from '../connections/try.ts'
 import type { ThreadResult } from './receive.ts'
 
 /** Why a message of a chat came to nothing. */
@@ -57,15 +57,15 @@ async function save(at: TryAt, place: ChatConnectionKind): Promise<Look> {
   if (broken > 0) return failed('file_failed')
   if (threads > 0) return waiting('being_read')
   const [last] = await at.read('refused', (tx) => refusalsSince(tx, place, at.began))
-  return last ? failed(REASONS[last.reason as keyof typeof REASONS] ?? 'other', { refused: last.n }) : waiting('no_thread_yet')
+  return last ? failed(REASONS[last.reason as keyof typeof REASONS] ?? 'other', { refused: last.n }) : orNotLetIn(at, place, waiting('no_thread_yet'))
 }
 async function change(at: TryAt, place: ChatConnectionKind): Promise<Look> {
   const { ready, changed } = await saved(at, place)
-  return changed > 0 ? passed({ threads: changed }) : ready > 0 ? waiting('nothing_changed_yet') : waiting('no_thread_yet')
+  return changed > 0 ? passed({ threads: changed }) : orNotLetIn(at, place, waiting(ready > 0 ? 'nothing_changed_yet' : 'no_thread_yet'))
 }
 async function gone(at: TryAt, place: ChatConnectionKind): Promise<Look> {
   const { gone: n, ready } = await saved(at, place)
-  return n > 0 ? passed({ threads: n }) : ready > 0 ? waiting('nothing_gone_yet') : waiting('no_thread_yet')
+  return n > 0 ? passed({ threads: n }) : orNotLetIn(at, place, waiting(ready > 0 ? 'nothing_gone_yet' : 'no_thread_yet'))
 }
 
 const plan = (place: ChatConnectionKind, minutes: number, cost: TryPlan['cost'], needs: TryPlan['needs']): TryPlan => ({

@@ -1,0 +1,72 @@
+/**
+ * Who stands at the door `api` (DOR-2): a person, by a token of theirs or signed in, or a token of the organisation.
+ *
+ * A service token belongs to nobody, and work in a workspace has the rights of a person. So an administrator names the workspaces that the
+ * token may use, all of them at once, among those that they work in themselves: its threads work for that person, only there, and only
+ * as long as that person may work there. Each thread says that a token of the organisation started it.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { mayThere, placeIn, type WorkspaceRole } from '@nexgile/platform-client'
+import { standingOfRow, type Standing } from '../../../authz/own-roles.ts'
+import { ApiError } from '../../../http/errors.ts'
+import type { RequestContext } from '../../../http/context.ts'
+import type { DoorCaller } from '../service.ts'
+
+export interface NamedWorkspace {
+  id: string
+  name: string
+  /** The person who named it may work in it now. */
+  works: boolean
+}
+
+export interface TokenWorkspaces {
+  workspaces: NamedWorkspace[]
+  namedBy: { userId: string; name: string | null } | null
+  namedAt: Date | null
+}
+
+export async function workspacesOfToken(tx: OrgTx, tokenId: string): Promise<TokenWorkspaces> {
+  const rows = await tx.named('cowork.token_workspaces')<{ id: string; name: string; isOpen: boolean; place: WorkspaceRole | null; who: Standing | null; userId: string; by: string | null; at: Date }>`
+    select w.id, w.name, n.named_by as "userId", u.display_name as by, n.named_at as at, a.role as place, case when m.user_id is not null then ${standingOfRow(tx)} end as who,
+      (w.kind = 'interactive' and w.state not in ('deleted', 'deleting') and w.desired_state <> 'deleted' and u.disabled_at is null and u.deleted_at is null
+        and (m.ends_at is null or m.ends_at > now())) as "isOpen"
+    from api_token_workspaces n
+      join workspaces w on w.id = n.workspace_id and w.org_id = n.org_id
+      join users u on u.id = n.named_by
+      left join workspace_access a on a.workspace_id = w.id and a.org_id = n.org_id and a.user_id = n.named_by
+      left join memberships m on m.org_id = n.org_id and m.user_id = n.named_by
+    where n.org_id = ${tx.orgId} and n.token_id = ${tokenId} order by lower(w.name), w.id`
+  const [first] = rows
+  return {
+    workspaces: rows.map(({ id, name, isOpen, place, who }) => ({ id, name, works: isOpen && mayThere(placeIn(place, who), 'cowork.threads.start') })),
+    namedBy: first ? { userId: first.userId, name: first.by } : null,
+    namedAt: first ? new Date(first.at) : null,
+  }
+}
+
+const tokenName = async (tx: OrgTx, tokenId: string): Promise<string | undefined> =>
+  (await tx.named('cowork.token_name')<{ name: string }>`select name from api_tokens where org_id = ${tx.orgId} and id = ${tokenId}`)[0]?.name
+
+/** Null: a service token without a workspace: nobody named one, or who named them may not work there any more. Such a token sees no thread. */
+export async function apiCaller(db: Db, ctx: RequestContext, orgId: string): Promise<DoorCaller | null> {
+  const { principal } = ctx
+  const request = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent') }
+  if (principal.kind === 'user') return { orgId, userId: principal.userId, door: 'api', request }
+  if (principal.kind !== 'api_token') throw new ApiError('unauthenticated')
+  const { tokenId, tokenKind, userId } = principal
+  return db.withOrg(
+    orgId,
+    async (tx): Promise<DoorCaller | null> => {
+      const fromName = await tokenName(tx, tokenId)
+      const token = { orgId, door: 'api' as const, tokenId, ...(fromName ? { fromName } : {}), request }
+      if (tokenKind === 'personal') return { ...token, userId }
+      const { namedBy, workspaces } = await workspacesOfToken(tx, tokenId)
+      const itsOwn = workspaces.filter(({ works }) => works).map(({ id }) => id)
+      return namedBy && itsOwn.length > 0 ? { ...token, userId: namedBy.userId, isService: true, workspaces: itsOwn } : null
+    },
+    { name: 'cowork.threads.caller' },
+  )
+}
+
+export const nothingNamed = (): ApiError =>
+  new ApiError('forbidden', 'This service token has no workspace to work in: an administrator who works there names it, under Settings, API tokens.', { details: { reason: 'no_workspaces_named' } })

@@ -9,8 +9,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Lightbulb, ListPlus, LoaderCircle, NotebookText, Pencil, Send, Undo2 } from 'lucide-react'
-import { createIdempotencyKey, RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeChange, type SpecProjectDetail } from '@nexgile/platform-client'
-import { familiesWithin } from '@nexgile/spec-model/product-tree'
+import { createIdempotencyKey, RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeFeatureChange, type SpecProjectDetail } from '@nexgile/platform-client'
+import { familiesWithin, isWrittenAlready } from '@nexgile/spec-model/product-tree'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -27,17 +27,19 @@ import { SPECS_FIELD, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { refusalText } from '../features/FeatureTree'
 import { useSendOf } from '../hooks/use-send'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import type { PriceByWord } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
 import { knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { useAmountFault } from './dialogs'
 import { amountOf } from './model'
-import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, money, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
+import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, middleOf, money, newOf, oddProducts, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
 import { ProductTreeStore, type Stuck } from './product-tree-store'
 import { HowItWorks, ToDo, TREE_CARD, useWillWords, WhatItWillBe, WhatNobodyWrote, WhatWasRead, WhereTheyDiffer } from './ProductTreeCards'
 import { TreeDialog, type TreeAsk } from './ProductTreeDialogs'
 import { ProductTreeRows, type FeatureAct } from './ProductTreeRows'
 import { FEATURE_SHEET, featureSheet, FeatureSheet } from './ProductTreeSheet'
+import { SomethingOdd } from './SomethingOdd'
 import { TreeQuestions } from './TreeQuestions'
 
 /** How often the tree is read again while the agent changes it, and otherwise. */
@@ -87,7 +89,13 @@ export function TreeApproval({ org, project, client, params, run, userId, seq, i
 
   if (!tree) return problem ? <SpecsProblemNotice problem={problem} onRetry={readAgain} /> : <SkeletonRows rows={6} label={t('specs.recovery.tree.loading')} />
   const shared = { org, project, client, params, tree, features, store }
-  return isReading ? <TreeCard {...shared} isReading /> : <Asked {...shared} run={run} userId={userId} isSaving={isSaving} stuck={stuck} problem={problem} onApproved={onApproved} onReadRun={onReadRun} onDiscard={onDiscard} />
+  if (isReading) return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={false} isAsked={false} onAnswer={(answer) => store.answerQuestion(answer)} onRead={readAgain} isSettled />}
+      <TreeCard {...shared} isReading />
+    </div>
+  )
+  return <Asked {...shared} run={run} userId={userId} isSaving={isSaving} stuck={stuck} problem={problem} onApproved={onApproved} onReadRun={onReadRun} onDiscard={onDiscard} />
 }
 
 interface TreeProps {
@@ -112,7 +120,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
   const may = (action: RecoveryTree['allowed'][number]) => tree.allowed.includes(action)
   const mayApprove = tree.allowed.includes('approve') || (may('change') && features.length > 0)
   const isRest = run.state === 'paused'
-  const words = useModelWords(client, org.orgId, project.id)
+  const words = useModelWords(client, org.orgId, project.id, 'agent')
   const isUnpriced = useWithoutPrice(project.id)
   const [model, setModel] = useState<ModelChoice | null>(null)
   const [weaker, setWeaker] = useState<boolean | null>(null)
@@ -144,6 +152,11 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
   // what stands in the tree by now, of what somebody ticked
   const picked = useMemo(() => (chosen === null ? null : new Set([...chosen].filter((one) => features.some((f) => f.id === one && isWaiting(f))))), [chosen, features])
   const plan = useMemo(() => planOf(tree, features, picked, word, fault === null ? budget : null), [tree, features, picked, word, budget, fault])
+  // TIM-2: the middle of what it may cost, by each word
+  const prices = useMemo((): PriceByWord => {
+    const of = (by: ModelChoice) => (isUnpriced ? null : middleOf(planOf(tree, features, picked, by, null).estimate))
+    return { recommended: of('recommended'), strong: of('strong'), quick: of('quick') }
+  }, [tree, features, picked, isUnpriced])
   const pages = plan.estimate.pages
   const found = useMemo(() => differencesOf(features), [features])
 
@@ -249,7 +262,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
       <div className="grid min-w-0 items-start gap-3.5 @3xl:grid-cols-[minmax(0,1fr)_18rem] @min-[68rem]:grid-cols-[17rem_minmax(0,1fr)_18rem]">
         <div className="order-last grid min-w-0 gap-3 @xl:grid-cols-2 @3xl:col-span-2 @min-[68rem]:order-none @min-[68rem]:col-span-1 @min-[68rem]:grid-cols-1">
           <WhatWasRead isNew={tree.isNew} read={tree.read} closed={tree.closed} addHref={may('change') ? knowledgePath(org.slug, project.key) : null} />
-          {!isFree && <ToDo isMine={may('approve')} isNew={tree.isNew} />}
+          {!isFree && <ToDo isMine={may('approve')} product={newOf(tree)} />}
         </div>
         <div className="flex min-w-0 flex-col gap-3 @container">
           {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={tree.allowed.includes('answer') || (may('change') && tree.ask?.state === 'working')} isAsked={tree.ask?.state === 'working'} onAnswer={(answer) => store.answerQuestion(answer)} onRead={readAgain} />}
@@ -280,7 +293,8 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
             {canPart && chosen === null && <SecondaryButton onClick={() => setChosen(new Set(firstChoice(tree, features, word)))} data-tree-choose="">{t('specs.recovery.tree.part.start')}</SecondaryButton>}
             {mayApprove && <div className="flex min-w-0 flex-col pointer-coarse:[&>button]:min-h-11 gap-2 @3xl:hidden">{whyNot !== null && <p aria-hidden="true" className="text-label-sm text-secondary wrap-anywhere">{whyNot}</p>}{approveButton('below')}</div>}
           </WhatItWillBe>
-          {!isFree && <HowItWorks helpers={tree.rates.helpers} words={words} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
+          {!isFree && <HowItWorks helpers={tree.rates.helpers} words={words} prices={prices} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
+          <SomethingOdd products={oddProducts(tree)} orders={tree.orders ?? []} place={{ orgSlug: org.slug, projectKey: project.key }} onUse={may('change') ? (fileId, use) => store.useDocument(fileId, use) : null} onRead={readAgain} />
           <WhereTheyDiffer found={found} isKept={isFree} onShow={(one) => openSheet(featureSheet(one))} />
           <WhatNobodyWrote needs={tree.needs ?? []} />
           <FirstWeek lines={firstWeek} chosen={automations} busy={approval.busy} onChoose={setAutomations} />
@@ -294,7 +308,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
 
 /** The first family that is open: something to begin with. */
 function firstChoice(tree: RecoveryTree, features: readonly RecoveryFeature[], model: ModelChoice): string[] {
-  const [first] = familiesWithin(features, Number.MAX_SAFE_INTEGER / 1000, { rates: tree.rates, factors: tree.factors, shared: 0, model })
+  const [first] = familiesWithin(features, Number.MAX_SAFE_INTEGER / 1000, { rates: tree.rates, factors: tree.factors, shared: 0, model, isNew: newOf(tree) })
   return first ? [first.id] : []
 }
 
@@ -335,7 +349,7 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
   const say = useCallback((text: string, isRefused = false) => setSaid((was) => ({ text: was?.text === text ? `${text}\u00a0` : text, isRefused })), [])
 
   const change = useCallback(
-    (one: RecoveryTreeChange) => {
+    (one: RecoveryTreeFeatureChange) => {
       const before = latest.current
       const reason = store.change(one)
       if (reason !== null) return localProblem(reason)
@@ -344,12 +358,12 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
     },
     [store, say, t],
   )
-  const move = (one: RecoveryTreeChange) => {
+  const move = (one: RecoveryTreeFeatureChange) => {
     const why = change(one)
     if (why) say(t(why.key, why.values), true)
   }
   const leaveIdeas = () => {
-    const reason = store.change(...ideas.map((f): RecoveryTreeChange => ({ do: 'leave_out', id: f.id, version: f.version })))
+    const reason = store.change(...ideas.map((f): RecoveryTreeFeatureChange => ({ do: 'leave_out', id: f.id, version: f.version })))
     if (reason !== null) {
       const why = localProblem(reason)
       return say(t(why.key, why.values), true)
@@ -589,7 +603,7 @@ function LeftOutAndWhy({ left, tree, features, onTakeBack }: { left: readonly Re
       const parts = features.filter((one) => one.leftWith === f.id).length
       return (
         <li key={f.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-tree-left={f.id}>
-          <span className="min-w-0 flex-1 basis-56 wrap-anywhere"><b dir="auto" className="font-medium">{f.name}</b>{parts > 0 && ` ${t('specs.recovery.tree.left.withParts', { count: parts, number: formatNumber(parts) })}`}{': '}<span dir="auto">{f.reason ?? t('specs.recovery.tree.left.noReason')}</span></span>
+          <span className="min-w-0 flex-1 basis-56 wrap-anywhere"><b dir="auto" className="font-medium">{f.name}</b>{parts > 0 && ` ${t('specs.recovery.tree.left.withParts', { count: parts, number: formatNumber(parts) })}`}{': '}{isWrittenAlready(f) ? <span data-tree-left-already="">{f.reason ? t('specs.recovery.tree.left.already', { pages: f.reason }) : t('specs.recovery.tree.left.known')}</span> : <span dir="auto">{f.reason ?? t('specs.recovery.tree.left.noReason')}</span>}</span>
           {onTakeBack && f.approvedAt === null && <button type="button" className={`shrink-0 ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} disabled={isUnsent(f.id)} onClick={() => onTakeBack(f)} data-tree-take-back={f.id}>{t('specs.recovery.tree.left.takeBack')}<span className="sr-only"> {f.name}</span></button>}
         </li>
       )

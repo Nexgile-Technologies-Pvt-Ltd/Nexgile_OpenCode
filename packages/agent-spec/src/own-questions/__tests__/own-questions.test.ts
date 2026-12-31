@@ -1,6 +1,7 @@
 /** What the Runtime itself asks is found again in its English words, and is said in the language of the reader. What others have written stays as it is. */
 import { describe, expect, test } from 'bun:test'
 import { fieldsOf } from '../../answers/index.ts'
+import { SEVERITIES } from '../../content-rules/index.ts'
 import { CONTENT_HARMS, CONTENT_SHAPES, HARM_LEVELS } from '../../content-rules/words.ts'
 import { type Counted, countedIn, readCounted } from '../counted.ts'
 import { answerIn, askedAbout, fieldsIn, kindOfTitle, OWN_KINDS, type OwnKind, ownQuestion, titleIn, titleOfApprovalIn, titleOfPackage, titleOfPress, type ValuesOf, wordsOfField } from '../index.ts'
@@ -154,7 +155,7 @@ describe('questions of before', () => {
 describe('what the check of the content has found', () => {
   const ALL: Counted[] = [
     ...CONTENT_SHAPES.flatMap((kind) => [{ kind, count: 1 }, { kind, count: 12 }]), { kind: 'own', name: 'Projects, "secret" 2', count: 3 },
-    ...CONTENT_HARMS.flatMap((harm) => HARM_LEVELS.map((level, at) => ({ kind: 'harm' as const, harm, level, count: at + 1 }))), { kind: 'check', name: 'Export, "EU"', isAway: false }, { kind: 'check', name: 'Works council', isAway: true },
+    ...CONTENT_HARMS.flatMap((harm) => HARM_LEVELS.map((level, at) => ({ kind: 'harm' as const, harm, level, count: at + 1 }))), ...SEVERITIES.map((severity) => ({ kind: 'rule' as const, name: 'Zusagen, "2 x', severity })), { kind: 'check', name: 'Export, "EU"', isAway: false }, { kind: 'check', name: 'Works council', isAway: true },
   ]
   test('each kind is read again, alone and with all others', () => {
     for (const one of ALL) expect(readCounted(countedIn('en', [one]))).toEqual([one])

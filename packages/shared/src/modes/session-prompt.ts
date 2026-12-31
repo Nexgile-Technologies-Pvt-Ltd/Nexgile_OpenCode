@@ -10,11 +10,12 @@
 import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
 import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
 import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '@nexgile/spec-model/spec-agent-prompt';
-import { COORDINATOR_MODE_SLUG, getAllModes, isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
+import { COORDINATOR_MODE_SLUG, getAllModes, isPlanningModeSlug, modesWith, resolveSessionMode } from './builtin.ts';
 import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
 import { readModeRules } from './mode-sources.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { areDatabasesOffered } from '../databases/offered.ts';
 import { getModePromptSection, getModeSwitchNotice, getModesListSection, getThreadModesSection, type ModePromptExtras } from './prompt.ts';
 import { isToolOfferedInMode } from './tool-groups.ts';
 import { resolvePromptPlaceholders } from './prompt-placeholders.ts';
@@ -223,7 +224,7 @@ export function preloadedSkillsFor(mode: ModeConfig, ctx: ModePromptContext): Pr
  * nothing for one that can do neither (Explore).
  */
 export function modesListFor(mode: ModeConfig, customModes: readonly ModeConfig[]): string {
-  const all = getAllModes(customModes);
+  const all = modesWith(getAllModes(customModes), { databases: areDatabasesOffered() });
   if (mode.slug === COORDINATOR_MODE_SLUG) return `\n${getThreadModesSection(all)}\n`;
   const canSwitch = isToolOfferedInMode(mode, 'mcp__session__switch_mode');
   const canDelegate = isToolOfferedInMode(mode, 'mcp__session__new_task');

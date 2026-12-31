@@ -2,9 +2,10 @@
  * The workflows of a project as pictures (STU-4). The address keeps the workflow and the step that are open (`?workflow=&step=`), so a
  * link shows the same to everybody, and another view can lead to a step.
  */
-import { lazy, useCallback, useId, useMemo } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -12,8 +13,10 @@ import { SaidHere } from '../changes/parts'
 import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
 import { useGap } from '../gaps'
+import { UseItLink } from '../programs/UseItLink'
 import { useOthers, useOtherTitles } from '../others/use-others'
 import { studioProjectPath } from '../paths'
+import { modelPlaceOf } from '../pick-model/place'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { InCode } from './in-code'
@@ -24,7 +27,7 @@ import { workflowsOf } from '@nexgile/agent-picture/files'
 import { EmptyState } from '../EmptyState'
 import { Findings } from './Findings'
 import { TalkInstead, talkingIn } from './TalkInstead'
-import { WorkflowCanvas } from './WorkflowCanvas'
+import { BAR_LINK, WorkflowCanvas } from './WorkflowCanvas'
 import { useComputerMarks } from '../classes/ComputerMarks'
 import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
 import { usePinMarks } from '../try/Pins'
@@ -32,10 +35,20 @@ import { NEW_CHAT, queryOf } from '../try/place'
 import { usePins } from '../try/use-pins'
 
 const EditWorkflows = lazy(() => import('../edit/EditWorkflows'))
+const ModelPage = lazy(() => import('../pick-model/ModelPage'))
 
-/** Who may change the project gets the same picture with the forms (STU-5). */
+/** Who may change the project gets the same picture with the forms (STU-5). The proposal of a model for one of its agents is a page of this step (BLD-2). */
 export default function WorkflowsView(props: ProjectViewProps) {
-  return props.mayEdit ? <EditWorkflows key={props.project.id} {...props} /> : <ReadWorkflows {...props} />
+  const { t } = useTranslation()
+  const { orgId } = useCurrentOrg()
+  const search = useShellSearch()
+  const place = useMemo(() => modelPlaceOf(search), [search])
+  const isModel = useGap('mdl', orgId) && place !== null
+  /** Whoever comes back from there goes on in the form of the agent. */
+  const wasModel = useRef(false)
+  useEffect(() => { wasModel.current = isModel })
+  if (isModel) return <Suspense fallback={<LoadingRows label={t('studio.pick.reading')} className="p-4 sm:p-8" />}><ModelPage key={place.agent} {...props} place={place} /></Suspense>
+  return props.mayEdit ? <EditWorkflows key={props.project.id} {...props} beginsInForm={wasModel.current} /> : <ReadWorkflows {...props} />
 }
 
 function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewProps) {
@@ -73,7 +86,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const talking = talkingIn(read.package.model)
-  if (!shown && talking.length > 0) return <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null} />
+  if (!shown && talking.length > 0) return <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null} projectId={project.id} />
   if (!shown) {
     return (
       <EmptyState icon={Workflow} data-no-workflow="">
@@ -86,7 +99,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   return (
     <InCode hrefOf={hrefOfLine}>
       <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
-      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} others={others} notes={notes?.canvas} {...(marks && { marks })}>
+      <WorkflowCanvas links={<UseItLink projectId={project.id} kind="workflow" id={shown.id} className={BAR_LINK} />} key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} others={others} notes={notes?.canvas} {...(marks && { marks })}>
         {workflows.length > 1 && (
           <div className="flex min-w-0 items-center gap-2">
             <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

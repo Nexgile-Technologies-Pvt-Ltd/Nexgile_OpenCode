@@ -1,0 +1,5 @@
+id: rule-points-that-are-there
+title: What is there counts
+rule: already-in
+input: { points: "6.5" }
+expect: { output: ["decimal(${output.points}) == decimal('6.5')"] }

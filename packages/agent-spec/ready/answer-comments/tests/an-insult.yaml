@@ -1,0 +1,17 @@
+id: an-insult
+title: An insult gets no answer, and a person looks at it
+workflow: round
+input: { round: "2030-04-04", days: 1 }
+recorded:
+  - { read: mentions, gave: [] }
+  - { read: our-answers-on-x, gave: [] }
+  - { read: comments-under-videos, gave: [] }
+  - read: comments-under-pictures
+    gave:
+      - { comment: "i-3", text: "You are all idiots and nobody likes you.", isOurs: false, isHidden: false, link: "https://instagram.test/p/a1/" }
+  - { read: messages-that-wait, gave: [] }
+  - { read: campaigns, gave: [] }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: answer-on-x, times: 0 }, { action: answer-on-youtube, times: 0 }, { action: answer-on-instagram, times: 0 }]

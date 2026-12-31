@@ -10,7 +10,7 @@
 import {
   type Actor, type ContentAbout, type ContentAllowed, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, RunCanceled, type RunEvent, type RunRecord, type RunScope, type Stops,
 } from '../contracts/index.ts'
-import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { type ContentNote, keptNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { SIGN, signsIn } from '../content-checks/signs.ts'
 import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { PICTURE_ROLE } from '../models/settings.ts'
@@ -321,8 +321,7 @@ async function once(call: PictureCall, name: string, held: Held, { isAgain, hasW
     const of = { areaId: scope.areaId, caseId: scope.caseId, ...forChecks }
     const { value: words, ...note } = await content.check({ ...of, place: 'to_model', value: wanted.words, refuses: ['name'], allowed }, signal)
     if (saysSomething(note)) {
-      const { verdict, found, harms, checks, marks, gaps, raisesApproval } = note
-      await record.append({ scope, actor, eventKey: `content.checked:${key}:to_model`, event: { type: 'content.checked', v: 1, step: key, requestKey: null, place: 'to_model', verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval } })
+      await record.append({ scope, actor, eventKey: `content.checked:${key}:to_model`, event: { type: 'content.checked', v: 1, step: key, requestKey: null, place: 'to_model', ...keptNote(note) } })
     }
     const signs = signsIn(words)
     // what stands for a name that the area hides is a name

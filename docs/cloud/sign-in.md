@@ -84,9 +84,10 @@ without a cookie answers 401 without it.
 
 **What a person sees.** The page goes to the sign-in page, which says that their sign-in has ended, and after the next sign-in
 they are back on the page where they were. Their other tabs go along, both ways: they sign in once. On the pages of a project,
-of an organisation's home and of what is shared with a guest, what somebody typed and did not send waits for them in the tab
+of an organisation's home, of what is shared with a guest, of the roles, the budgets and the other settings where nobody enters a
+key (`PAGES` there), what somebody typed and did not send waits for them in the tab
 (`apps/web/src/shell/kept-typing.ts`): **Put it back** writes it into its field again, **Copy** copies it, and a dialog has its
-words again when it is opened. The agent's box and a comment that was begun fill themselves. Texts shorter than 20 letters alone,
+words again when it is opened. The card with them can be made small when it lies over what is needed. The agent's box and a comment that was begun fill themselves. Texts shorter than 20 letters alone,
 searches, passwords and codes are not kept, and a file that was chosen has to be chosen again. Only the same person sees the
 words; signing out, or closing the tab, forgets them. When somebody else signs in instead, the page is loaded anew.
 

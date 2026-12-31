@@ -28,10 +28,12 @@ import { notifyRightsChanged } from './collab/rights.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { featureConnected } from './feature-connected.ts'
 import { featureTree, moveFeature } from './feature-tree.ts'
+import { fullDepthOn } from './full-depth.ts'
 import { shortRoom } from './project-room.ts'
 import { forgetRuleChanges } from './feature-rules.ts'
 import { retiredFeatures } from './retirement/store.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { ofToday } from './past-work/today.ts'
 
 const featureNotFound = () => new ApiError('not_found', 'A feature document was not found in this project.')
 const featureRetired = (title: string) => new ApiError('conflict', `The feature "${title}" is retired, so no spec can change it. Bring it back first.`, { details: { reason: 'feature_retired' } })
@@ -189,7 +191,7 @@ export async function featureChanges(tx: OrgTx, documentId: string): Promise<{ p
     left join lateral (
       select count(*) as total, count(*) filter (where i.status = 'done') as done, count(*) filter (where i.status = 'canceled') as canceled,
              array_agg(distinct i.status) as statuses
-      from work_items i where i.org_id = s.org_id and i.spec_id = s.id
+      from work_items i where i.org_id = s.org_id and i.spec_id = s.id and ${ofToday(tx, 'i')}
     ) w on true
     where l.org_id = ${tx.orgId} and l.document_id = ${documentId}
     order by l.created_at desc, s.id desc
@@ -278,7 +280,7 @@ export function featureHandlers(deps: AppDeps): Handlers<R> {
         const userId = memberIdOf(ctx.principal)
         if (!userId) throw new ApiError('not_found')
         const testsOn = deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId })
-        const { projectId, connected } = await featureConnected(orgScope(ctx).tx, params.documentId, { userId, principal: ctx.principal, testsOn })
+        const { projectId, connected } = await featureConnected(orgScope(ctx).tx, params.documentId, { userId, principal: ctx.principal, testsOn, onePage: fullDepthOn(deps.flags, params.orgId, userId) })
         traceProject(ctx, projectId)
         return connected
       },

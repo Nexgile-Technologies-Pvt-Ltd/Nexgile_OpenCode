@@ -50,11 +50,12 @@ export const FIRST_WORDS: Record<AskReason, string> = {
   rights: 'This changes who may do what.',
   costs: 'This costs money.',
   starts: 'This starts a program over there, which can do more.',
+  team: 'This changes what a whole team works with.',
 }
 
 /** Beside the text of what would go out (`ShownBefore`). */
 const FACT_WORDS: Record<NonNullable<ShownBefore['facts']>[number]['kind'], string> = {
-  belongs_to: 'Belongs to', written_down_at: 'Is written down at', from_template: 'From the template', with_files: 'With the files', keeps: 'Stays in the history', takes: 'Takes what is there', makes: 'Makes', goes_to: 'Belongs afterwards to', stands_in: 'Stands in', seen_by: 'Seen by', at: 'Goes out at', until: 'Possible until', costs: 'Costs', left: 'Left before this', into: 'Goes to', lacks: 'Without a value',
+  belongs_to: 'Belongs to', written_down_at: 'Is written down at', from_template: 'From the template', with_files: 'With the files', keeps: 'Stays in the history', takes: 'Takes what is there', makes: 'Makes', goes_to: 'Belongs afterwards to', stands_in: 'Stands in', seen_by: 'Seen by', at: 'Goes out at', until: 'Possible until', costs: 'Costs', left: 'Left before this', into: 'Goes to', lacks: 'Without a value', begins: 'Begins', ends: 'Ends', runs_already: 'Runs already', not_public: 'Leads to, and is not public',
 }
 const LEFT_OUT_WORDS: Record<NonNullable<ShownBefore['leftOut']>[number]['why'], string> = {
   wants_none: 'wants no mail', no_address: 'has no address', bounced: 'mail to them comes back', not_there: 'is not there', twice: 'stands there twice', not_allowed: 'the account may not', closed: 'is closed', is_so_already: 'is so already', not_checked: 'nobody has checked the address', in_another: 'is or was in another one',
@@ -86,9 +87,10 @@ function comesOfIt(shows: ShownBefore, digest: string): string[] {
   const { as, parts, others, people, records, leftOut, facts, rights, versions = [] } = shownBefore(shows)
   const lines = ['What comes of a yes:']
   if (as) lines.push(`  In the name of: ${line(as.handle === null ? as.name : `${as.name}, ${as.handle}`)}`)
-  for (const { to, title, text, files, described } of parts) {
+  for (const { to, title, text, before, files, described } of parts) {
     lines.push(`  ${[...(to === null ? [] : [`To ${valueLine(to)}`]), ...(title === null ? [] : [valueLine(title)])].join(': ') || 'One'}`)
-    if (text !== null) lines.push(`    ${line(text)}`)
+    if (before !== undefined) lines.push(`    Now: ${valueLine(before)}`)
+    if (text !== null) lines.push(before === undefined ? `    ${line(text)}` : `    Afterwards: ${valueLine(text)}`)
     if (files.length > 0) lines.push(`    With the files: ${files.map((id) => line(id)).join(', ')}`)
     for (const [index, words] of (described ?? []).entries()) lines.push(`    For people who cannot see picture ${index + 1}: ${words === null ? 'nobody has written what it shows' : valueLine(words)}`)
   }

@@ -268,6 +268,8 @@ describe('cloud-ci.yml', () => {
     const job = workflow.jobs.migrations!
     expect(job.permissions).toEqual({ contents: 'read', deployments: 'read' })
     expect(step('migrations', 'Checkout').with).toMatchObject({ 'fetch-depth': 0 })
+    // it compares with each state of the file there was, and one without the history would find none
+    expect(step('migrations', 'No program that was made with an older .proto file breaks').run).toBe('bun apps/agent-runtime/scripts/proto.ts --since')
     expect(step('migrations', 'Every migration on an empty database').run).toContain('bun packages/db/src/migrate.ts up')
     const base = step('migrations', 'The base commit').run!
     // never the base branch as it is now: it gains migrations while a run waits, and the check would call them deleted

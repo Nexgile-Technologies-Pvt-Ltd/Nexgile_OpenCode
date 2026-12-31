@@ -107,8 +107,8 @@ async function unusedNext(tx: OrgTx, old: AgentChatRow): Promise<AgentChatRow | 
 async function makeNext(tx: OrgTx, old: AgentChatRow, at: Date): Promise<AgentChatRow> {
   const id = Bun.randomUUIDv7()
   await tx.named('specs.agent_chat.insert_next')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at, model_connection, model_id, continued_from, left_out_files, left_out_at)
-    select ${id}, org_id, project_id, user_id, ${nextChatTitle(old.title)}, context, ${at}, ${at}, ${at}, model_connection, model_id, id, left_out_files, left_out_at
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at, model_connection, model_id, model_word, continued_from, left_out_files, left_out_at)
+    select ${id}, org_id, project_id, user_id, ${nextChatTitle(old.title)}, context, ${at}, ${at}, ${at}, model_connection, model_id, model_word, id, left_out_files, left_out_at
     from spec_agent_chats where org_id = ${tx.orgId} and id = ${old.id}`
   const chat = await readChat(tx, id, { lock: true })
   if (!chat) throw new Error('spec_agent_chats: the insert returned no row')

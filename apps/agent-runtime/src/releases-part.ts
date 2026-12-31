@@ -2,10 +2,11 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { dollarsFor, lacksInRole, reportValuesOf } from '@nexgile/agent-runtime/models'
+import { dollarsFor, lacksInRole, reportValuesOf, withoutTools } from '@nexgile/agent-runtime/models'
 import { FILE_LINKS, ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
-import type { Store } from '@nexgile/agent-runtime/store'
+import { listModelTests, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
+import { choicesNow } from './area-settings/connection-choices.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -31,8 +32,13 @@ export function createReleases({ settings, areaSettings, store, clock, pageKeys,
       const choice = areaSettings.of(area, 'models')[role]
       return choice ? lacksInRole(areaSettings.of(area, 'modelConnections'), choice, labels) : []
     },
+    withoutTools: async (tx, role) => {
+      const choice = areaSettings.of(tx.area, 'models')[role]
+      return choice && hasFeature(settings, tx.area, 'models') ? withoutTools(await listModelTests(tx), areaSettings.of(tx.area, 'modelConnections'), choice) : []
+    },
     dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
+    choices: choicesNow(settings, areaSettings),
     leftOut: (area) => areas.get(area)?.connectionsLeftOut ?? [],
     features: (area) => {
       const own = areas.get(area)
@@ -72,7 +78,7 @@ export function releasesPart({ settings, areaSettings, releases, studioTrust, cl
 
   const lookAtNeeds = async (area: string, isAgain = false): Promise<void> => {
     for (const { release, missing } of await releases.lookAtNeeds(area, { isAgain })) {
-      log.warn('release_lacks', { area, release: release.id, package: release.package, version: release.version, connections: missing.connections.join(', '), models: missing.models.join(', '), ...(missing.labels.length > 0 && { labels: missing.labels.map(({ role, labels }) => `${role}: ${labels.join(' ')}`).join(', ') }), rates: missing.rates.join(', '), ...(missing.features.length > 0 && { features: missing.features.join(', ') }) })
+      log.warn('release_lacks', { area, release: release.id, package: release.package, version: release.version, connections: missing.connections.join(', '), models: missing.models.join(', '), ...(missing.labels.length > 0 && { labels: missing.labels.map(({ role, labels }) => `${role}: ${labels.join(' ')}`).join(', ') }), ...(missing.tools.length > 0 && { withoutTools: [...new Set(missing.tools.map(({ role, model }) => `${role}: ${model}`))].join(', ') }), rates: missing.rates.join(', '), ...(missing.features.length > 0 && { features: missing.features.join(', ') }) })
     }
   }
 

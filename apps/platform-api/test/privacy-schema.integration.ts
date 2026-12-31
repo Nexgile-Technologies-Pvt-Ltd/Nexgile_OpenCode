@@ -55,6 +55,7 @@ async function tablesWithOrgId(): Promise<string[]> {
  * row of the table it names: that one has few.
  */
 const FEW: Readonly<Record<string, string>> = {
+  org_address_lists: 'an organisation has one list, and the key of its ranges begins with the organisation',
   spec_projects: 'an organisation has some hundred projects',
   spec_project_repositories: 'a project has a few repositories',
   repositories: 'an organisation has some hundred repositories',

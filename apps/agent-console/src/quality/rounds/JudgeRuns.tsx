@@ -208,7 +208,7 @@ function WhichRuns({ look, all, agents, most, go }: WhichRunsProps) {
 
 /** Why the Runtime did not begin, in words of this page. */
 const REFUSED: Readonly<Record<string, TextKey>> = {
-  nothing_to_judge: 'rounds.refused.nothing_to_judge', id_taken: 'rounds.refused.id_taken', does_not_fit: 'rounds.refused.does_not_fit', no_judge: 'rounds.refused.no_judge', no_price: 'rounds.refused.no_price',
+  nothing_to_judge: 'rounds.refused.nothing_to_judge', id_taken: 'rounds.refused.id_taken', does_not_fit: 'rounds.refused.does_not_fit', no_judge: 'rounds.refused.no_judge', no_price: 'rounds.refused.no_price', no_box: 'rounds.refused.no_box',
 }
 
 interface JudgesProps {

@@ -14,6 +14,7 @@ import {
   roleAtLeast,
   type CloudChannelEntry,
 } from '../cloud-availability'
+import { CLOUD_RIGHTS } from '../cloud-rights'
 
 const FIX = 'Add it to CLOUD_CHANNELS in packages/protocol/src/cloud-availability.ts'
 const channels = getAllChannelValues()
@@ -49,6 +50,18 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
   it('has exactly one entry per channel (RPC_CHANNELS names each value once)', () => {
     expect(new Set(channels).size).toBe(channels.length)
     expect(entries.length).toBe(channels.length)
+  })
+
+  it('names the rights of every call that is more than looking, and only of these (CTL-3)', () => {
+    expect(problems((_c, e) => {
+      const isWork = e.host === 'runner' && e.kind === 'invoke' && e.callers !== 'platform' && (e.minRole === 'editor' || e.minRole === 'owner')
+      if (isWork && !e.rights) return 'no rights: say what somebody needs beside their place in the workspace (docs/cloud/roles.md#in-a-workspace)'
+      if (!isWork && e.rights) return 'rights are for a call of the runner that is more than looking'
+      const unknown = e.rights?.flat().filter(right => !CLOUD_RIGHTS.includes(right))
+      return unknown?.length ? `unknown rights: ${unknown.join(', ')}` : undefined
+    })).toEqual([])
+    // what is read or followed is noted for whoever works there: nothing is changed by it
+    expect(entries.filter(([, e]) => e.rights?.length === 0).map(([channel]) => channel).sort()).toEqual(['artifacts:setWatched', 'sessions:markAllRead', 'threads:markRead'])
   })
 
   it('names a plan issue for every planned entry, and plans only for a host that will serve it', () => {
@@ -118,6 +131,18 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
     expect(CLOUD_CHANNELS['file:readUserAttachment']).toMatchObject({ host: 'runner', minRole: 'editor' })
     expect(CLOUD_CHANNELS['browserCookies:list-sources' as never]).toBeUndefined() // values, not keys
     expect(CLOUD_CHANNELS['browser-cookies:list-sources']?.host).toBe('none')
+  })
+
+  it("lets everybody look at the workspace's screen, an editor use it, and the owner alone say what agents may use on it (MCH-7)", () => {
+    const calls = (part: string, role: string) => entries.filter(([channel, e]) => channel.includes(part) && e.kind === 'invoke' && e.minRole === role).map(([channel]) => channel.split(':')[1]!).sort()
+    expect({ viewer: calls('screen:', 'viewer'), editor: calls('screen:', 'editor'), owner: calls('screen:', 'owner') }).toEqual({
+      viewer: ['frame-ack', 'state', 'unwatch', 'watch'],
+      editor: ['copy', 'input', 'set-size', 'start', 'stop', 'takeover'],
+      owner: [],
+    })
+    expect({ viewer: calls('ComputerUse', 'viewer'), editor: calls('ComputerUse', 'editor'), owner: calls('ComputerUse', 'owner') }).toEqual({
+      viewer: ['getComputerUseSettings', 'getComputerUseStatus'], editor: [], owner: ['setComputerUseSettings'],
+    })
   })
 })
 

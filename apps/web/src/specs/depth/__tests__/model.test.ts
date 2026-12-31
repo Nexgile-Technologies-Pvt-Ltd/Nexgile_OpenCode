@@ -99,6 +99,20 @@ describe('the numbers of the page', () => {
     expect(page.requirements.map((one) => one.saved?.anchor ?? null)).toEqual([null, '1', '2'])
   })
 
+  test('a case that a criterion of another requirement answers: the number follows that one, and a stranger with its number does not count', () => {
+    const said = { ...SAID, requirements: [requirement('1', 'Pay by card', 2, [answered('normal', '1.1'), answered('twice', '1.2'), answered('rights', '2.1')]), SAID.requirements[1]!] } as DocumentCaseStates
+    const rights = (text: string) => {
+      const one = pageCases(said, casedRequirementsOf(text, 'requirements')).requirements.find((r) => r.title === 'Pay by card')!.cases[2]!
+      return [one.state, ...one.criteria].join(' ')
+    }
+    expect(pageCases(said, null).requirements[0]!.cases[2]).toMatchObject({ state: 'answered', criteria: ['2.1'] })
+    expect(rights(TEXT)).toBe('answered 2.1')
+    const other = '### Requirement 2: Choose\n\n**User Story:** As a customer, I want to choose.\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL show the cards.\n\n'
+    expect(rights(TEXT.replace('### Requirement 2: Refund', `${other}### Requirement 3: Refund`))).toBe('answered 3.1')
+    expect(rights(TEXT.replace(/### Requirement 2[\s\S]*?(?=## Notes)/, ''))).toBe('missing')
+    expect(rights(TEXT.replace(/### Requirement 2[\s\S]*?(?=## Notes)/, '').replace('### Requirement 1: Pay by card', '### Requirement 1: Choose\n\n1. THE SYSTEM SHALL show the cards.\n\n### Requirement 2: Pay by card'))).toBe('missing')
+  })
+
   test('a requirement with another title keeps what was said; a deleted one takes its numbers with it', () => {
     expect(statesOf(over(TEXT.replace('Requirement 2: Refund', 'Requirement 2: Pay the money back')))).toEqual(FIRST)
     const page = over(TEXT.replace(/### Requirement 2[\s\S]*?(?=## Notes)/, ''))

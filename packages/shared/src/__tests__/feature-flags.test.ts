@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { isDevRuntime, isDeveloperFeedbackEnabled, isCraftAgentsCliEnabled } from '../feature-flags.ts';
+import { isDevRuntime, isDeveloperFeedbackEnabled, isCraftAgentsCliEnabled, isDictationLanguagesEnabled } from '../feature-flags.ts';
 
 const ORIGINAL_ENV = {
   NODE_ENV: process.env.NODE_ENV,
@@ -59,6 +59,20 @@ describe('feature-flags runtime helpers', () => {
     delete process.env.NEXGILE_FEATURE_DEVELOPER_FEEDBACK;
 
     expect(isDeveloperFeedbackEnabled()).toBe(true);
+  });
+
+  it('isDictationLanguagesEnabled is off until somebody says so, also while developing', () => {
+    const before = process.env.NEXGILE_FEATURE_DICTATION_LANGUAGES;
+    try {
+      process.env.NODE_ENV = 'development';
+      delete process.env.NEXGILE_FEATURE_DICTATION_LANGUAGES;
+      expect(isDictationLanguagesEnabled()).toBe(false);
+      process.env.NEXGILE_FEATURE_DICTATION_LANGUAGES = '1';
+      expect(isDictationLanguagesEnabled()).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env.NEXGILE_FEATURE_DICTATION_LANGUAGES;
+      else process.env.NEXGILE_FEATURE_DICTATION_LANGUAGES = before;
+    }
   });
 
   it('isCraftAgentsCliEnabled defaults to false when no override is set', () => {

@@ -109,6 +109,8 @@ interface EventExport {
   details: object
   body: Uint8Array | null
   at: Date
+  /** Somebody else did it, and gave the finding to this person. */
+  toMe: boolean
 }
 
 /** Each finding with its sentence, what is missing, and what people wrote about it. */
@@ -129,14 +131,14 @@ export function findingsPart(decryptForOrg: DecryptForOrg): ExportPartFn {
   })
 }
 
-/** What the person said about findings. The sentence of a finding belongs to the organisation, and a project that is shut to them has no title. */
+/** What the person said about findings, and which ones were given to them. The sentence of a finding belongs to the organisation, and a project that is shut to them has no title. */
 export function myFindingsPart(decryptForOrg: DecryptForOrg): ExportPartFn {
   return mineOf(MY_FINDINGS_FILE, 'studioFindings', async (tx, after, userId) => {
     const rows = await tx.named('studio.findings.export_mine')<EventExport>`
       select e.id, e.finding_id as "findingId", e.project_id as "projectId", case when studio_project_shut_to(p.org_id, p.id::text, ${userId}) then null else p.title end as title,
-        e.what, e.details, e.body_encrypted as body, e.at
+        e.what, e.details, case when e.by_user = ${userId} then e.body_encrypted end as body, e.at, e.by_user is distinct from ${userId} as "toMe"
       from studio_finding_events e join studio_projects p on p.org_id = e.org_id and p.id = e.project_id
-      where e.org_id = ${tx.orgId} and e.by_user = ${userId} and (${after}::uuid is null or e.id > ${after}::uuid) order by e.id limit ${PAGE}`
+      where e.org_id = ${tx.orgId} and (e.by_user = ${userId} or e.to_user = ${userId}) and (${after}::uuid is null or e.id > ${after}::uuid) order by e.id limit ${PAGE}`
     return Promise.all(rows.map(async ({ title, body, at, ...row }) => ({
       ...row, orgId: tx.orgId, project: title, at: at.toISOString(), words: body ? ((await open<EventBody>({ decryptForOrg }, tx, EVENT_LABEL, row.id, body)).why ?? null) : null,
     })))

@@ -13,7 +13,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { workItemKey, type TrackerGrouping, type TrackerNumbers } from '@nexgile/platform-client'
-import { ticketAddress, ticketsBelow } from './client.ts'
+import { isLinear, ticketAddress, ticketsBelow } from './client.ts'
 import type { LeftOut } from './items.ts'
 import { count, noNumbers, outcomeOf, typeOf, type MappedTicket, type Outcome, type ResolvedMapping } from './mapping.ts'
 
@@ -85,10 +85,14 @@ const ISSUE = /^([^/]+)\/issues\/(\d{1,15})$/i
 const PLACED_ISSUE = /^([^/]+(?:\/[^/]+)+)\/-\/(?:issues|work_items)\/(\d{1,15})$/i
 const GROUP_EPIC = /^groups\/([^/]+(?:\/[^/]+)*)\/-\/(?:epics|work_items)\/(\d{1,15})$/i
 
+/** An issue in Linear, with its title behind it or without: `issue/ENG-12/a-payment-fails`. */
+const LINEAR_ISSUE = /^issue\/([\p{L}\p{N}]{1,40}-\d{1,15})(?:\/[^/]*)?$/iu
+
 /** The ticket a web address leads to, of the tracker at `address`; null for any other page. */
 export function ticketKeyOf(address: string, url: string): string | null {
   if (!url.toLowerCase().startsWith(ticketsBelow(address))) return null
   const page = url.slice(ticketsBelow(address).length).split(/[?#]/, 1)[0]!.replace(/\/$/, '')
+  if (isLinear(address)) return LINEAR_ISSUE.exec(decodedPage(page))?.[1]?.toUpperCase() ?? null
   const item = WORK_ITEM.exec(page)
   if (item) return `#${item[1]}`
   const epic = GROUP_EPIC.exec(page)
@@ -102,6 +106,14 @@ export function ticketKeyOf(address: string, url: string): string | null {
     return decodeURIComponent(path).toUpperCase()
   } catch {
     return null
+  }
+}
+
+const decodedPage = (page: string): string => {
+  try {
+    return decodeURIComponent(page)
+  } catch {
+    return page
   }
 }
 
@@ -273,7 +285,7 @@ export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly str
   return out
 }
 
-/** What may be the key of a ticket in a text: `SHOP-12` of Jira, `#12` of Azure DevOps, `shop#12` of GitHub, `contoso/shop#12` and `contoso&5` of GitLab. */
+/** What may be the key of a ticket in a text: `SHOP-12` of Jira and Linear, `#12` of Azure DevOps, `shop#12` of GitHub, `contoso/shop#12` and `contoso&5` of GitLab. */
 const TICKET_KEY = /(?<![\p{L}\p{N}_/-])(?:[A-Za-z][A-Za-z0-9_]*-|(?:[\p{L}\p{N}_][\p{L}\p{N}_./-]{0,250})?[#&])\d{1,15}(?![\p{L}\p{N}_])/gu
 
 /**

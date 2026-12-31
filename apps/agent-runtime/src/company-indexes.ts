@@ -5,20 +5,23 @@
  */
 import { createHash } from 'node:crypto'
 import { connectionWithSecret } from '@nexgile/agent-runtime/connectors'
-import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, keepsFiles, type LineParts, ownNamesOf, saysRights, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
+import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, indexDoor, keepsFiles, type LineParts, ownNamesOf, saysRights, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, ConnectionTest, Json, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { IndexOfBase } from '@nexgile/agent-runtime/knowledge-bases'
+import type { IndexDoor } from '@nexgile/agent-runtime/proof'
 import { type IndexThere, type OutsideIndex, OutsideSearch, type OutsideSearchParts, OwnIndexSearch, type OwnIndexPlace, type OwnIndexPlaces, ownName, readersOf, type TriedIndex, type TriedOwn, tryIndex, tryOwnIndex } from '@nexgile/agent-runtime/search'
 import { type AreaSecrets, localSecrets } from '@nexgile/agent-runtime/secrets'
-import { getConnection, listOwnIndexes, type Store } from '@nexgile/agent-runtime/store'
+import { getBase, getConnection, listOwnIndexes, listShelfModels, sizeOfVectors, type Store } from '@nexgile/agent-runtime/store'
 import type { ConnectionSettings, ConnectionsNow } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { SearchInProgram } from './search-part.ts'
 import type { Settings } from './settings.ts'
 
+/** As many numbers as the vectors of most models have. */
+const USUAL_SIZE = 1_024
 /** For the look of a test: somebody waits for it. */
 const TEST_MS = 15_000
 
@@ -190,6 +193,20 @@ export class CompanyIndexes {
     } finally {
       lines.close()
     }
+  }
+
+  /** How many numbers the vectors of a base have, and which model makes them. A new base has none yet: then so many as with most models. */
+  async vectorsOf(areaId: string, base: string): Promise<{ size: number; model: string }> {
+    return this.base.store.inArea(areaId, async (tx) => {
+      const shelf = (await getBase(tx, base))?.shelf
+      const [model] = shelf === undefined ? [] : await listShelfModels(tx, shelf)
+      return { size: (model && (await sizeOfVectors(tx, { shelf: shelf!, model: model.model }))) ?? USUAL_SIZE, model: model?.model ?? '' }
+    }, 'indexes.size')
+  }
+
+  /** The same lines for a check of everything (RDY-4). Whoever asks over them has asked first whether anything may go out. */
+  doorTo(areaId: string, { name, settings }: IndexConnection, filesModel: string): IndexDoor {
+    return indexDoor(this.lines, { areaId, connection: name, settings, filesModel })
   }
 
   /** What the account may do there that the Runtime does not need. Null: the store does not say it, or not to this account, and that is no mistake of anybody. */

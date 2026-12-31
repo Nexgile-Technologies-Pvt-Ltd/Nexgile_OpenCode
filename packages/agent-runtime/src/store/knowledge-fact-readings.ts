@@ -248,14 +248,14 @@ export async function carryFacts(tx: AreaTx, document: string, still: ReadonlyAr
   const sql = sqlOf(tx)
   if (still.length > 0) {
     await sql`
-      insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, by_rule, decided_by, decided_at, reading, made_at)
-      select f.area_id, f.base_id, ${document}::uuid, f.from_id, f.link, f.to_id, f.words, (v.value->>'part')::int, v.value->>'place', case when f.state = 'gone' then 'approved' else f.state end, f.by_rule, f.decided_by, f.decided_at, f.reading, ${at}
+      insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, by_rule, decided_by, decided_at, reading, sure, made_at)
+      select f.area_id, f.base_id, ${document}::uuid, f.from_id, f.link, f.to_id, f.words, (v.value->>'part')::int, v.value->>'place', case when f.state = 'gone' then 'approved' else f.state end, f.by_rule, f.decided_by, f.decided_at, f.reading, f.sure, ${at}
       from jsonb_array_elements(${JSON.stringify(still)}::text::jsonb) v join knowledge_facts f on f.area_id = ${tx.area} and f.id = (v.value->>'id')::bigint on conflict (area_id, document_id, from_id, link, to_id) do nothing`
   }
   if (gone.length > 0) {
     await sql`
-      insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, by_rule, decided_by, decided_at, reading, made_at)
-      select f.area_id, f.base_id, ${document}::uuid, f.from_id, f.link, f.to_id, f.words, f.part, f.place, 'gone', f.by_rule, f.decided_by, f.decided_at, f.reading, ${at}
+      insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, by_rule, decided_by, decided_at, reading, sure, made_at)
+      select f.area_id, f.base_id, ${document}::uuid, f.from_id, f.link, f.to_id, f.words, f.part, f.place, 'gone', f.by_rule, f.decided_by, f.decided_at, f.reading, f.sure, ${at}
       from knowledge_facts f where f.area_id = ${tx.area} and f.id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone)}::text::jsonb)::bigint)) on conflict (area_id, document_id, from_id, link, to_id) do nothing`
   }
 }

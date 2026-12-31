@@ -1,9 +1,9 @@
 /**
  * The tests of what agents read, on real servers: `bun run test:databases`, or `bun run test:databases mysql oracle` for some of them. Each
  * server is the one of `TEST_MYSQL_URL` and so on, or a container that the test starts and stops, for which Docker has to run. PostgreSQL is
- * in `bun run test:platform`. Several names run one after the other, because two servers and their tests do not fit into a small machine.
+ * in `bun run test:platform`, and here is only one that wants to see a certificate. Several names run one after the other, because two servers and their tests do not fit into a small machine.
  */
-const FOLDERS = ['packages/agent-runtime/src', 'apps/agent-runtime/src']
+const FOLDERS = ['packages/agent-runtime/src', 'apps/agent-runtime/src', 'apps/platform-api/src/data-connections']
 /** Files that are not called like their database. */
 const OTHERS: Record<string, string[]> = {
   sqlserver: ['command-line-map', 'sqlserver-identity'].map((name) => `apps/agent-runtime/src/__tests__/${name}.container.ts`).concat('packages/agent-runtime/src/connectors/sql/__tests__/sqlserver-access.container.ts'),

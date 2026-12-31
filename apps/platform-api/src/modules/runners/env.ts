@@ -24,6 +24,8 @@
  *   runner removes it from its environment before any agent command starts, the gateway reads it from its own
  *   (docker-egress.ts `gatewayEnv`), and neither logs it. Whether a person's question may search is decided here, by
  *   platform-api, before the runner is called (the organisation's setting and `specs.agent_web_search`).
+ * - `NEXGILE_EGRESS_ONLY_LISTED` (SCN-2): in a `search_agent` workspace that list is all that the gateway lets through (search-workspace.ts).
+ * - `NEXGILE_RUNNER_COPY_OF` (MCH-1): the workspace whose disk the disk of a thread's machine is a copy of.
  *
  * `NEXGILE_RUNNER_ALLOWED_ORIGINS` stays unset (the gateway connects without an `Origin`); `NEXGILE_CONFIG_DIR`, `HOME`
  * and `NEXGILE_WORKSPACE_ROOT` keep the image's `/data/...` defaults (RUN-02 step 4). Only ids and settings: no value
@@ -37,8 +39,8 @@ import type { OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { runnerLabels, type RunnerProvider, type RunnerSpec } from './provider.ts'
-import { endedInstances, type WorkspaceRow } from './store.ts'
+import { RESOURCE_CLASSES, runnerLabels, type RunnerProvider, type RunnerSpec } from './provider.ts'
+import { endedInstances, getWorkspace, type WorkspaceRow } from './store.ts'
 
 /**
  * The starting allow-list of RUN-09 step 3: the desktop sandbox's `DEFAULT_ALLOWED_DOMAINS`
@@ -113,7 +115,9 @@ export function newBootstrapToken(): string {
 
 /** What the environment needs to know about the workspace and its organisation. */
 export interface RunnerEnvContext {
-  workspace: Pick<WorkspaceRow, 'id' | 'orgId' | 'kind' | 'timeZone'>
+  workspace: Pick<WorkspaceRow, 'id' | 'orgId' | 'kind' | 'timeZone'> & Partial<Pick<WorkspaceRow, 'threadOf' | 'resourceClass'>>
+  /** MCH-1: the disk that the machine of a thread is a copy of. */
+  threadOf?: { diskGiB: number }
   orgSlug: string
   /** PLT-04's `settings/egress` hosts of the organisation. */
   orgEgressHosts: readonly string[]
@@ -126,7 +130,10 @@ export interface RunnerEnvContext {
   diskStart?: DiskStart | null
 }
 
-/** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. */
+/** A runner that reaches the hosts of its workspace and nothing else (search-workspace.ts). */
+const reachesOnlyItsOwn = (kind: WorkspaceKind): boolean => kind === 'search_agent'
+
+/** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. Of a search: its workspace's alone. */
 export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEgressHosts' | 'workspaceEgressHosts'>): string[] {
   const out: string[] = []
   const seen = new Set<string>()
@@ -136,9 +143,9 @@ export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEg
     seen.add(h)
     out.push(h)
   }
-  for (const h of STARTING_EGRESS_HOSTS) add(h)
-  for (const h of ctx.orgEgressHosts) add(h)
-  for (const hosts of kindHosts.get(ctx.workspace.kind) ?? []) for (const h of hosts()) add(h)
+  if (!reachesOnlyItsOwn(ctx.workspace.kind)) for (const h of [...STARTING_EGRESS_HOSTS, ...ctx.orgEgressHosts]) add(h)
+  // A thread's machine reaches what its workspace reaches.
+  for (const hosts of kindHosts.get(ctx.workspace.kind === 'thread' ? 'interactive' : ctx.workspace.kind) ?? []) for (const h of hosts()) add(h)
   for (const h of ctx.workspaceEgressHosts) add(h)
   return out
 }
@@ -176,9 +183,15 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
+  if (reachesOnlyItsOwn(ctx.workspace.kind)) env.NEXGILE_EGRESS_ONLY_LISTED = '1'
+  // MCH-10: what lies in /dev besides the usual is its graphics card, and commands and terminals see it (cloud-runner's graphics.ts)
+  if (ctx.workspace.resourceClass === 'gpu') env.NEXGILE_GRAPHICS_CARD = '1'
+  if (ctx.workspace.threadOf) env.NEXGILE_RUNNER_COPY_OF = ctx.workspace.threadOf
   if (ctx.endedInstanceIds?.length) env.NEXGILE_RUNNER_ENDED_IDS = ctx.endedInstanceIds.join(',')
   if (ctx.diskStart) env.NEXGILE_RUNNER_VOLUME_FROM = `${ctx.diskStart.buildId}/${ctx.diskStart.builderId}`
   if (config.runners.otlpEndpoint && (provider.sendsTelemetry ?? true)) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
+  if (config.runners.layersUrl) env.NEXGILE_RUNNER_LAYERS_URL = config.runners.layersUrl
+  if (config.runners.extensionStoreUrl) env.NEXGILE_RUNNER_EXTENSION_STORE_URL = config.runners.extensionStoreUrl
   if (ctx.workspace.kind === 'specs_agent') Object.assign(env, specsWebEnv())
   if (config.env === 'staging' && provider.name !== 'own-machines' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
     env.NEXGILE_EGRESS_PRIVATE_ALLOW = config.runners.egressPrivateAllow.join(',')
@@ -203,7 +216,7 @@ export async function runnerEnvContext(tx: OrgTx, ws: WorkspaceRow, runnerInstan
   const workspaceEgressHosts: string[] = []
   for (const source of workspaceSources) {
     try {
-      workspaceEgressHosts.push(...(await source(ws.orgId, ws.id)))
+      workspaceEgressHosts.push(...(await source(ws.orgId, ws.threadOf ?? ws.id)))
     } catch (err) {
       logger?.warn('A workspace egress source failed; the runner starts without its hosts', {
         event: 'runner_egress_source_failed',
@@ -213,8 +226,10 @@ export async function runnerEnvContext(tx: OrgTx, ws: WorkspaceRow, runnerInstan
       })
     }
   }
+  const parent = ws.threadOf ? await getWorkspace(tx, ws.threadOf) : null
   return {
     workspace: ws,
+    ...(parent && { threadOf: { diskGiB: RESOURCE_CLASSES[parent.resourceClass].diskGiB } }),
     orgSlug: rows[0]?.slug ?? '',
     orgEgressHosts: Array.isArray(hosts) ? hosts.filter((h): h is string => typeof h === 'string') : [],
     workspaceEgressHosts,
@@ -224,15 +239,16 @@ export async function runnerEnvContext(tx: OrgTx, ws: WorkspaceRow, runnerInstan
   }
 }
 
-/** The spec of one runner instance of `ws`, with a new bootstrap token. */
-export function runnerSpec(config: PlatformConfig, provider: RunnerProvider, ws: WorkspaceRow, instance: { id: string; image: string }, ctx: RunnerEnvContext): RunnerSpec {
+/** The spec of one runner instance of `ws`, with a new bootstrap token. `copyRef`: what the disk of a thread's machine is made from, for the first time. */
+export function runnerSpec(config: PlatformConfig, provider: RunnerProvider, ws: WorkspaceRow, instance: { id: string; image: string }, ctx: RunnerEnvContext, copyRef?: string): RunnerSpec {
+  const volume = volumeOf(ws, ctx.diskStart ?? null)
   return {
     orgId: ws.orgId,
     workspaceId: ws.id,
     runnerInstanceId: instance.id,
     image: instance.image,
     resourceClass: ws.resourceClass,
-    volume: volumeOf(ws, ctx.diskStart ?? null),
+    volume: { ...volume, sizeGiB: Math.max(volume.sizeGiB, ctx.threadOf?.diskGiB ?? 0), ...(copyRef && { from: { copyRef } }) },
     env: runnerEnv(config, provider, { ...ctx, runnerInstanceId: instance.id }),
     bootstrapToken: newBootstrapToken(),
     security: provider.runnerSecurity ?? { profile: 'none' },

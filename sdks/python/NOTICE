@@ -60,6 +60,19 @@ Their files are used unchanged from those pages.
 
 ---
 
+The container image of the Agent Runtime, when it is built with PAGE_MODEL=page-reader-1, holds the models that read handwriting, formulas, charts
+and stamps on scans. Their files are used unchanged:
+
+- "PP-DocLayoutV4", "PP-OCRv6_medium_det" and "PP-OCRv6_medium_rec" (https://huggingface.co/PaddlePaddle), made by the PaddlePaddle Authors and
+  licensed under the Apache License, Version 2.0. They find the parts and the lines of a page and read a line.
+- "pix2text-mfr-1.5" (https://huggingface.co/breezedeus/pix2text-mfr-1.5), made by breezedeus, MIT. It writes a formula as LaTeX.
+
+A fifth model tells handwriting from print (packages/text-recognition/src/pieces/here/hand.onnx). Nexgile trained it with lines that a program drew
+in open fonts. The file holds numbers and no letters of those fonts. The letters of the made-up pages, with their fonts and licences, are named in
+packages/text-recognition/src/pieces/test-pages/LICENCES.md.
+
+---
+
 The Agent Runtime holds a small model that finds names of people, postal addresses and user names in texts
 (packages/agent-runtime/src/content-checks/meaning/model.bin). Nexgile trained it. The file holds numbers and no text. What it learned from:
 
@@ -73,6 +86,15 @@ The Agent Runtime holds a small model that finds names of people, postal address
 - Names, and how many people bear them, from Wikidata (https://www.wikidata.org), CC0.
 - How often words are written small in Wikipedia (https://www.wikipedia.org, CC-BY-SA) and in the sentences of Tatoeba (https://tatoeba.org,
   CC-BY 2.0 FR): only counts.
+
+---
+
+The Agent Runtime holds a second small model of that kind that finds towns, countries, regions, organisations and jobs in texts
+(packages/agent-runtime/src/content-checks/places/model.bin). Nexgile trained it. The file holds numbers and no text. What it learned from:
+
+- WikiNER, "Nemotron-PII" and "nym-pii-multilingual-data", all three named above.
+- Names of towns, regions and countries from GeoNames (https://www.geonames.org), CC-BY 4.0.
+- Names of organisations, regions and occupations from Wikidata (https://www.wikidata.org), CC0.
 
 ---
 

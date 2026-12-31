@@ -130,10 +130,12 @@ export function readSarif(bytes: Uint8Array): SarifRun[] {
   }
   if (!Array.isArray(file.runs)) throw refuse('is not a SARIF file: it has no "runs"')
   if (typeof file.version !== 'string' || !file.version.startsWith('2.1')) throw refuse(`must be SARIF 2.1.0, and this file says ${JSON.stringify(file.version ?? null).slice(0, 40)}`)
-  return file.runs.map((run) => readRun(obj(run)))
+  return file.runs.map((run, i) => readRun(obj(run), `runs[${i}]`))
 }
 
-function readRun(run: Json): SarifRun {
+function readRun(run: Json, at: string): SarifRun {
+  // read as an empty list, it would say that nothing is weak any more
+  if (run.results !== undefined && run.results !== null && !Array.isArray(run.results)) throw refuse(`${at}.results must be a list`)
   const driver = obj(obj(run.tool).driver)
   const components = [driver, ...list(obj(run.tool).extensions).map(obj)]
   const places = list(run.versionControlProvenance).map(obj)
@@ -144,7 +146,8 @@ function readRun(run: Json): SarifRun {
     branch: text(places[0]?.branch)?.replace(/^refs\/heads\//, '') ?? null,
     commit: text(places[0]?.revisionId),
     endedAt: ends.length > 0 ? new Date(Math.max(...ends)) : null,
-    isBroken: list(run.invocations).some((one) => obj(one).executionSuccessful === false),
+    // a run without results did not look (SARIF 2.1.0, 3.14.23), and what is no result may have been one
+    isBroken: !Array.isArray(run.results) || run.results.some((one) => obj(one) !== one) || list(run.invocations).some((one) => obj(one).executionSuccessful === false),
     findings: [], own: [],
   }
   const context = { run, components, bases: obj(run.originalUriBaseIds), artifacts: list(run.artifacts).map(obj) }
@@ -211,14 +214,22 @@ function messageOf(message: Json, rule: Json, component: Json): string | null {
 const NAMES: Record<string, CodeFindingSeverity> = {
   critical: 'critical', blocker: 'critical', high: 'high', error: 'high', major: 'high', important: 'high', medium: 'medium', moderate: 'medium', warning: 'medium', low: 'low', minor: 'low', note: 'low', info: 'low', informational: 'low', none: 'low',
 }
+/** Only these are more than a topic when they stand among the tags. */
+const WORDS: ReadonlyMap<string, CodeFindingSeverity> = new Map((['critical', 'high', 'medium', 'low'] as const).map((word) => [word, word]))
 const byNumber = (n: number): CodeFindingSeverity => (n >= 9 ? 'critical' : n >= 7 ? 'high' : n >= 4 ? 'medium' : 'low')
+
+/** A word of the tool about a result or a rule, under one of these names or with the name of the tool before it (`zizmor/severity`). */
+function said(properties: Json, ...names: string[]): string {
+  const key = names.find((name) => properties[name] !== undefined) ?? Object.keys(properties).find((one) => one.includes('/') && names.includes(one.slice(one.lastIndexOf('/') + 1)))
+  return key ? String(properties[key]).toLowerCase() : ''
+}
 
 /** How bad it is: by the number from 0 to 10, by a word of the tool, and only then by the level, which most tools set to "error" for all. */
 export function severityOf(result: Json, rule: Json): CodeFindingSeverity {
   for (const properties of [obj(result.properties), obj(rule.properties)]) {
     const number = Number.parseFloat(String(properties['security-severity'] ?? properties.cvssv3_baseScore ?? ''))
     if (number >= 0 && number <= 10) return byNumber(number)
-    const word = NAMES[String(properties['security-severity'] ?? properties.severity ?? properties.issue_severity ?? '').toLowerCase()]
+    const word = NAMES[said(properties, 'security-severity', 'severity', 'issue_severity')] ?? list(properties.tags).map((tag) => WORDS.get(String(tag).toLowerCase())).find((one) => one)
     if (word) return word
   }
   return NAMES[text(result.level) ?? text(obj(rule.defaultConfiguration).level) ?? 'warning'] ?? 'medium'
@@ -226,7 +237,7 @@ export function severityOf(result: Json, rule: Json): CodeFindingSeverity {
 
 function confidenceOf(result: Json, rule: Json): CodeFindingConfidence {
   for (const properties of [obj(result.properties), obj(rule.properties)]) {
-    const word = String(properties.precision ?? properties.confidence ?? properties.issue_confidence ?? '').toLowerCase()
+    const word = said(properties, 'precision', 'confidence', 'issue_confidence')
     if (word === 'very-high') return 'sure'
     if (word === 'high' || word === 'medium') return 'likely'
     if (word === 'low') return 'unsure'
@@ -312,7 +323,7 @@ function readResult(result: Json, context: RunContext): IncomingFinding {
   const region = obj(place.region)
   // some tools name each finding by its rule alone ("Semgrep Finding: …"): then the message says more
   const says = short && !(id && short.includes(id)) ? short : (message ?? short ?? full)
-  const title = says?.split(/\n|(?<=[.!?]) /)[0]?.trim().replace(/\.$/, '') || text(rule.name) || id || 'A finding without a name'
+  const title = says?.split(/\n|(?<=[.!?])(?<!\b(?:e\.g|i\.e|etc|vs)\.) (?![a-z])/)[0]?.trim().replace(/\.$/, '') || text(rule.name) || id || 'A finding without a name'
   const told = [message, full].filter((words, i, all): words is string => words !== null && words.trim().replace(/\.$/, '') !== title && all.indexOf(words) === i)
   const flow = obj(list(obj(list(result.codeFlows)[0]).threadFlows)[0])
   const steps = list(flow.locations).flatMap((one) => {

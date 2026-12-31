@@ -70,7 +70,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
     try {
       const rows = await inOrg(deps, ctx, org, 'list_work_items', async (tx) => {
         if (projectId) phases = await projectPhases(tx, projectId)
-        const found = await listItemsForPerson(tx, ctx.principal.userId, org.role, filter)
+        const found = await listItemsForPerson(tx, ctx.principal.userId, org.standing, filter)
         const specs = [...new Set(found.flatMap((r) => r.specId ?? []))].slice(0, SPECS_MCP_LIMITS.storySpecs)
         const stories = await storiesOfItems(tx, specs)
         return found.map((r) => ({ ...r, story: stories.get(r.id) }))
@@ -116,7 +116,9 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
   const more = page.nextCursor ? `\n\nMore items follow: call again with cursor ${page.nextCursor}.` : ''
   // WI-2: the project's phases, the current ones by today's date in UTC (as the views' "Current phase" without a time zone)
   const current = new Set(relativePhaseIds(phases.filter((p) => !p.fromPast).map((p) => ({ ...p, projectId: projectId ?? '' })), new Date(deps.app.now()).toISOString().slice(0, 10), ['current']))
-  const listedPhases = phases.map((p) => ({ id: p.id, name: p.name, startDate: p.startDate, targetDate: p.targetDate, current: current.has(p.id), ...(p.fromPast ? { fromPast: true as const } : {}) }))
+  // PAS-3: a phase from before the project was planned here stands only with an item of it
+  const shown = phases.filter((p) => !p.fromPast || page.items.some((i) => i.phaseId === p.id))
+  const listedPhases = shown.map((p) => ({ id: p.id, name: p.name, startDate: p.startDate, targetDate: p.targetDate, current: current.has(p.id), ...(p.fromPast ? { fromPast: true as const } : {}) }))
   const phaseDates = (p: (typeof listedPhases)[number]) => (p.startDate || p.targetDate ? ` (${p.startDate ?? '…'} to ${p.targetDate ?? '…'})` : '')
   const phaseLines = listedPhases.length > 0 ? `\n\nPhases, in order: ${listedPhases.map((p) => `${p.name}${phaseDates(p)}${p.current ? ', current' : ''}${p.fromPast ? ', from before this project was planned here' : ''}`).join('; ')}.` : ''
   return {

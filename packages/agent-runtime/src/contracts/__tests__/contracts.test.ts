@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
-import { ATTEMPT_STATES, busyPauseMs, neverEvent, notJson, NothingHappened, REFUSALS, RUN_EVENTS, RUN_STATES, RunCanceled, StepFailed, type RunEvent, type RunEventType } from '../index.ts'
+import { ATTEMPT_STATES, busyPauseMs, isBusy, LONGEST_AT_WORK_MS, longestBusyMs, neverEvent, notJson, NothingHappened, REFUSALS, RUN_EVENTS, RUN_STATES, RunCanceled, StepFailed, type RunEvent, type RunEventType } from '../index.ts'
 
 const FOLDER = join(import.meta.dir, '..')
 const files = readdirSync(FOLDER).filter(name => name.endsWith('.ts'))
@@ -106,6 +106,7 @@ describe('the events of a run', () => {
       case 'results.left':
       case 'file.made':
       case 'file.written':
+      case 'file.not_written':
       case 'sheet.made':
       case 'code.kept':
       case 'computer.opened':
@@ -123,6 +124,9 @@ describe('the events of a run', () => {
       case 'file.read':
       case 'file.rows':
       case 'file.corrected':
+      case 'file.page_read':
+      case 'file.piece_corrected':
+      case 'file.reading_asked':
       case 'file.shown':
       case 'case.given_out':
       case 'case.kept_back':
@@ -159,7 +163,7 @@ describe('the events of a run', () => {
   })
 
   test('each has a version', () => {
-    expect(Object.keys(RUN_EVENTS)).toHaveLength(82)
+    expect(Object.keys(RUN_EVENTS)).toHaveLength(86)
     for (const versions of Object.values(RUN_EVENTS)) expect(versions.at(-1)).toBe(versions.length as 1)
   })
 })
@@ -223,4 +227,21 @@ test('the pauses for a system that takes no more calls grow up to a minute, are 
   // a system whose day is over is asked a few times an hour from the first time on
   const ofDay = Array.from({ length: 1_000 }, (_, run) => busyPauseMs(1, `run-${run}/book`, 'day_used_up'))
   expect([Math.min(...ofDay) >= 450_000, Math.max(...ofDay) <= 900_000, Math.max(...ofDay) - Math.min(...ofDay) > 400_000]).toEqual([true, true, true])
+})
+
+test('work that goes on over there is asked for as often as a busy system, after an hour a few times an hour, and for a week', () => {
+  expect(Object.fromEntries(['too_many_calls', 'day_used_up', 'still_at_work', 'server_error'].map((code) => [code, [isBusy(code), longestBusyMs(code) / 3_600_000]]))).toEqual({
+    too_many_calls: [true, 1], day_used_up: [true, 26], still_at_work: [true, 168], server_error: [false, 1],
+  })
+  for (const times of [1, 4, 60]) expect(busyPauseMs(times, 'run-1/wait', 'still_at_work')).toBe(busyPauseMs(times, 'run-1/wait'))
+  const later = Array.from({ length: 1_000 }, (_, run) => busyPauseMs(61, `run-${run}/wait`, 'still_at_work'))
+  expect([Math.min(...later) >= 150_000, Math.max(...later) <= 300_000]).toEqual([true, true])
+  // whoever waits for ten minutes asks about fifteen times, and whoever waits for a week fewer than three thousand times
+  const asked = (forMs: number): number => {
+    let [times, ms] = [0, 0]
+    while (ms < forMs) ms += busyPauseMs(++times, 'run-1/wait', 'still_at_work')
+    return times
+  }
+  expect(asked(600_000)).toBeWithin(10, 25)
+  expect(asked(LONGEST_AT_WORK_MS)).toBeWithin(2_000, 3_500)
 })

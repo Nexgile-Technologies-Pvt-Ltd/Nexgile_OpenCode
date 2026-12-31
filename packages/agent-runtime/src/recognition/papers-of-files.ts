@@ -2,6 +2,7 @@
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { isMessageType } from '@nexgile/file-readers/file-types'
 import { type DocumentReader, type Paper, readerTypeOf } from '../documents/index.ts'
+import type { GivenBytes } from '../own-process/index.ts'
 import type { FileRow } from '../store/index.ts'
 import { formOfFile } from './form.ts'
 
@@ -24,7 +25,7 @@ export class PapersOfFiles {
    * None: nobody can see a page of it. How many pages a file has that is a paper itself is not said here: `PageShower.count` does. `bytes`: is asked
    * only for an archive or an email that nobody has opened yet. Null: they are lost.
    */
-  async of(areaId: string, file: Named & Pick<FileRow, 'id'>, bytes: () => Promise<Uint8Array | null>, signal?: AbortSignal): Promise<readonly Paper[]> {
+  async of(areaId: string, file: Named & Pick<FileRow, 'id'>, bytes: () => Promise<GivenBytes | null>, signal?: AbortSignal): Promise<readonly Paper[]> {
     const form = formOfFile(file)
     if (form !== null) return [{ name: '', inside: null, form, first: 1, count: Infinity, scans: [] }]
     const type = containerOf(file)

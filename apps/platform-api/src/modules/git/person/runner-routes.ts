@@ -5,9 +5,10 @@
  * POST /internal/v1/runner/person-git        runner.personGit       600 an hour per runner instance
  * POST /internal/v1/runner/person-git/push   runner.personGitPush   600 an hour per runner instance
  * POST /internal/v1/runner/person-git/pull   runner.personGitPull   120 an hour per runner instance
+ * POST /internal/v1/runner/person-git/read   runner.personGitRead   600 an hour per runner instance
  *
  * The workspace and the organisation come from the runner's credential, never from the request. The person whom it names counts only
- * while they are in the workspace (workspace.ts). No answer and no log line holds what a person allowed at a Git server.
+ * while they are in the workspace (workspace.ts); the machine of a thread (MCH-1) is the workspace's. No answer and no log line holds what a person allowed at a Git server.
  *
  * A no has `details.reason`: `not_here` (404), `account_needed` with `details.needs` (409), `host_refused` (409) or `host_away` (503).
  * Its message is for the person who reads the thread.
@@ -21,9 +22,11 @@ import { ApiError } from '../../../http/errors.ts'
 import { runnerPrincipal, runnerRoute } from '../../runners/control-handlers.ts'
 import { HostAway } from './hosts.ts'
 import { openPull } from './pulls.ts'
-import { signPushToken } from './push-token.ts'
+import { rulesOf } from '../connections.ts'
+import { signAccess } from './access.ts'
+import { workAt } from './guard.ts'
 import { accountNeeded, PersonRefusal } from './words.ts'
-import { personGitOf, repositoryFor, type PersonRepository, type Worker } from './workspace.ts'
+import { personGitOf, repositoryFor, repositoryToRead, type PersonRepository, type Worker } from './workspace.ts'
 
 type Routes = typeof ROUTES
 const PULL_MS = 25_000
@@ -32,12 +35,19 @@ export function personGitRunnerHandlers(deps: AppDeps): {
   'runner.personGit': HandlerDef<Routes['runner.personGit']>
   'runner.personGitPush': HandlerDef<Routes['runner.personGitPush']>
   'runner.personGitPull': HandlerDef<Routes['runner.personGitPull']>
+  'runner.personGitRead': HandlerDef<Routes['runner.personGitRead']>
 } {
   const { personGit: people, db } = deps
   const workerOf = (ctx: RequestContext, userId: string): Worker => {
     const p = runnerPrincipal(ctx)
     ctx.responseHeaders.set('Cache-Control', 'no-store')
-    return { orgId: p.orgId, workspaceId: p.workspaceId, userId: userId.toLowerCase() }
+    return { orgId: p.orgId, workspaceId: p.homeWorkspaceId, userId: userId.toLowerCase() }
+  }
+  /** An address as the runner reaches it: the local stack's own are others in a container. */
+  const reachableFor = (ctx: RequestContext) => {
+    const { orgId, ownMachineId = null } = runnerPrincipal(ctx)
+    const provider = deps.runners.providerOf({ orgId, ownMachineId })
+    return (url: string): string => provider?.reachableFromRunner(url) ?? url
   }
   const placeOf = async (who: Worker, repositoryId: string): Promise<PersonRepository> => {
     const repository = await db.withOrg(who.orgId, (tx) => repositoryFor(people, tx, who, repositoryId.toLowerCase(), deps.now()), { userId: who.userId, name: 'git.person.runner_place' })
@@ -60,8 +70,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         const p = runnerPrincipal(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const userId = body.userId?.toLowerCase() ?? null
-        const reachable = (url: string) => deps.runners.provider?.reachableFromRunner(url) ?? url
-        return db.withOrg(p.orgId, (tx) => personGitOf({ config: deps.config, people, now: deps.now(), reachable }, tx, p.workspaceId, userId), { ...(userId ? { userId } : {}), name: 'git.person.runner' })
+        return db.withOrg(p.orgId, (tx) => personGitOf({ config: deps.config, people, now: deps.now(), reachable: reachableFor(ctx) }, tx, p.homeWorkspaceId, userId), { ...(userId ? { userId } : {}), name: 'git.person.runner' })
       },
     },
     'runner.personGitPush': {
@@ -73,7 +82,20 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         const repository = await placeOf(who, body.repositoryId)
         const account = (await db.withOrg(who.orgId, (tx) => people.accountsOf(tx, who.userId), { userId: who.userId, name: 'git.person.runner_account' })).find((a) => a.baseUrl === repository.baseUrl)
         if (account?.state !== 'valid') throw inOurWords(accountNeeded(account?.state === 'ended' || account?.state === 'sso' ? account.state : 'not_linked', repository))
-        return { username: PERSON_PUSH_USER, ...(await signPushToken(deps.keys, deps.config.publicUrl, { ...who, repositoryId: repository.id }, deps.now())) }
+        return { username: PERSON_PUSH_USER, ...(await signAccess(deps.keys, deps.config.publicUrl, 'push', { ...who, repositoryId: repository.id }, deps.now())) }
+      },
+    },
+    'runner.personGitRead': {
+      authz: runnerRoute,
+      rateLimit: { key: 'runner', limit: 600, windowSeconds: 3600 },
+      audit: { none: 'it opens our own address only, for the repositories that this runner reads anyway (git.token.issued says when it began to)' },
+      async handle(ctx, { body }): Promise<RunnerPersonPush> {
+        const { orgId, homeWorkspaceId: workspaceId } = runnerPrincipal(ctx)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const place = { orgId, workspaceId }
+        const repository = await db.withOrg(orgId, (tx) => repositoryToRead(people, tx, place, body.repositoryId.toLowerCase()), { name: 'git.person.runner_read' })
+        if (!repository) throw new ApiError('not_found', 'This repository is not fetched through the platform now.', { details: { reason: 'not_here' } })
+        return { username: PERSON_PUSH_USER, ...(await signAccess(deps.keys, deps.config.publicUrl, 'read', { ...place, repositoryId: repository.id }, deps.now())) }
       },
     },
     'runner.personGitPull': {
@@ -85,7 +107,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         const repository = await placeOf(who, repositoryId)
         let opened: RunnerPersonPull
         try {
-          opened = await openPull({ git: deps.git, people }, who, repository, pull, AbortSignal.timeout(PULL_MS))
+          opened = await openPull({ people, work: workAt(repository.provider, deps.git, rulesOf(deps.gitTokens)) }, who, repository, pull, AbortSignal.timeout(PULL_MS))
         } catch (err) {
           throw inOurWords(err)
         }
@@ -98,7 +120,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
           { userId: who.userId, name: 'git.person.pull_audit' },
         )
         ctx.log.info('Pull request opened in the name of a person', { event: 'git.person_pull_opened', org_id: who.orgId, workspace_id: who.workspaceId, user_id: who.userId, provider: repository.provider })
-        return opened
+        return { ...opened, url: reachableFor(ctx)(opened.url) }
       },
     },
   }

@@ -4,9 +4,10 @@
  * where `end` is `stopped_at`, or the last heartbeat (or the start, before the first) plus 60 s once that is more
  * than 3 minutes old (a runner that died is not counted forever), or now. Idempotency key
  * `runner:<instance id>:<hour start>`, so a run repeated, or catching up hours a stopped worker missed, counts each
- * hour once. Dimension `resourceClass` (and the workspace).
+ * hour once. Dimension `resourceClass` (and the workspace). The time of a thread's machine (MCH-1) is its workspace's, with the
+ * dimension `threadMachineId` besides.
  */
-import type { Db } from '@nexgile/db'
+import type { Db, Tx } from '@nexgile/db'
 import type { Logger } from '../../observability/logger.ts'
 import type { UsageMetrics } from './metrics.ts'
 import type { UsageRecorder } from './record.ts'
@@ -43,6 +44,13 @@ export function secondsBetween(i: InstanceTimes, from: Date, to: Date, now: Date
   return e > s ? Math.floor((e - s) / 1000) : 0
 }
 
+/** The same in SQL, for the row `i` of `runner_instances`: the seconds of `[from, to)` it ran, seen at `now`. */
+export const secondsBetweenSql = (tx: Tx, from: Date | null, to: Date | null, now: Date) => {
+  const last = tx.fragment`greatest(i.started_at, coalesce(i.last_heartbeat_at, i.started_at))`
+  const end = tx.fragment`coalesce(i.stopped_at, case when ${now}::timestamptz - ${last} > ${HEARTBEAT_STALE_MS} * interval '1 millisecond' then ${last} + ${AFTER_LAST_HEARTBEAT_MS} * interval '1 millisecond' else ${now}::timestamptz end)`
+  return tx.fragment`greatest(0, coalesce(extract(epoch from least(${end}, ${now}::timestamptz, ${to}::timestamptz) - greatest(i.started_at, ${from}::timestamptz)), 0))::float8`
+}
+
 /** The seconds an instance ran in the hour starting at `hourStart`. */
 export function secondsInHour(i: InstanceTimes, hourStart: Date, now: Date): number {
   return secondsBetween(i, hourStart, new Date(hourStart.getTime() + HOUR_MS), now)
@@ -62,6 +70,7 @@ interface InstanceRow {
   id: string
   org_id: string
   workspace_id: string
+  thread_of: string | null
   resource_class: string
   started_at: Date | null
   stopped_at: Date | null
@@ -87,8 +96,9 @@ export async function recordRunnerSeconds(
   // Every instance that may have run in the window, across organisations (ids, times and class only).
   const rows = await deps.db.system('usage.meter', (tx) =>
     tx.named('usage.runner_instances')<InstanceRow>`
-      select id, org_id, workspace_id, resource_class, started_at, stopped_at, last_heartbeat_at from runner_instances
-      where started_at is not null and started_at < ${last} and (stopped_at is null or stopped_at > ${first})`,
+      select i.id, i.org_id, i.workspace_id, w.thread_of, i.resource_class, i.started_at, i.stopped_at, i.last_heartbeat_at
+      from runner_instances i left join workspaces w on w.id = i.workspace_id
+      where i.started_at is not null and i.started_at < ${last} and (i.stopped_at is null or i.stopped_at > ${first})`,
   )
   result.instances = rows.length
   const byOrg = new Map<string, InstanceRow[]>()
@@ -106,8 +116,8 @@ export async function recordRunnerSeconds(
               meter: 'runner.seconds',
               quantity: seconds,
               occurredAt: hour,
-              workspaceId: i.workspace_id,
-              dimensions: { resourceClass: i.resource_class },
+              workspaceId: i.thread_of ?? i.workspace_id,
+              dimensions: { resourceClass: i.resource_class, ...(i.thread_of ? { threadMachineId: i.workspace_id } : {}) },
               source: 'runner_seconds',
               idempotencyKey: runnerSecondsKey(i.id, hour),
             })

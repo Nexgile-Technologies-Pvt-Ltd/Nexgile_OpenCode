@@ -1,0 +1,11 @@
+id: nobody-ends-it
+title: Nobody says yes to the end
+workflow: end-sprint
+input: { board: Shop team }
+recorded:
+  - { read: boards-in-jira, gave: [{ board: "7", name: Shop team, kind: scrum }, { board: "8", name: Shop team two, kind: scrum }] }
+  - { read: sprints-in-jira, gave: [{ sprint: "20", name: Sprint 7, state: running }] }
+  - { read: sprint-in-jira, gave: { sprint: "20", name: Sprint 7, goal: Shops can pay with an invoice, counts: { all: 3, done: 2, open: 1, points: "10", pointsDone: "8" }, issues: [{ issue: SHOP-1, title: Pay with an invoice, kind: Story, isDone: true }, { issue: SHOP-2, title: An invoice as a PDF, kind: Story, isDone: true }, { issue: SHOP-3, title: New colors, kind: Story, isDone: false }] } }
+answers:
+  - { step: end, answer: none }
+expect: { result: stays, actions: [{ action: end-sprint-in-jira, times: 0 }] }

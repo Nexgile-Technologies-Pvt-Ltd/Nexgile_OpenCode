@@ -12,7 +12,7 @@ const no = async () => null
 const store = { load: async () => {}, again: no, setStatus: no, fix: no }
 const part = (answer: ReturnType<typeof answerOf> | null, over: Partial<ReviewPartProps> = {}) =>
   render(createElement(ReviewPart, { url: PR_URL, isOpen: true, state: { answer, problem: null, isReading: false, isOff: false }, store, mayWrite: true, canStart: true, ...over }))
-const card = (finding = findingOf(), over: Partial<FindingCardProps> = {}) => render(createElement(FindingCard, { finding, host: 'GitHub', isOpen: true, onStatus: no, onFix: no, ...over }))
+const card = (finding = findingOf(), over: Partial<FindingCardProps> = {}) => render(createElement(FindingCard, { finding, url: PR_URL, isOpen: true, onStatus: no, onFix: no, ...over }))
 
 describe('the part under a card', () => {
   test('says how much is open, what the change does and how much was read', () => {
@@ -47,6 +47,24 @@ describe('the part under a card', () => {
     expect(standKey(reviewOf())).toBeNull()
   })
 
+  test('PRQ-2: which rules it followed, the rule that the change breaks, and what it cost of what it may', () => {
+    const rule = (text: string) => ({ text, path: 'REVIEW.md' })
+    const files = (...states: Array<[string, 'read' | 'cut' | 'link' | 'empty']>) => reviewOf({ rules: { branch: 'main', files: states.map(([path, state]) => ({ path, state })) } })
+    const says = (over: Parameters<typeof answerOf>[0]) => plain(part(answerOf(over)))
+    expect(says({ review: files(['REVIEW.md', 'read']), findings: [findingOf({ rule: rule('Prices are rounded once, at the end') })], spentUsd: 0.34, limitUsd: 2 })).toContain('Follows REVIEW.md Rule “Prices are rounded once, at the end” · $0.34 of $2.00')
+    expect(says({ review: files(['REVIEW.md', 'read'], ['web/REVIEW.md', 'cut']), findings: [findingOf({ rule: rule('A') }), findingOf({ rule: rule('A') }), findingOf({ rule: rule('B') })] })).toContain('Follows REVIEW.md and 1 more file Rule “A” and 1 more A file with rules was not read, or not to its end.')
+    // a rule that is not broken any more is not named, an empty file is none, and without rules there is only the cost
+    expect(says({ review: files(['REVIEW.md', 'empty']), findings: [findingOf({ status: 'solved', rule: rule('A') })], spentUsd: 0.004, limitUsd: 2 })).toContain('at 9f3ab21. $0.0040 of $2.00')
+    // a platform of the release before
+    expect(part(answerOf())).not.toContain('data-review-followed')
+  })
+
+  test('PRQ-2: why a review was left out', () => {
+    const says = (reason: string) => plain(part(answerOf({ review: reviewOf({ status: 'skipped', reason }), findings: [] })))
+    expect(['author_left_out', 'fork_left_out', 'pr_cost_limit', 'repository_day_limit', 'repository_month_limit'].map(says).filter((s) => s.includes('did not come to its end'))).toEqual([])
+    expect(says('repository_month_limit')).toContain('Not reviewed: the repository reached its limit for this month.')
+  })
+
   test('who only reads, and a pull request that is merged, get no buttons', () => {
     expect(part(answerOf(), { mayWrite: false, canStart: false })).not.toContain('data-review-again')
     expect(part(answerOf(), { isOpen: false })).not.toContain('data-review-again')
@@ -70,6 +88,11 @@ describe('a finding', () => {
     expect(html).toContain(`href="${PR_URL}#discussion_r7"`)
     expect(html).toContain('rel="noopener noreferrer"')
     expect(html).toContain('aria-label="Proposed change"')
+  })
+
+  test('PRQ-2: names the rule of the team that it breaks, and where it stands', () => {
+    expect(plain(card(findingOf({ rule: { text: 'Never use eval', path: 'web/REVIEW.md' } })))).toContain('Breaks the rule “Never use eval” in web/REVIEW.md.')
+    expect(card(findingOf({ status: 'closed', rule: { text: 'Never use eval', path: 'REVIEW.md' } }))).not.toContain('data-finding-rule')
   })
 
   test('only what this person can do, and only where it can be done', () => {
@@ -122,10 +145,43 @@ describe('words', () => {
   })
 
   test('which pull request an address names', () => {
-    expect(pullRequestAt(PR_URL)).toEqual({ repository: 'acme/shop', number: 214 })
-    expect(pullRequestAt(`${PR_URL}/files?w=1`)).toEqual({ repository: 'acme/shop', number: 214 })
-    for (const other of ['https://gitlab.com/acme/shop/-/merge_requests/7', 'https://dev.azure.com/acme/shop/_git/shop/pullrequest/7', 'https://github.com/acme/shop', 'https://github.com/acme/shop/pull/0', 'javascript:alert(1)', ''])
+    expect(pullRequestAt(PR_URL)).toEqual({ url: PR_URL, number: 214 })
+    expect(pullRequestAt(`${PR_URL}/files?w=1`)).toEqual({ url: PR_URL, number: 214 })
+    // PRQ-3: the first page, whatever part of it was opened, on every host
+    for (const [page, more] of [
+      ['https://gitlab.com/acme/shop/-/merge_requests/7', '/diffs#note_9'],
+      ['https://git.example.test/code/group/sub/shop/-/merge_requests/7', '?tab=notes'],
+      ['https://dev.azure.com/acme/shop/_git/shop/pullrequest/7', '?_a=files'],
+      ['https://dev.azure.com/acme/_git/shop/pullrequest/7', ''],
+      ['https://acme.visualstudio.com/Web%20shop/_git/shop/pullrequest/7', ''],
+      ['https://bitbucket.org/acme/shop/pull-requests/7', '/_/diff#comment-3'],
+      ['https://git.example.test/code/projects/LINE/repos/robot/pull-requests/7', '/overview?commentId=3'],
+    ]) expect([page, pullRequestAt(page! + more)]).toEqual([page!, { url: page!, number: 7 }])
+    for (const other of ['https://github.com/acme/shop', 'https://github.com/acme/shop/pull/0', 'https://github.com/acme/shop/pull/7x', 'https://gitlab.com/acme/shop/-/merge_requests', 'https://gitlab.com/acme/shop/-/merge_requests/0', 'https://bitbucket.org/acme/shop/src/main', 'javascript:alert(1)', ''])
       expect(pullRequestAt(other)).toBeNull()
+  })
+
+  test('PRQ-3: the words of the host: merge requests on GitLab, and its name everywhere', () => {
+    const at = 'https://gitlab.com/acme/shop/-/merge_requests/7'
+    const says = (url: string, reason: string) => plain(part(answerOf({ review: reviewOf({ status: 'skipped', reason }), findings: [] }), { url }))
+    for (const reason of ['closed', 'draft', 'author_left_out', 'fork_left_out', 'fork_unreadable', 'pr_cost_limit']) {
+      expect([reason, /pull request|GitHub/i.test(says(at, reason)), /merge request|GitLab/.test(says(at, reason))]).toEqual([reason, false, true])
+      expect([reason, /merge request|GitHub|GitLab/i.test(says('https://bitbucket.org/acme/shop/pull-requests/7', reason))]).toEqual([reason, false])
+    }
+    expect(says('https://bitbucket.org/acme/shop/pull-requests/7', 'fork_unreadable')).toContain('Bitbucket gives the commits of a fork to nobody else.')
+    const fix = (url: string, number: number) => plain(card(findingOf({ fix: fixOf({ state: 'finished', pullRequest: { url, number, state: 'open', checks: 'passing' } }) }), { url }))
+    expect(fix(at, 12)).toContain('An agent repaired it: Merge request !12')
+    expect(fix('https://dev.azure.com/acme/shop/_git/shop/pullrequest/7', 12)).toContain('An agent repaired it: Pull request !12')
+    expect(plain(card(findingOf(), { url: at }))).toContain('(opens GitLab in a new tab)')
+    expect(plain(part(answerOf({ review: reviewOf({ hostError: 'access_lost' }) }), { url: at }))).toContain('GitLab did not let Nexgile in, or not write.')
+  })
+
+  test('PRQ-3: a change that the host cannot commit with a press is not offered for one', () => {
+    const several = card(findingOf({ canTake: false }))
+    expect(several).not.toContain('data-finding-take')
+    expect(plain(several)).toContain('Open at GitHub')
+    expect(plain(several)).toContain('New line:')
+    expect(card(findingOf({ canTake: true }))).toContain('data-finding-take')
   })
 
   test('the lines before and after, with their numbers', () => {

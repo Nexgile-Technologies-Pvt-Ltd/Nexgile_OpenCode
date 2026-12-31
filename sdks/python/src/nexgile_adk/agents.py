@@ -8,7 +8,7 @@ from typing import ClassVar, Literal
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.computing import Workbench
-from nexgile_adk.data import Fields, maybe_shape, shape_of
+from nexgile_adk.data import Fields, Shape, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
 from nexgile_adk.expr import Expr
 from nexgile_adk.others import OtherAgent
@@ -33,6 +33,7 @@ from nexgile_adk.part import (
     written,
 )
 from nexgile_adk.resources import Model, Skill, Template
+from nexgile_adk.visitors import Public
 
 SheetKind = Literal["page", "chart", "table", "document", "diagram", "picture", "code"]
 """What an agent can put beside a chat."""
@@ -42,6 +43,7 @@ __all__ = [
     "AnswerSources",
     "Calculate",
     "Chat",
+    "DataFile",
     "FilledTemplate",
     "Helper",
     "History",
@@ -53,6 +55,7 @@ __all__ = [
     "agent",
     "calculate",
     "chat",
+    "data_file",
     "every_sentence",
     "fill_template",
     "helper",
@@ -195,13 +198,16 @@ def fill_template(
     name: Callable[[Given], Expr | str] | Expr | str,
     values: Callable[[Given], Mapping[str, Value]] | Mapping[str, Value] | None = None,
     *,
-    as_: Literal["docx", "xlsx", "pptx", "pdf"] | None = None,
+    as_: Literal["docx", "xlsx", "pptx", "pdf", "html", "xml"] | None = None,
+    scripts: Literal[True] | None = None,
+    pictures_from: Sequence[str] | None = None,
 ) -> FilledTemplate:
     """A template that an agent fills: ``fill_template(claim_letter, "Letter", lambda c: {"order": c.input.order}, as_="pdf")``.
 
     ``name`` is what the file is called, without its ending. When the agent writes it once more in the same case, that is the next version of it.
     A program fills the places with the ``values``, out of the input of the agent and the run, and the agent cannot change them. A place such as
-    ``{{free letter}}`` that has no value is what the agent writes.
+    ``{{free letter}}`` that has no value is what the agent writes. In a page of HTML, ``scripts=True`` keeps the scripts of the template, and
+    ``pictures_from`` names servers whose pictures can stand in the page with their address.
     """
     used = Used()
     given = Given()
@@ -210,7 +216,43 @@ def fill_template(
         value["with"] = value_with(values, given)
     if as_ is not None:
         value["as"] = as_
+    html = written(scripts=scripts, pictures_from=None if pictures_from is None else list(pictures_from))
+    if html:
+        value["html"] = html
     return FilledTemplate(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class DataFile:
+    value: Mapping[str, Json]
+
+
+def data_file(
+    id: str,
+    name: Callable[[Given], Expr | str] | Expr | str,
+    shape: Fields | Shape,
+    values: Callable[[Given], Mapping[str, Value]] | Mapping[str, Value] | None = None,
+    *,
+    description: str | None = None,
+    as_: Literal["json", "jsonl"] | None = None,
+    amounts: Literal["text", "number"] | None = None,
+    layout: Literal["readable", "compact"] | None = None,
+) -> DataFile:
+    """A file of JSON that an agent writes for a program: ``data_file("turnover", "Turnover", {"total": data.decimal()})``.
+
+    The agent gets the tool ``write-turnover``, whose input is the ``shape`` that the program expects. It hears each place that does not fit, and
+    nothing is written until all of it does. ``values`` are fields that a program fills, out of the input of the agent and the run. ``as_="jsonl"``
+    writes one line for each entry of a list, ``amounts="number"`` writes 1234.50 in place of "1234.50", and ``layout="compact"`` everything in one
+    line.
+    """
+    given = Given()
+    said = written(
+        id=checked_id(id, "a file"), name=expression_text(name(given) if callable(name) else name, given), description=description
+    )
+    value = {**said, "shape": shape_of(shape)}
+    if values is not None:
+        value["with"] = value_with(values, given)
+    return DataFile({**value, **written(as_=as_, amounts=amounts, layout=layout)})
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,20 +263,22 @@ class WriteFiles:
 
 def write_files(
     *,
-    kinds: Sequence[Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv", "picture"]] | None = None,
+    kinds: Sequence[Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv", "html", "picture"]] | None = None,
     templates: Sequence[FilledTemplate] | None = None,
+    data: Sequence[DataFile] | None = None,
     language: str | None = None,
 ) -> WriteFiles:
     """An agent writes files into the case: ``write_files(kinds=["docx", "xlsx"], templates=[fill_template(claim_letter, "Letter")])``.
 
-    A program makes them. ``kinds`` are those that the agent writes in its own words: a text as ``docx``, ``pdf``, ``pptx``, ``md`` or ``txt``, and a
+    A program makes them. ``kinds`` are those that the agent writes in its own words: a text as ``docx``, ``pdf``, ``pptx``, ``html``, ``md`` or ``txt``, and a
     table as ``xlsx`` or ``csv``. With ``picture``, a model makes pictures for it, where the settings of the area name one for the role ``picture``.
-    ``language`` says how numbers and days are written: ``"de"`` for 1.234,50.
+    ``data`` are files of JSON for a program. ``language`` says how numbers and days are written: ``"de"`` for 1.234,50.
     """
     return WriteFiles(
         written(
             kinds=None if kinds is None else list(kinds),
             templates=None if templates is None else [one.value for one in templates],
+            data=None if data is None else [one.value for one in data],
             language=language,
         ),
         tuple(part for one in templates or () for part in one.uses),
@@ -275,6 +319,7 @@ def chat(
     knows: Sequence[Literal["name", "email"]] | None = None,
     examples: Sequence[str] | None = None,
     sheets: Sequence[SheetKind] | None = None,
+    public: Public | None = None,
 ) -> Chat:
     """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
 
@@ -285,13 +330,14 @@ def chat(
     without it, it does not hear who writes. ``examples`` are at most three questions with which people can begin, such as
     ``"How do I send a chair back?"``: the page for employees offers them. ``sheets`` is what the agent may put beside the chat, with versions, such as
     ``["chart", "table", "document"]``: a program takes the numbers from what it has read. Without it, the agent answers in words.
+    ``public`` is only for an agent for people without an account (``visitors.public``): then ``open_to`` is ``[role("visitor")]``.
     """
     return Chat(
         written(
             open_to=open_to, time_zone=time_zone, keep=maybe_duration(keep), max_turns=max_turns,
-            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples, sheets=sheets,
+            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples, sheets=sheets, public=public and public.value,
         ),
-        history.uses if history else (),
+        (*(history.uses if history else ()), *(public.uses if public else ())),
     )  # fmt: skip
 
 

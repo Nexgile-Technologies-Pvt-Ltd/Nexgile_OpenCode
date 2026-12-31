@@ -13,7 +13,7 @@ export interface ScoreScale {
   isPercent: boolean
 }
 
-/** A judge that is a program says yes or no. */
+/** A check that comes with the program says yes or no. */
 const rangeOf = (judge: AnyJudge): { least: number; most: number } => (judge.kind === 'program' ? { least: 0, most: 1 } : rangeOfScale(judge.scale))
 
 export function scaleOfJudges(judges: readonly AnyJudge[]): ScoreScale {

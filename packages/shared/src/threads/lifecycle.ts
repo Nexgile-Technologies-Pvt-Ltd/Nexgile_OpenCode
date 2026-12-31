@@ -15,8 +15,8 @@ import type { ProjectChatEntry, ThreadRecord, ThreadStopReason } from './types.t
 
 // ─── Resume ─────────────────────────────────────────────────────────────────
 
-/** The stops a thread carries on from with **Resume**: the app closed, the project was paused or archived. */
-export const RESUMABLE_STOPS: readonly ThreadStopReason[] = ['app_closed', 'paused', 'archived']
+/** The stops a thread carries on from with **Resume**: the app closed, the project was paused or archived, a set of rules did not allow it (CTL-6). */
+export const RESUMABLE_STOPS: readonly ThreadStopReason[] = ['app_closed', 'paused', 'archived', 'rules']
 
 type ResumeFields = Pick<ThreadRecord, 'resolvedAt' | 'running' | 'sessionId' | 'stopped'>
 
@@ -35,21 +35,37 @@ export const RESUME_TEXT_STARTS = {
   paused: 'The project was paused while you were working, and the person resumed it.',
   archived: 'The project was archived while you were working, and the person brought it back.',
   app_closed: 'The app closed while you were working, before you reported, and the person reopened it.',
+  /** CTL-6: it goes on by itself once the rules leave room, or when somebody resumes it. */
+  rules: 'A set of rules of the organisation stopped you while you were working: it allows no more threads at the same time, or not what you worked with. Now you may go on.',
   /** RUN-08: the cloud runner resumed it by itself after a stop (idle, a deploy, a node failure) cut it off. */
   runner_restarted: 'The cloud runner stopped while you were working, before you reported, and started again by itself.',
 } as const
 
+/** What an agent does in a chat; a line of the app about a stop is none of it. */
+const ANSWERS: ReadonlySet<string> = new Set(['assistant', 'tool', 'plan'])
+
+/**
+ * The words at the end of a chat that nothing followed: the stop may have come before the agent read them. Not those that it hears anyway: a
+ * message in the line of the chat, which the chat sends itself, and what stands in `notes` already.
+ */
+export function unreadAtStop(messages: ReadonlyArray<{ type?: string; content?: string; isQueued?: boolean }>, notes: readonly string[] = []): string[] {
+  const words = messages.slice(messages.findLastIndex(message => ANSWERS.has(message.type ?? '')) + 1).flatMap(message => (message.type === 'user' && !message.isQueued ? [message.content?.trim() ?? ''] : []))
+  // An earlier resume that was cut off too is not worth telling again
+  return words.filter(text => text && !notes.some(note => note.includes(text)) && !Object.values(RESUME_TEXT_STARTS).some(start => text.startsWith(start)))
+}
+
 /**
  * What a resumed thread is told: where it stopped and that it carries on from there. `automatic`: the cloud runner
- * resumed it by itself (RUN-08), not the person.
+ * resumed it by itself (RUN-08), not the person. `unread`: `unreadAtStop`.
  */
-export function resumeText(reason: ThreadStopReason | undefined, options: { automatic?: boolean } = {}): string {
-  const why = reason === 'paused' || reason === 'archived' ? RESUME_TEXT_STARTS[reason]
+export function resumeText(reason: ThreadStopReason | undefined, options: { automatic?: boolean; unread?: readonly string[] } = {}): string {
+  const why = reason === 'paused' || reason === 'archived' || reason === 'rules' ? RESUME_TEXT_STARTS[reason]
     : options.automatic ? RESUME_TEXT_STARTS.runner_restarted
     : RESUME_TEXT_STARTS.app_closed
   return [
     why,
     'Carry on from where you stopped: check what you had already done (your messages above, the files and their git status), finish the task, and report as before.',
+    ...(options.unread?.length ? ['The last words in this chat may not have reached you before the stop. They were:', '', options.unread.join('\n\n')] : []),
   ].join('\n')
 }
 

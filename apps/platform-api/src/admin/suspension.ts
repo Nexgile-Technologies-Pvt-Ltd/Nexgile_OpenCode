@@ -23,6 +23,7 @@
 import { createJobQueue, type Db, type JobQueue, type OrgTx, type Tx } from '@nexgile/db'
 import type { WorkspaceState } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
+import { orgOwners } from '../authz/own-roles.ts'
 import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { IdentityConfig } from '../config.ts'
 import { cut, IdentityStore } from '../modules/identity/store.ts'
@@ -168,11 +169,10 @@ async function setOrg(deps: SuspensionDeps, queue: JobQueue, orgId: string, chan
       for (const ws of running) await stopForSuspension(tx, deps, queue, ws, change, at)
       // Every gateway instance closes the organisation's connections (4106 org_suspended) when this commits.
       await tx.named('suspension.org_notify')`select pg_notify(${MEMBERSHIP_CHANGED_CHANNEL}, ${JSON.stringify({ org_id: orgId, user_id: null, reason: 'org_suspended' })})`
-      const owners = await tx.named('suspension.owners')<{ user_id: string }>`select user_id from memberships where org_id = ${orgId} and role = 'owner' order by user_id`
       await deps.notifier.notify(tx, {
         type: 'org.suspended',
         orgId,
-        recipients: owners.map((o) => o.user_id),
+        recipients: await orgOwners(tx, orgId),
         payload: { suspendedAt: at.toISOString() },
         dedupeKey: `org.suspended:${orgId}:${at.getTime()}`,
       })
@@ -185,8 +185,9 @@ async function setOrg(deps: SuspensionDeps, queue: JobQueue, orgId: string, chan
 
 /**
  * Suspend a workspace in its organisation's transaction, after `lockWorkspace` and `getWorkspace(…, { forUpdate: true })`
- * found it not suspended: `suspended_*`, a stop when it should run (reason `suspended`), and the `admin.suspended`
- * row. Returns the runners asked to stop (0 or 1). The abuse detector calls it with `actor: 'system'`, so the
+ * found it not suspended: `suspended_*`, a stop when it should run (reason `suspended`), the same stop for the machines of
+ * its threads (MCH-1; none of them starts while it is suspended), and the `admin.suspended` row. Returns the runners asked to
+ * stop. The abuse detector calls it with `actor: 'system'`, so the
  * suspension and its signal are one transaction.
  */
 export async function suspendLockedWorkspace(
@@ -200,9 +201,16 @@ export async function suspendLockedWorkspace(
   await tx.named('suspension.workspace_set')`
     update workspaces set suspended_at = ${at}, suspended_reason = ${cut(change.reason, SUSPENSION_REASON_MAX)}, suspended_by = ${change.operator}
     where id = ${ws.id}`
-  const stop = ws.desiredState === 'running'
-  if (stop) await stopForSuspension(tx, deps, queue, ws, change, at)
-  const runnersStopped = stop ? 1 : 0
+  let runnersStopped = 0
+  const threads = await tx.named('suspension.workspace_threads')<{ id: string }>`select id from workspaces where org_id = ${tx.orgId} and thread_of = ${ws.id} and desired_state = 'running' order by id`
+  for (const { id } of [{ id: ws.id }, ...threads]) {
+    // The lock every start and stop of a machine takes first.
+    if (id !== ws.id) await lockWorkspace(tx, id)
+    const machine = id === ws.id ? ws : await getWorkspace(tx, id, { forUpdate: true })
+    if (machine?.desiredState !== 'running') continue
+    await stopForSuspension(tx, deps, queue, machine, change, at)
+    runnersStopped++
+  }
   await deps.audit.record(auditRow(change, 'workspace', ws.id, tx.orgId, { runnersStopped, sessionsEnded: 0 }), tx)
   return runnersStopped
 }

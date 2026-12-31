@@ -3,7 +3,7 @@
  * the model of the area, and the words of entries from before there was a search. Several programs with one database share the work, and after a
  * stop at any place the next one goes on.
  */
-import { Ones, pause } from '../clock/index.ts'
+import { AreaRounds } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { indexWords, passageVectors, type PassageVectorsParts, type VectorModel, VectorProblem } from '../search/index.ts'
 import { addMemoryVectors, addMemoryWords, letGoMemory, type MemoryToRead, type Store, takeMemoryWithoutVector, takeMemoryWithoutWords } from '../store/index.ts'
@@ -32,26 +32,17 @@ export interface MemoryReaderParts extends PassageVectorsParts {
 }
 
 export class MemoryReader {
-  private bell = Promise.withResolvers<void>()
+  private readonly rounds = new AreaRounds()
   constructor(private readonly parts: MemoryReaderParts) {}
 
-  /** Something new was written, the model answers again, or there are other settings: look now. */
-  ring(): void {
-    this.bell.resolve()
+  /** Something new was written in this area, or the model answers again, or there are other settings: look now. */
+  ring(areaId?: string): void {
+    this.rounds.ring(areaId)
   }
 
-  async run(signal: AbortSignal): Promise<void> {
+  run(signal: AbortSignal): Promise<void> {
     const { areas, clock, onError } = this.parts
-    // a large area does not keep the others waiting
-    const works = new Ones(signal)
-    while (!signal.aborted) {
-      this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void works.run(areaId, () => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))))
-      const over = new AbortController()
-      await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])
-      over.abort()
-    }
-    await works.all()
+    return this.rounds.run({ clock, everyMs: LOOK_EVERY_MS, areas }, (areaId) => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))), signal)
   }
 
   /** All that is there to do in this area, until there is nothing left or the model does not answer. */

@@ -11,9 +11,10 @@ const run: ShownRow['run'] = {
 const row: ShownRow = {
   id: 'run-1', caseId: 'case-1', run, conversation: null, runs: 1, of: 1, errors: 0, firstAt: at, lastAt: at,
   numbers: { worked: 1_500, waited: 0, first_word: null, tokens: 1_200, tokens_in: 1_000, tokens_cached: 10, tokens_out: 200, tokens_thinking: null, tool_calls: 2 },
-  costUsd: '0.0125', savedUsd: '-0.5', score: 11 / 3, marks: { good: 1, bad: 2 }, untold: ['tokens_thinking'], packages: [{ id: 'refunds', title: 'Refunds, all of them' }], workflows: [{ package: 'refunds', id: 'refund', title: 'Book "a" refund' }],
+  costUsd: '0.0125', savedUsd: '-0.5', score: 11 / 3, severity: 'high', marks: { good: 1, bad: 2 }, untold: ['tokens_thinking'], packages: [{ id: 'refunds', title: 'Refunds, all of them' }], workflows: [{ package: 'refunds', id: 'refund', title: 'Book "a" refund' }],
   versions: [{ package: 'refunds', version: '1.2.0' }], agents: [{ package: 'refunds', id: 'clerk', title: null }], tools: [{ package: 'refunds', id: 'pay', title: 'Pay', tookMs: 900 }, { package: 'refunds', id: 'read', title: 'Read', tookMs: 40 }], models: ['own/large'], errorCodes: [],
-  startedBy: [{ kind: 'person', id: 'ada', name: 'Ada' }, { kind: 'schedule', id: 'daily', name: null }], people: [{ id: 'bo', name: null }], tags: ['late', 'a, b'], costCentres: [{ id: '10.12', title: null }], channels: ['slack'], languages: ['de'], files: 3,
+  startedBy: [{ kind: 'person', id: 'ada', name: 'Ada' }, { kind: 'schedule', id: 'daily', name: null }], people: [{ id: 'bo', name: null }], tags: ['late', 'a, b'], costCentres: [{ id: '10.12', title: null }],
+  isAgain: false, choices: [{ package: 'refunds', name: 'ledger', nameTitle: null, key: 'de', title: null }, { package: 'refunds', name: 'supplier', nameTitle: 'Supplier', key: 'south', title: 'South, warm' }], channels: ['slack'], languages: ['de'], files: 3,
 }
 const form = (more: Partial<FileForm> = {}): FileForm => ({ columns: ['name'], format: 'csv', language: null, separator: null, timeZone: 'Europe/Berlin', ...more })
 const all = COLUMN_IDS as Column[]
@@ -21,7 +22,7 @@ const all = COLUMN_IDS as Column[]
 describe('for a program', () => {
   test('the names of the columns are these, and do not change', () => {
     expect(fileColumns(all).join(' ')).toBe(
-      'id name state begun_at last_at ended_at runs runs_in_all errors workflow workflow_title package package_title version agents agents_title models tools tools_title tool_calls worked_ms waited_ms first_word_ms cost_usd saved_usd tokens tokens_in tokens_cached tokens_out tokens_thinking score marks_good marks_bad error started_by started_by_name person person_name tags cost_centre cost_centre_title channel language files case case_id conversation at_least',
+      'id name state begun_at last_at ended_at runs runs_in_all errors workflow workflow_title package package_title version agents agents_title models tools tools_title tool_calls worked_ms waited_ms first_word_ms cost_usd saved_usd tokens tokens_in tokens_cached tokens_out tokens_thinking score marks_good marks_bad severity error started_by started_by_name person person_name tags cost_centre cost_centre_title choices choices_title channel language files case case_id conversation at_least',
     )
   })
 
@@ -32,8 +33,8 @@ describe('for a program', () => {
     expect(JSON.parse(line(row))).toEqual({
       id: 'run-1', name: 'INV-1', state: 'waiting', begun_at: at.toISOString(), last_at: at.toISOString(), ended_at: null, runs: 1, runs_in_all: 1, errors: 0, workflow: ['refund'], workflow_title: ['Book "a" refund'], package: ['refunds'], package_title: ['Refunds, all of them'],
       version: ['1.2.0'], agents: ['clerk'], agents_title: ['clerk'], models: ['own/large'], tools: ['pay', 'read'], tools_title: ['Pay', 'Read'], tool_calls: 2, worked_ms: 1_500, waited_ms: 0, first_word_ms: null, cost_usd: '0.0125', saved_usd: '-0.5',
-      tokens: 1_200, tokens_in: 1_000, tokens_cached: 10, tokens_out: 200, tokens_thinking: null, score: '3.6667', marks_good: 1, marks_bad: 2, error: [], started_by: ['person:ada', 'schedule:daily'], started_by_name: ['Ada', 'daily'], person: ['bo'], person_name: ['bo'],
-      tags: ['late', 'a, b'], cost_centre: ['10.12'], cost_centre_title: ['10.12'], channel: ['slack'], language: ['de'], files: 3, case: 'INV-1', case_id: 'case-1', conversation: null, at_least: ['tokens_thinking'],
+      tokens: 1_200, tokens_in: 1_000, tokens_cached: 10, tokens_out: 200, tokens_thinking: null, score: '3.6667', marks_good: 1, marks_bad: 2, severity: 'high', error: [], started_by: ['person:ada', 'schedule:daily'], started_by_name: ['Ada', 'daily'], person: ['bo'], person_name: ['bo'],
+      tags: ['late', 'a, b'], cost_centre: ['10.12'], cost_centre_title: ['10.12'], choices: ['ledger=de', 'supplier=south'], choices_title: ['de', 'South, warm'], channel: ['slack'], language: ['de'], files: 3, case: 'INV-1', case_id: 'case-1', conversation: null, at_least: ['tokens_thinking'],
     })
   })
 
@@ -49,6 +50,7 @@ describe('for a person', () => {
     const { head, line } = fileLines(form({ columns: ['begun', 'worked', 'cost', 'cost_centre', 'state', 'started_by', 'tokens_thinking', 'version'], language: 'de' }))
     expect(head).toBe('\ufeffNummer;Begonnen;Gearbeitet, in Sekunden;Kosten in USD;Kostenstelle;Zustand;Gestartet von;Davon zum Nachdenken;Version;Mindestens, denn nicht jeder Lauf hat es gemeldet\r\n')
     expect(line(row)).toBe("run-1;2026-07-02 00:30:05;1,5;0,0125;'10.12;Wartet;Ada, Ein Zeitplan;;'1.2.0;Davon zum Nachdenken\r\n")
+    expect(fileLines(form({ columns: ['choices'], language: 'de' })).line(row)).toBe('run-1;ledger: de, Supplier: South, warm\r\n')
     const english = fileLines(form({ columns: ['begun', 'worked', 'cost_centre', 'started_by'], language: 'en' }))
     expect(english.line(row)).toBe('run-1,2026-07-02 00:30:05,1.5,10.12,"Ada, A schedule",\r\n')
   })

@@ -1,0 +1,9 @@
+id: nothing-fits
+title: The one issue that helps is larger than what is left
+workflow: plan-sprint
+input: { board: Shop team, name: Sprint 8, goal: "Shops pay within thirty days", points: 4, begins: 2030-04-08, weeks: 2 }
+recorded:
+  - { read: boards-in-jira, gave: [{ board: "7", name: Shop team, kind: scrum }, { board: "8", name: Shop team two, kind: scrum }] }
+  - { read: sprints-in-jira, gave: [] }
+  - { read: backlog-in-jira, gave: [{ issue: SHOP-1, title: "Pay with an invoice", kind: Story, points: "5", isFlagged: false, priority: High, link: "https://jira.test/browse/SHOP-1" }] }
+expect: { result: open, actions: [{ action: make-sprint-in-jira, times: 0 }, { action: put-in-sprint, times: 0 }, { action: start-sprint-in-jira, times: 0 }] }

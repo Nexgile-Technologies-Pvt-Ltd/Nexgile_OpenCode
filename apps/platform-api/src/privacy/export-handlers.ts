@@ -16,7 +16,7 @@
  * who asked for it, with a `privacy.export_downloaded` audit row; anyone else with `org.export` sees its status, size
  * and counts without a link. The archive is deleted 7 days after it was made (`expired`).
  */
-import { createJobQueue } from '@nexgile/db'
+import { createJobQueue, type Tx } from '@nexgile/db'
 import type { ROUTES } from '@nexgile/platform-client'
 import { ORG_EXPORTS_PER_DAY, PERSONAL_EXPORTS_PER_DAY, type DataExport } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -24,6 +24,7 @@ import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { requireAll } from '../modules/address-lists/pages.ts'
 import { cut } from '../modules/identity/store.ts'
 import { auditDownloaded, createOrgExport, createPersonalExport, exportById, exportView, listExports, type ExportRow } from './exports.ts'
 import type { RequestedBy } from './requests.ts'
@@ -60,6 +61,9 @@ export function privacyExportHandlers(deps: AppDeps): {
 } {
   const now = () => new Date(deps.now())
   const queue = createJobQueue(deps.db)
+
+  /** The file holds something of every organisation of the person: each may have a list of its addresses (CTL-4). */
+  const personalLink = async (ctx: RequestContext, tx: Tx) => (ctx.principal.kind === 'user' ? requireAll(deps.addressLists, tx, ctx.principal) : undefined)
 
   /** 429 past `ORG_EXPORTS_PER_DAY` exports of one organisation in 24 hours (counted after authorization). */
   const orgQuota = async (orgId: string) => {
@@ -179,7 +183,10 @@ export function privacyExportHandlers(deps: AppDeps): {
               ctx,
               row,
               userId,
-              () => deps.objects.downloadUrl(null, row.objectId!, { asUser: userId }),
+              async () => {
+                const expiresInSeconds = await personalLink(ctx, tx)
+                return deps.objects.downloadUrl(null, row.objectId!, { asUser: userId, ...(expiresInSeconds && { expiresInSeconds }) })
+              },
               (objectId) => auditDownloaded(deps.auditSink, tx, row, objectId, whoOf(ctx, userId)),
             )
           },

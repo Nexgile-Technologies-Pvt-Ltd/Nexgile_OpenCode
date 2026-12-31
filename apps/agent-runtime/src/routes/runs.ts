@@ -8,15 +8,18 @@
 import { type BudgetStop as BudgetStopOfRun, isOwnOf, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { budgetRestOf, budgetWaitOf, factsOfRuns, findRuns, findSeriesOf, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { budgetRestOf, budgetWaitOf, factsOfRuns, findRuns, findSeriesOf, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor, startOfRun } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
+import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
+import { choicesNow } from '../area-settings/connection-choices.ts'
 import { hasFeature } from '../features.ts'
-import type { Caller } from '../http/caller.ts'
+import { type Caller, isProgramKey } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { wantsStream } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { choicesOfRun, RunChoiceToSee } from '../runs/chosen.ts'
 import type { Runtime } from '../runtime.ts'
 import { asksMore, FINDER, finderOf, STARTS, STATES } from '../runs/finder.ts'
 import { followRun, isOver } from '../runs/follow.ts'
@@ -67,6 +70,8 @@ export const Run = z.object({
    * the agent. `namedCase` false: the agent named no case, so the run is one call, and limits for a case do not hold for it.
    */
   door: z.object({ agent: Id, namedCase: z.boolean() }).nullable(),
+  /** Which of several connections of the area it works with, as its start has chosen, or as the area says when it has not. It never changes. Left out: there was nothing to choose. */
+  connections: z.array(RunChoiceToSee).optional(),
 })
 
 /** What a run did, by which it can be found (`src/routes/find-runs.ts`). */
@@ -97,7 +102,7 @@ const shownFacts = ({ version, workedMs, isWorking, uses, tags }: KnownOfRun, { 
 })
 
 /** Runs with the names of those who started them and of those they wait for. */
-export async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
+export async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean, choices: ConnectionChoices): Promise<Array<z.input<typeof Run>>> {
   const waits = await listWaitsFor(tx, runs.map(({ id }) => id))
   const starters = (kind: string): string[] => runs.filter(({ startedBy }) => startedBy.kind === kind).map(({ startedBy }) => startedBy.id)
   const names = await namesOfIds(tx, { people: [...new Set([...starters('person'), ...waits.flatMap(({ people, role, standIn }) => [...people, ...[role, standIn].flatMap((one) => personIn(one) ?? [])])])], keys: [...new Set(starters('api'))] })
@@ -106,12 +111,13 @@ export async function described(tx: AreaTx, runs: readonly RunSummary[], seesVal
   return runs.map((run) => {
     const { id, package: pack, workflow, state, startedBy, isTest, createdAt, endedAt, deadlineAt, costUsd } = run
     const name = startedBy.kind === 'person' ? names.people[startedBy.id] : startedBy.kind === 'api' ? names.keys[startedBy.id] : undefined
-    return { id, ...runNames(run), package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people, seesValues)), door: doors.get(id) ?? null }
+    return { id, ...runNames(run), package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people, seesValues)), door: doors.get(id) ?? null, ...(run.connections && { connections: choicesOfRun(choices, run) }) }
   })
 }
 
 async function valuesFor(runtime: Runtime, area: string, runId: string, talker: string | null, caller: Caller): Promise<'shown' | 'conversation' | 'own' | 'own_conversation' | 'hidden'> {
   const { person } = readerOf(caller, area)
+  if (isProgramKey(caller)) return 'own'
   if (maySeeValues(caller, area)) return talker === null || talker === person ? 'shown' : 'conversation'
   if (!(await ownDataOf(runtime, area, runId, person))) return 'hidden'
   return talker === person ? 'own_conversation' : 'own'
@@ -226,7 +232,7 @@ export const runRoutes = [
         // what could always be asked is found in the runs themselves, also when some of them are not counted yet
         const ids = asksMore(query) ? await findRuns(tx, { ...filter, text }) : text === undefined ? null : await searchRuns(tx, { ...filter, text })
         const { page: runs, last } = pageOf(await listRuns(tx, ids === null ? filter : { ids, limit: limit + 1 }), limit)
-        const shown = await described(tx, runs, maySeeValues(caller, area))
+        const shown = await described(tx, runs, maySeeValues(caller, area), choicesNow(runtime.settings, runtime.areaSettings)(area))
         const facts = more === undefined ? null : await factsOfRuns(tx, runs.map(({ id }) => id))
         const factsOf = (run: RunSummary) => {
           const known = facts?.get(run.id)
@@ -240,7 +246,7 @@ export const runRoutes = [
     id: 'runs.get',
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run',
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['start'] },
     summary: 'One run: its state, its release, the names of what is in it, and how many events it has.',
     params: RunPath,
     answer: Run.extend({
@@ -266,6 +272,8 @@ export const runRoutes = [
       repeatedBy: z.array(z.object({ id: Id, state: State, createdAt: Time, by: z.string().nullable() })),
       /** Only in an area with the part `schedules`: it is one of the tries of a run that is tried again as a whole when it fails. `runs.tries` says which ones there are. */
       hasTries: z.boolean().optional(),
+      /** The access key of the program that has started it in the name of a person (`startedBy`). Left out: nobody spoke for them. */
+      throughKey: z.object({ id: Id, name: z.string().nullable() }).optional(),
       /** False for a moment after the run has failed, and after its step was let run again: ask again soon. */
       isSettled: z.boolean(),
       /** How many were written, also when the record is deleted. */
@@ -295,24 +303,29 @@ export const runRoutes = [
     handle: async ({ runtime, area, caller, params }) => {
       const isFound = hasFeature(runtime.settings, area, 'runs')
       const packages = isFound ? await packagesForTitles(runtime, area) : []
+      const choices = choicesNow(runtime.settings, runtime.areaSettings)(area)
       const found = await runtime.store.inArea(area, async (tx) => {
         const [run] = await listRuns(tx, { ids: [params.run], limit: 1, ...runsOf(caller, area) })
         const facts = run && (await getRunFacts(tx, run.id))
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
         const waits = !runtime.budgets.isOn(area) || run.endedAt !== null ? null : run.state === 'queued' ? await budgetWaitOf(tx, run.id) : await budgetRestOf(tx, run.id)
-        const repeatedBy = await described(tx, await listRuns(tx, { ids: await listRepeatsOf(tx, run.id), limit: 100, ...runsOf(caller, area) }), false)
+        const repeatedBy = await described(tx, await listRuns(tx, { ids: await listRepeatsOf(tx, run.id), limit: 100, ...runsOf(caller, area) }), false, choices)
+        const through = run.startedBy.kind === 'person' ? ((await startOfRun(tx, run.id))?.accessKey ?? null) : null
+        const throughKey = through === null ? undefined : { id: through, name: (await namesOfIds(tx, { people: [], keys: [through] })).keys[through] ?? null }
         const hasTries = hasFeature(runtime.settings, area, 'schedules') ? (await findSeriesOf(tx, run.id)) !== null : undefined
-        return { run, facts, repeatedBy, hasTries, others: await getOthersOfRun(tx, run.id), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
+        return { run, facts, repeatedBy, hasTries, throughKey, others: await getOthersOfRun(tx, run.id), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
-      const { run, facts, repeatedBy, hasTries, stop } = found
+      const { run, facts, repeatedBy, hasTries, throughKey, stop } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
       const { names: othersNames, ...others } = await othersOfRun(runtime, area, pack, found.others)
       const talk = await talkOf(runtime, area, run.id)
       const values = facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, talk?.personId ?? null, caller)
       return {
         ...found.described,
+        // a key for one example hears that somebody is asked, and not who that is
+        ...(isProgramKey(caller) && { waitsFor: found.described.waitsFor.map((one) => ({ ...one, role: null, people: [] })) }),
         ...found.more,
         release: facts.release,
         parentRunId: run.parentRunId,
@@ -322,6 +335,7 @@ export const runRoutes = [
         repeats: run.repeats && { run: run.repeats.runId, from: run.repeats.from },
         repeatedBy: repeatedBy.map(({ id, state, createdAt, startedBy }) => ({ id, state, createdAt, by: startedBy.name })),
         ...(hasTries !== undefined && { hasTries }),
+        ...(throughKey && { throughKey }),
         events: facts.events,
         lastEventAt: facts.lastEventAt,
         values,
@@ -339,7 +353,7 @@ export const runRoutes = [
     id: 'runs.events',
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/events',
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['start'] },
     summary: 'What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over.',
     params: RunPath,
     /** `after`: for an answer that stays open, the header Last-Event-ID counts before it. */
@@ -408,7 +422,7 @@ export const runRoutes = [
     answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so' },
     handle: async ({ runtime, area, caller, params }) => {
       const runId = params.run
-      const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) }), maySeeValues(caller, area)), 'runs.export')
+      const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) }), maySeeValues(caller, area), choicesNow(runtime.settings, runtime.areaSettings)(area)), 'runs.export')
       if (!run) throw noSuchRun()
       const check = Check.parse(await checked(runtime, area, runId))
       const { store, settings } = runtime

@@ -1,5 +1,6 @@
 /** What the pages say about the secrets of an area, and where the places are that use one. */
 import type { Answer } from '../api/client.ts'
+import { pageServiceTitle } from '../files/page-services.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { type AreaOfMe, isHere, maySee, type ConsolePage } from '../pages/index.ts'
 import { areaPath } from '../state/address.ts'
@@ -105,6 +106,6 @@ export function usedWords({ language, t }: Texts, usedAt: string | null, now: nu
 export function fromWords(t: Texts['t'], from: string): string {
   const [setting = '', part = null] = from.split('#')
   const at = setting.indexOf('.')
-  const of = ({ connections: 'connection', modelConnections: 'model', channels: 'channel', eventAddresses: 'event_address', memoryServices: 'memory' } as const)[setting.slice(0, at)]
-  return of ? useWords(t, { of, title: setting.slice(at + 1), part: part === 'key' ? null : part }) : visible(from)
+  const of = ({ connections: 'connection', modelConnections: 'model', channels: 'channel', eventAddresses: 'event_address', memoryServices: 'memory', pageServices: 'page_service' } as const)[setting.slice(0, at)]
+  return of ? useWords(t, { of, title: of === 'page_service' ? pageServiceTitle(setting.slice(at + 1)) : setting.slice(at + 1), part: part === 'key' ? null : part }) : visible(from)
 }

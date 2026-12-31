@@ -733,7 +733,6 @@ actions:
       then:
         - request: {method: DELETE, path: /me/messages/AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc%3D}
           status: 204
-          repeats: true
           takes: [404]
       written: {begun: true, folder: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=}
       output: {}
@@ -1670,7 +1669,6 @@ actions:
             totalItemCount: 0
             sizeInBytes: 0
             isHidden: false
-          repeats: true
       written: {parent: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=}
       output: {folder: AAMkFOXp34ijxmePHSthHULydT78JVMcc9lIxqU_9OeeolKd8=, name: Offers, mails: 0}
     - input: {name: Offers, in: Inbox}
@@ -2200,7 +2198,6 @@ actions:
             totalItemCount: 0
             sizeInBytes: 0
             isHidden: false
-          repeats: true
       written: {folder: AAMkFOY0qH1LmnxjRI1F0ji_L4j8xoJqFpaebC4mH7kfTimFo=, from: AAMkFO5awjz8ygnAZfDCQ0jlJSrh0t9V3f9FPVVlr21PCy4tk=}
       output: {folder: AAMkFOY0qH1LmnxjRI1F0ji_L4j8xoJqFpaebC4mH7kfTimFo=, name: Offers, mails: 0, from: AAMkFO5awjz8ygnAZfDCQ0jlJSrh0t9V3f9FPVVlr21PCy4tk=}
     - input: {folder: AAMkFOY0qH1LmnxjRI1F0ji_L4j8xoJqFpaebC4mH7kfTimFo=}
@@ -2306,7 +2303,6 @@ actions:
             totalItemCount: 0
             sizeInBytes: 0
             isHidden: false
-          repeats: true
       written: {folder: AAMkFOIAhRv9RsiugVA3lhrBmQ5idcGiCpddl8P_7z_91mOu0=, from: AAMkFOg5EfHx6FY2soxrlAM-TtKCoi7AzbGXSnhtZs6g8aoJo=}
       output: {folder: AAMkFOIAhRv9RsiugVA3lhrBmQ5idcGiCpddl8P_7z_91mOu0=, name: Offers, mails: 0, from: AAMkFOg5EfHx6FY2soxrlAM-TtKCoi7AzbGXSnhtZs6g8aoJo=}
     - input: {folder: AAMkFOIAhRv9RsiugVA3lhrBmQ5idcGiCpddl8P_7z_91mOu0=, from: AAMkFO5awjz8ygnAZfDCQ0jlJSrh0t9V3f9FPVVlr21PCy4tk=}
@@ -4143,7 +4139,6 @@ actions:
             cTag: "\"c:{60F986D3-367F-421D-AF9C-C7E0EA1D076D},2\""
             file: {mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document}
             size: 24
-          repeats: true
           takes: [409, 423]
       written: {file: "0162SM2WK6VQBZ7LAKWWJPWUXZBNPYDNKV", before: Travel policy.docx}
       output:
@@ -4259,7 +4254,6 @@ actions:
             cTag: "\"c:{0C0A1C57-3A0E-49E8-A4A0-E2A99BAE4DE9},3\""
             file: {mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document}
             size: 24
-          repeats: true
           takes: [409, 423]
       written: {file: "01J23Z5OSHY2BYRNVUSNS634DVZF7V6KUE", before: Travel policy 2027.docx}
       output:
@@ -4397,7 +4391,6 @@ actions:
             cTag: "\"c:{33667B95-8FFD-4116-A4CD-B2C8E6B823D9},2\""
             file: {mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document}
             size: 24
-          repeats: true
           takes: [409, 423]
       written: {file: "014XBQAGB4N2L4XK7HD25FU7BYNG3AXD66", folder: "01MNSBJBZ3O2WEGCMGS4CVG7JDA6VYBYR3", from: "01WKIQHG4IIT73WQAAKTDWU4VABHOEO7RB"}
       output:
@@ -4535,7 +4528,6 @@ actions:
             cTag: "\"c:{4225257A-DE48-4374-AA37-151534B5D7BC},3\""
             file: {mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document}
             size: 24
-          repeats: true
           takes: [409, 423]
       written: {file: "01RKG6TGIK6GV2N2K4KM4RC65OBX6QODDP", folder: "01SBVVKGSG2DEM6GBRUWEGV5T5JILI4PFU", from: "01AM4PBCO4AY7FJLZEDCHA6HUPZ56NRPYQ"}
       output:
@@ -4655,7 +4647,6 @@ actions:
             body: {parentReference: {driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c, id: "01TSK5I7GICGPXOPNGSADMFBPQ56YG2MYF"}, name: Travel policy of 2026.docx}
           status: 202
           headers: {location: https://fabrikam.sharepoint.com/sites/finance/_api/v2.0/monitor/dee6eac0-10d3-45e7-844e-3c7ee9603e31}
-          repeats: true
           takes: [409]
         - request: {method: GET, path: /sites/finance/_api/v2.0/monitor/dee6eac0-10d3-45e7-844e-3c7ee9603e31}
           answer:
@@ -4799,7 +4790,6 @@ actions:
           takes: [404]
         - request: {method: POST, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01F23V74ZBCERD2XEH7UGEJHPN6JWJGVJ6/checkout}
           status: 204
-          repeats: true
           takes: [423]
       written: {begun: true}
       output:
@@ -4939,7 +4929,6 @@ actions:
             path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01FH4I2R42EKIGH3ATYUIEFEKCTXKCKTPL/checkin
             body: {comment: New limits, checkInAs: published}
           status: 204
-          repeats: true
           takes: [400, 423]
         - request:
             method: GET
@@ -5129,7 +5118,6 @@ actions:
           takes: [404]
         - request: {method: POST, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01XKMTSV3ILHTLKXPIPEZ7ACPYP2TG6LBE/discardCheckout}
           status: 204
-          repeats: true
           takes: [400, 423]
         - request:
             method: GET
@@ -5974,7 +5962,6 @@ actions:
                 DeletedByEmail: member@acme.test
         - request: {method: POST, path: /sites/finance/_api/web/RecycleBin('5946e56c-7668-4b56-927f-44bcba18c517')/restore()}
           answer: {"odata.null": true}
-          repeats: true
           takes: [404, 500]
       written: {Id: "5946e56c-7668-4b56-927f-44bcba18c517", LeafName: Travel policy.docx, DirName: sites/finance/Shared Documents/Policies, place: /sites/finance}
       output: {name: Travel policy.docx, layIn: /sites/finance/Shared Documents/Policies}
@@ -5983,7 +5970,6 @@ actions:
       request: {method: POST, path: /sites/finance/_api/web/RecycleBin('5946e56c-7668-4b56-927f-44bcba18c517')/restore()}
       status: 404
       answer: {"odata.error": {code: "-2146232832, Microsoft.SharePoint.SPException", message: {lang: en-US, value: Value does not fall within the expected range.}}}
-      repeats: true
       takes: [404, 500]
       output: {name: Travel policy.docx, layIn: /sites/finance/Shared Documents/Policies}
   read-who-may-open:
@@ -10057,7 +10043,6 @@ actions:
             method: POST
             path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/pages/41a90dd9-5300-42a4-9abc-f810414d66ff/microsoft.graph.sitePage/publish
           status: 204
-          repeats: true
           takes: [423]
         - request:
             method: GET
@@ -10452,7 +10437,6 @@ actions:
             createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
             webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Bills%202027
             list: {contentTypesEnabled: false, hidden: false, template: genericList}
-          repeats: true
           takes: [409]
         - request:
             method: GET
@@ -12369,7 +12353,6 @@ actions:
             isDeletable: true
             isSealed: false
             choice: {allowTextEntry: false, choices: [Sales, IT], displayAs: dropDownMenu}
-          repeats: true
       written: {field: CostCenter}
       output:
         column: "2b6061e6-83b3-4bd4-a82e-b17b1dcfee1e"
@@ -16970,7 +16953,6 @@ actions:
             path: /drives/b!d8aaeff9-f248-486a-adb0-9654574d8bdf/items/01QJ436TAI6BQYV4RPTNOJHV62UJ3EU6ZR/checkin
             body: {comment: "", checkInAs: published}
           status: 204
-          repeats: true
           takes: [400, 423]
       written: {folder: "01YCQEL3KDBQ2UCAS76XHBZXAS7JQKHIC4", name: "4712.pdf"}
       output:
@@ -20648,7 +20630,6 @@ actions:
             showBandedColumns: false
             showBandedRows: true
             showFilterButton: true
-          repeats: true
           takes: [403, 404, 409, 423]
         - request:
             method: GET
@@ -20840,7 +20821,6 @@ actions:
             showBandedColumns: false
             showBandedRows: true
             showFilterButton: true
-          repeats: true
           takes: [403, 404, 409, 423]
         - request:
             method: GET
@@ -21098,7 +21078,6 @@ actions:
             showBandedColumns: false
             showBandedRows: true
             showFilterButton: true
-          repeats: true
           takes: [403, 404, 409, 423]
         - request:
             method: POST
@@ -21757,7 +21736,6 @@ actions:
             headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
             body: {name: Chart 1}
           answer: {id: "{00000002-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}
-          repeats: true
           takes: [403, 404, 409, 423]
         - request:
             method: POST

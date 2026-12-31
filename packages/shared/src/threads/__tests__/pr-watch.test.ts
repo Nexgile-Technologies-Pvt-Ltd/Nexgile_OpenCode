@@ -116,6 +116,28 @@ describe('a check that was run again', () => {
   })
 })
 
+describe('the failed jobs on a card (PRQ-8)', () => {
+  const run = (name: string, conclusion: string, over: Partial<PrCheck> = {}): PrCheck => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion, detailsUrl: `https://ci.test/${name}`, ...over })
+
+  it('are named with their address, the first five of them, and counted among all jobs of their run', () => {
+    const jobs = Array.from({ length: 7 }, (_, i) => run(`job ${i}`, 'FAILURE', { ofRun: { id: '9921', jobs: 10 } }))
+    const read = summarizePr(view({ statusCheckRollup: [...jobs, run('review', 'SUCCESS'), run('deploy', 'FAILURE', { detailsUrl: 'javascript:alert(1)' })] }), pr(), AT)
+    expect(read.failing).toEqual({ of: 12, count: 8, jobs: jobs.slice(0, 5).map(j => ({ name: j.name!, url: j.detailsUrl! })) })
+    expect(summarizePr(view({ statusCheckRollup: [run('deploy', 'FAILURE', { detailsUrl: 'javascript:alert(1)' }), run('lint', 'SUCCESS')] }), pr(), AT).failing).toEqual({ of: 2, count: 1, jobs: [{ name: 'deploy' }] })
+    expect(summarizePr(view({ statusCheckRollup: [run('n'.repeat(900), 'FAILURE', { detailsUrl: `https://ci.test/${'x'.repeat(2_000)}` })] }), pr(), AT).failing!.jobs).toEqual([{ name: 'n'.repeat(200) }])
+  })
+
+  it('go, with the missing right, as soon as nothing fails any more', () => {
+    const red = summarizePr(view({ statusCheckRollup: [run('unit', 'FAILURE')], logsLack: 'the scope "read_api"' }), pr(), AT)
+    expect(red).toMatchObject({ checks: 'failing', logsLack: 'the scope "read_api"', failing: { of: 1, count: 1 } })
+    for (const checks of [[], [run('unit', 'SUCCESS')], [run('unit', 'CANCELLED')], [{ name: 'unit', status: 'IN_PROGRESS' }]]) {
+      const read = summarizePr(view({ statusCheckRollup: checks, logsLack: 'the scope "read_api"' }), red, AT)
+      expect(read).not.toHaveProperty('failing')
+      expect(read).not.toHaveProperty('logsLack')
+    }
+  })
+})
+
 describe('reading a pull request', () => {
   it('keeps the person\'s switches and reads state, checks, review and conflicts', () => {
     const before = pr({ watch: false, mergeWhenReady: true })
@@ -334,7 +356,7 @@ describe('RPO-3.3, RPO-4: news of a request on GitLab, Azure DevOps and Bitbucke
         expect(text).not.toMatch(host === 'bitbucket' ? /GitHub|\bgh\b|!12/ : /GitHub|\bgh\b|#12/)
         expect(isOtherHostMessage(text)).toBe(true)
       }
-      expect(all[0]).toContain('You cannot read their logs from here')
+      expect(all[0]).toContain('Read why each one fails (with the tool failed_checks)')
       expect(all[2]).toContain('say in this thread what you did about each comment')
       expect(all[3]).toMatch(/…and \d+ more on the (pull|merge) request itself/)
     }

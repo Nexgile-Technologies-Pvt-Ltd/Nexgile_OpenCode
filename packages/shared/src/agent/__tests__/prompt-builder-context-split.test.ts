@@ -19,6 +19,7 @@
 import { describe, it, expect, afterEach, setSystemTime } from 'bun:test'
 import { TestAgent, createMockBackendConfig } from './test-utils.ts'
 import { cleanupModeState, initializeModeState, setPermissionMode } from '../mode-manager.ts'
+import { setSessionPromptOnly } from '../session-scoped-tool-callback-registry.ts'
 
 // Matches createMockSession() in test-utils.ts
 const SESSION_ID = 'test-session-id'
@@ -130,6 +131,27 @@ describe('PromptBuilder volatile/stable context split (issue #862)', () => {
     const second = builder.buildVolatileContextParts(OPTS, SOURCE_BLOCK).join('\n')
     expect(first).toContain('modeChangeUserSignal:')
     expect(second).not.toContain('modeChangeUserSignal:')
+  })
+
+  it('a session that works from its prompt alone is told the day, and nothing that is new in each session', () => {
+    const at = (time: string) => {
+      setSystemTime(new Date(time))
+      const builder = makeBuilder()
+      builder.setCurrentModeProvider(() => ({ slug: 'code', name: 'Code' }))
+      return builder.buildContextParts(OPTS, SOURCE_BLOCK)
+    }
+    setSessionPromptOnly(SESSION_ID, true)
+    try {
+      const parts = at('2026-03-02T10:00:00.000Z')
+      expect(parts).toEqual([expect.stringContaining('Monday, March 2, 2026')])
+      // a provider reads again for little only what stands behind the very same words
+      expect(at('2026-03-02T10:07:31.250Z')).toEqual(parts)
+      setSessionPromptOnly(SESSION_ID, false)
+      expect(at('2026-03-02T10:00:00.000Z').join('\n')).toContain('<session_state>')
+    } finally {
+      setSystemTime()
+      setSessionPromptOnly(SESSION_ID, false)
+    }
   })
 
   it('refreshes Docs Extractor validation in existing chats without leaking into other modes or cached context', () => {

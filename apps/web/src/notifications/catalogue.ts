@@ -9,7 +9,8 @@
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
  *   name), always rendered as text.
  */
-import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, TASK_FULL_BY, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { formatDate, formatDateTime, formatDollars, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -36,14 +37,16 @@ export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.ac
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
 
-/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
+/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), those about the findings of agents only where they are looked for (EVA-8), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioQua?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
 }
 
+/** Off in the app until somebody turns it on (EVA-8). */
+const ON_IF_CHOSEN: ReadonlySet<string> = new Set(['studio.findings.digest'])
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
-export function isEmailOnly(info: Pick<NotificationTypeInfo, 'defaults'>): boolean {
-  return !info.defaults.inApp
+export function isEmailOnly({ type, defaults }: Pick<NotificationTypeInfo, 'type' | 'defaults'>): boolean {
+  return !defaults.inApp && !ON_IF_CHOSEN.has(type)
 }
 
 /** SPC-11: how many more things one notice is about than the one that it names; 0 for nearly all. */
@@ -59,6 +62,9 @@ const TITLES_OF_MANY: Readonly<Record<string, string>> = {
   'specs.work_item.taken_back': 'web.notifications.inbox.many.takenBack',
   'specs.work_item.reworded': 'web.notifications.inbox.many.reworded',
   'specs.test_case.assigned': 'web.notifications.inbox.many.testCases',
+  'machine.away': 'web.notifications.inbox.many.machinesAway',
+  'machine.disk_full': 'web.notifications.inbox.many.machinesDisk',
+  'machine.outdated': 'web.notifications.inbox.many.machinesOutdated',
 }
 
 /** The en.json key of a type's title, with its payload that of one about several things; a type the catalogue does not know gets the generic one. */
@@ -159,10 +165,13 @@ function gitConnectionOf({ type, payload }: { type: string; payload: unknown }):
   return label && host && !label.includes(host) ? `${label} · ${host}` : null
 }
 
-/** The two short lines under a notification's title: what it is about, and what became of it, or the words of the comment. The project alone when there is neither. */
+/** Work that an agent goes on with while nobody looks (TIM-1, RPO-7): several of them end at about the same time, in the same words. */
+const endsByItself = (type: string) => type === 'specs.agent_work.ended' || type.startsWith('specs.recovery_run.')
+
+/** The two short lines under a notification's title: what it is about, and what became of it, or the words of the comment. The project alone when there is neither, and with work of the agent. */
 export function linesOf(item: { type: string; payload: unknown; name?: string | undefined; comment?: string | undefined }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
   const detail = detailOf(item, words) ?? (item.comment ? { key: 'web.notifications.inbox.comment', values: { text: item.comment } } : null)
-  const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
+  const project = item.payload && typeof item.payload === 'object' && (!detail || (endsByItself(item.type) && !('projectKey' in detail.values))) ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
   const subject = gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document, item.name ?? null) ?? project
   const more = moreOf(item.payload)
   return { subject: subject && more > 0 ? words.andMore(subject, more) : subject, detail }
@@ -174,6 +183,11 @@ export interface NotificationDetail {
 }
 
 const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
+/** EVA-8: whose finding it is. Its sentence stands on its page alone. */
+const findingDetail = (payload: Record<string, unknown>): NotificationDetail | null => {
+  const [agent, name] = [textOf(payload, 'agent'), textOf(payload, 'name')]
+  return name ? { key: agent ? 'web.notifications.inbox.finding.news' : 'web.notifications.inbox.finding.newsOfSeveral', values: { name, agent: agent ?? '' } } : null
+}
 /** A day as the reader writes it, the same day in every time zone. */
 const day = (value: unknown, locale: string): string => (typeof value === 'string' && PLAIN_DAY.test(value) ? formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC', locale }) : '')
 /** A moment in the reader's own time zone. */
@@ -219,9 +233,11 @@ const AGENT_WORK_KEYS: Readonly<Record<string, string>> = {
   cost: 'web.notifications.inbox.agentWork.cost',
   day: 'web.notifications.inbox.agentWork.day',
   plan: 'web.notifications.inbox.agentWork.plan',
+  budget: 'web.notifications.inbox.agentWork.budget',
   rights: 'web.notifications.inbox.agentWork.rights',
   signed_out: 'web.notifications.inbox.agentWork.signedOut',
   stuck: 'web.notifications.inbox.agentWork.stuck',
+  mistakes: 'web.notifications.inbox.agentWork.mistakes',
   failed: 'web.notifications.inbox.agentWork.failed',
 }
 
@@ -235,17 +251,28 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type === 'specs.recovery_run.paused') return typeof reason === 'string' && Object.hasOwn(RECOVERY_PAUSE_KEYS, reason) ? { key: RECOVERY_PAUSE_KEYS[reason]!, values: {} } : null
   if (type === 'specs.recovery_run.budget_low') return typeof spentUsd === 'number' && typeof budgetUsd === 'number' ? { key: 'web.notifications.inbox.recoveryBudget', values: { spent: formatMoney(Math.round(spentUsd * 100), 'USD'), budget: formatMoney(Math.round(budgetUsd * 100), 'USD') } } : null
   if (typeof documents !== 'number') return null
-  if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
+  if (type === 'specs.recovery_run.areas_ready') return typeof questions === 'number' && questions > 0 ? { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions } } : { key: 'web.notifications.inbox.recoveryToRead', values: { count: documents } }
   if (type !== 'specs.recovery_run.ended') return null
   // WHL-5: how many things of its report a person has to decide
   const { differs, nobody } = (payload.report ?? {}) as { differs?: unknown; nobody?: unknown }
-  if (typeof differs === 'number' && typeof nobody === 'number' && differs + nobody > 0) return { key: 'web.notifications.inbox.recoveryReport', values: { count: differs + nobody } }
+  if (typeof differs === 'number' && typeof nobody === 'number' && differs + nobody > 0) return { key: 'web.notifications.inbox.recoveryReport', values: { count: differs + nobody, projectKey: textOf(payload, 'projectKey') ?? '' } }
   if (documents > 0) return { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } }
   // OLD-3: rules for which no agent found words that the code bears out
   const { person, toAccept } = (payload.rules ?? {}) as { person?: unknown; toAccept?: unknown }
   if (typeof person === 'number' && person > 0) return { key: 'web.notifications.inbox.recoveryRules', values: { count: person } }
   // … or for which one did, and whose documents still say what the code does not do
   return typeof toAccept === 'number' && toAccept > 0 ? { key: 'web.notifications.inbox.recoveryWords', values: { count: toAccept } } : null
+}
+
+/** WIS-5: why a question that is asked by the clock got no answer. */
+const DATA_MISSING_KEYS: Readonly<Record<string, string>> = {
+  later: 'web.notifications.inbox.dataMissing.later',
+  left_out: 'web.notifications.inbox.dataMissing.leftOut',
+  no_rows: 'web.notifications.inbox.dataMissing.noNumber',
+  no_value: 'web.notifications.inbox.dataMissing.noNumber',
+  failed: 'web.notifications.inbox.dataMissing.failed',
+  no_right: 'web.notifications.inbox.dataMissing.noRight',
+  no_place: 'web.notifications.inbox.dataMissing.noPlace',
 }
 
 /** What became of a change request, and what a deputy decided about one for the person: the emails' own subjects. */
@@ -489,6 +516,8 @@ const projectRequestDetail = (kind: unknown, payload: Record<string, unknown>, l
   return found && request && neededBy && (date || !found.dated) ? { key: found.key, values: { request, neededBy, date } } : null
 }
 
+/** AUT-5: the limit that a task reached. */
+const TASK_FULL_KEYS = new Map<unknown, string>(TASK_FULL_BY.map((by) => [by, `web.notifications.inbox.taskFull.${by}`]))
 /** CTL-1: how much of a budget in money is used, and when the next one begins. */
 const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
   if (typeof percent !== 'number' || typeof amountUsd !== 'number' || typeof resetsAt !== 'string') return null
@@ -496,7 +525,18 @@ const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<s
   return { key: mark === 'end' ? 'web.notifications.inbox.budget.end' : 'web.notifications.inbox.budget.warning', values }
 }
 
+/** CTL-2: who asks for more, or what somebody answered: how much, and until when. */
+const askDetail = ({ answer, amountUsd, askedUsd, grantedUsd, until, timeZone }: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
+  const [asked, given] = [typeof amountUsd === 'number' ? amountUsd : askedUsd, grantedUsd]
+  if (typeof asked !== 'number' || typeof until !== 'string') return null
+  const values = { asked: formatDollars(asked, { locale }), when: formatDateTime(until, { locale, ...(typeof timeZone === 'string' ? { timeZone } : {}) }) }
+  if (answer === undefined) return { key: 'web.notifications.inbox.budget.asks', values }
+  return typeof given === 'number' ? { key: 'web.notifications.inbox.budget.given', values: { ...values, given: formatDollars(given, { locale }) } } : { key: 'web.notifications.inbox.budget.refused', values: { asked: values.asked } }
+}
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
+  'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
+  'data.answer_missing': ({ why }) => (typeof why === 'string' && Object.hasOwn(DATA_MISSING_KEYS, why) ? { key: DATA_MISSING_KEYS[why]!, values: {} } : null),
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null
@@ -504,8 +544,20 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const values: NotificationDetail['values'] = when ? { percent, when } : { percent }
     return { key: QUOTA_KEYS[limitKey]![when ? 'stops' : 'plain'], values }
   },
+  // AUT-5: the task is the item's subject
+  'workspace.task_full': ({ by, count, until }, { locale }) => {
+    const key = TASK_FULL_KEYS.get(by)
+    if (!key || typeof count !== 'number') return null
+    const when = typeof until === 'string' && (by === 'hour' || by === 'day' || by === 'month') ? formatDateTime(until, { locale }) : null
+    const values: NotificationDetail['values'] = when ? { count, when } : { count }
+    return { key: `${key}.${when ? 'until' : 'plain'}`, values }
+  },
+  'workspace.task_off': ({ why, count }) => (typeof count === 'number' && (why === 'skipped' || why === 'failed') ? { key: `web.notifications.inbox.taskOff.${why}`, values: { count } } : null),
   'budget.organization': budgetDetail,
   'budget.person': budgetDetail,
+  'budget.group': budgetDetail,
+  'budget.request': askDetail,
+  'budget.request_answered': askDetail,
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
@@ -659,6 +711,18 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const name = textOf(payload, 'name')
     return name ? { key: 'web.notifications.inbox.given.answered', values: { name } } : null
   },
+  'studio.finding.critical': (payload) => findingDetail(payload),
+  'studio.finding.back': (payload) => findingDetail(payload),
+  'studio.finding.given': (payload, { locale, somebody }) => {
+    const [name, until] = [textOf(payload, 'name'), day(payload.until, locale)]
+    const values = { name: name ?? '', actorName: personName(payload.actorName, somebody), until }
+    return name ? { key: until ? 'web.notifications.inbox.finding.givenUntil' : 'web.notifications.email.studio.finding.given.subject', values } : null
+  },
+  'studio.findings.digest': ({ agents, moreOpen, every }) => {
+    if (!Array.isArray(agents) || typeof moreOpen !== 'number') return null
+    const count = (agents as Array<{ open?: unknown }>).reduce((sum, { open }) => sum + (typeof open === 'number' ? open : 0), moreOpen)
+    return { key: every === 'week' ? 'web.notifications.email.studio.findings.digest.subject.week' : 'web.notifications.email.studio.findings.digest.subject.day', values: { count } }
+  },
   'studio.all_runtimes.weekly': ({ from, to }, { locale }) => {
     const [first, last] = [day(from, locale), day(to, locale)]
     return first && last ? { key: 'web.notifications.inbox.weekOfAllRuntimes', values: { from: first, to: last } } : null
@@ -681,6 +745,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.question_set.sent': counting('web.notifications.email.specs.question_set.sent.subject'),
   'specs.question_set.reminder': counting('web.notifications.email.specs.question_set.reminder.subject'),
   'specs.meeting.asked': counting('web.notifications.email.specs.meeting.asked.subject'),
+  'specs.pages.sent': counting('web.notifications.email.specs.pages.sent.subject'),
   'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
   'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
   'specs.rule_samples.asked': inProject('web.notifications.email.specs.rule_samples.asked.subject'),

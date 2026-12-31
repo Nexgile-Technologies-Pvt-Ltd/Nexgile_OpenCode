@@ -497,7 +497,7 @@ async function countJudged(tx: AreaTx, { day, package: name, agent, version, kin
     await sql`
       insert into quality_days as d (area_id, day, package, agent, version, judged, low, critical, score_sum, score_squares) values (${tx.area}, ${day}::text::date, ${name}, ${agent}, ${version}, ${counts})
       on conflict (area_id, day, package, agent, version) do update set ${more}, score_squares = d.score_squares + excluded.score_squares`
-    await addStudioScore(tx, { day, package: name, score })
+    await addStudioScore(tx, { day, package: name, agent, score })
     await sql`
       insert into quality_day_scores as d (area_id, day, package, agent, version, judge, title, judged, low, critical, score_sum) select ${tx.area}, ${day}::text::date, ${name}, ${agent}, ${version}, ${each}
       on conflict (area_id, day, package, agent, version, judge) do update set title = excluded.title, ${more}`

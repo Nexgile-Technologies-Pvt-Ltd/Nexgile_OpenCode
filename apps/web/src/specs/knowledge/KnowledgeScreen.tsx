@@ -106,7 +106,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
   const isPart = seesLess(project)
   const canManage = canManageKnowledge({ projectRole: project.myRole }) && !isPart
-  const canErase = canEraseKnowledge(org.role)
+  const canErase = canEraseKnowledge(org)
   const canConnect = useCanConnectPlaces(org) && !isPart
   const canAsk = useCanAskForSources(org, project.myRole)
   // the agent compares them
@@ -118,7 +118,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const where: KnowledgeWhere = {
     client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest,
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
-    canApprove: canConnectPlaces(org.role),
+    canApprove: canConnectPlaces(org),
     headingRef,
   }
 
@@ -201,7 +201,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     own: { isHere: here.isPrivate, scope: async () => ({ orgId, projectId: await store.openArea() }) },
     onSay: setAnnouncement,
     onProblem: setProblem,
-    onAdded: () => refresh(),
+    onAdded: (_all, _fresh, isNews) => isNews && refresh(),
     // many files are followed on a page of their own; whoever has a file open stays at it
     listHref: addingPath,
     onPicked: (count) => count > SHORT_LIST && fileId === null && !isDrawings && address.is !== 'adding' && navigateShell(addingPath),
@@ -209,6 +209,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const { line, now: adding, pick, choose, chooseFolder } = uploads
   const added = useMemo(() => ({
     files: adding.entries.flatMap(({ state, file: one }) => (state === 'sent' && one ? [one] : [])),
+    // what stood there already is no news for the page
+    news: adding.entries.flatMap(({ state, file: one, isEarlier }) => (state === 'sent' && one && !isEarlier ? [one] : [])),
     updated: new Set(adding.entries.flatMap(({ isUpdate, file: one }) => (isUpdate && one ? [one.id] : []))),
   }), [adding.entries])
   const isManyAdded = adding.entries.length > SHORT_LIST
@@ -229,7 +231,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     setRound((now) => now + 1)
   }, [store, reloadCopies])
   // REG-2: which files say nearly the same is told once they are read
-  const followedKey = [...followed, ...(isManyAdded ? added.files : [])].map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
+  const followedKey = [...(detail ? [detail.file] : []), ...added.news].map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
   const seen = useRef(followedKey)
   useEffect(() => {
     if (seen.current === followedKey) return

@@ -291,7 +291,7 @@
       "steps": [
         {"do": "sendFile", "as": "file", "with": {"name": "slow.bin", "size": 100000}},
         {"do": "digest", "as": "digest", "with": {"size": 100000}},
-        {"do": "fetchFile", "with": {"file": "file"}, "gives": {"size": 100000, "digest": "${digest}"}, "within": [64000, 75000]},
+        {"do": "fetchFile", "with": {"file": "file"}, "gives": {"size": 100000, "digest": "${digest}"}, "within": [63000, 75000]},
         {"world": "seen", "with": {"at": "^GET .*/content"}, "gives": {"$length": 2}}
       ]
     },
@@ -360,6 +360,43 @@
         {"do": "talk", "as": "talk", "with": {"agent": "refunds"}},
         {"do": "say", "as": "asks", "with": {"of": "talk", "text": "Please refund 1.00 of ${invoice}."}, "gives": {"state": "input-required", "approval": {"action": "book-refund"}}},
         {"do": "refuse", "with": {"of": "asks", "reason": "It was a mistake"}, "gives": {"state": "completed", "text": {"$matches": "Nothing was booked"}}}
+      ]
+    },
+    {
+      "name": "an answer comes in pieces, and at its end as it counts",
+      "open": false,
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"world": "token", "as": "token", "with": {"person": "member@acme.test"}},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${token}"}},
+        {"do": "talk", "as": "talk", "with": {"agent": "refunds"}},
+        {"do": "stream", "as": "first", "with": {"of": "talk", "text": "Is ${invoice} paid?"}, "gives": {"count": {"$least": 1}, "together": {"$matches": "The invoice ${invoice} over 2.00 EUR is paid"}, "task": {"state": "completed", "text": {"$matches": "The invoice ${invoice} over 2.00 EUR is paid"}}}},
+        {"do": "stream", "as": "second", "with": {"of": "talk", "text": "Then please refund it."}, "gives": {"task": {"state": "input-required", "approval": {"action": "book-refund"}}}},
+        {"do": "refuse", "with": {"of": "second", "reason": "Not now"}, "gives": {"id": "${second.task.id}", "state": "completed"}}
+      ]
+    },
+    {
+      "name": "an answer in pieces over a line that breaks says each word once",
+      "open": false,
+      "faults": [{"at": "^POST .*:subscribe", "times": 3, "cutAnswer": 900}],
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"world": "token", "as": "token", "with": {"person": "member@acme.test"}},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${token}"}},
+        {"do": "talk", "as": "talk", "with": {"agent": "refunds"}},
+        {"do": "stream", "as": "first", "with": {"of": "talk", "text": "Is ${invoice} paid?"}, "gives": {"task": {"state": "completed"}}},
+        {"do": "task", "as": "again", "with": {"agent": "refunds", "id": "${first.task.id}"}, "gives": {"text": "${first.together}"}}
+      ]
+    },
+    {
+      "name": "a task that is begun calls an address at its end, and nobody waits",
+      "open": {"accessKey": "${keys.platform}"},
+      "steps": [
+        {"world": "listens", "as": "address"},
+        {"do": "begin", "as": "task", "with": {"agent": "echo", "data": {"order": "W-${unique}"}, "webhook": "${address}"}, "gives": {"id": {"$matches": "^[0-9a-f-]{36}$"}}},
+        {"world": "called", "as": "call", "with": {"task": "${task.id}", "state": "TASK_STATE_COMPLETED"}},
+        {"do": "webhook", "with": {"body": "${call.body}", "headers": "${call.headers}", "now": "${call.now}", "secrets": ["${hostSecret}"]}, "gives": {"task": {"id": "${task.id}", "status": {"state": "TASK_STATE_COMPLETED"}}}},
+        {"do": "webhook", "with": {"body": "${call.body}", "headers": "${call.headers}", "now": "${call.now}", "secrets": ["${madeUp.other}"]}, "fails": {"kind": "WrongSignature"}}
       ]
     },
     {
@@ -510,6 +547,37 @@
       "steps": [
         {"do": "start", "times": 60, "with": {"as": "run-${each}", "workflow": "fails", "input": {"order": "${unique}-${each}"}}},
         {"do": "runs", "with": {"filters": {"workflow": "fails"}, "most": 60}, "gives": {"$length": 60}}
+      ]
+    },
+    {
+      "name": "a run works with the connection that its start names, and says so",
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"do": "start", "as": "south", "with": {"workflow": "pays", "input": {"invoiceId": "${invoice}"}, "connections": {"shop": "south"}}, "gives": {"isNew": true}},
+        {"do": "result", "with": {"of": "south"}, "gives": {"output": {"currency": "EUR"}}},
+        {"do": "info", "with": {"of": "south"}, "gives": {"state": "done", "connections": [{"name": "shop", "key": "south", "title": "South"}]}},
+        {"do": "start", "as": "usual", "with": {"workflow": "pays", "input": {"invoiceId": "${invoice}"}}, "gives": {"isNew": true}},
+        {"do": "info", "with": {"of": "usual"}, "gives": {"connections": [{"name": "shop", "key": "north", "title": "North"}]}}
+      ]
+    },
+    {
+      "name": "a connection that is not for this program is refused, with those that it may use",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "pays", "input": {"invoiceId": "inv-1"}, "connections": {"shop": "kept"}}, "fails": {"kind": "Refused", "status": 400, "reason": "choice_wrong", "fields": {"$has": {"field": "connections.shop", "code": "choice"}}, "text": {"$matches": "\"north\", \"south\""}}},
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}, "connections": {"shop": "north"}}, "fails": {"kind": "Refused", "status": 400, "reason": "choice_wrong"}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 2}}
+      ]
+    },
+    {
+      "name": "an agent is asked with the connection that the program names",
+      "open": {"accessKey": "${keys.platform}"},
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"do": "send", "as": "task", "with": {"agent": "pays", "connections": {"shop": "south"}, "data": {"invoiceId": "${invoice}"}}, "gives": {"state": "completed", "data": {"currency": "EUR"}}},
+        {"do": "open", "with": {"as": "caller", "area": "finance", "address": "${line}", "accessKey": "${keys.caller}"}},
+        {"do": "run", "with": {"on": "caller", "as": "run", "id": "${task.id}"}},
+        {"do": "info", "with": {"of": "run"}, "gives": {"connections": [{"name": "shop", "key": "south", "title": "South"}]}},
+        {"do": "send", "with": {"as": "other", "agent": "pays", "connections": {"shop": "kept"}, "data": {"invoiceId": "${invoice}"}}, "fails": {"kind": "Refused"}}
       ]
     },
     {

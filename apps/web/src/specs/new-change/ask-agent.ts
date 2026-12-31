@@ -8,7 +8,7 @@ import { chatStoreFor, type ChatClient, type ChatStore } from '../agent/chat/sto
 import { openAgentDrawer } from '../agent/chat/drawer-state'
 import type { DraftReference } from '../agent/chat/references'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import type { ChangeProposal } from './change-card'
+import { isThere, type ChangeProposal } from './change-card'
 
 export interface AgentPlace {
   client: ChatClient
@@ -17,7 +17,7 @@ export interface AgentPlace {
 }
 
 /** The words that the chat gets once a card was agreed to. */
-export const draftWords = (card: ChangeProposal, t: TFunction): string => (card.change.existing ? t('specs.newChange.ask.change') : t('specs.newChange.ask.draft'))
+export const draftWords = (card: ChangeProposal, t: TFunction): string => (isThere(card) ? t('specs.newChange.ask.change') : t('specs.newChange.ask.draft'))
 
 /** Asks `store` for the first draft into the page that was made. False: refused, and the words stand in the box, where the reason shows. */
 export async function askForDraft(store: ChatStore, card: ChangeProposal, created: NonNullable<AgentChatApplied['created']>, t: TFunction): Promise<boolean> {

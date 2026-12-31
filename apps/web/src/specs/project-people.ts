@@ -5,7 +5,7 @@
  * where they are, and is given nothing.
  */
 import { useEffect, useState } from 'react'
-import type { Member, SpecProjectDetail, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
+import { leadsSpecs, type Member, type SpecProjectDetail, type SpecProjectMember, type SpecProjectPartPerson } from '@nexgile/platform-client'
 import { peopleAsKnown } from './areas/model'
 import { allMembers } from './every-page'
 import { changesPeople, useChoicesRound } from './hooks/use-choices'
@@ -48,14 +48,14 @@ export function editorsOf(page: { items: readonly SpecProjectMember[]; parts?: r
 }
 
 /** `known`, with the organisation's Owners and Admins who are not among them. By name. */
-export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ProjectPerson[] {
+export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'worksIn'>>): ProjectPerson[] {
   const ids = new Set(known.map((p) => p.userId))
-  const admins = people.filter((p) => (p.role === 'owner' || p.role === 'admin') && !ids.has(p.userId))
+  const admins = people.filter((p) => leadsSpecs(p) && !ids.has(p.userId))
   return [...known, ...admins.map(plain)].sort(byPersonName)
 }
 
 /** Whoever manages the project: its Owners and Admins, then those of the organisation, each once. */
-export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'accountDeleted'>>): ProjectPerson[] {
+export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'worksIn' | 'accountDeleted'>>): ProjectPerson[] {
   const admins = members.filter((m) => ['owner', 'admin'].includes(roleThatCounts(m))).map(plain).sort(byPersonName)
   return [...admins, ...withOrgAdmins([], people.filter((p) => !p.accountDeleted)).filter((one) => !admins.some((other) => other.userId === one.userId))]
 }

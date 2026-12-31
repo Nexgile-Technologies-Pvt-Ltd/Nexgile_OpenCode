@@ -91,12 +91,30 @@ export const wroteNothing = (run: Pick<RecoveryRun, 'state' | 'startedAt'>): boo
 
 /** OLD-3: it writes nothing, and checks rules that are there. */
 export const isCheckRun = (run: Pick<RecoveryRun, 'kind'>): boolean => run.kind === 'check'
+/** What ending a run is called: the button and the question that follows have the same words, for what there is until then. */
+export function stopWords(run: Pick<RecoveryRun, 'kind' | 'state' | 'startedAt' | 'treeVersion'>) {
+  if (run.state === 'reading') return { title: 'specs.recovery.stop.titleReading', text: 'specs.recovery.stop.textReading', save: 'specs.recovery.stop.reading' } as const
+  if (run.startedAt === null && run.treeVersion !== undefined) return { title: 'specs.recovery.stop.titleTree', text: 'specs.recovery.stop.textTree', save: 'specs.recovery.tree.discard' } as const
+  const isCheck = isCheckRun(run)
+  if (run.startedAt === null) return { title: 'specs.recovery.stop.titlePlanned', text: isCheck ? 'specs.recovery.check.stop.planned' : 'specs.recovery.stop.textPlanned', save: 'specs.recovery.stop.discard' } as const
+  return { title: 'specs.recovery.stop.title', text: isCheck ? 'specs.recovery.check.stop.text' : 'specs.recovery.stop.text', save: 'specs.recovery.stop.save' } as const
+}
 
 /** WHL-1: it has no areas and no tree yet: it is planned, or it reads, or it was paused while it did. */
 export const isBeforePlan = (run: Pick<RecoveryRun, 'state' | 'reading'>): boolean => run.state === 'planning' || run.reading !== undefined
 
 /** The run the page opens with, of the newest first: the one that goes on, if one does; a discarded plan hides no run that did something. */
 export const openedRun = (runs: ReadonlyArray<Pick<RecoveryRun, 'id' | 'state' | 'startedAt'>>): string | null => (runs.find((r) => !wasDiscarded(r)) ?? runs[0])?.id ?? null
+
+type Money = Pick<RecoveryRun, 'state' | 'pause' | 'budgetUsd' | 'leastBudgetUsd'>
+/** WLK-2: it paused because its budget was used up. `lacks`: what is left is too little for its next part, so to go on would only pause it again; `raised`: somebody allowed more since. Null: neither. */
+export function moneyOfPause({ state, pause, budgetUsd, leastBudgetUsd }: Money): 'lacks' | 'raised' | null {
+  if (state !== 'paused' || pause !== 'budget' || budgetUsd === null || leastBudgetUsd === undefined) return null
+  return budgetUsd < leastBudgetUsd ? 'lacks' : 'raised'
+}
+
+/** What a run that lacks money is offered: what the whole of it is expected to cost at most, in whole dollars. */
+export const raiseOffered = (run: Pick<RecoveryRun, 'leastBudgetUsd' | 'estimate'>): number => Math.min(RECOVERY_LIMITS.budgetMaxUsd, Math.ceil(Math.max(run.leastBudgetUsd ?? 0, run.estimate?.highUsd ?? 0)))
 
 export const PAUSE_KEYS = {
   person: 'specs.recovery.pause.person',
@@ -163,6 +181,8 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
   context_full: 'specs.recovery.failed.contextFull',
   repository_removed: 'specs.recovery.failed.repositoryRemoved',
   running_limit: 'specs.recovery.failed.runningLimit',
+  budget_ended: 'specs.recovery.failed.budgetEnded',
+  mistakes: 'specs.recovery.failed.mistakes',
   canceled: 'specs.recovery.failed.canceled',
 }
 /** The same for a page of the design, which nobody can split. */
@@ -188,12 +208,13 @@ export const PAGE_KIND_KEYS = {
   overview: 'specs.recovery.pages.overview',
   part: 'specs.recovery.pages.part',
   piece: 'specs.recovery.pages.piece',
+  features: 'specs.recovery.pages.features',
 } as const satisfies Record<RecoveryPageKind, string>
 
 /** WHL-3: what a branch writes now, or writes next. */
 export const BRANCH_NOW_KEYS = {
-  running: { feature: 'specs.recovery.branch.now.page', system_design: 'specs.recovery.branch.now.design' },
-  waiting: { feature: 'specs.recovery.branch.next.page', system_design: 'specs.recovery.branch.next.design' },
+  running: { feature: 'specs.recovery.branch.now.page', system_design: 'specs.recovery.branch.now.design', product: 'specs.recovery.branch.now.product' },
+  waiting: { feature: 'specs.recovery.branch.next.page', system_design: 'specs.recovery.branch.next.design', product: 'specs.recovery.branch.next.product' },
 } as const
 
 /** WHL-3: why fewer branches write at the same time than could. */

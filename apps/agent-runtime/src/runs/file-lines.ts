@@ -3,6 +3,7 @@
  * the reports of the use have it, or with a JSON object on each line. The names of the columns of a program never change, and a file has those columns
  * that the table shows, in their order.
  */
+import { SEVERITY_WORDS } from '@nexgile/agent-spec/own-questions'
 import { type CsvLanguage, type CsvSeparator, csvRow, separatorFor } from '@nexgile/agent-runtime/usage'
 import type { ROW_NUMBERS } from '@nexgile/agent-runtime/store'
 import type { ShownRow } from '../routes/run-rows.ts'
@@ -25,15 +26,18 @@ interface ForPeople {
 interface Words {
   state: Record<ShownRow['run']['state'], string>
   startedBy: Record<ShownRow['startedBy'][number]['kind'], string>
+  severity: typeof SEVERITY_WORDS.en
 }
 const WORDS: Record<CsvLanguage, Words> = {
   en: {
     state: { queued: 'Not begun yet', running: 'Under way', waiting: 'Waiting', paused: 'Paused', done: 'Done', failed: 'Failed', canceled: 'Broken off', overdue: 'Overdue' },
     startedBy: { person: 'A person', api: 'A program', schedule: 'A schedule', event: 'An event', workflow: 'A workflow' },
+    severity: SEVERITY_WORDS.en,
   },
   de: {
     state: { queued: 'Noch nicht begonnen', running: 'Läuft', waiting: 'Wartet', paused: 'Angehalten', done: 'Fertig', failed: 'Fehlgeschlagen', canceled: 'Abgebrochen', overdue: 'Überfällig' },
     startedBy: { person: 'Eine Person', api: 'Ein Programm', schedule: 'Ein Zeitplan', event: 'Ein Ereignis', workflow: 'Ein Workflow' },
+    severity: SEVERITY_WORDS.de,
   },
 }
 
@@ -78,6 +82,7 @@ const CELLS: Record<Column, { programs: readonly ForPrograms[]; people: readonly
   tokens_thinking: same('tokens_thinking', 'Of these, for thinking', 'Davon zum Nachdenken', ({ numbers }) => numbers.tokens_thinking),
   score: same('score', 'Mark of the judges, 1 to 5', 'Wertung der Gutachter, 1 bis 5', scoreOf),
   mark: { programs: [{ id: 'marks_good', of: ({ marks }) => marks?.good ?? null }, { id: 'marks_bad', of: ({ marks }) => marks?.bad ?? null }], people: [{ en: 'People: good', de: 'Personen: gut', of: ({ marks }) => marks?.good ?? null }, { en: 'People: not good', de: 'Personen: nicht gut', of: ({ marks }) => marks?.bad ?? null }] },
+  severity: { programs: [{ id: 'severity', of: ({ severity }) => severity }], people: [{ en: 'Worst find of a rule', de: 'Schwerster Fund einer Regel', of: ({ severity }, words) => severity && words.severity[severity] }] },
   error: same('error', 'Error', 'Fehler', ({ errorCodes }) => errorCodes),
   started_by: {
     programs: [{ id: 'started_by', of: ({ startedBy }) => startedBy.map(({ kind, id }) => `${kind}:${id}`) }, { id: 'started_by_name', of: ({ startedBy }) => startedBy.map(({ name, id }) => name ?? id) }],
@@ -86,6 +91,10 @@ const CELLS: Record<Column, { programs: readonly ForPrograms[]; people: readonly
   person: { programs: [{ id: 'person', of: ({ people }) => ids(people) }, { id: 'person_name', of: ({ people }) => people.map(({ id, name }) => name ?? id) }], people: [{ en: 'In the name of', de: 'Im Namen von', of: ({ people }) => people.map(({ id, name }) => name ?? id) }] },
   tags: same('tags', 'Tags', 'Stichwörter', ({ tags }) => tags),
   cost_centre: several('cost_centre', 'Cost centre', 'Kostenstelle', ({ costCentres }) => costCentres),
+  choices: {
+    programs: [{ id: 'choices', of: ({ choices }) => choices.map(({ name, key }) => `${name}=${key}`) }, { id: 'choices_title', of: ({ choices }) => choices.map(({ key, title }) => title ?? key) }],
+    people: [{ en: 'Choice of a connection', de: 'Auswahl einer Verbindung', of: ({ choices }) => choices.map(({ name, nameTitle, key, title }) => `${nameTitle ?? name}: ${title ?? key}`) }],
+  },
   channel: same('channel', 'Chat program', 'Chatprogramm', ({ channels }) => channels),
   language: same('language', 'Language', 'Sprache', ({ languages }) => languages),
   files: same('files', 'Files', 'Dateien', ({ files }) => files),

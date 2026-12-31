@@ -607,6 +607,7 @@ test('500 knowledge bases, more than which an area cannot have: the tour is ther
 })
 
 test('without the part there is no Help, no card, and nothing is asked', async ({ context, bench }) => {
+  await bench.asWritten('scriptorium')
   const asked: string[] = []
   context.on('request', (request) => void (/my-tours|Tours/.test(request.url()) && asked.push(request.url())))
   const { page } = await open(bench, context, 'scriptorium', { path: 'knowledge-bases' })

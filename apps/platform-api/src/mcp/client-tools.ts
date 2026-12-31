@@ -103,7 +103,7 @@
  * week, which waits until a person sends it), for a chat of the programme and its automations.
  * LRN-4 adds `read_learning_places`, `note_learning_patterns` and `propose_improvement`, for the runs of **Improve our skills** alone.
  * SOU-1 adds `note_only_on_paper` (what people promised and no code does), for the answers of a long recovery run that reads what people wrote.
- * WHL-3 adds `read_run_page` (a page that another branch of the run wrote), for the answers of a run that write a branch of its tree.
+ * WHL-3 adds `read_run_page` (a page that another answer of the run wrote), for the answers of a run that write a branch of its tree or its designs.
  * LRN-3 adds `note_for_next_run` (what an automation's next run has to know), for the runs of an automation that keeps notes and
  * for the chat of such a run a person goes on with; no other answer lists it (agent-turn.ts `turnHidesTool`), and no policy names it.
  * RPL-9 adds the chat's `propose_closing` (what has to be done to close the old system, which waits on the parity page for a person), chat-only.
@@ -254,6 +254,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_question_sets',
   'propose_goal_links',
   'read_ticket_file',
+  'look_what_follows',
   'set_workflow_state',
   'file_bug',
   'write_programme_week',

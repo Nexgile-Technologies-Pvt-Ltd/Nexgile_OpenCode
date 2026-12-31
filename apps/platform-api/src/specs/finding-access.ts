@@ -3,10 +3,11 @@
  * the reads for a person that go through it. `findings.ts` has the changes and the routes, and the rule in words.
  */
 import type { OrgTx } from '@nexgile/db'
-import { SECURITY_FINDING_LIMITS, type OrgRole, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SecurityFindingState } from '@nexgile/platform-client'
+import { SECURITY_FINDING_LIMITS, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SecurityFindingState } from '@nexgile/platform-client'
 import { defaultResourceGrants, memberIdOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
+import { isOwnerRow, memberMay, type Standing, standingOfRow } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
-import { combineRoles, effectiveAccess, findLiveProject, specsActionsOf, specsResolver, type SpecsRole } from './authz.ts'
+import { combineRoles, effectiveAccess, findLiveProject, ownsProjectRow, specsActionsOf, specsResolver, type SpecsRole } from './authz.ts'
 import { uuidArray } from './work-items/rules.ts'
 
 const L = SECURITY_FINDING_LIMITS
@@ -30,32 +31,32 @@ export interface ContactSet {
 }
 
 /** SQL: the membership `m` (with its project membership `pm`) has a role on the project `p`, as `combineRoles` says. */
-const hasRole = (tx: OrgTx) => tx.fragment`(m.role in ('owner', 'admin') or p.visibility = 'organisation' or pm.role is not null)`
+const hasRole = (tx: OrgTx) => tx.fragment`(${memberMay(tx, 'specs.manage')} or p.visibility = 'organisation' or pm.role is not null)`
 
 /** What decides the role of the membership `m` on the project `p`, for `mayChangeAs`. */
 interface RoleRow {
-  orgRole: OrgRole
+  who: Standing
   projectRole: SpecsRole | null
   visibility: 'private' | 'organisation'
 }
-const roleColumns = (tx: OrgTx) => tx.fragment`m.role as "orgRole", pm.role as "projectRole", p.visibility`
+const roleColumns = (tx: OrgTx) => tx.fragment`${standingOfRow(tx)} as who, pm.role as "projectRole", p.visibility`
 
 /** Whether somebody with these roles changes a finding on whose list they are: what `mayChange` of a finding says of its reader. */
 function mayChangeAs(r: RoleRow): boolean {
-  const role = combineRoles(r.orgRole, r.projectRole, r.visibility)
-  return role !== null && specsActionsOf(role, r.orgRole).includes('document.comment')
+  const role = combineRoles(r.who, r.projectRole, r.visibility)
+  return role !== null && specsActionsOf(role, r.who).includes('document.comment')
 }
 
 /** The people new findings of the project go to now, oldest account first; empty only in an organisation without an Owner. */
 export async function contactsOf(tx: OrgTx, projectId: string): Promise<ContactSet> {
   const rows = await tx.named('specs.findings.contacts')<Person & RoleRow & { named: boolean; projectOwner: boolean }>`
-    select m.user_id as "userId", u.display_name as "displayName", ${roleColumns(tx)}, (sc.user_id is not null) as named, coalesce(pm.role = 'owner', false) as "projectOwner"
+    select m.user_id as "userId", u.display_name as "displayName", ${roleColumns(tx)}, (sc.user_id is not null) as named, coalesce(${ownsProjectRow(tx)}, false) as "projectOwner"
     from memberships m
     join users u on u.id = m.user_id
     join spec_projects p on p.id = ${projectId} and p.org_id = m.org_id
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = m.user_id
     left join spec_security_contacts sc on sc.org_id = m.org_id and sc.project_id = p.id and sc.user_id = m.user_id
-    where m.org_id = ${tx.orgId} and (sc.user_id is not null or pm.role = 'owner' or m.role = 'owner') and ${hasRole(tx)}
+    where m.org_id = ${tx.orgId} and (sc.user_id is not null or ${ownsProjectRow(tx)} or ${isOwnerRow(tx)}) and ${hasRole(tx)}
     order by m.user_id`
   const person = (r: Person & RoleRow): Contact => ({ userId: r.userId, displayName: r.displayName, mayChange: mayChangeAs(r) })
   const named = rows.filter((r) => r.named)

@@ -4,13 +4,14 @@
  */
 import { type FileRow, noSheet, rowsOfFile, type RowsRead } from '@nexgile/agent-spec/data-step'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
+import type { FileBytes } from '@nexgile/file-readers/bytes'
 import { isOldOfficeType, OFFICE_COMMAND } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import { readableFile } from '@nexgile/file-readers/read-file'
 import { eachRowOfText, eachRowOfWorkbook, NoSuchSheet, TooManyTexts } from '@nexgile/file-readers/table-rows'
 import { notRead, type RowsOrder } from './table.ts'
 
-export async function readRows(file: Uint8Array, type: string, { table, timeZone }: RowsOrder): Promise<RowsRead> {
+export async function readRows(file: FileBytes, type: string, { table, timeZone }: RowsOrder): Promise<RowsRead> {
   try {
     const { bytes, contentType } = await readableFile(file, type)
     const sheet = table.sheet ?? 1

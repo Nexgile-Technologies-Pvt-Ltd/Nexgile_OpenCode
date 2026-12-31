@@ -13,7 +13,7 @@ import { ApiError } from '../../http/errors.ts'
 export class WorkspaceUnavailableError extends Error {
   readonly code = 'workspace_unavailable'
   constructor(
-    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended' | 'machine',
+    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended' | 'machine' | 'machine_away',
     message = `workspace_unavailable: ${reason}`,
     /** `cause`: the refusal as a route answers it, where there is one. */
     options?: { cause?: unknown },
@@ -28,6 +28,11 @@ export function runnerProviderNotConfigured(): ApiError {
 }
 
 /** 402 `quota_exceeded` for the organisation's workspace or concurrent-runner limit (until PLT-11's plans). */
+/** 409: MCH-10, the size `gpu` where our cloud has no card for the organisation. */
+export function noCardInCloud(): ApiError {
+  return new ApiError('conflict', 'Our cloud has no machine with a graphics card for this organisation. Choose another size, or a machine of your own that has one.', { details: { reason: 'no_machine', problem: 'no_card' } })
+}
+
 export function quotaExceeded(limit: 'workspaces' | 'running', max: number): ApiError {
   const message =
     limit === 'workspaces'

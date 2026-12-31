@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { SpecActivityEntry } from '@nexgile/platform-client'
-import { activityRows, activityWords, type ActivityLookup } from '../components/ActivityList'
+import { activityRows, activityWords, placesTogether, type ActivityLookup } from '../components/ActivityList'
 import { en } from './fixtures'
 
 const ALICE = '00000000-0000-4000-8000-0000000000e1'
@@ -53,6 +53,30 @@ describe('activityWords', () => {
     expect(made('specs.spec.created', {}, { objectType: 'spec', objectId: SPEC })).toBe('Alice created Dark mode toggle')
   })
 
+  test('WLK-1: a run over the whole product says what happened, and what the agent reads for it is one line of the agent, not of an automation', () => {
+    const run = (change: string, over: Partial<SpecActivityEntry> = {}) => entry({ verb: 'specs.recovery_run.changed', objectType: 'recovery_run', data: { change }, ...over })
+    const service = { source: 'system', actorUserId: null } as const
+    expect(['created', 'tree_question_answered', 'tree_approved', 'stopped', 'budget'].map((change) => say(run(change)))).toEqual([
+      "Alice started an agent's run over the whole product",
+      'Alice changed the tree of the whole product',
+      'Alice approved the tree of the whole product',
+      "Alice stopped the agent's run over the whole product",
+      "Alice changed the agent's run over the whole product",
+    ])
+    expect(['planned', 'paused', 'continued', 'done', 'plan_failed'].map((change) => say(run(change, service)))).toEqual([
+      'What the agent wants to write for the whole product is ready to look at',
+      "The agent's run over the whole product paused",
+      "The agent's run over the whole product goes on",
+      "The agent's run over the whole product is finished",
+      'The agent could not find out what to write for the whole product',
+    ])
+    expect(say(run('tree_changed', { source: 'agent' }))).toBe("Alice's agent changed the tree of the whole product")
+    const job = (verb: string, kind: string, source: SpecActivityEntry['source'] = 'automation') => entry({ verb: `specs.agent_job.${verb}`, objectType: 'agent_job', source, data: { kind } })
+    const rows = activityRows([job('finished', 'read_product'), job('requested', 'read_product'), job('finished', 'product_tree'), job('requested', 'product_tree'), job('requested', 'draft')], lookup, (key, values) => en(key, values))
+    expect(rows.map((r) => [en(r.words.key, r.words.values), r.count])).toEqual([['The agent read what you have, for the whole product', 4], ['An automation gave the agent something to write', 1]])
+    expect(say(job('requested', 'change_feature_tree', 'person'))).toBe('Alice changed the tree of the whole product')
+  })
+
   test('PAS-2: the work that is already done: who corrected it, made work items of it or took them back, and how many', () => {
     const did = (data: Record<string, unknown>) => say(entry({ verb: 'specs.past_work.changed', objectType: 'past_work', data }))
     expect(did({ change: 'corrected' })).toBe('Alice corrected the work that is already done')
@@ -60,6 +84,17 @@ describe('activityWords', () => {
     expect(did({ change: 'taken_back', items: 96, phases: 7 })).toBe('Alice took back work items of the work that is already done: 96')
     expect(did({ change: 'started' })).toBe('Alice worked on reading the work that is already done from the history of the code')
     expect(did({ change: 'toString' })).toBe(did({ change: 'started' }))
+  })
+
+  test('SOU-5: the reasons of the requirements: who had them compared, and of how many somebody said something', () => {
+    const did = (data: Record<string, unknown>) => say(entry({ verb: 'specs.rule_reasons.changed', objectType: 'rule_reasons', data }))
+    expect(did({ change: 'started' })).toBe('Alice started to compare tickets and change requests with the requirements')
+    expect(did({ change: 'kept', rules: 1_200 })).toBe('Alice kept the reasons of requirements: 1,200')
+    expect(did({ change: 'refused', rules: 2 })).toBe('Alice said that tickets or change requests do not fit requirements: 2')
+    expect(did({ change: 'taken_back', rules: 1 })).toBe('Alice took back what was said about the reasons of requirements: 1')
+    expect(did({ change: 'done', rules: 161 })).toBe('Tickets and change requests are compared with the requirements')
+    expect(did({ change: 'paused', reason: 'budget' })).toBe('Alice worked on comparing tickets and change requests with the requirements')
+    expect(did({ change: 'toString' })).toBe(did({ change: 'paused' }))
   })
 
   test('a suggestion names the spec of its document; entries that follow each other and say the same are one row with their number', () => {
@@ -451,6 +486,7 @@ describe('activityWords', () => {
     expect(doc('specs.project_document.created', 'feature')).toBe('Alice added a feature')
     expect(doc('specs.project_document.moved', 'feature')).toBe('Alice moved a feature')
     expect(doc('specs.project_document.moved', undefined)).toBe('Alice made a change')
+    expect(say(entry({ verb: 'specs.feature.placed', objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', added: 1, removed: 0 } }))).toBe('Alice said where a feature lives on the map')
     // a kind that is not one is a plain change
     expect(doc('specs.project_document.created', 'system_design')).toBe('Alice made a change')
     expect(doc('specs.project_document.created', 'toString')).toBe('Alice made a change')
@@ -548,5 +584,33 @@ describe('activityWords', () => {
     const words = activityWords(entry({}), long, key => en(key))
     expect(words.values.actor.length).toBeLessThanOrEqual(81)
     expect(words.values.actor.startsWith('<b>')).toBe(true)
+  })
+})
+
+describe('placesTogether', () => {
+  const words = (key: string, values?: Record<string, string>) => en(key, values)
+  const second = (n: number) => new Date(Date.parse('2026-12-01T10:00:00.000Z') - n * 1000).toISOString()
+  const file = (n: number, over: Partial<SpecActivityEntry> = {}) => entry({ id: `f${n}`, verb: 'specs.knowledge.file_added', objectType: 'knowledge_file', objectId: `file-${n}`, at: second(n), ...over })
+  const rowsOf = (entries: SpecActivityEntry[]) => placesTogether(activityRows(entries, lookup, words, (one) => one.objectId), entries, words).map((row) => [row.entry.id, row.count, row.others])
+  const files = (from: number, to: number, over?: Partial<SpecActivityEntry>) => Array.from({ length: to - from + 1 }, (_, i) => file(from + i, over))
+
+  test('EAS-4: many files of one person that came in at once are one row, with the newest and how many more', () => {
+    expect(rowsOf(files(1, 90))).toEqual([['f1', 90, 89]])
+    // the same file twice in it counts twice, and is one place
+    expect(rowsOf([file(1), file(1, { id: 'again' }), ...files(2, 5)])).toEqual([['f1', 6, 4]])
+  })
+
+  test('three places keep a row each, and so do places of another person, of the agent, and of another hour', () => {
+    expect(rowsOf(files(1, 3))).toEqual([['f1', 1, 0], ['f2', 1, 0], ['f3', 1, 0]])
+    expect(rowsOf([...files(1, 2), ...files(3, 4, { actorUserId: BOB }), ...files(5, 6, { source: 'agent' })])).toHaveLength(6)
+    expect(rowsOf([...files(1, 2), ...files(4001, 4002)])).toHaveLength(4)
+  })
+
+  test('what else happened between them keeps its place in the list', () => {
+    const other = entry({ id: 'other', at: second(3) })
+    const last = entry({ id: 'last', at: second(5000) })
+    expect(rowsOf([...files(1, 2), other, ...files(4, 8), last])).toEqual([['f1', 7, 6], ['other', 1, 0], ['last', 1, 0]])
+    expect(rowsOf([file(1), other, file(4), last])).toEqual([['f1', 1, 0], ['other', 1, 0], ['f4', 1, 0], ['last', 1, 0]])
+    expect(rowsOf([])).toEqual([])
   })
 })

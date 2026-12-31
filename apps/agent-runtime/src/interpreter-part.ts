@@ -2,6 +2,7 @@
  * Connects the interpreter of workflows with the other parts of the program. It has to happen before the engine opens, because that lets
  * open runs go on at once.
  */
+import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
 import { type AgentMemoryOptions, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { type KeptValues, StoredKeptValues } from '@nexgile/agent-runtime/kept-values'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
@@ -68,6 +69,8 @@ export interface InterpreterBase {
   /** The workbenches on which they work with a shell. */
   workbenches: StoredWorkbenches
   hashKeys: HashKeys
+  /** Which connections of the area stand behind one name of a package. */
+  choices(areaId: string): ConnectionChoices
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
   /** Who reads the text of scans and photos and shows them to models that can see, and who looks into every file before anybody has it. */
@@ -104,7 +107,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     onCallsTold: (areaId, runId, callKeys) => void Promise.all(callKeys.map((callKey) => base.budgetDesk.endCall({ areaId, runId, callKey }))).catch((error: unknown) => base.log.warn('budgets.call_not_ended', errorWords(error))),
   })
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
-  const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals, budgets: base.budgetDesk, others: base.others })
+  const runs = new StoredInnerRuns({ store, choices: base.choices, clock, journal, releases, engine, approvals, budgets: base.budgetDesk, others: base.others })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const { pages, papers, shower, shownToModels } = base.files
   const kept = new StoredKeptValues({ store, clock, content: base.content, keys: base.settings.encryptionKeys })
@@ -120,7 +123,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     callsAtWork: new StoredCallsAtWork({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files: base.caseFiles,
-    writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
+    writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, given: base.filesToSend, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten, rulesOf: base.memoryRules }),
     topicsByMeaning: base.around?.topics?.(base.search.topics) ?? base.search.topics,

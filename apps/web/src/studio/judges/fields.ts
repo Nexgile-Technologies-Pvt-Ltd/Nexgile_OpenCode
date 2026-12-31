@@ -1,6 +1,6 @@
 /** What a person writes about a judge (QUA-1), as the fields of its file. Which file that makes is said by the format, and whether it is right by its check. */
 import { ableKinds, kindsOf, patternProblem, uselessIn } from '@nexgile/agent-spec/judges'
-import { goodFromOf, JudgeSchema, type Json, type JudgeScale, type JudgeSees, type JudgeSeverity, type PackageJudge, PACKAGE_LIMITS, rangeOfScale } from '@nexgile/agent-spec/schema'
+import { goodFromOf, JudgeSchema, type Json, type JudgeScale, type JudgeSees, type JudgeSeverity, type JudgeValues, type PackageJudge, PACKAGE_LIMITS, rangeOfScale, type ScriptLanguage, type ScriptLimits } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { severityWithin } from './severity-fields'
@@ -27,8 +27,12 @@ export interface Draft {
   own_model?: 'allowed'
   examples?: Example[]
   check?: { [field: string]: Json }
+  /** A program of the package judges (EVA-5): its file in `scripts/`, and the values that are set for it. */
+  code?: { language: ScriptLanguage; script: string; values?: JudgeValues; limits?: ScriptLimits }
+  /** Which place of the answer it looks at. Left out: the whole answer. */
+  of?: string
 }
-const FIELDS = ['title', 'description', 'question', 'check', 'sees', 'real_work', 'scale', 'good_from', 'severity', 'model', 'judges', 'own_model', 'examples'] as const satisfies ReadonlyArray<keyof Draft>
+const FIELDS = ['title', 'description', 'question', 'check', 'code', 'of', 'sees', 'real_work', 'scale', 'good_from', 'severity', 'model', 'judges', 'own_model', 'examples'] as const satisfies ReadonlyArray<keyof Draft>
 
 /** Points come first: the model answers each line with yes or no, and that is the steadiest of all scales. */
 export const NEW_DRAFTS: Readonly<Record<'model' | 'program', Draft>> = {
@@ -56,13 +60,15 @@ export function withRealWork({ real_work: _, ...rest }: Draft, kinds: readonly W
 
 /** As it is sent: without what is empty, and without the signs that a copy from Word brings along. */
 export function cleaned(draft: Draft): Draft {
-  const { title, description = '', question, scale, examples = [], good_from: goodFrom, severity, sees, real_work: work, judges, model = '', own_model: own, check } = draft
+  const { title, description = '', question, scale, examples = [], good_from: goodFrom, severity, sees, real_work: work, judges, model = '', own_model: own, check, code, of = '' } = draft
   const about = withoutStrange(description).trim()
   return {
     title: line(title),
     ...(about && { description: about }),
     ...(question !== undefined && { question: withoutStrange(question).trim() }),
     ...(check && { check }),
+    ...(code && { code: { language: code.language, script: code.script, ...(code.values && Object.keys(code.values).length > 0 && { values: code.values }), ...(code.limits && Object.keys(code.limits).length > 0 && { limits: code.limits }) } }),
+    ...(of.trim() && { of: of.trim() }),
     // the input alone and one judge are what the format takes when nothing is written
     ...(sees && !(sees.length === 1 && sees[0] === 'input') && { sees }),
     ...(work && { real_work: realWorkOf(draft) }),
@@ -90,7 +96,7 @@ export function problemsOf(draft: Draft): Map<string, { key: string } | { text: 
   const found = new Map<string, { key: string } | { text: string }>()
   const add = (path: string, problem: { key: string } | { text: string }) => { if (!found.has(path)) found.set(path, problem) }
   if (file.title === '') add('title', { key: 'studio.judges.form.missing.title' })
-  if (file.check === undefined && !file.question) add('question', { key: 'studio.judges.form.missing.question' })
+  if (file.check === undefined && file.code === undefined && !file.question) add('question', { key: 'studio.judges.form.missing.question' })
   if (typeof file.scale === 'object') {
     if ('points' in file.scale && file.scale.points.length === 0) add('scale', { key: 'studio.judges.form.missing.points' })
     if ('levels' in file.scale && file.scale.levels.length < 2) add('scale', { key: 'studio.judges.form.missing.levels' })
@@ -101,7 +107,7 @@ export function problemsOf(draft: Draft): Map<string, { key: string } | { text: 
   for (const { path, message } of JudgeSchema.safeParse({ id: 'x', version: 1, ...file }).error?.issues ?? []) {
     const [first, second, third] = path
     // the title and the question are said above, and the whole judge only when nothing else is
-    if (path.length === 0 ? found.size === 0 : !found.has(String(first))) add(first === 'examples' && typeof second === 'number' ? `examples.${second}.${String(third)}` : first === 'check' ? path.join('.') : String(first ?? 'title'), { text: message })
+    if (path.length === 0 ? found.size === 0 : !found.has(String(first))) add(first === 'examples' && typeof second === 'number' ? `examples.${second}.${String(third)}` : first === 'check' || first === 'code' ? path.join('.') : String(first ?? 'title'), { text: message })
   }
   if (file.severity && uselessIn(file.severity, badScaleOf(file)).length > 0) add('severity', { key: 'studio.judges.form.missing.severity' })
   const pattern = file.check?.kind === 'pattern' && typeof file.check.pattern === 'string' ? patternProblem(file.check.pattern) : null

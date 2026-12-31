@@ -20,6 +20,8 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { manyFeatures, putFeatures, SHOP } from './support/feature-rows.ts'
 import { openStill, overflow, pressesToEach, rowsShown } from './support/measure.ts'
+import { savedText, savedWord } from './support/document-files.ts'
+import { hasTool, pressTool } from './support/own-bar.ts'
 import { showTab } from './support/side-panel.ts'
 import { p95 } from './support/spec-editor.ts'
 import { closeGuests, letIn } from './support/specs-guests.ts'
@@ -165,8 +167,8 @@ test('nothing is lost: with the switch off the page is as it was; with it on eac
   console.log(`[eas-1] presses: ${JSON.stringify(Object.fromEntries([...presses].map(([to, count]) => [new URL(to, stack.web).pathname.split('/').slice(4).join('/'), count])))}`)
   expect([...presses].filter(([, count]) => count === null || count > 2)).toEqual([])
   await openStill(page, `${specsPaths.project(team.orgSlug, 'SHOP')}/tools`)
-  // old and new compared was a tool before
-  await expect(page.locator('[data-tool]')).toHaveCount(toolsBefore + 12)
+  // old and new compared was a tool before; why the rules are as they are (SOU-5) and the writing of the whole product (WHL-6) are new with the switch
+  await expect(page.locator('[data-tool]')).toHaveCount(toolsBefore + 14)
   await expectNoSeriousViolations(page)
 
   // what somebody opened stays near, the last one first, three at most
@@ -238,6 +240,17 @@ test('Details: everything that left the list; the next and the one before, movin
   await expect(rows(page)).toHaveCount(25)
   await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="tree"]') !== null)).toBe(true)
 
+  // moved in the tree itself: what is said about it stands below the rows and in sight, and no row moves away from the pointer
+  const top = () => row(page, 'catalogue').evaluate((one) => Math.round(one.getBoundingClientRect().top))
+  await row(page, 'browse-and-filter').focus()
+  const before = await top()
+  await page.keyboard.press('Alt+ArrowDown')
+  const sentence = page.locator('[data-feature-tree-announcement="moved"]')
+  await expect(sentence).toHaveText(en('specs.features.tree.movedUnder', { title: 'Browse and filter', parent: 'Catalogue', level: 2, position: 2, count: 4 }))
+  await expect(sentence).toBeInViewport({ ratio: 1 })
+  expect(await top()).toBe(before)
+  expect(await sentence.evaluate((one) => { const { left, top, height } = one.getBoundingClientRect(); return [document.elementFromPoint(left + 20, top + height / 2) === one, Number.parseFloat(getComputedStyle(one).paddingLeft)] })).toEqual([true, 16])
+
   // an address of a feature that is not there says so, and the list stands
   await open(page, team, 'SHOP')
   await openShown(page, team, `${featuresOf(team, 'SHOP')}?sheet=about:01900000-0000-7000-8000-00000000dead`, page.locator('[data-side-sheet]'))
@@ -269,6 +282,28 @@ test('a Viewer reads all of it and changes nothing; another organisation is told
   // what was open stays open
   await expect(details(victor.page)).toHaveAttribute('data-feature-about', 'basket')
   await expect(part(victor.page, 'all')).toHaveText('27 features')
+})
+
+test('WLK-1: a new product has no change yet, and its whole specification comes as a Word file or as one file, for a Viewer too', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  await turn(team, true)
+  const project = await createProject(team, { name: 'Alpine Outfitters shop', key: 'SHOP' })
+  const { page } = team.people[VIEWER]!
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  // nothing to take along yet
+  await openShown(page, team, featuresOf(team, 'SHOP'), page.locator('[data-features-empty]'))
+  expect(await hasTool(page, '[data-document-file-button]')).toBe(false)
+
+  await putFeatures(team, project, SHOP.slice(0, 5))
+  await open(page, team, 'SHOP')
+  await pressTool(page, '[data-document-file-button="page"]')
+  await expect(page.locator('[data-settings-dialog="document-file"]')).toBeVisible()
+  const { text } = await savedWord(page, () => page.locator('[data-document-file-start]').click())
+  for (const feature of SHOP.slice(0, 5)) expect(text).toContain(feature.title)
+  expect(text).toContain('REQ-BRO-001')
+  await page.locator('[data-document-file-close]').click()
+  const one = await savedText(page, () => pressTool(page, '[data-combined-download="complete"]'))
+  expect(new TextDecoder().decode(one.bytes)).toContain('REQ-BRO-001')
 })
 
 test('somebody with one part of the project counts and finds that part alone; its ways lead nowhere that is closed to them', async ({ browser, specsTeam }) => {
@@ -383,7 +418,7 @@ test.describe('on a phone', () => {
 
   test('name, how complete and flags; the rest after a press; 390 and 320 px, light and dark', async ({ page, browser, specsTeam }) => {
     test.setTimeout(150_000)
-    const team = await specsTeam(browser, [])
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
     await turn(team, true)
     const project = await createProject(team, { name: 'Alpine Outfitters shop', key: 'SHOP' })
     await putFeatures(team, project, SHOP)
@@ -400,6 +435,20 @@ test.describe('on a phone', () => {
       expect(small).toEqual([])
     }
     await page.setViewportSize({ width: 390, height: 844 })
+    // a comment that nobody read leaves a name of one word whole
+    const lines = () => row(page, 'catalogue').locator('.in-depth-name').evaluate((one) => {
+      const words = document.createTreeWalker(one, NodeFilter.SHOW_TEXT)
+      while (words.nextNode() && words.currentNode.textContent !== 'Catalogue');
+      const range = document.createRange()
+      range.selectNodeContents(words.currentNode)
+      return [words.currentNode.textContent, new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]
+    })
+    expect(await lines()).toEqual(['Catalogue', 1])
+    await addProjectMember(team, project.id, EDITOR, 'editor')
+    const catalogue = (await clientOf(team).call('specs.features.tree', { params: { orgId: team.orgId, projectId: project.id } })).items.find((one) => one.name === 'catalogue')!
+    await clientOf(team, team.people[EDITOR]!).call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: catalogue.id }, body: { anchor: { type: 'document' }, body: 'Does this hold for companies too?' } })
+    await reloadShown(page, team, row(page, 'catalogue').locator('[data-unread-mark="1"]'))
+    expect(await lines()).toEqual(['Catalogue', 1])
     await expectNoSeriousViolations(page)
     await row(page, 'basket').locator('[data-feature-details]').tap()
     await expect(details(page)).toContainText('9 requirements, 61 criteria')

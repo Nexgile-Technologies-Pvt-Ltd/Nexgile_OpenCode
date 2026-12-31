@@ -159,6 +159,7 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | | Python | TypeScript | Java | C# |
 | --- | --- | --- | --- | --- |
 | Start | `area.start(…)` | `area.start(…)` | `area.start(…)` | `area.StartAsync(…)` |
+| Start with [one of several accounts](connection-choices.md) | `area.start(…, connections={"supplier": "south"})` | `area.start(…, { connections: { supplier: 'south' } })` | `area.start(…, new Area.Start(…, Map.of("supplier", "south")))` | `area.StartAsync(…, connections: new() { ["supplier"] = "south" })` |
 | Wait | `run.result()` | `run.result()` | `run.result()` | `run.ResultAsync()` |
 | Its events | `run.events()` | `run.events()` | `run.events()` | `run.EventsAsync()` |
 | How it stands | `run.info()` | `run.info()` | `run.info()` | `run.InfoAsync()` |
@@ -271,7 +272,10 @@ A run stops where a person has to decide, and **an access key never decides**. Y
 
 ```python
 desk = Runtime().area("finance").agent("refunds").talk()
-print(desk.say("Is inv-1011 paid?").text)
+answer = desk.stream("Is inv-1011 paid?")
+for piece in answer:
+    print(piece, end="", flush=True)
+print("", answer.task.state)
 
 said = desk.say("Then please refund it.")
 if said.approval:
@@ -279,6 +283,10 @@ if said.approval:
     said = said.refuse("Please send the parcel once more.")
 print(said.text)
 ```
+
+`stream` gives the answer in pieces, while the agent writes it. After the last one, `task` is what `say` gives: the whole answer as it counts, or what the agent asks for. A line that breaks is opened again, and no word comes twice. When the agent writes again what it had written, the whole new text comes on a new line. The pieces need the part `programs` in the area. Without it, the whole answer comes at its end.
+
+A program that does not want to wait begins a task with `begin` in place of `send`, and goes on. It asks for the task by its `id` later, or gives the address where the Runtime calls it at each change, as `webhook`. The host of that address is one that [an administrator has allowed](programs.md#a-call-when-something-happens).
 
 `question` holds the fields that are asked for, and `answer({…})` gives them. `approval` says what would be done, and `approve()` and `refuse(reason)` answer it. Whoever has asked for something cannot approve it, as everywhere, except for the small actions that a policy names. To give a fresh token each time, hand the library a function instead of a key.
 

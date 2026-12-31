@@ -18,7 +18,7 @@ import { startHandover } from '../src/handover/index.ts'
 import type { Principal } from '../src/http/context.ts'
 import { runRepositoriesRemovedHooks } from '../src/modules/git/hooks.ts'
 import { orgDeletedHooks } from '../src/modules/orgs/hooks.ts'
-import { WORKSPACE_ACCESS_CHANNEL, workspaceRoleFor } from '../src/modules/runners/access.ts'
+import { placeFor, WORKSPACE_ACCESS_CHANNEL } from '../src/modules/runners/access.ts'
 import { registerRunnerHooks } from '../src/modules/runners/hooks.ts'
 import { createRunnerServices, WorkspaceUnavailableError, type RunnerServices } from '../src/modules/runners/index.ts'
 import { WORKSPACE_CREATES_PER_ORG_HOUR } from '../src/modules/runners/create.ts'
@@ -491,6 +491,31 @@ describe('stop, start and crashes', () => {
     expect(metrics.runnerFailures.get({ reason: 'provider_error' })).toBeGreaterThanOrEqual(1)
   })
 
+  test('a runner that found the platform away while it started (exit 75) is replaced at once, three times; one that ended for another reason waits for the limit', async () => {
+    const ws = await newWorkspace()
+    fake.unhealthyNext(4)
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+    for (let i = 1; i <= 3; i++) {
+      fake.kill((await row(ws.id)).provider_ref, 75)
+      w.clock.now += 1_000
+      expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+      expect([(await row(ws.id)).state, (await row(ws.id)).state_reason, (await row(ws.id)).restart_count]).toEqual(['starting', 'crash_restart', i])
+      const all = await instances(ws.id)
+      expect([all.length, all.filter((one) => one.stopped_at === null).length]).toEqual([i + 1, 1])
+    }
+    fake.kill((await row(ws.id)).provider_ref, 75)
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('settled')
+    expect([(await row(ws.id)).state, (await row(ws.id)).state_reason]).toEqual(['failed', 'crash_loop'])
+
+    const other = await newWorkspace()
+    fake.unhealthyNext()
+    expect(await runners.reconciler!.reconcileOne(A(), other.id)).toBe('poll')
+    fake.kill((await row(other.id)).provider_ref, 78)
+    w.clock.now += 1_000
+    expect(await runners.reconciler!.reconcileOne(A(), other.id)).toBe('poll')
+    expect((await instances(other.id)).length).toBe(1)
+  })
+
   test('a runner that never becomes healthy ends failed with start_timeout', async () => {
     const ws = await newWorkspace()
     fake.unhealthyNext()
@@ -801,7 +826,7 @@ async function decideOn(orgId: string, workspaceId: string, userId: string, acti
 }
 
 async function roleFor(orgId: string, workspaceId: string, userId: string) {
-  return w.t.db.withOrg(orgId, (tx) => workspaceRoleFor(tx, workspaceId, userId), { userId })
+  return w.t.db.withOrg(orgId, async (tx) => (await placeFor(tx, workspaceId, userId))?.role ?? null, { userId })
 }
 
 /** A new member of A with `role`, signed in. */
@@ -871,7 +896,7 @@ describe('who may connect (D11)', () => {
     const admin = ctx.members.A.admin
     expect((await app.call(admin, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('manage')
     expect(await decideOn(A(), ws.id, admin.userId, 'workspace.connect')).toEqual({ allow: false, reason: 'resource', status: 403 })
-    expect(await decideOn(A(), ws.id, admin.userId, 'workspace.manage')).toMatchObject({ allow: true, role: 'admin' })
+    expect(await decideOn(A(), ws.id, admin.userId, 'workspace.manage')).toMatchObject({ allow: true, standing: { role: 'admin' } })
     expect(await roleFor(A(), ws.id, admin.userId)).toBeNull()
     expect((await app.call(admin, 'GET', accessPath(A(), ws.id))).status).toBe(200)
     // Unknown workspace: 404 from the resolver.

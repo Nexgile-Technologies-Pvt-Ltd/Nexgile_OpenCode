@@ -62,6 +62,13 @@ describe('which pages there are', () => {
     expect(pages.every((page) => page.files.length > 0)).toBe(true)
   })
 
+  test('the first page is written from the README, or else the manifest, of every product', () => {
+    const own = (paths: string[]) => paths.map((path) => ({ path, sha: '', size: 500 }))
+    const files = own(['README.md', 'products/shop/README.md', 'products/shop/package.json', 'products/shop/apps/web/package.json', 'products/till/package.json', 'products/till/src/main.ts', 'products/help/README.md', 'products/help/test/README.md', 'src/main.ts'])
+    const [start] = planPages({ files, chosen: chooseFiles(files), language: 'en', wanted: undefined, proposed: [{ kind: 'overview', title: 'Start here', about: '', under: '', files: ['README.md', 'products/shop/README.md', 'src/main.ts'] }], before: [] })
+    expect(start!.files.slice(0, 5)).toEqual(['README.md', 'products/help/README.md', 'products/shop/README.md', 'products/till/package.json', 'src/main.ts'])
+  })
+
   test('the ways through the code stand under their page, files that are not there are left out, one that is meant is found', () => {
     const pages = plan(
       `Here it is:\n\`\`\`json\n${JSON.stringify({

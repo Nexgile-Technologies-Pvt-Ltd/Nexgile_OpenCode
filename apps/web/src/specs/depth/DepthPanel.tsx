@@ -18,6 +18,8 @@ import { commentStoreFor } from '../comments/store'
 import { DepthPill } from '../components/DepthPill'
 import { useFlagsVersion } from '../editor/DocumentPageBar'
 import type { SpecDocumentContext } from '../editor/registries'
+import { NumberRules, rulesWithoutId } from '../feature-rules/NumberRules'
+import { useRules } from '../feature-rules/rule-list'
 import { goToPlace } from '../sources/useRequirementSources'
 import type { ChatClient } from '../agent/chat/store'
 import { askAboutCases, mayAskAgent, type CaseRequest } from './ask-agent'
@@ -62,6 +64,7 @@ function Panel({ ctx, client, cases }: DepthPanelProps & { cases: OpenPageCases 
   // where somebody writes an answer the case stays in the list, also when it got one meanwhile
   const [writing, setWriting] = useState<ReadonlySet<string>>(new Set())
   const { requirements, depth } = cases
+  const rules = useRules(ctx.documentId)?.items ?? []
   const requirement = requirements.find((one) => one.anchor === here) ?? null
   const hasAgent = mayAskAgent(ctx)
   const mayAnswer = !ctx.shared && ctx.allowed.includes('document.edit')
@@ -77,6 +80,18 @@ function Panel({ ctx, client, cases }: DepthPanelProps & { cases: OpenPageCases 
   useEffect(() => {
     if (isAllOpen && depth.open === 0 && writing.size === 0) setDepthView(ctx.documentId, 'here')
   }, [isAllOpen, depth.open, ctx.documentId, writing])
+
+  // on a phone the panel lies over the text: it stays, and shows the cases of the requirement that was pressed
+  const pressed = useRef<string | null>(null)
+  const choose = (anchor: string) => {
+    const isOver = ctx.editor?.isDestroyed === false && ctx.editor.view.dom.closest('[inert]') !== null
+    if (goToPlace(ctx.editor, ctx.kind, anchor, { keepsFocus: isOver, keepsCover: isOver }) && isOver) pressed.current = anchor
+  }
+  useEffect(() => {
+    if (here === null || pressed.current !== here) return
+    pressed.current = null
+    focusSoon(() => box.current?.querySelector<HTMLElement>('h2') ?? null)
+  }, [here])
 
   const ask = (request: CaseRequest, from: Element) => askAboutCases(client, ctx, request, t, from)
   const row = (of: RequirementCases) => ({ one, isCurrent, isNext, onCurrent }: RowOf) => (
@@ -151,19 +166,22 @@ function Panel({ ctx, client, cases }: DepthPanelProps & { cases: OpenPageCases 
       </div>
     )
   }
+  // a page from before: what it says are requirements as soon as each has its number
+  const isUnnumbered = requirements.length === 0 && rulesWithoutId(rules) > 0
   return (
     <div ref={box} className="depth" data-depth-panel="page">
       <header className="depth-head">
         <h2 tabIndex={-1}>{t('specs.depth.page', { count: requirements.length, number: formatNumber(requirements.length) })}</h2>
-        <p>{t(requirements.length === 0 ? 'specs.depth.none' : 'specs.depth.outside')}</p>
+        <p>{t(isUnnumbered ? 'specs.depth.unnumbered' : requirements.length === 0 ? 'specs.depth.none' : 'specs.depth.outside')}</p>
       </header>
+      {isUnnumbered && <NumberRules ctx={ctx} client={client} rules={rules} />}
       {requirements.length > 0 && (
         <ul className="depth-requirements">
           {requirements.map((of) => {
             const { open, unchecked } = countCases(of.cases)
             return (
               <li key={of.anchor}>
-                <button type="button" onClick={() => void goToPlace(ctx.editor, ctx.kind, of.anchor)} data-depth-requirement={of.anchor}>
+                <button type="button" onClick={() => choose(of.anchor)} data-depth-requirement={of.anchor}>
                   <span dir="auto"><b>{requirementName(of.anchor, t)}</b> {of.title}</span>
                   <DepthPill depth={{ state: depthState({ requirements: 1, criteria: of.criteria, open, unchecked }), open }} />
                 </button>

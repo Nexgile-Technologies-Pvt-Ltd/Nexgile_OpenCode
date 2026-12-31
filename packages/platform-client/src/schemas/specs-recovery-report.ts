@@ -5,13 +5,14 @@
  * GET    /            specs.recovery.report.get      specs.document.read
  * POST   /decisions   specs.recovery.report.decide   specs.document.edit: decides one line, or opens it again
  * POST   /questions   specs.recovery.report.ask      specs.document.edit: asks people of the project about lines
- * PATCH  /order       specs.recovery.report.order    specs.document.edit: gives a line another place, or says what it costs when it is wrong
+ * PATCH  /order       specs.recovery.report.order    specs.document.edit: gives a line another place, says what it costs when it is wrong, or that it asks something of its own
  * POST   /changes     specs.recovery.report.change   specs.document.edit (202): has the agent write a decision on a page, as suggestions
  * POST   /order       specs.recovery.report.weigh    specs.document.edit (202): has the agent weigh the lines that nobody weighed yet
  *
  * - It is counted from what the run left at the moment it is read, so a decision that was made on a page, at an open point or in the chat of an
  *   area stands in it. Nothing of it is the text of a model, but for the sentence why a line is costly.
- * - There is one for each run that writes documents and has ended or is paused. A run that goes on has none (409 `conflict`, `report_not_ready`).
+ * - There is one for each run that writes documents, once it has started (409 `conflict`, `report_not_ready` before): while it goes on, what it found
+ *   until then can be read and decided. The file of it, and the weighing of its lines, wait until the run has ended or is paused.
  * - A line that rests on a file which the reader may not open is not in it: `closed` says how many.
  * - What a person decides or asks becomes an open point of the project (`specs.openPoints`), so it is one thing here and there.
  * - Refusals are 409 `conflict` with `details.reason`, one of `RECOVERY_REPORT_REFUSALS`; a line that somebody else changed since is 409
@@ -22,9 +23,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { WaitingFlagPassage } from './knowledge-text.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
-import { RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
-import { RECOVERY_NO_FEATURE_REASONS } from './specs-recovery-tree.ts'
+import { RECOVERY_DOCUMENT_KINDS, RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
+import { RECOVERY_NO_FEATURE_REASONS, RECOVERY_TREE_LIMITS, RecoveryOrder } from './specs-recovery-tree.ts'
 import { linesOfText } from './specs-open-point-words.ts'
 
 export const RECOVERY_REPORT_LIMITS = {
@@ -40,6 +42,8 @@ export const RECOVERY_REPORT_LIMITS = {
   decisionChars: 1_000,
   whyChars: 1_000,
   sides: 6,
+  /** Places that one side names. */
+  sidePlaces: 10,
   /** Things that a part of the report names; `count` says how many there are. */
   named: 10,
   options: 10,
@@ -76,6 +80,8 @@ export const RECOVERY_REPORT_REFUSALS = [
   'report_line_elsewhere',
   /** Not everybody of the project may open the file that says it, so nobody can be asked about it here. */
   'report_line_closed',
+  /** No other line asks the same: there is nothing to take apart. */
+  'report_line_alone',
   /** Every line is weighed, or the agent is weighing them. */
   'report_weighed',
   /** Nobody decided the line, there was nothing to decide, or it is not about that page, or nobody took the page over. */
@@ -101,9 +107,11 @@ export const RecoveryReportSide = z.strictObject({
   says: z.string().max(L.sideChars).nullable(),
   /** The chapters of the file, from the top. */
   headings: z.array(z.string()).max(50),
-  /** Of a file: it opens at these words, by the promise that has them. */
-  file: z.strictObject({ id: Id, version: z.number().int().min(1).nullable(), passage: Id.nullable() }).nullable(),
+  /** Of a file: it opens at these words, by the promise or the comment that has them, or by the flag of a page that waits (`<page>.<number>`). */
+  file: z.strictObject({ id: Id, version: z.number().int().min(1).nullable(), passage: z.union([Id, WaitingFlagPassage]).nullable() }).nullable(),
   url: z.string().max(8_000).nullable(),
+  /** WLK-2: of what the agent saw in the tree: the places that it names, each where it opens. `says` has their names. */
+  places: z.array(z.strictObject({ name: z.string().max(4_200), fileId: Id.nullable(), url: z.string().max(8_000).nullable() })).max(L.sidePlaces).optional(),
 })
 export type RecoveryReportSide = z.infer<typeof RecoveryReportSide>
 
@@ -124,7 +132,7 @@ export const RecoveryReportLine = z.strictObject({
   page: z
     .strictObject({
       title: z.string(),
-      kind: z.enum(['feature', 'system_design']),
+      kind: z.enum(RECOVERY_DOCUMENT_KINDS),
       documentId: Id.nullable(),
       name: z.string().nullable(),
       isGone: z.boolean(),
@@ -135,7 +143,17 @@ export const RecoveryReportLine = z.strictObject({
   /** The part of the product that it was found in. */
   about: z.string().nullable(),
   /** The answers that the agent offers, the one it recommends first. */
-  options: z.array(z.strictObject({ id: z.string().max(100), label: z.string(), isRecommended: z.boolean() })).max(L.options),
+  options: z
+    .array(
+      z.strictObject({
+        id: z.string().max(100),
+        label: z.string(),
+        isRecommended: z.boolean(),
+        /** Of a line that is `waiting`: `keeps`, the text stays; `writes`, the sentence is `line` as soon as somebody decides so. Without it nobody wrote the words yet. */
+        text: z.discriminatedUnion('is', [z.strictObject({ is: z.literal('keeps') }), z.strictObject({ is: z.literal('writes'), line: z.string().max(L.sideChars) })]).optional(),
+      }),
+    )
+    .max(L.options),
   /** What it costs when it is wrong, and why; `weighedBy` null: guessed by rules, and nobody said why. */
   costs: z.array(z.enum(RECOVERY_REPORT_COSTS)).max(RECOVERY_REPORT_COSTS.length),
   reason: z.string().max(L.reasonChars).nullable(),
@@ -144,6 +162,8 @@ export const RecoveryReportLine = z.strictObject({
   isMoved: z.boolean(),
   /** The report of the run before did not have it; false as well in the first one. */
   isNew: z.boolean(),
+  /** The line of the list that asks the same: this one is shown there, and is in no number. Null: it stands in the list. */
+  sameAs: LineId.nullable(),
   state: z.enum(RECOVERY_REPORT_STATES),
   asked: z.strictObject({ person: Person, at: Timestamp }).nullable(),
   decision: z
@@ -160,8 +180,11 @@ export const RecoveryReportLine = z.strictObject({
     .nullable(),
   /** The open point that it became. */
   point: z.number().int().min(1).nullable(),
-  /** `decide`: it is decided here. Else where it is: at its sentence (`flag`), in the run's rules, or the features. */
-  does: z.enum(['decide', 'flag', 'rules', 'features']),
+  /**
+   * `decide`: it is decided here. `waiting`: here too, and the answer goes into the text of a page that nobody took over yet, at the sentence that it is
+   * about. Else where it is: at its sentence (`flag`), in the run's rules, or the features.
+   */
+  does: z.enum(['decide', 'waiting', 'flag', 'rules', 'features']),
   /** The comment in which a flag is decided, on the page of the line. Null for one on a page that nobody took over yet, and for every other line. */
   threadId: Id.nullable(),
   /** Who may know it: whoever owns the code, or brought the file. */
@@ -201,6 +224,8 @@ export const RECOVERY_REPORT_MISSING = [
   'files',
   /** Rules that were not compared with the code. */
   'rules',
+  /** Pages whose requirements the second agent did not go through to the end, as when the budget was used up. */
+  'cases',
   /** Pages with a heading and nothing below it. */
   'sections',
 ] as const
@@ -226,6 +251,8 @@ export const RecoveryReport = z.strictObject({
   product: z.string(),
   /** The reader may not read the whole project: it is the report of the pages that they may open, without the numbers of the rest and without the code. */
   isPart: z.boolean(),
+  /** WHL-7: of a product that nobody had built when the run began: there was no code that a document could contradict. */
+  newProduct: z.literal(true).optional(),
   /** While it works there is a report as well, of what is written until now: the page of the run shows its lines (WHL-4). */
   state: z.enum(['running', 'done', 'stopped', 'paused', 'failed']),
   early: z.enum(RECOVERY_REPORT_EARLY).nullable(),
@@ -238,6 +265,8 @@ export const RecoveryReport = z.strictObject({
   written: z.strictObject({
     features: Count,
     designs: Count,
+    /** Pages about the product as a whole: its goals, its users, what it leaves out. */
+    products: Count,
     requirements: Count,
     criteria: Count,
     /** Of `criteria`: what happens when something goes wrong or a limit is reached. */
@@ -255,6 +284,13 @@ export const RecoveryReport = z.strictObject({
   checked: RuleVerdictCounts.nullable(),
   missing: z.array(z.strictObject({ what: z.enum(RECOVERY_REPORT_MISSING), count: z.number().int().min(1), names: Named })).max(RECOVERY_REPORT_MISSING.length),
   leftOut: z.array(RecoveryReportLeftOut).max(100),
+  /** WLK-2: what the run noticed and nobody has to decide; absent: nothing. `products`: files of Knowledge about another product, which it read again where a person said so. */
+  odd: z
+    .strictObject({
+      orders: z.array(RecoveryOrder).max(RECOVERY_TREE_LIMITS.orders),
+      products: z.array(z.strictObject({ fileId: Id, file: z.string(), name: z.string(), why: z.string(), isUsed: z.boolean() })).max(RECOVERY_TREE_LIMITS.read),
+    })
+    .optional(),
   counts: z.strictObject({ differs: GroupCount, nobody: GroupCount }),
   /** Those that are open the most costly first, then those that somebody was asked, then those that are decided. */
   lines: z.array(RecoveryReportLine).max(L.lines),
@@ -316,8 +352,11 @@ export const OrderReportLineBody = z
     after: LineId.nullable().optional(),
     costs: z.array(z.enum(RECOVERY_REPORT_COSTS)).max(RECOVERY_REPORT_COSTS.length).refine((c) => new Set(c).size === c.length, { message: 'names one twice' }).optional(),
     reason: z.string().trim().max(L.reasonChars).nullable().optional(),
+    /** It asks something else than the lines that it stands with: it gets its own place. */
+    apart: z.literal(true).optional(),
   })
-  .refine((b) => b.after !== undefined || b.costs !== undefined || b.reason !== undefined, { message: 'must change something' })
+  .refine((b) => b.after !== undefined || b.costs !== undefined || b.reason !== undefined || b.apart !== undefined, { message: 'must change something' })
+  .refine((b) => b.apart === undefined || (b.after === undefined && b.costs === undefined && b.reason === undefined), { path: ['apart'], message: 'goes with nothing else' })
   .refine((b) => b.after !== b.line, { path: ['after'], message: 'must be another line' })
 export type OrderReportLineBody = z.infer<typeof OrderReportLineBody>
 

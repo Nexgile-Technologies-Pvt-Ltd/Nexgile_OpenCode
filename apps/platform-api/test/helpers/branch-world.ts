@@ -29,47 +29,29 @@ import {
   type RecoveryTree,
 } from '@nexgile/platform-client'
 import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatUsage } from '@nexgile/shared/specs/agent-chat-runner'
-import { treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
 import type { SpecsAgentConfig, SpecsRecoveryConfig } from '../../src/config.ts'
 import { changeFlag } from '../../src/flags/store.ts'
 import { agentChatEnvOf, configureAgentChat } from '../../src/specs/agent-chat/env.ts'
 import type { AgentChatEnv, AgentChatTurnStart } from '../../src/specs/agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle, type AgentChatTurnsDeps } from '../../src/specs/agent-chat/turns.ts'
-import { createProjectDoc } from '../../src/specs/project-docs.ts'
 import { recoveryWorkEnv } from '../../src/specs/recovery/routes.ts'
-import { insertRun, readRun, writePlanned, writeRun } from '../../src/specs/recovery/store.ts'
-import { TREE_LIMITS } from '../../src/specs/recovery/tree-service.ts'
-import { writeTree } from '../../src/specs/recovery/tree-store.ts'
 import { LEASE_MS, RECOVERY_WORK_JOB } from '../../src/specs/recovery/work-store.ts'
 import { workRun, type RecoveryWorkEnv } from '../../src/specs/recovery/work.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../src/specs/store.ts'
 import { shareAiConnection } from './ai-connection.ts'
+import { saidIn, type PageKind, type SaidInPrompt } from './branch-prompt.ts'
+import { designText } from './design-answers.ts'
 import { createFakeRunnerCalls } from './fake-runner-calls.ts'
+import { madeUpRepository, runWithTree, type MadeFeature, type MadeProduct } from './tree-run.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from './two-orgs.ts'
 
 const MINUTE = 60_000
 const usd = (n: number) => Math.round(n * 1e6) / 1e6
 
 export type Called = { isError?: boolean; structuredContent?: Record<string, unknown>; content?: Array<{ type: string; text?: string }> }
-export type PageKind = 'feature' | 'system_design'
-
-/** What a prompt says of a page that is left. */
-export interface LeftPage {
-  title: string
-  code: string
-  kind: PageKind
-  /** The titles that an answer before this one planned and did not write; null: nobody began it. */
-  missing: string[] | null
-}
-
-/** An answer of a branch, as its agent has it. */
-export interface BranchTurn {
+/** An answer of a branch, or the one after all branches that writes the designs of its features (DGN-3), as its agent has it. */
+export interface BranchTurn extends SaidInPrompt {
   req: SpecAgentChatRequest
-  /** The titles of its features, in the order of the prompt. */
-  features: string[]
-  left: LeftPage[]
-  /** What the prompt names besides them: the features next to these, and all others. */
-  others: string[]
   usage: SpecAgentChatUsage
   ended: boolean
   /** The run, or a person, ended it. */
@@ -78,21 +60,13 @@ export interface BranchTurn {
   dead: boolean
   startedAt: number
   call(tool: string, args: Record<string, unknown>): Promise<Called>
-  propose(page: { title: string; type?: PageKind; markdown?: string; name?: string; outline?: string[]; goesOn?: boolean; parent?: string }): Promise<Called>
+  suggest(documentId: string, text: string): Promise<Called>
+  propose(page: { title: string; type?: PageKind; markdown?: string; name?: string; outline?: string[]; goesOn?: boolean; parent?: string; states?: unknown[]; sources?: unknown[]; flags?: unknown[]; open?: unknown[] }): Promise<Called>
   /** Works for so long and spends so much. It never comes back when the answer is over by then: its time, its money, or somebody ended it. */
   work(minutes: number, costUsd: number): Promise<void>
   end(how?: 'done' | 'timeout' | 'cost_limit' | 'turn_failed' | 'context_full', o?: { /** False: the runner had no checkout of the code. */ commit?: string | false; text?: string }): void
 }
 export type BranchScript = (t: BranchTurn) => Promise<void>
-
-/** A feature of a made-up tree. */
-export type MadeFeature = Omit<Partial<DraftFeature>, 'places' | 'parts'> & { code: string; files?: number; /** The project has its page already. */ hasPage?: true; parts?: MadeFeature[] }
-
-/** `count` features at the top with `parts` below each, as large as a branch wants them. */
-export const families = (count: number, parts = 0): MadeFeature[] =>
-  Array.from({ length: count }, (_, i) => ({ code: `F${i + 1}`, files: 60, parts: Array.from({ length: parts }, (_, k) => ({ code: `F${i + 1}-P${k + 1}`, files: 10 })) }))
-export const titleOf = (code: string): string => `Doing ${code}`
-export const allTitles = (features: readonly MadeFeature[]): string[] => features.flatMap((f) => [titleOf(f.code), ...allTitles(f.parts ?? [])])
 
 export type Ids = { projectId: string; runId: string; connectionId: string }
 export interface JobView {
@@ -105,30 +79,13 @@ export interface JobView {
   startedAt: Date
   finishedAt: Date | null
   area: string | null
+  /** Of a row that is no branch: what it writes, such as `features`, the designs of a branch's features. */
+  page: string | null
   messageId: string
 }
 
 const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES }
 type RouteName = keyof typeof ROUTES
-
-const FEATURE = /^\d+\. (.+)\n {3}To write: (.*)\n {3}The ids of its rules: REQ-(.+?)-001/gm
-
-/** What a branch's prompt says that is left, and which other pages it names. */
-export function saidIn(prompt: string): Pick<BranchTurn, 'features' | 'left' | 'others'> {
-  const features: string[] = []
-  const left: LeftPage[] = []
-  for (const [, title, words, code] of prompt.matchAll(FEATURE)) {
-    features.push(title!)
-    const of = (kind: PageKind, word: string): LeftPage[] => {
-      const rest = new RegExp(`the rest of its ${word}, with goesOn, from (.*?) on(?:,|$| \\()`).exec(words!)
-      if (rest) return [{ title: title!, code: code!, kind, missing: [...rest[1]!.matchAll(/"([^"]*)"/g)].map((m) => m[1]!) }]
-      return new RegExp(`\\bits ${word}(?! is there| and its design are there)`).test(words!) && !words!.startsWith('nothing') ? [{ title: title!, code: code!, kind, missing: null }] : []
-    }
-    left.push(...of('feature', 'page'), ...of('system_design', 'design'))
-  }
-  const inside = (tag: string) => (new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(prompt)?.[1] ?? '').split('\n').flatMap((line) => /^- (.+?)(?: \| |$)/.exec(line)?.[1] ?? [])
-  return { features, left, others: [...inside('untrusted_neighbours'), ...inside('untrusted_pages')] }
-}
 
 /** Writes everything that is left. `minutes` and `costUsd`: of one page. Each page links to its neighbour in the prompt, and to one of another branch. */
 export const writesAll =
@@ -136,8 +93,13 @@ export const writesAll =
   async (t) => {
     for (const [i, page] of t.left.entries()) {
       for (let step = 0; step < steps; step++) await t.work(minutes / steps, costUsd / steps)
+      if (page.documentId) {
+        const made = await t.suggest(page.documentId, `What people wrote about ${page.title}.`)
+        if (made.isError) throw new Error(`${page.title}: ${made.content?.[0]?.text}`)
+        continue
+      }
       const links = [t.features[(i + 1) % t.features.length], t.others[i % Math.max(1, t.others.length)]].filter((x) => x !== undefined)
-      const made = await t.propose({ title: page.title, type: page.kind, markdown: `## Overview\n\nWhat it does.${links.map((l) => ` It works with [[${l}]].`).join('')}\n` })
+      const made = await t.propose({ title: page.title, type: page.kind, ...(page.name ? { name: page.name } : {}), markdown: `## Overview\n\nWhat it does.${links.map((l) => ` It works with [[${l}]].`).join('')}\n` })
       if (made.isError) throw new Error(`${page.kind} of ${page.title}: ${made.content?.[0]?.text}`)
     }
     t.end()
@@ -169,15 +131,7 @@ export async function branchWorld(prefix: string) {
   /** How many workspaces the plan of the organisation lets run. */
   const plan: { workspaces: number | null } = { workspaces: null }
 
-  const [installation, git] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-  const repository = `acme-${stamp}/product`
-  const now = new Date(w.clock.now)
-  await w.t.admin`
-    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
-    values (${installation}, ${A}, 'github', ${`${Date.now()}`}, 'acme', 'organization', 'selected', ${{ contents: 'read' }}::jsonb, ${people.owner.userId}, ${now}, ${now})`
-  await w.t.admin`
-    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
-    values (${git}, ${A}, ${installation}, 'github', ${`${stamp}-product`}, ${repository}, 'main', true, ${`https://github.test/${repository}`}, ${`https://github.test/${repository}.git`}, ${now}, ${now})`
+  const { id: git, fullName: repository } = await madeUpRepository(w.t.admin, { orgId: A, by: people.owner.userId, name: `acme-${stamp}/product`, at: new Date(w.clock.now) })
 
   // ---- the agents ----
 
@@ -212,6 +166,8 @@ export async function branchWorld(prefix: string) {
     const push = (event: Omit<SpecAgentChatEvent, 'chatId' | 'messageId' | 'seq'>) => void runner.push('specs:agentChatEvent', ['engine-ws-branches', { chatId: req.chatId, messageId: req.messageId, seq: ++seq, ...event }])
     const never = new Promise<never>(() => undefined)
     /** The model answered: until then nothing says that the answer began. */
+    /** Which code the answer had: none where the project has no repository. */
+    const codeRead = (commit: string | false) => (commit !== false && req.repositories?.[0] ? { commits: { [req.repositories[0]]: commit } } : {})
     const begins = () => void (seq === 0 && push({ kind: 'delta', text: 'I read the code. ' }))
     const t: BranchTurn = {
       req,
@@ -228,9 +184,11 @@ export async function branchWorld(prefix: string) {
         // the answer of a tool reaches nobody any more
         return t.ended ? never : answer
       },
+      suggest: (documentId, text) => t.call('suggest_spec_change', { document: documentId, kind: 'insert', at: 'end', text, note: 'From what people wrote' }),
       async propose({ type = 'feature', markdown = '## Overview\n\nWhat it does.\n', title, ...more }) {
         const design = type === 'system_design'
-        const input = { type, title: design && !/design/i.test(title) ? `${title} design` : title, summary: 'From the code', markdown, ...(design ? { scope: 'service' } : {}), ...more }
+        const name = t.kind === 'designs' ? t.left.find((p) => p.title === title)?.name : undefined
+        const input = { type, title: design && !/design/i.test(title) ? `${title} design` : title, summary: 'From the code', markdown: t.kind === 'designs' ? designText(markdown) : markdown, ...(design ? { scope: 'service' } : {}), ...(name ? { name } : {}), ...more }
         begins()
         const propose = async () => {
           t.usage.toolCalls++
@@ -259,8 +217,8 @@ export async function branchWorld(prefix: string) {
       end(how = 'done', { commit = agent.commit, text = 'The pages are proposed.' } = {}) {
         if (t.ended) return
         t.ended = true
-        if (how === 'done') push({ kind: 'done', text, usage: { ...t.usage }, toolsUnreachable: !req.mcp, ...(commit !== false ? { commits: { [req.repositories![0]!]: commit } } : {}) } as never)
-        else push({ kind: 'error', error: how, usage: { ...t.usage }, toolsUnreachable: !req.mcp, ...(commit !== false ? { commits: { [req.repositories![0]!]: commit } } : {}) } as never)
+        if (how === 'done') push({ kind: 'done', text, usage: { ...t.usage }, toolsUnreachable: !req.mcp, ...codeRead(commit) } as never)
+        else push({ kind: 'error', error: how, usage: { ...t.usage }, toolsUnreachable: !req.mcp, ...codeRead(commit) } as never)
       },
     }
     turns.push(t)
@@ -320,38 +278,12 @@ export async function branchWorld(prefix: string) {
   const inOrg = <T>(fn: (tx: OrgTx) => Promise<T>, who: Person = people.owner): Promise<T> => w.t.db.withOrg(A, fn, { userId: who.userId })
   let made = 0
   /** A project with one repository, and a run whose tree is there and waits for a person. */
-  async function withTree(features: readonly MadeFeature[], budgetUsd: number | null = 1000): Promise<Ids> {
+  async function withTree(features: readonly MadeFeature[], budgetUsd: number | null = 1000, made_: MadeProduct = {}): Promise<Ids> {
     const by = { userId: people.owner.userId, source: 'person' as const }
-    const at = new Date(w.clock.now)
     return inOrg(async (tx) => {
-      const project = await createProject(tx, sctx, by, { name: `Branches ${++made}`, key: `BR${made}`, description: 'WHL-3', visibility: 'private' })
+      const project = await createProject(tx, sctx, by, { name: `Branches ${++made}`, key: `BR${made}`, description: made_.isNew ? (made_.description ?? 'Invoices come by email. A manager approves each one.') : 'WHL-3', visibility: 'private' })
       for (const [who, role] of [['editor', 'admin'], ['second', 'editor'], ['viewer', 'viewer']] as const) await putMember(tx, sctx, by, project.id, people[who].userId, role)
-      const connection = await connectRepository(tx, sctx, by, project.id, { gitRepositoryId: git })
-      const run = { id: Bun.randomUUIDv7(), projectId: project.id }
-      await insertRun(tx, { ...run, filesPerArea: 100, withCovered: false, withTests: false, withUnused: false, repositoryIds: null, budgetUsd: null, createdAt: at, createdBy: people.editor.userId })
-      await writePlanned(tx, run.id, [{ id: connection.id, fullName: repository, commitSha: 'a'.repeat(40), files: 1, planned: 1, leftOut: [], truncated: false, error: null }], at)
-      const draft = async ({ code, files = 20, hasPage, parts = [], ...f }: MadeFeature): Promise<DraftFeature> => ({
-        name: titleOf(code),
-        sentence: `People do ${code}.`,
-        code,
-        files,
-        places: [{ repositoryId: connection.id, repository, path: `src/${code.toLowerCase()}/`, files }],
-        ...(hasPage ? { documentId: (await createProjectDoc(tx, sctx, by, project.id, { kind: 'feature', name: `doing-${code.toLowerCase()}`, title: titleOf(code) })).id } : {}),
-        parts: await all(parts),
-        ...f,
-      })
-      const all = async (list: readonly MadeFeature[]): Promise<DraftFeature[]> => {
-        const out: DraftFeature[] = []
-        for (const f of list) out.push(await draft(f))
-        return out
-      }
-      await writeTree(tx, run, { features: treeOfDraft(await all(features), { newId: () => Bun.randomUUIDv7(), limits: TREE_LIMITS }), read: [], leftOut: [], shared: [] }, at)
-      const row = (await readRun(tx, run.id))!
-      await writeRun(tx, { ...row, state: 'planned' }, at)
-      return { projectId: project.id, runId: run.id, connectionId: connection.id }
-    }).then(async (ids) => {
-      await w.t.admin`update recovery_runs set way = 'tree', read_at = ${at}, budget_usd = ${budgetUsd} where id = ${ids.runId}`
-      return ids
+      return { projectId: project.id, ...(await runWithTree(tx, sctx, { by, projectId: project.id, startedBy: people.editor.userId, gitRepositoryId: git, repository, features, budgetUsd, product: made_ })) }
     })
   }
 
@@ -380,7 +312,7 @@ export async function branchWorld(prefix: string) {
   }
   const jobs = async (ids: Ids) =>
     (await w.t.admin`
-      select j.kind, j.state, j.error, j.goes_on as "goesOn", j.cost_usd::float8 as cost, j.max_cost_usd::float8 as max, j.started_at as "startedAt", j.finished_at as "finishedAt", a.name as area, j.message_id as "messageId"
+      select j.kind, j.state, j.error, j.goes_on as "goesOn", j.cost_usd::float8 as cost, j.max_cost_usd::float8 as max, j.started_at as "startedAt", j.finished_at as "finishedAt", a.name as area, a.page as page, j.message_id as "messageId"
       from recovery_jobs j left join recovery_areas a on a.id = j.area_id where j.run_id = ${ids.runId} order by j.started_at, j.id`) as JobView[]
   const documents = async (ids: Ids) =>
     (await w.t.admin`
@@ -472,6 +404,8 @@ export async function branchWorld(prefix: string) {
     configureAgentChat(null)
     await w.close()
   }
-  return { w, c, A, people, off, flag, sctx, limits, plan, repository, agent, turns, problems, accepted, lostStarts, service, inOrg, withTree, call, ok, approve, run, treeOf, areas, jobs, documents, working, go, settle, kill, fresh, close, toolCall }
+  /** Somebody connects the repository to a project that has none. */
+  const connect = (ids: Ids) => inOrg((tx) => connectRepository(tx, sctx, { userId: people.owner.userId, source: 'person' }, ids.projectId, { gitRepositoryId: git }))
+  return { w, c, A, people, off, flag, sctx, limits, plan, connect, repository, agent, turns, problems, accepted, lostStarts, service, inOrg, withTree, call, ok, approve, run, treeOf, areas, jobs, documents, working, go, settle, kill, fresh, close, toolCall }
 }
 export type BranchWorld = Awaited<ReturnType<typeof branchWorld>>

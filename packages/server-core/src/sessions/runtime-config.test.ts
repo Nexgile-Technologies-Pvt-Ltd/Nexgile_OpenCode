@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import type { LlmConnection } from '@nexgile/shared/config'
 import type { FileAttachment } from '@nexgile/shared/protocol'
-import { buildBackendRuntimeSignature, filterAttachmentsForModelInput } from './runtime-config'
+import { setAgentKeyBroker, type AgentKeyBroker } from '@nexgile/shared/agent/key-broker'
+import { buildBackendRuntimeSignature, buildRestartRequiredSignature, filterAttachmentsForModelInput } from './runtime-config'
 
 const baseCompat: LlmConnection = {
   slug: 'local',
@@ -109,5 +110,24 @@ describe('filterAttachmentsForModelInput', () => {
 
     expect(result.omittedImages).toEqual([imageAttachment])
     expect(result.attachments).toBeUndefined()
+  })
+})
+
+describe('buildRestartRequiredSignature', () => {
+  it('a chat with an endpoint without a key starts its agent again when budgets in money begin or end (CTL-1); one with a key does not', () => {
+    const of = (connection: LlmConnection) => buildRestartRequiredSignature({ connection, provider: 'pi', resolvedModel: 'gemma' })
+    const withKey: LlmConnection = { ...baseCompat, authType: 'api_key' }
+    const [free, paid] = [of(baseCompat), of(withKey)]
+    let isCounted = false
+    setAgentKeyBroker({ grant: async () => null, keyless: () => isCounted } as AgentKeyBroker)
+    try {
+      expect([of(baseCompat), of(withKey)]).toEqual([free, paid])
+      isCounted = true
+      expect(of(baseCompat)).not.toBe(free)
+      expect(of(withKey)).toBe(paid)
+    } finally {
+      setAgentKeyBroker(null)
+    }
+    expect(of(baseCompat)).toBe(free)
   })
 })

@@ -9,7 +9,7 @@ import { evenGroups, withRulesBelow } from '../with-text.ts'
 import { isNextPiece, pieceNote, sourcesOfPieces, withNextPiece } from '../page-pieces.ts'
 import { textOfParts } from '../go-on.ts'
 import { afterPart, capOfPart, firstPart, goesOverParts, isAtWork, needsUsd, partMsOf, progressOf, workJson, workOf, WORK_WAITS_MS, type PartEnd, type Seen, type StoredWork } from '../work.ts'
-import { capsOfWork, isWritingTool, WORKFLOW_SKILL_SOURCES } from '../workflow-caps.ts'
+import { capsOfWork, isWritingTool, turnCapsOf, withStrongTime, WORKFLOW_SKILL_SOURCES, workflowCapsOf } from '../workflow-caps.ts'
 import { pagesJson, pagesOf, titlesLeft, withPiece, type StoredPage } from '../written-pages.ts'
 
 const NOW = Date.parse('2026-12-30T12:00:00.000Z')
@@ -52,6 +52,15 @@ describe('which caps', () => {
     expect(partMsOf({ ...CONFIG, chatRequestTimeoutMs: 300_000 })).toBe(300_000)
     expect(partMsOf({ ...CONFIG, chatWorkflowTimeoutMs: 60_000, chatRequestTimeoutMs: 60_000 })).toBe(180_000)
     expect(firstPart({ ...CONFIG, chatRequestTimeoutMs: 60_000 }, 'writing', { nowMs: NOW, maxCostUsd: 1, partUsd: 1 }).until).toBe('2026-12-30T12:03:00.000Z')
+  })
+
+  test('a question to the strong model: twice the time for the same money, never longer than longer work, which keeps its own time', () => {
+    expect(withStrongTime(CONFIG, turnCapsOf(CONFIG))).toEqual({ maxCostUsd: 0.5, timeoutMs: 360_000, workflow: null, isSlow: true })
+    const tight = { ...CONFIG, chatWorkflowTimeoutMs: 200_000 }
+    expect(withStrongTime(tight, turnCapsOf(tight)).timeoutMs).toBe(200_000)
+    const smaller = { ...CONFIG, chatWorkflowTimeoutMs: 60_000 }
+    expect(withStrongTime(smaller, turnCapsOf(smaller))).toEqual(turnCapsOf(smaller))
+    expect(withStrongTime(CONFIG, workflowCapsOf(CONFIG, 'review'))).toEqual(workflowCapsOf(CONFIG, 'review'))
   })
 
   test('every run that writes goes on; one that only has helpers read does not. The tools that write are known with and without their server', () => {
@@ -120,9 +129,16 @@ describe('what follows a part', () => {
     expect(afterPart(work({ part: 1 }), end({ status: 'failed', errorCode: 'lost' }), seen({ writes: 0, done: 0, titles: 0, began: false }))).toMatchObject({ goes: 'now', failures: 1 })
   })
 
+  test('#2417: calls that failed again and again end it, unless the part had come further before that; then once more from a new beginning', () => {
+    const mistakes = (w: Partial<StoredWork>, s: Partial<Seen>) => afterPart(work(w), end({ status: 'failed', errorCode: 'mistakes' }), seen(s))
+    expect(mistakes({ part: 1, seen: { writes: 0, done: 0 } }, { writes: 0, done: 0, titles: 0 })).toMatchObject({ ends: 'mistakes' })
+    expect(mistakes({}, { writes: 2, done: 0, titlesLeft: 2 })).toMatchObject({ ends: 'mistakes' })
+    expect(mistakes({ quiet: 1 }, { writes: 3, done: 0, titlesLeft: 2 })).toEqual({ goes: 'now', quiet: 0, failures: 0 })
+  })
+
   test('what no other part can mend ends the work', () => {
     const why = (errorCode: NonNullable<PartEnd['errorCode']>) => next({}, { status: 'failed', errorCode }, { titlesLeft: 5 })
-    expect([why('limit_reached'), why('plan_limit'), why('runner_time_limit'), why('feature_disabled'), why('code_unavailable')]).toEqual([{ ends: 'day' }, { ends: 'plan' }, { ends: 'plan' }, { ends: 'stopped' }, { ends: 'failed' }])
+    expect([why('limit_reached'), why('plan_limit'), why('budget_ended'), why('runner_time_limit'), why('feature_disabled'), why('code_unavailable')]).toEqual([{ ends: 'day' }, { ends: 'plan' }, { ends: 'budget' }, { ends: 'plan' }, { ends: 'stopped' }, { ends: 'failed' }])
     expect(next({}, { status: 'canceled' }, { titlesLeft: 5 })).toEqual({ ends: 'stopped' })
   })
 })
@@ -180,6 +196,32 @@ describe('the titles of a page', () => {
     expect(far(pages)).toEqual([{ written: 2, planned: 2, left: ['Open questions'] }])
     pages = withPiece(pages, card({ text: `${whole(text('One', 'The second'))}\n\n## Rules\n\nDays are working days.\n\n## Not part of this\n\n- Paying.\n\n## Open questions\n\n- Who decides?\n` }))
     expect(far(pages)).toEqual([{ written: 2, planned: 2, left: [] }])
+  })
+
+  test('a plan with the marks of the page, and a section that its agent has nothing for: nobody asks for them again', () => {
+    const page = (rules: string, more = '') => `# Paying\n\n## Overview\n\nPay it.\n\n## Requirements\n\n### REQ-PAY-001: Pay an invoice\n\nAs a clerk, I want to pay.\n${more}\n${rules}## Not part of this\n\n- Reminders.\n`
+    const outline = ['# Paying', '## Overview', '## Requirements', '### REQ-PAY-001: Pay an invoice', '## Rules', '## Not part of this']
+    const put = (pages: StoredPage[], more: Partial<Parameters<typeof withPiece>[1]>) => withPiece(pages, card({ title: 'Paying', kind: 'feature', outline, ...more }))
+    const far = (pages: StoredPage[]) => pagesJson(pages, []).map(({ written, planned, left }) => ({ written, planned, left }))
+    const none = page('## Rules\n\n_None._\n\n')
+    // the card leaves the empty heading out: what was handed in says that nothing is missing
+    let pages = put([], { text: page(''), given: none })
+    expect(far(pages)).toEqual([{ written: 1, planned: 1, left: [] }])
+    // and stays so with the next piece, which says its plan again
+    pages = put(pages, { text: page('', '\n### REQ-PAY-002: Stop a payment\n\nAs a clerk, I want to stop it.\n'), given: '### REQ-PAY-002: Stop a payment\n\nAs a clerk, I want to stop it.' })
+    expect(far(pages)).toEqual([{ written: 2, planned: 2, left: [] }])
+    expect(pages[0]!.nothing).toEqual(['## Rules'])
+    // until there is a rule
+    expect(put(pages, { text: page('## Rules\n\nDays are working days.\n\n') })[0]!.nothing).toBeUndefined()
+
+    // a heading that the template put there, or that comes with the next piece, is still to be written
+    expect(far(put([], { text: none, given: page('') }))).toEqual([{ written: 1, planned: 1, left: ['## Rules'] }])
+    const two = [...outline, '### REQ-PAY-002: Stop a payment']
+    expect(far(put([], { text: page(''), given: none, outline: two }))).toEqual([{ written: 1, planned: 2, left: ['## Rules', '### REQ-PAY-002: Stop a payment'] }])
+    // the name of the page is no title that its text has to say
+    expect(far(put([], { text: page('').replace('# Paying\n\n', ''), given: none }))).toEqual([{ written: 1, planned: 1, left: [] }])
+    // what a page has to have is missing also when it was handed in empty
+    expect(titlesLeft(put([], { text: none.replace('- Reminders.', '_Nothing._') })[0]!)).toEqual(['## Rules', '## Not part of this'])
   })
 
   test('a small change to a page that exists is no page; a new requirement in it is one', () => {

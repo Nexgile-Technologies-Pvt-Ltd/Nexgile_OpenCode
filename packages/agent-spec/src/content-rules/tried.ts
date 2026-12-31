@@ -6,6 +6,8 @@
  */
 import { z } from 'zod'
 import { FIT_BY, FIT_RULES, TOPIC_FITS } from './fit.ts'
+import { RuleMeasuresSchema } from './judged/measured.ts'
+import { FollowSchema, SeveritySchema } from './severity-schema.ts'
 import { TriedSentencesSchema } from './tried-sentences.ts'
 import { CONTENT_PLACES, CONTENT_RULES } from './words.ts'
 
@@ -27,22 +29,24 @@ const Name = z.string().max(300)
 const Words = z.string().max(L.words + 1)
 const Places = z.array(z.enum(CONTENT_PLACES)).min(1).max(CONTENT_PLACES.length)
 const Count = z.int().min(1)
+/** What the rules of the area say of a find of this kind, where they say how bad it is (GRD-4). */
+const howBad = { severity: SeveritySchema.optional(), follows: FollowSchema.optional() }
 
 export const TriedFindSchema = z.discriminatedUnion('what', [
   /** `rule`: the name of a rule that somebody has written; then `kind` is `own`. `server`: a server of the company wants it hidden. */
-  z.object({ what: z.literal('value'), kind: Word, rule: Name.nullable(), server: z.literal(true).optional(), words: Words, places: Places, then: z.enum(CONTENT_RULES), count: Count }),
+  z.object({ what: z.literal('value'), kind: Word, rule: Name.nullable(), server: z.literal(true).optional(), words: Words, places: Places, then: z.enum(CONTENT_RULES), count: Count, ...howBad }),
   /** Something that looks like an order to the agent. `words`: null, when nobody can see them. */
-  z.object({ what: z.literal('mark'), mark: Word, words: Words.nullable(), places: Places, then: z.enum(['note', 'approval']), count: Count }),
+  z.object({ what: z.literal('mark'), mark: Word, words: Words.nullable(), places: Places, then: z.enum(['note', 'approval']), count: Count, ...howBad }),
   z.object({ what: z.literal('harm'), harm: Word, level: Word, words: Words.nullable(), places: Places, then: z.enum(['note', 'ask', 'refuse']), count: Count }),
   /** A subject that a model found. */
-  z.object({ what: z.literal('topic'), name: Name, places: Places, then: z.enum(['note', 'approval', 'refuse']) }),
+  z.object({ what: z.literal('topic'), name: Name, places: Places, then: z.enum(['note', 'approval', 'refuse']), ...howBad }),
   /** What a server of the company said. `isAway`: it did not answer, and this is what follows then. */
   z.object({ what: z.literal('server'), name: Name, says: z.enum(['note', 'ask', 'refuse', 'wait']), reason: z.string().max(2_000).nullable(), isAway: z.boolean(), places: Places }),
 ])
 export type TriedFind = z.infer<typeof TriedFindSchema>
 
-/** What nobody could look at here. `rule`: this program is too old to know it. `name`: the rule, the subject or the server. */
-export const TRIED_GAPS = ['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule'] as const
+/** What nobody could look at here. `rule`: this program is too old to know it. `judged`: the rules in words, which only the model of an area can judge. `name`: the rule, the subject or the server. */
+export const TRIED_GAPS = ['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule', 'judged'] as const
 export const TriedGapSchema = z.object({ gap: z.enum(TRIED_GAPS), name: Name.optional(), why: Word.optional() })
 export type TriedGap = z.infer<typeof TriedGapSchema>
 
@@ -77,8 +81,25 @@ export const TriedFitSchema = z.object({
 })
 export type TriedFit = z.infer<typeof TriedFitSchema>
 
+/** What a model has judged by the rules in words (GRD-4, docs/agents/checks-by-a-model.md). */
+export const TriedJudgedSchema = z.object({
+  /** The worst first. `question`: of a ready one. Null: somebody has written the rule. `words`: those that weigh in the sentence, as they stand in it. `why`: in the words of the model. */
+  rules: z.array(z.object({
+    name: Name, question: Name.nullable(), sets: z.array(Word).max(50), severity: SeveritySchema, then: FollowSchema, sentence: z.string().max(2_000), words: z.string().max(2_000).nullable(), why: z.string().max(2_000).nullable(), places: Places,
+  })).max(L.finds),
+  /** For how many rules it was asked. */
+  asked: z.int().min(0),
+  /** Why it did not judge all of the text, and what follows from that. Null: it did. */
+  without: z.object({ why: Word, then: z.enum(['go_on', 'ask', 'wait', 'refuse']) }).nullable(),
+  calls: z.int().min(0),
+  costUsd: z.string().max(40).regex(/^\d+(?:\.\d+)?$/),
+  tookMs: z.number().min(0),
+})
+export type TriedJudged = z.infer<typeof TriedJudgedSchema>
+
 /** A sign in the text: `person 1`, `account 2`. The second spelling of a person is `1.2`. */
-const Sign = z.object({ kind: Word, number: z.string().max(20).regex(/^\d+(?:\.\d+)?$/) })
+/** `shown`: what a model may know of a hidden date: another day, or only its year (GRD-7). */
+const Sign = z.object({ kind: Word, number: z.string().max(20).regex(/^\d+(?:\.\d+)?$/), shown: z.string().max(60).optional() })
 export const TriedTextSchema = z.object({
   /** What becomes of the text. `wait`: a server of the company is away, and nothing goes on without it. */
   verdict: z.enum(['pass', 'ask', 'refuse', 'wait']),
@@ -95,5 +116,9 @@ export const TriedTextSchema = z.object({
   sentences: TriedSentencesSchema.optional(),
   /** Only for a text that comes in, and with a rule about topics or sense. A Runtime of before does not say it. */
   fit: TriedFitSchema.optional(),
+  /** Only where a rule in words holds for the text. A Runtime of before does not say it. */
+  judged: TriedJudgedSchema.optional(),
+  /** Only when somebody asked how often the model is right, and then nothing else here says anything. A Runtime of before does not say it. */
+  measured: RuleMeasuresSchema.optional(),
 })
 export type TriedText = z.infer<typeof TriedTextSchema>

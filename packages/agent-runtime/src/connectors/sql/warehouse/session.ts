@@ -6,7 +6,7 @@
  */
 import { type Asked, ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { WAKE_WITHIN_MS, type ReadUse } from '../../../contracts/index.ts'
-import type { AccountReport, Column, Question, RawAnswer, ReadLabel, ReadRequest, Session } from '../driver.ts'
+import type { AccountReport, Column, Question, RawAnswer, ReadLabel, ReadRequest, Session, TablePath } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type TableColumn } from '../plain.ts'
 import { checkWords, type Words } from '../words.ts'
@@ -63,6 +63,9 @@ export interface Warehouse {
   tableAt(name: readonly string[], signal: AbortSignal, isFresh: boolean): Promise<TableAt>
   account(signal: AbortSignal, isThorough?: boolean): Promise<AccountReport>
   tryToWrite(table: string, signal: AbortSignal): Promise<boolean>
+  change(statement: string, signal: AbortSignal): Promise<void>
+  /** `Session.estimate`. */
+  estimate?(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null>
   /** The columns of an answer, from a service that says them without running the question. */
   columnsOf?(made: Made, signal: AbortSignal): Promise<Column[]>
   service?: Service
@@ -123,9 +126,9 @@ export class WarehouseSession implements Session {
         }
       })
     }
-    checkWords(question.parts, words)
+    if (!question.isRead) checkWords(question.parts, words)
     const { columns, rows, more, used } = await this.warehouse.ask(queryText(dialect, question), sending, signal)
-    checkNames(columns.map(({ name }) => name))
+    if (!question.isRead) checkNames(columns.map(({ name }) => name))
     return { columns, rows, more, used, behindSeconds: null }
   }
 
@@ -139,6 +142,18 @@ export class WarehouseSession implements Session {
       return rows.map((row) => Object.fromEntries(row.map((cell, index) => [columns[index]!.name, cell])))
     } catch (error) {
       return forReaders(error)
+    }
+  }
+
+  async estimate(question: Extract<Question, { kind: 'query' }>, _tables: readonly TablePath[], signal: AbortSignal): Promise<number | null> {
+    const { dialect, words } = this.warehouse
+    if (!question.isRead) checkWords(question.parts, words)
+    try {
+      return (await this.warehouse.estimate?.(queryText(dialect, question), this.nobody, signal)) ?? null
+    } catch (error) {
+      if (error instanceof SqlFailure && error.code === 'no_login') this.usable = false
+      // nothing was read for it
+      throw beforeAsking(error)
     }
   }
 
@@ -156,6 +171,10 @@ export class WarehouseSession implements Session {
 
   tryToWrite(table: string, signal: AbortSignal): Promise<boolean> {
     return this.warehouse.tryToWrite(table, signal)
+  }
+
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.warehouse.change(statement, signal)
   }
 
   /** The columns of a table are kept for a while. When the table has changed since, they are asked for once more. */

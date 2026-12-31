@@ -46,6 +46,9 @@ export function cut(text: string | null | undefined, max: number): string | null
 
 /** A text of several lines without a secret in it. */
 export const withoutSecrets = (text: string): string => maskSecretLines(text.split('\n')).join('\n')
+/** The same for each text in a value, such as the answer of an agent. */
+export const noSecretsIn = <T>(value: T): T =>
+  (typeof value === 'string' ? withoutSecrets(value) : Array.isArray(value) ? value.map(noSecretsIn) : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, noSecretsIn(one)])) : value) as T
 const words = (text: string | null | undefined, max: number) => (text ? cut(withoutSecrets(text), max) : null)
 const oneLine = (text: string | null | undefined, max: number) => (text ? cut(withoutSecrets(text.replace(/\s+/g, ' ')), max) : null)
 
@@ -78,6 +81,12 @@ function shownCode(code: CodeWindow, startLine: number, endLine: number): CodeWi
   return { startLine: first, lines: lines.map((text) => (text.length > L.codeLineChars ? `${[...text].slice(0, L.codeLineChars - 1).join('')}…` : text)) }
 }
 
+/** The name that a source has for its finding. One that holds a secret is kept as its hash: cut down, two of them could look alike. */
+function keyOf(key: string | null | undefined): string | null {
+  const kept = cut(key, 500)
+  return kept === null || withoutSecrets(kept) === kept ? kept : `sha256:${new Bun.CryptoHasher('sha256').update(kept).digest('hex')}`
+}
+
 export function cleanFinding(incoming: IncomingFinding, source: string): CleanFinding {
   // a scanner may quote bytes of a file that PostgreSQL refuses
   const found = cleanValue(incoming) as IncomingFinding
@@ -87,9 +96,9 @@ export function cleanFinding(incoming: IncomingFinding, source: string): CleanFi
   const dependency = found.dependency
     ? {
         ecosystem: (cut(found.dependency.ecosystem, 60) ?? 'unknown').toLowerCase(),
-        name: cut(found.dependency.name, 300) ?? '?',
-        version: cut(found.dependency.version, 200) ?? '?',
-        fixedIn: cut(found.dependency.fixedIn, 200),
+        name: oneLine(found.dependency.name, 300) ?? '?',
+        version: oneLine(found.dependency.version, 200) ?? '?',
+        fixedIn: oneLine(found.dependency.fixedIn, 200),
       }
     : null
   const area = found.area ?? 'security'
@@ -98,14 +107,14 @@ export function cleanFinding(incoming: IncomingFinding, source: string): CleanFi
   const endLine = startLine === null ? null : Math.max(startLine, last ?? startLine)
   const code = found.code && found.code.lines.length > 0 && line(found.code.startLine) !== null ? found.code : null
   return {
-    area, kind, cwe, rule, key: cut(found.key, 500), severity: found.severity, confidence: found.confidence ?? 'likely', title,
+    area, kind, cwe, rule, key: keyOf(found.key), severity: found.severity, confidence: found.confidence ?? 'likely', title,
     description: words(found.description, L.text),
     steps: (found.steps ?? []).map((step) => oneLine(step, L.step)).filter((step) => step !== null).slice(0, L.steps),
     proposal: words(found.proposal, L.text),
     path: cleanPath(found.path), startLine, endLine,
     code: code && startLine !== null ? shownCode(code, startLine, endLine!) : null,
     print: code && startLine !== null ? codePrint(code, startLine, endLine!) : null,
-    dependency, advisories: [...new Set((found.advisories ?? []).map((id) => cut(id, 60)).filter((id) => id !== null))].slice(0, 20),
+    dependency, advisories: [...new Set((found.advisories ?? []).map((id) => oneLine(id, 60)).filter((id) => id !== null))].slice(0, 20),
     url: webAddress(found.url),
     groupKey: dependency ? `package:${dependency.ecosystem}:${dependency.name}` : kind === 'other' ? `rule:${source}:${rule ?? title}` : `${area}:${kind}`,
   }

@@ -7,12 +7,12 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ArrowUpToLine, Bot, CodeXml, FileText, NotebookText, SquareCheckBig, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, RECOVERY_REPORT_COSTS, RECOVERY_REPORT_LIMITS, type RecoveryReport, type RecoveryReportCost, type RecoveryReportLine } from '@nexgile/platform-client'
-import { decidedWords, sideWords } from '@nexgile/spec-model/run-report-words'
+import { decidedWords, isOnlyPlaces, sideWords } from '@nexgile/spec-model/run-report-words'
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { SideSheet } from '../components/SideSheet'
+import { SheetLink, SideSheet } from '../components/SideSheet'
 import { passTo, type SheetRef } from '../components/sheet-address'
 import { SPECS_AREA, SPECS_FIELD, SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
@@ -21,8 +21,8 @@ import { openPointPath } from '../paths'
 import { useProjectMembers } from '../project-people'
 import type { RecoveryProblem } from './model'
 import { usePersonName } from './parts'
-import { answersOf, elsewhereHref, linesOf, moved, nextOpen, pageHref, pageId, pageOfLine, reportProblem, sideHref, type Answer, type RunReportStore } from './run-report'
-import { ChangeState, ELSEWHERE, LineChip, lineSheet, useCostWords, type LinePlace } from './RunReportLines'
+import { answersOf, elsewhereHref, isDecidedHere, lineOf, linesOf, moved, nextOpen, othersOf, pageHref, pageId, pageOfLine, reportProblem, sideHref, type Answer, type RunReportStore } from './run-report'
+import { ChangeState, ELSEWHERE, LineChip, lineSheet, useCostWords, useStateWords, type LinePlace } from './RunReportLines'
 
 const L = RECOVERY_REPORT_LIMITS
 const K = 'specs.recovery.report'
@@ -54,6 +54,14 @@ function Section({ title, children, ...data }: { title: string; children: ReactN
   )
 }
 
+/** What says something, as a link where it opens: beside the page, or on its own host. */
+function SideName({ name, href }: { name: string; href: ReturnType<typeof sideHref> }) {
+  const words = <bdi>{name}</bdi>
+  const link = `min-w-0 wrap-anywhere ${SPECS_LINK}`
+  if (!href) return <span className="min-w-0 wrap-anywhere">{words}</span>
+  return href.isOutside ? <a href={href.href} target="_blank" rel="noopener noreferrer nofollow" className={link} data-report-source="">{words}</a> : <ShellLink href={href.href} className={link} data-report-source="">{words}</ShellLink>
+}
+
 export function LineSheet(props: LineSheetProps) {
   const { sheet, line, report } = props
   if (!line) return <SideSheet sheet={sheet} title="" is="missing" />
@@ -74,8 +82,11 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
   const may = (what: RecoveryReport['allowed'][number]) => report.allowed.includes(what)
   const { page, now, about } = line
   const link = pageHref(line, place, report.runId)
-  const isHere = line.does === 'decide'
   const why = costWords(line)
+  const main = line.sameAs === null ? null : lineOf(report, line.sameAs)
+  const others = othersOf(report.lines, line)
+  // the sentence of a page that waits gets an answer of its own, also where another line asks the same
+  const canDecide = isDecidedHere(line) && (main === null || line.does === 'waiting')
   return (
     <div className="flex min-w-0 flex-col gap-6 p-5 text-label-sm" data-report-sheet={line.id}>
       <header className="flex min-w-0 flex-col gap-1.5">
@@ -83,7 +94,7 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
         {page && (
           <p className="text-foreground/70 wrap-anywhere" data-report-page="">
             {link === null ? t(`${K}.pageGone`, { page: page.title }) : <ShellLink href={link} className={SPECS_LINK}>{t(`${K}.onPage`, { page: page.title })}</ShellLink>}
-            {!page.isGone && page.documentId === null && ` ${t(`${K}.pageWaits`)}`}
+            {!page.isGone && page.documentId === null && `. ${t(line.does === 'waiting' && line.state !== 'decided' && may('decide') ? `${K}.pageTakes` : `${K}.pageWaits`)}`}
           </p>
         )}
         {!page && about && <p className="text-foreground/70 wrap-anywhere">{t(`${K}.foundIn`, { part: about })}</p>}
@@ -92,15 +103,21 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
         <Section title={t(`${K}.sides`)}>
           <ul role="list" className="grid min-w-0 gap-2 sm:grid-cols-2">
             {line.sides.map((side, i) => {
-              const [Icon, href] = [SIDE_ICONS[side.who], sideHref(side, place)]
+              const [Icon, href] = [isOnlyPlaces(side) ? SIDE_ICONS.file : SIDE_ICONS[side.who], sideHref(side, place)]
               const name = sideWords(side, { t: (key, values) => t(key, values) })
               return (
                 <li key={i} className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-sunken p-3" data-report-side={side.who}>
                   <p className="flex min-w-0 items-start gap-1.5 font-medium">
                     <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />
-                    {!href ? <bdi className="min-w-0 wrap-anywhere">{name}</bdi> : href.isOutside ? <a href={href.href} target="_blank" rel="noopener noreferrer nofollow" className={`min-w-0 wrap-anywhere ${SPECS_LINK}`} data-report-source=""><bdi>{name}</bdi></a> : <ShellLink href={href.href} className={`min-w-0 wrap-anywhere ${SPECS_LINK}`} data-report-source=""><bdi>{name}</bdi></ShellLink>}
+                    <SideName name={name} href={href} />
                   </p>
-                  <p dir="auto" className="whitespace-pre-line wrap-anywhere">{side.says ?? t(`${K}.saysNothing`)}</p>
+                  {/* the places that the agent names are its words: each opens where it can */}
+                  {!isOnlyPlaces(side) ? <p dir="auto" className="whitespace-pre-line wrap-anywhere">{side.says ?? t(`${K}.saysNothing`)}</p> : null}
+                  {side.places && (
+                    <ul role="list" className="flex min-w-0 flex-col gap-1" data-report-places={side.places.length}>
+                      {side.places.map((p) => <li key={p.name} className="min-w-0"><SideName name={p.name} href={sideHref({ file: p.fileId ? { id: p.fileId, version: null, passage: null } : null, url: p.url }, place)} /></li>)}
+                    </ul>
+                  )}
                 </li>
               )
             })}
@@ -109,17 +126,57 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
       )}
       {now && <p className="wrap-anywhere" data-report-now=""><span className="font-medium">{t(`${K}.forNow`)}</span> <bdi>{now}</bdi></p>}
       {line.state !== 'open' && <Said {...{ line, report, place, store, isQueued, notChanged, onSaid }} />}
-      {line.does !== 'decide' && line.state !== 'decided' && (
+      {line.does !== 'decide' && line.does !== 'waiting' && line.state !== 'decided' && (
         <p className="wrap-anywhere" data-report-elsewhere={line.does}>
           {t(ELSEWHERE[line.does].says)}{' '}
           <ShellLink href={elsewhereHref(line, place, report.runId)} className={SPECS_LINK}>{t(ELSEWHERE[line.does].to)}</ShellLink>
         </p>
       )}
-      {isHere && line.state !== 'decided' && may('decide') && <Decide {...{ line, report, store, onSaid }} />}
-      {isHere && line.state !== 'decided' && may('ask') && <Ask {...{ line, org, projectId, client, store, onSaid }} />}
+      {main && <AsksTheSame {...{ line, main, store, onSaid }} mayOrder={may('order')} />}
+      {canDecide && line.state !== 'decided' && may('decide') && <Decide {...{ line, report, store, onSaid }} />}
+      {others.length > 0 && <Others lines={others} />}
+      {canDecide && line.state !== 'decided' && may('ask') && <Ask {...{ line, org, projectId, client, store, onSaid }} />}
       {!may('decide') && line.state !== 'decided' && <p className="text-foreground/70" data-report-reader="">{t(`${K}.reader`)}</p>}
-      {line.state === 'open' && (may('order') ? <Place {...{ line, report, store, why }} /> : why && <Section title={t(`${K}.place.title`)}><p className="wrap-anywhere"><bdi>{why}</bdi></p></Section>)}
+      {!main && line.state === 'open' && (may('order') ? <Place {...{ line, report, store, why }} /> : why && <Section title={t(`${K}.place.title`)}><p className="wrap-anywhere"><bdi>{why}</bdi></p></Section>)}
     </div>
+  )
+}
+
+/** Of a line that another one stands for: that one, where it is decided, and the way out when the agent was wrong. */
+function AsksTheSame({ line, main, store, mayOrder, onSaid }: { line: RecoveryReportLine; main: RecoveryReportLine; store: RunReportStore; mayOrder: boolean; onSaid(words: string): void }) {
+  const { t } = useTranslation()
+  const send = useSendOf(reportProblem, () => void store.read())
+  const takeApart = () =>
+    void send.send(async () => {
+      await store.order({ line: line.id, version: line.version, apart: true })
+      onSaid(t(`${K}.same.isApart`))
+    })
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-border p-3" data-report-same-as={main.id}>
+      <p className="wrap-anywhere">{t(line.does === 'decide' ? `${K}.same.settled` : `${K}.same.asks`)}</p>
+      <SheetLink sheet={lineSheet(main.id)} className={`wrap-anywhere ${SPECS_LINK}`}><span dir="auto">{main.title}</span></SheetLink>
+      {mayOrder && <SecondaryButton disabled={send.busy} onClick={takeApart} data-report-apart="">{t(`${K}.same.apart`)}</SecondaryButton>}
+      <SpecsProblemNotice problem={send.problem} />
+    </div>
+  )
+}
+
+/** The other places in which the same is asked: each opens for what it says, and can be taken out. */
+function Others({ lines }: { lines: readonly RecoveryReportLine[] }) {
+  const { t } = useTranslation()
+  const stateWords = useStateWords()
+  return (
+    <Section title={t(`${K}.same.title`)} data-report-others={String(lines.length)}>
+      <p className="text-foreground/70">{t(lines.some((l) => l.does !== 'decide' && l.state !== 'decided') ? `${K}.same.eachPage` : `${K}.same.once`)}</p>
+      <ul role="list" className="flex min-w-0 flex-col divide-y divide-border">
+        {lines.map((l) => (
+          <li key={l.id} className="flex min-w-0 flex-col gap-0.5 py-2" data-report-other={l.id} data-report-state={l.state}>
+            <SheetLink sheet={lineSheet(l.id)} className={`wrap-anywhere ${SPECS_LINK}`}><span dir="auto">{l.title}</span></SheetLink>
+            {(l.page || l.state !== 'open') && <span className="text-foreground/70 wrap-anywhere">{[l.page && t(`${K}.onPage`, { page: l.page.title }), stateWords(l)].filter(Boolean).join('. ')}</span>}
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 
@@ -134,7 +191,8 @@ function Said({ line, report, place, store, isQueued, notChanged, onSaid }: Pick
   useEffect(() => {
     if (isFocusLost()) heading.current?.focus({ preventScroll: true })
   }, [])
-  const mayTakeBack = report.allowed.includes('decide') && line.does === 'decide' && d?.where !== 'chat'
+  // what a line that asks the same settled is taken back there
+  const mayTakeBack = report.allowed.includes('decide') && isDecidedHere(line) && (line.sameAs === null || line.does === 'waiting') && d?.where !== 'chat'
   const back = () =>
     void send.send(async () => {
       await store.decide({ line: line.id, seen: line.seen, choice: 'open' }, createIdempotencyKey())
@@ -217,7 +275,7 @@ function Decide({ line, report, store, onSaid }: { line: RecoveryReportLine; rep
       if (key.current?.of !== of) key.current = { of, key: createIdempotencyKey() }
       const next = nextOpen(report, line.id)
       await store.decide(body, key.current.key)
-      if (withPage && target && a.choice !== 'nothing') store.change(line.id, target)
+      if (withPage && target && !a.isInPage) store.change(line.id, target)
       onSaid(t(`${K}.said.decided`, { title: line.title }))
       if (goesOn && next) passTo(lineSheet(next.id))
     })
@@ -252,7 +310,7 @@ function Decide({ line, report, store, onSaid }: { line: RecoveryReportLine; rep
         <label htmlFor={`${id}-why`} className="font-medium">{t(`${K}.decide.why`)}</label>
         <textarea id={`${id}-why`} dir="auto" rows={2} className={SPECS_AREA} value={why} maxLength={L.whyChars} disabled={send.busy} onChange={(e) => setWhy(e.target.value)} data-report-why-field="" />
       </div>
-      {target && chosen !== 'nothing' && (
+      {target && !answer?.isInPage && (
         <div className="flex min-w-0 flex-col gap-2">
           <label className="flex min-w-0 items-start gap-2.5 pointer-coarse:min-h-11">
             <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-accent-solid" checked={withPage} disabled={send.busy} onChange={(e) => setWithPage(e.target.checked)} data-report-with-page="" />

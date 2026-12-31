@@ -1,12 +1,12 @@
 /**
  * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md,
- * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, workbench.md, xml.md, other-packages.md, fairness-tests.md and knowledge-bases.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
+ * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, workbench.md, xml.md, other-packages.md, fairness-tests.md, knowledge-bases.md and written-files.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
 import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Texts {
-  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'workbench' | 'xml' | 'other-packages' | 'fairness-tests' | 'knowledge-bases'
+  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'workbench' | 'xml' | 'other-packages' | 'fairness-tests' | 'knowledge-bases' | 'written-files'
   /** Headings of the page. A part has the text under each of them, up to the next heading. */
   headings: readonly string[]
 }
@@ -20,7 +20,7 @@ interface Part extends Texts {
 
 const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   basics: { about: 'the files of a package, the words that hold everywhere, the head and the shapes of data', headings: ['The files', 'Words that hold everywhere', 'The head', 'Shapes of data', 'What the text holds'] },
-  content: { about: 'what the texts of a package may hold, "content_rules" in agent-package.yaml: personal data, own words, subjects that agents keep away from, the only subjects that they speak about, and texts without sense', headings: [] },
+  content: { about: 'what the texts of a package may hold, "content_rules" in agent-package.yaml: personal data, own words, subjects that agents keep away from, the only subjects that they speak about, texts without sense, rules in words that a model judges, and how bad each find is', headings: [] },
   agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents'] },
   skills: { about: 'a skill: a text that an agent reads always, or only when a case needs it', headings: ['Skills'] },
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
@@ -39,7 +39,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   examples: { about: 'a question whose answer was right, with its query, that later questions like it follow', headings: ['Examples'] },
   documents: { about: 'the documents of a package that a read can search, and the facts out of them, for questions whose answer goes over several documents, and the documents of a test', headings: ['Documents', 'Facts', 'The documents of a test'] },
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
-  templates: { about: 'a step that writes a file: a letter, a table or slides from a template of the package, or from a text or a list, and the fields of an agent that writes files itself ("write_files")', kinds: ['write-file'], headings: ['Templates'] },
+  templates: { about: 'a step that writes a file: a letter, a table, slides or a page of HTML from a template of the package, or from blocks, a text or a list, JSON for a program in the shape that it expects, and the fields of an agent that writes files itself ("write_files")', kinds: ['write-file'], headings: ['Templates'], also: { page: 'written-files', headings: ['A page of HTML', 'JSON'] } },
   scripts: { about: 'a step with a few lines of Python or JavaScript of its own: its fields and its file, what it gets, gives and can use, and its limits', kinds: ['script'], headings: ['Scripts'], also: { page: 'scripts', headings: ['What it gets and what it gives', 'What it can use', 'Limits'] } },
   calls: { about: 'the calls of reads and actions: what is sent, and what comes back', headings: ['Calls'] },
   connections: { about: 'the connections and models that a package names, and policies', headings: ['Connections and models', 'Policies'] },

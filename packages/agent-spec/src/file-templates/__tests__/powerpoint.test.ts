@@ -70,7 +70,7 @@ describe('a slide', () => {
 
 describe('slides from a text', () => {
   const slidesOf = (markdown: string, look?: Uint8Array): { lines: string[][]; layouts: string[]; parts: Record<string, string> } => {
-    const written = writeText('pptx', markdown, WRITING, look)
+    const written = writeText('pptx', markdown, WRITING, look && { look })
     if (!written.ok) throw new Error(written.message)
     expectWhole(written.bytes)
     const parts = partsOf(written.bytes)
@@ -100,7 +100,7 @@ describe('slides from a text', () => {
     const { lines, layouts, parts } = slidesOf('## Ours\n\n| a |\n|-|\n| b |', look.bytes())
     expect([lines, layouts]).toEqual([[['Ours', 'a', 'b']], ['slideLayout2']])
     expect(Object.values(parts).join('')).not.toContain('An example')
-    expect(writeText('pptx', 'x', WRITING, new Uint8Array(3))).toEqual({ ok: false, message: 'The presentation that says what the slides look like cannot be read.' })
+    expect(writeText('pptx', 'x', WRITING, { look: new Uint8Array(3) })).toEqual({ ok: false, message: 'The presentation that says what the slides look like cannot be read.' })
   })
 })
 

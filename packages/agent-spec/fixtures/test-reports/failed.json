@@ -736,7 +736,7 @@
      {
       "rule": "not_worse",
       "outcome": "broken",
-      "message": "All cases: 85.7% of the runs passed, and 100% with the active version (14 cases). The difference is not larger than chance. The locked cases alone: 75% of the runs passed, and 100% with the active version (4 cases). These are too few cases to see a difference of 20 points. About 19 are needed. But #2 passed in every run before, and now in none.",
+      "message": "All cases: 85.7% of the runs passed, and 100% with the active version (14 cases). The difference is not larger than chance. The cases outside the package alone: 75% of the runs passed, and 100% with the active version (4 cases). These are too few cases to see a difference of 20 points. About 19 are needed. But #2 passed in every run before, and now in none.",
       "cases": [
        "#2"
       ]

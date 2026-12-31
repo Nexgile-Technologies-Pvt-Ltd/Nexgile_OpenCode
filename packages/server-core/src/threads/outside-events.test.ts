@@ -2,6 +2,7 @@
  * DOR-1 (#2306): when a thread from outside tells the platform how it stands.
  *
  * - Each change goes out once, at most one every two seconds for a thread, and then the latest; what it spent alone every fifteen seconds.
+ * - That it finished waits a moment for the pull request that the app still asks the code host for.
  * - That it finished is said before that it was resolved by itself.
  * - After a restart each thread says once how it stands; one that the stop cut off gets a minute to go on by itself.
  * - A thread from inside the app is never told, and a host that fails takes nothing down.
@@ -12,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { readThreadsIndex, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
-import { OUTSIDE_EVENT_MIN_MS, OUTSIDE_RESOLVED_TOLD_MS, OUTSIDE_RESUME_MS, OUTSIDE_SPEND_MIN_MS, OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
+import { OUTSIDE_EVENT_MIN_MS, OUTSIDE_PR_LOOKUP_MS, OUTSIDE_RESOLVED_TOLD_MS, OUTSIDE_RESUME_MS, OUTSIDE_SPEND_MIN_MS, OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
 import type { WorkItemEventTimers } from './work-item-events'
 
 class FakeTimers implements WorkItemEventTimers {
@@ -161,6 +162,55 @@ describe('what the platform is told', () => {
     expect(states()).toEqual(['working', 'finished', 'resolved'])
     timers.advance(60_000)
     expect(states()).toHaveLength(3)
+  })
+
+  const pr: ThreadRecord['pr'] = { number: 7, url: 'https://github.test/acme/shop/pull/7', repo: 'acme/shop', state: 'open', checks: 'none', review: 'none', at: '2026-12-30T10:00:00.000Z' }
+  const reported = (over: Partial<ThreadRecord> = {}) => ({ running: undefined, lastReport: report(), prLookup: 0, ...over }) as Partial<ThreadRecord>
+
+  it('says that it finished together with the pull request that is still looked for', async () => {
+    events.changed('ws', projectId)
+    timers.advance(60_000)
+    await change(reported())
+    timers.advance(3_000)
+    events.changed('ws', projectId)
+    expect(states()).toEqual(['working'])
+    await change({ pr, prLookup: undefined })
+    expect(told.map(t => [t.change.state, !!t.change.report, t.change.pr?.number])).toEqual([['working', false, undefined], ['finished', true, 7]])
+    expect(timers.waiting).toBe(0)
+  })
+
+  it('says it at once when there is none, and after 20 seconds when the code host does not answer; the pull request then comes with a change of its own', async () => {
+    events.changed('ws', projectId)
+    timers.advance(60_000)
+    await change(reported())
+    await change({ prLookup: undefined })
+    expect(states()).toEqual(['working', 'finished'])
+
+    await change({ running: true, lastReport: undefined })
+    timers.advance(60_000)
+    await change(reported())
+    await change({ prLookup: 1 })
+    timers.advance(OUTSIDE_PR_LOOKUP_MS - 1)
+    expect(states()).toEqual(['working', 'finished', 'working'])
+    timers.advance(1)
+    expect(states()).toEqual(['working', 'finished', 'working', 'finished'])
+    // it is said to have finished: a later look says no more than what it finds
+    await change({ prLookup: 2 })
+    expect(told).toHaveLength(4)
+    timers.advance(60_000)
+    await change({ pr, prLookup: undefined })
+    expect(told.at(-1)!.change).toMatchObject({ state: 'finished', pr: { number: 7 } })
+    expect(told).toHaveLength(5)
+  })
+
+  it('goes on at once with a thread that works again while its pull request is looked for', async () => {
+    events.changed('ws', projectId)
+    timers.advance(60_000)
+    await change(reported())
+    await change({ running: true, branch: 'nexgile/next' })
+    expect(told.map(t => [t.change.state, t.change.branch])).toEqual([['working', undefined], ['working', 'nexgile/next']])
+    timers.advance(OUTSIDE_PR_LOOKUP_MS)
+    expect(told).toHaveLength(2)
   })
 
   it('says only that it was resolved when a person did it, or when Finished was said before', async () => {

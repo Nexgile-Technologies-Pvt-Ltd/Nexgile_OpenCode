@@ -4,6 +4,7 @@
  * program for them (FIL-2). This runs only in the process of `child.ts`.
  */
 import { convertText, type Converted, cut, type Cutting, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
+import { type FileBytes, wholeOf } from '@nexgile/file-readers/bytes'
 import { isOldOfficeType, OFFICE_COMMAND, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import type { Holds } from '@nexgile/file-readers/notes'
@@ -19,6 +20,8 @@ import { type Noticed, sentenceOf } from './said.ts'
 
 /** As much as the parts of a text can hold. */
 const MOST_CHARACTERS = 6_000_000
+/** The process has a minute, and says what it has read before that ends. */
+const MOST_PDF_MS = 45_000
 
 /** What a list and the record say about a file. It holds numbers, and no word of the file. */
 export interface AboutFile {
@@ -38,9 +41,9 @@ const READ_BESIDE = { typeOf: () => 'file', max: Infinity }
 const NOTHING: AboutFile = { holds: {}, noticed: [] }
 const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING })
 
-export async function readWhole(file: Uint8Array, type: ReadableContentType, cutting?: Cutting): Promise<WholeFile> {
+export async function readWhole(file: FileBytes, type: ReadableContentType, cutting?: Cutting): Promise<WholeFile> {
   if (type === 'application/pdf') {
-    const { read, pages, pictures } = await countPdf(file)
+    const { read, pages, pictures } = await countPdf(file, { mostMs: MOST_PDF_MS })
     const noticed: Noticed[] = pictures.length > 0 ? [{ code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : []
     return told(read, noticed, pages > 0 ? { pages } : {}, cutting)
   }
@@ -65,7 +68,8 @@ export async function readWhole(file: Uint8Array, type: ReadableContentType, cut
   }
   const { text, places } = withoutUnseen(whole.markdown)
   const charts = isOfficeType(modern.contentType) ? chartsIn(modern.bytes) : 0
-  const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : [])]
+  const inPage = type === 'text/html' ? picturesInPage(wholeOf(file)) : 0
+  const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : []), ...(inPage > 0 ? [{ code: 'pictures' as const, count: inPage, places: [] }] : [])]
   return told(blocksOf(text, modern.contentType), noticed, holds, cutting)
 }
 
@@ -86,7 +90,10 @@ function told(read: Converted, noticed: readonly Noticed[], holds: AboutFile['ho
 }
 
 const isOfficeType = (type: string): boolean => type.startsWith('application/vnd.openxmlformats-officedocument.')
+/** Pictures whose bytes stand in a page itself, as in one that the Runtime has written (BLD-5): nobody reads what they show. */
+const picturesInPage = (page: Uint8Array): number => new TextDecoder('latin1').decode(page).match(/data:image\//gi)?.length ?? 0
+
 /** Charts of an Office file: drawings of their own, beside the pictures. */
-function chartsIn(bytes: Uint8Array): number {
+function chartsIn(bytes: FileBytes): number {
   return new ZipParts(bytes).names.filter((name) => /^(?:xl|ppt|word)\/charts\/chart(?:Ex)?\d*\.xml$/i.test(name)).length
 }

@@ -8,9 +8,9 @@
  * what the thread does next comes back as its own report (sync.ts). It wakes no workspace, since one that waits is awake.
  */
 import type { OrgTx } from '@nexgile/db'
-import { cloudRunAiWait } from '@nexgile/platform-client'
+import { cloudRunAiWait, mayThere } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
-import { workspaceRoleFor } from '../modules/runners/access.ts'
+import { placeFor } from '../modules/runners/access.ts'
 import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { checkWorkspace, HANDOFF_SERVICE, type HandoffEnv } from './service.ts'
 import { readRun, type RunRow } from './store.ts'
@@ -20,13 +20,13 @@ export const TRY_NOW_WORDS = 'Go on now: somebody who follows this run says that
 
 const CALL_TIMEOUT_MS = 10_000
 
-const waits = (run: RunRow): boolean => cloudRunAiWait(run) !== null && run.threadId !== null && run.runnerProjectId !== null
+/** One whose budget is used up asks by itself when somebody raises it, and its workspace may sleep until then. */
+const waits = (run: RunRow): boolean => !['ai_budget', null].includes(cloudRunAiWait(run)) && run.threadId !== null && run.runnerProjectId !== null
 
 /** Whether `userId`, who may change the item, can have the model asked now. */
 export async function mayTryNow(tx: OrgTx, run: RunRow, userId: string): Promise<boolean> {
   if (!waits(run)) return false
-  const role = await workspaceRoleFor(tx, run.workspaceId, userId)
-  return role === 'owner' || role === 'editor'
+  return mayThere(await placeFor(tx, run.workspaceId, userId), 'cowork.threads.start')
 }
 
 /** The run, for somebody who may have its model asked; one that waits no more is there for whoever may change its item. */

@@ -1,5 +1,5 @@
 /** SingleStore in its dialect of MySQL. How it is asked, and what of it was read: `singlestore-text.ts`. An index is a table or a view here, with its database or without it. */
-import { back, besideOf, check, kindOfColumn, nameOf, quoted, rowOf, sqlFor, tableOf, TITLE } from './singlestore-text.ts'
+import { back, besideOf, check, kindOfColumn, nameOf, quoted, rowOf, sqlFor, tableOf, TITLE, versionOf } from './singlestore-text.ts'
 import { type FieldKind, flat, type IndexField, type IndexPlace, type IndexStore, kindOf, loose, mayRead, type Measure, numberOf, type OwnIndex, type SqlLine, StoreProblem } from './store.ts'
 
 /** So many that the index finds are compared with the conditions, at least. */
@@ -41,6 +41,7 @@ const inLucene = (column: string, words: readonly string[]): string => `${column
 export const singlestore: IndexStore<SqlLine> = {
   title: TITLE,
   can: (place) => ({ words: wordsField(place) ? 'ranked' : null, meaning: vectorField(place) !== null, write: true }),
+  version: versionOf,
   async look(line, index, signal) {
     await check(line, signal)
     const { database, table } = nameOf(index)

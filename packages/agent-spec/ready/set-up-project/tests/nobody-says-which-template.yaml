@@ -1,0 +1,12 @@
+id: nobody-says-which-template
+title: Nobody says which template is meant, so nothing is made
+workflow: set-up
+input: { order: "2030-26", customer: Fabrikam, name: Fair in Wels, wants: "We want a stand at the fair in Wels.", begins: 2030-04-08, where: asana, people: [], freeDays: [] }
+recorded:
+  - { read: templates, gave: [{ template: t-1, name: Shop opening }, { template: t-2, name: Fair }] }
+answers:
+  - { step: which, answer: none }
+expect:
+  result: open
+  output: ["is_missing(${output.page})"]
+  actions: [{ action: make-project-in-asana, times: 0 }]

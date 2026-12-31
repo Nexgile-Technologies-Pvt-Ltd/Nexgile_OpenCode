@@ -37,7 +37,7 @@ describe('the places that use one', () => {
       connection: 'areas/finance/connections/all/shop', worker: 'areas/finance/connections/all/shop', site: 'areas/finance/connections/all/shop', mcp: 'areas/finance/connections/shop', other_agent: 'areas/finance/connections/a2a/shop',
       model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where', report: 'areas/finance/cost',
       // they stand in the settings file alone
-      start: null, check: null,
+      start: null, check: null, page_service: null,
     })
     for (const of of USES_OF) {
       expect(pageOf({ ...area, roles: ['employee'] }, use(of))).toBeNull()
@@ -46,8 +46,8 @@ describe('the places that use one', () => {
     }
   })
   test('what it was made out of has words, also when the place is gone', () => {
-    expect(['connections.shop', 'connections.shop#events', 'modelConnections.eu#key', 'channels.slack#botToken', 'eventAddresses.orders_returns__k3', 'memoryServices.mem0'].map((from) => fromWords(t, from))).toEqual([
-      'Connection “shop”', 'Connection “shop”, its events', 'Models “eu”', 'Channel “slack”, botToken', 'Address for events “orders_returns__k3”', 'Memory service “mem0”',
+    expect(['connections.shop', 'connections.shop#events', 'modelConnections.eu#key', 'channels.slack#botToken', 'eventAddresses.orders_returns__k3', 'memoryServices.mem0', 'pageServices.amazon-textract'].map((from) => fromWords(t, from))).toEqual([
+      'Connection “shop”', 'Connection “shop”, its events', 'Models “eu”', 'Channel “slack”, botToken', 'Address for events “orders_returns__k3”', 'Memory service “mem0”', 'Service that reads pages “Amazon Textract”',
     ])
     expect(fromWords(t, 'something.new')).toBe('something.new')
   })

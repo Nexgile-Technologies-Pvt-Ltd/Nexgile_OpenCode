@@ -4,6 +4,7 @@
  */
 import type { FileReader, OrgTx } from '@nexgile/db'
 import type { AgentJobStatus, AgentJobTarget, ModelWord } from '@nexgile/platform-client'
+import { answerModelJson } from './answer-model.ts'
 import { jobSourceViews } from './sources.ts'
 
 /** `{ documentId, revision }` of each document the prompt was built from. */
@@ -31,8 +32,10 @@ export interface AgentJobRow {
   workspaceId: string | null
   runnerSessionId: string | null
   model: string | null
-  /** CWK-7: how hard an automation says it is; null: nobody was asked. */
+  /** CWK-7: how hard an automation, or the person who asked (TIM-2), says it is; null: nobody was asked. */
   modelWord?: ModelWord | null
+  /** TIM-2: what that word stood for (agent-chat/models.ts `StoredAnswerModel`). */
+  answerModel?: unknown
   inputTokens: number | null
   outputTokens: number | null
   costUsd: number | null
@@ -61,7 +64,7 @@ export const ACTIVE_STATUSES = ['queued', 'dispatched', 'running'] as const sati
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   j.id, j.org_id as "orgId", j.project_id as "projectId", j.spec_id as "specId", j.document_id as "documentId", j.kind, j.target, j.source,
   j.requested_by as "requestedBy", u.display_name as "requestedByName", j.automation_id as "automationId", j.status, j.instruction, j.selection,
-  j.base_versions as "baseVersions", j.workspace_id as "workspaceId", j.runner_session_id as "runnerSessionId", j.model, j.model_word as "modelWord",
+  j.base_versions as "baseVersions", j.workspace_id as "workspaceId", j.runner_session_id as "runnerSessionId", j.model, j.model_word as "modelWord", j.answer_model as "answerModel",
   j.input_tokens as "inputTokens", j.output_tokens as "outputTokens", j.cost_usd::float8 as "costUsd", j.max_cost_usd::float8 as "maxCostUsd",
   j.suggestion_count as "suggestionCount", j.skipped_count as "skippedCount", j.guess_count as "guessCount", j.error_code as "errorCode", j.error_detail as "errorDetail",
   j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt", j.base_commit as "baseCommit", j.result, j.sources,
@@ -141,7 +144,7 @@ export const readerOfJob = (job: Pick<AgentJobRow, 'requestedBy'>): FileReader =
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try', 'review_questions', 'difference_changes', 'comment_checks', 'meeting_points', 'meeting_cases', 'design_update', 'change_feature_tree', 'weigh_report', 'report_change'])
+const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try', 'review_questions', 'difference_changes', 'comment_checks', 'meeting_points', 'meeting_cases', 'design_update', 'outside_actions', 'change_feature_tree', 'weigh_report', 'report_change'])
 
 /**
  * A report as the job routes answer it. What an `explain_rule` (DBR-3.2) or a `feature_second_look` job (RUL-6) read stays
@@ -151,6 +154,7 @@ const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_s
  * `difference_changes` job (DFT-4) would change is about documents and tests, which the page of its difference shows to
  * whoever may read those. What a `report_change` job (WHL-4) wrote in place of what stands on the page. The specs that a `design_update` job (MAP-4) read are named by the notes of its suggestions. What a
  * `meeting_points` job (KNW-4) or a `meeting_cases` job (SOU-4) found is on the cards beside its meeting, for who may open that.
+ * What an `outside_actions` job (NXT-1) found is in its list, which can rest on such a file too.
  */
 function reportJson(result: Record<string, unknown> | null): Record<string, unknown> | null {
   if (!result || !READ_ELSEWHERE.has(result.kind)) return result
@@ -159,6 +163,7 @@ function reportJson(result: Record<string, unknown> | null): Record<string, unkn
 
 /** The answer of every agent job route (`AgentJob`); `withResult` adds a check's report (`specs.agentJobs.get`). */
 export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
+  const answerModel = answerModelJson(r.answerModel)
   return {
     id: r.id,
     projectId: r.projectId,
@@ -174,6 +179,8 @@ export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
     instruction: r.instruction,
     hasSelection: r.selection !== null,
     model: r.model,
+    ...(r.modelWord ? { modelWord: r.modelWord } : {}),
+    ...(answerModel ? { answerModel } : {}),
     inputTokens: r.inputTokens,
     outputTokens: r.outputTokens,
     costUsd: r.costUsd,
@@ -187,7 +194,8 @@ export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
     startedAt: iso(r.startedAt),
     finishedAt: iso(r.finishedAt),
     baseCommit: r.baseCommit,
-    ...(opts.withResult ? { result: reportJson(r.result) as never } : {}),
+    // what a draft left to people is a few words, and the page's own panel shows it with its newest job (DPH-4)
+    ...(opts.withResult || r.result?.kind === 'draft_depth' ? { result: reportJson(r.result) as never } : {}),
     sources: jobSourceViews(r.sources),
     ...(r.textWaits ? { textWaits: true as const } : {}),
   }

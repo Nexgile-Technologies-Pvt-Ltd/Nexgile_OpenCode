@@ -21,6 +21,22 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
 
   const overview: Sheet = { name: t('specs.oldSystemFiles.file.sheet.overview'), columns: [{ title: null, width: 32 }, { title: null, width: 110 }], rows: [[titleOf(data, t), null], ...headLines(data, t).map(({ label, text }): Cell[] => [label, text])] }
 
+  // SOU-5: only where something was compared, so that a file without it has the columns that it always had
+  const hasReasons = data.rules.some((r) => r.askedBy)
+  const day = (on: string | null | undefined) => (on == null ? null : new Date(`${on}T00:00:00Z`))
+  const reasonColumns: Sheet['columns'] = !hasReasons
+    ? []
+    : [
+        { title: t('specs.ruleReasons.file.column.reason'), width: 44 },
+        { title: t('specs.ruleReasons.file.column.fits'), width: 16 },
+        { title: t('specs.ruleReasons.file.column.state'), width: 22 },
+        { title: t('specs.ruleReasons.file.column.askedOn'), width: 14 },
+        { title: t('specs.ruleReasons.file.column.doneOn'), width: 14 },
+        { title: t('specs.ruleReasons.file.column.address'), width: 50 },
+      ]
+  const reasonCells = ({ askedBy: a }: OldSystemData['rules'][number]): Cell[] =>
+    !hasReasons ? [] : a ? [[a.name, a.title === a.name ? '' : a.title].filter(Boolean).join(' '), a.fit, t(a.kept ? 'specs.ruleReasons.file.state.kept' : 'specs.ruleReasons.file.state.reason'), day(a.askedOn), day(a.doneOn), a.url] : [null, null, null, null, null, null]
+
   const ruleSheet: Sheet = {
     name: t('specs.oldSystemFiles.file.sheet.rules'),
     columns: [
@@ -42,6 +58,7 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
       { title: t('specs.oldSystemFiles.file.column.quote'), width: 50 },
       { title: t('specs.oldSystemFiles.file.column.differs'), width: 28 },
       { title: t('specs.oldSystemFiles.file.column.sources'), width: 30 },
+      ...reasonColumns,
       { title: t('specs.oldSystemFiles.file.column.confirmedBy'), width: 20 },
       { title: t('specs.oldSystemFiles.file.column.confirmedOn'), width: 18 },
       { title: t('specs.oldSystemFiles.file.column.tests'), width: 36 },
@@ -67,6 +84,7 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
       // each with its number in the sheet Differences
       r.differences.map((n) => `${n}: ${w.difference(data.differences[n - 1]!.kind)}`).join('\n'),
       w.sources(r),
+      ...reasonCells(r),
       r.confirmed?.by ?? null,
       at(r.confirmed?.at),
       r.tests.map((c) => `${c.key} ${c.title}`).join('\n'),

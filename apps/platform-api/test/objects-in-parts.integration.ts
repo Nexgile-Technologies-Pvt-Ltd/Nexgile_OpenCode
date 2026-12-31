@@ -171,6 +171,49 @@ describe('a large file in parts', () => {
 })
 
 describe('what goes wrong on the way', () => {
+  describe('an upload of the server', () => {
+    const type = 'application/octet-stream'
+    async function sent(service: ObjectsService) {
+      const ref = await service.beginServerUpload({ orgId: A(), class: 'chat_move', contentType: type })
+      await service.putServerPart(ref, 1, part(3), TAIL)
+      return { ...ref, partCount: 1, sizeBytes: TAIL, sha256: null, fileName: 'chat.move', contentType: type, createdBy: editor().userId }
+    }
+
+    test('finished twice at the same moment: one row, and the slower call does not take the file away', async () => {
+      // Both join the parts before one of them writes its row, as two calls at the same moment can
+      let bothJoined = () => {}
+      const joined = new Promise<void>((resolve) => { bothJoined = resolve })
+      let calls = 0
+      const { service } = serviceWith((inner) => {
+        let first: ReturnType<ObjectStore['completeMultipart']> | undefined
+        return {
+          completeMultipart: async (...args) => {
+            const answer = await (first ??= inner.completeMultipart(...args))
+            if (++calls === 2) bothJoined()
+            await joined
+            return answer
+          },
+        }
+      })
+      const upload = await sent(service)
+      const ends = await Promise.allSettled([service.finishServerUpload(upload), service.finishServerUpload(upload)])
+      expect(ends.map((end) => end.status).sort()).toEqual(['fulfilled', 'rejected'])
+      expect(sha(await readBack(upload.objectId, service))).toBe(sha(part(3)))
+    })
+
+    test('whose row does not come to be leaves nothing', async () => {
+      const { service, store } = serviceWith(() => ({}))
+      let key = ''
+      const end = service.finishServerUpload(await sent(service), async (_tx, row) => {
+        key = row.key
+        throw new Error('not now')
+      })
+      expect(await end.catch((e: Error) => e.message)).toBe('not now')
+      expect(key).not.toBe('')
+      expect(await store.head('objects', key)).toBeNull()
+    })
+  })
+
   test('the server stops after the parts were joined: the next run goes on with the checks', async () => {
     let stops = true
     const s = serviceWith((inner) => ({

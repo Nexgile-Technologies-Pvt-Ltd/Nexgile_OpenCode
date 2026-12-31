@@ -120,14 +120,17 @@ export class GroupMeasurer {
     const own = known?.toAsk.find(({ id }) => id === right)
     if (!known || !own) return null
     const { of, toAsk, day, choosing } = known
-    const got = await askGroup({ ...this.parts.group, clock: this.parts.clock }, { areaId, bases: toAsk, choosing, question: of.question, day, signal })
+    const asIs = () => askGroup({ ...this.parts.group, clock: this.parts.clock }, { areaId, bases: toAsk, choosing, question: of.question, day, signal })
+    const first = await asIs()
+    // the first question waits in vain for what the bases say about themselves. It is there for the second one, and this measurement is not about that
+    const got = first.chosen.why === 'late' ? await asIs() : first
     const alone = await askBase(this.parts.group, { areaId, base: right, version: own.version, settings: own.settings, reader: own.reader, question: of.question, day, signal })
     const placeIn = <T>(parts: readonly T[], isRight: (part: T) => boolean): number | null => ((at) => (at === -1 ? null : at + 1))(parts.findIndex(isRight))
     return {
       question, base: right, asked: got.chosen.asked.map(({ base }) => base),
       place: placeIn(got.parts, (part) => isRightIn(part, right, of.marks)),
       alone: placeIn(alone.answer?.parts ?? [], ({ of: document, alsoIn, text }) => saidOfPart(of.marks, { names: [document.name, ...alsoIn.map(({ name }) => name)], text }) === 'right'),
-      lacks: lacksOf(got), ms: Math.round(got.ms), aloneMs: Math.round((alone.answer ? alone.answer.ms + alone.answer.savedMs : 0) + alone.draftMs),
+      lacks: lacksOf(got), ms: Math.round(got.ms + got.savedMs), aloneMs: Math.round((alone.answer ? alone.answer.ms + alone.answer.savedMs : 0) + alone.draftMs),
     }
   }
 

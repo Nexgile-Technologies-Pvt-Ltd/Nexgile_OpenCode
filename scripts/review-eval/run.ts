@@ -4,16 +4,18 @@
  * them with a known mistake (`cases.ts`). It makes an organisation, a repository with the small programs in `repository/`,
  * opens the pull requests and waits for the reviews in real workspace containers.
  *
- *   bun scripts/review-eval/run.ts [--only=<id>,<id>] [--width=3] [--lines=200]
+ *   bun scripts/review-eval/run.ts [--only=<id>,<id>] [--width=3] [--lines=200] [--rules=on|off]
  *
  * With `--lines` each pull request is that long at least, to measure the time; the count of findings means little then.
+ * With `--rules=on` it opens the eight pull requests of `rules.ts` in a repository with files `REVIEW.md` instead (PRQ-2), with `--rules=off` the same
+ * ones without the files: then no finding may name a rule.
  *
  * The stack must run with containers (`NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach`), and the recorder beside it
  * (`bun run oss:harness up`): it holds DEEPSEEK_API_KEY, counts what is spent and stops at NEXGILE_OSS_BUDGET_USD. Docs:
  * docs/cloud/automatic-review.md. The answers are in `infra/.data/review-eval/`.
  */
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setFlag } from '../../apps/web/e2e/support/admin.ts'
@@ -24,7 +26,8 @@ import { writeJson } from '../oss-harness/coverage.ts'
 import { readState, spentUsd } from '../oss-harness/recorder.ts'
 import { connectModels } from '../oss-harness/start.ts'
 import { CASES, type Case } from './cases.ts'
-import { atTheMistake, filesOf, lineOf, longerFilesOf, numbersOf, REPOSITORY, type Result } from './judge.ts'
+import { atTheMistake, filesOf, lineOf, longerFilesOf, namesTheRule, numbersOf, REPOSITORY, rulesOf, type Result } from './judge.ts'
+import { RULE_CASES, RULE_FILES, type RuleCase } from './rules.ts'
 
 const OWNER = 'owner@acme.test'
 const FLAG = 'cloud.auto_review'
@@ -35,10 +38,14 @@ const option = (name: string): string | undefined => process.argv.find((a) => a.
 const say = (line: string): void => console.log(`[review-eval] ${line}`)
 const { dataDir } = stackPaths()
 
-function cases(): Case[] {
+const withRules = option('rules')
+if (withRules !== undefined && withRules !== 'on' && withRules !== 'off') throw new Error('--rules is on or off')
+
+function cases(): RuleCase[] {
+  const all: RuleCase[] = withRules ? RULE_CASES : CASES
   const only = option('only')?.split(',')
-  const wanted = only ? CASES.filter((c) => only.includes(c.id)) : CASES
-  if (only && wanted.length !== only.length) throw new Error(`not a case: ${only.filter((id) => !CASES.some((c) => c.id === id)).join(', ')}`)
+  const wanted = only ? all.filter((c) => only.includes(c.id)) : all
+  if (only && wanted.length !== only.length) throw new Error(`not a case: ${only.filter((id) => !all.some((c) => c.id === id)).join(', ')}`)
   return wanted
 }
 
@@ -50,6 +57,7 @@ async function publish(account: string, name: string): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'review-eval-'))
   try {
     cpSync(REPOSITORY, dir, { recursive: true })
+    if (withRules === 'on') for (const [path, text] of Object.entries(RULE_FILES)) writeFileSync(join(dir, path), text)
     const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Workshop', '-c', 'user.email=workshop@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe' })
     git(dir, 'init', '--quiet', '--initial-branch=main')
     git(dir, 'add', '--all')
@@ -83,7 +91,7 @@ async function main(): Promise<void> {
     await api.call('reviews.repositories.update', { params: { ...params, repositoryId }, body: { isOn: true } })
     say(`${wanted.length} pull requests in ${repository}, ${width} at the same moment`)
 
-    const review = async (change: Case): Promise<Result> => {
+    const review = async (change: RuleCase): Promise<Result> => {
       const started = performance.now()
       const answer = await fetch(`${GITHUB}/_dev/pulls/${repository}`, {
         method: 'POST',
@@ -102,7 +110,7 @@ async function main(): Promise<void> {
         return {
           id: change.id,
           status: isDone ? (newest.status === 'completed' ? 'completed' : `${newest.status}: ${newest.reason}`) : 'too long',
-          findings: findings.map((f) => ({ path: f.path, line: f.line, startLine: f.startLine, severity: f.severity, certainty: f.certainty, title: f.title, reason: f.reason })),
+          findings: findings.map((f) => ({ path: f.path, line: f.line, startLine: f.startLine, severity: f.severity, certainty: f.certainty, title: f.title, reason: f.reason, rule: f.rule ?? null })),
           seconds,
           costUsd: newest?.costUsd ?? 0,
         }
@@ -113,10 +121,10 @@ async function main(): Promise<void> {
       for (let change = waiting.shift(); change; change = waiting.shift()) {
         const result = await review(change)
         results.push(result)
-        const verdict = change.mistake ? (atTheMistake(change, result).length > 0 ? 'found' : 'NOT FOUND') : result.findings.length === 0 ? 'nothing, as it should be' : 'A FINDING ON A CLEAN ONE'
+        const verdict = change.breaks ? (namesTheRule(change, result).length > 0 ? 'names the rule' : 'names no rule') : change.mistake ? (atTheMistake(change, result).length > 0 ? 'found' : 'NOT FOUND') : result.findings.length === 0 ? 'nothing, as it should be' : 'A FINDING ON A CLEAN ONE'
         say(`${results.length}/${wanted.length} ${change.id}: ${result.status}, ${result.seconds} s, ${result.costUsd.toFixed(4)} USD, ${verdict}`)
         if (change.mistake) console.log(`      known, line ${lineOf(change)}: ${change.mistake.what}`)
-        for (const f of result.findings) console.log(`      ${f.path}:${f.line} ${f.severity}/${f.certainty} ${f.title}`)
+        for (const f of result.findings) console.log(`      ${f.path}:${f.line} ${f.severity}/${f.certainty} ${f.title}${f.rule ? ` [${f.rule.path}: ${f.rule.text}]` : ''}`)
         writeJson(join(dataDir, 'review-eval', `${suffix}.json`), { results, numbers: numbersOf(wanted, results) })
       }
     }
@@ -129,7 +137,10 @@ async function main(): Promise<void> {
   // the recorder writes its state every five seconds
   await Bun.sleep(6_000)
   const n = numbersOf(wanted, results)
-  say(`${n.reviewed} of ${wanted.length} reviewed. Known mistakes found: ${n.found} of ${n.mistakes}. Findings on the ${n.clean} clean ones: ${n.onClean}.`)
+  if (withRules) {
+    const r = rulesOf(wanted, results)
+    say(`${n.reviewed} of ${wanted.length} reviewed, REVIEW.md ${withRules}. Rules broken and named: ${r.named} of ${r.breaking}. Findings on the ${r.keeping} that keep to them: ${r.onKeeping}. Findings that name another rule: ${r.otherRules}.`)
+  } else say(`${n.reviewed} of ${wanted.length} reviewed. Known mistakes found: ${n.found} of ${n.mistakes}. Findings on the ${n.clean} clean ones: ${n.onClean}.`)
   say(`From the open pull request to the review: p95 ${n.p95Seconds} s. Cost by Nexgile's own count: ${n.costUsd.toFixed(3)} USD; at the provider: ${(spentUsd(readState(dataDir)) - before).toFixed(3)} USD.`)
   process.exit(0)
 }

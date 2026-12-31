@@ -4,7 +4,8 @@ PLT-11 measures what each organisation uses, gives every organisation a plan wit
 where work is created or started. The code is `apps/platform-api/src/modules/usage/`; the tables are migration
 `0021_usage.sql`; the routes are `packages/platform-client/src/schemas/usage.ts`. Billing (PLT-16) reads the same
 meters; nothing here charges anyone. What an organisation and its people may spend in money, whoever pays the model, is in
-[budgets in money](budgets.md).
+[budgets in money](budgets.md); what one person used of it, for themself, is
+[there too](budgets.md#what-a-person-used).
 
 ## Meters
 
@@ -16,7 +17,7 @@ chat's title, `call_llm` or a prompt hook. Those often go to the connection's sm
 
 | Meter | Unit | Kind | Rolled up by | Recorded by | Most per event |
 | --- | --- | --- | --- | --- | --- |
-| `runner.seconds` | seconds | counter | `resourceClass`, `workspaceId` | `usage.runner_seconds`, hourly | 3600 |
+| `runner.seconds` | seconds | counter | `resourceClass`, `workspaceId`, `threadMachineId` | `usage.runner_seconds`, hourly | 3600 |
 | `ai.tokens.input`, `.output`, `.cache_read`, `.cache_creation` | tokens | counter | `model`, `connectionKind`, `workspaceId`, `userId` | PLT-15's `usage.ai_tokens` runner events | 1,000,000,000 (an event is a whole turn, with every request in it) |
 | `ai.cost_estimate_microusd` | millionths of a US dollar | counter | as the tokens | the same events' `costUsd`; nothing for a model without a price, and `usage.summary` names those in `withoutPrice` | 1,000,000,000 |
 | `specs.agent_jobs` | jobs | counter | `projectId`, `userId` | SAG-01 | 1000 |
@@ -58,6 +59,22 @@ it counts to the last heartbeat plus 60 s instead. One event per instance and ho
 For quotas, the open part also counts: the current hour, plus the previous one if the job has not counted it yet. A
 workspace running now cannot slip past a monthly limit while it waits for the job.
 
+### The machines of threads
+
+The time of a thread's machine ([MCH-1](workspaces-and-runners.md#a-machine-for-a-thread)) is recorded as time of its workspace, so totals, the plan's limit,
+the invoice and the split by workspace have it, and once more under `threadMachineId=<machine>`. `usage.threads` answers with the 100 machines that ran
+longest in the period: workspace, who started it, size, seconds up to now and cost, how many `more` there are, and the `total` of all of them. It says
+nothing about what a thread is for: that is told in its workspace, to the people of the workspace. The cost is the seconds at the price of
+`RUNNER_HOUR_PRICES_USD`, and `null` without one; it is not a line of the invoice.
+
+### Docker in workspaces
+
+[Docker in a workspace](docker-in-a-workspace.md) runs on the workspace's own machine and in its time, so it costs nothing beside that and is no meter. For
+people who want to know what takes a workspace's memory and disk, `usage.containers` answers with the 100 workspaces whose Docker ran longest in the period:
+for how long, the most memory and disk that it took at once, and how many system packages were added with what they take. The runners tell it
+(`containers.used`), at least every 10 minutes while Docker runs; `workspace_container_days` keeps it by the day (UTC). The machines of a workspace's threads
+count to the workspace.
+
 ### Reconciliation and retention
 
 - **`usage.reconcile`** (daily) recomputes the `usage_daily` rows of the last 3 days from `usage_events`, one query
@@ -66,7 +83,7 @@ workspace running now cannot slip past a monthly limit while it waits for the jo
   `usage_rollup_drift`, with the organisation, meter, day and both values.
 - **`usage.retention`** (daily) deletes, in batches of 5000:
   - `usage_events` after 400 days;
-  - `usage_daily` after 25 months;
+  - `usage_daily` and `workspace_container_days` after 25 months;
   - `quota_notices` after 13 months.
 
 ## Plans
@@ -158,6 +175,7 @@ start; no deploy is needed.
 | --- | --- | --- |
 | `GET /api/v1/orgs/:orgId/usage/summary?period=current\|previous` | owners and admins (`usage.read`); token scope `usage:read` | `{ period: { start, end }, plan: { id, name }, meters: [{ meter, unit, used, limitKey, limit, percent }] }` |
 | `GET /api/v1/orgs/:orgId/usage/daily?meter&from&to&groupBy` | `usage.read` | `{ series: [{ key, points: [{ day, quantity }] }] }`; `key` is `total` or the dimension's value |
+| `GET /api/v1/orgs/:orgId/usage/threads?period=current\|previous` | `usage.read` | `{ items: [{ machineId, workspaceId, workspaceName, startedBy, resourceClass, seconds, costMicroUsd, … }], more, total }` ([the machines of threads](#the-machines-of-threads)) |
 | `GET /api/v1/orgs/:orgId/usage/export?from&to` | `usage.read` | CSV `day,meter,dimension,quantity`; with `&separator=semicolon` for a spreadsheet of a region that writes 4,5 |
 | `GET /api/v1/orgs/:orgId/plan` | every member (`org.read`), so people understand a refusal | `{ plan: { id, name }, limits, periodEnd }` |
 

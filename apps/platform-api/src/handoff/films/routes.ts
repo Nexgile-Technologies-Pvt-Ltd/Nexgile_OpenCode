@@ -118,7 +118,10 @@ export function filmHandlers(deps: AppDeps): Pick<Handlers<typeof HANDOFF_ROUTES
             },
             { userId, name: 'handoff.runs.find' },
           )
-          if (place) return place
+          if (place) {
+            deps.addressLists.require(ctx.principal, org.id)
+            return place
+          }
         }
         throw new ApiError('not_found')
       },
@@ -156,6 +159,12 @@ function declaredSha(ctx: RequestContext): string {
   return sha
 }
 
+/** A run belongs to a workspace, and is filmed there or in the machine of its thread (MCH-1). */
+const runOf = (ctx: RequestContext) => {
+  const { orgId, homeWorkspaceId } = runnerPrincipal(ctx)
+  return { orgId, workspaceId: homeWorkspaceId }
+}
+
 export function filmRunnerHandlers(deps: AppDeps): { [K in RunnerRoutes]: HandlerDef<(typeof ROUTES)[K]> } {
   const none = 'a try of a run is shown where the run is; what was asked for and by whom is audited with the run (work_item.cloud_run_*), and the stored video as object.uploaded'
   return {
@@ -163,19 +172,19 @@ export function filmRunnerHandlers(deps: AppDeps): { [K in RunnerRoutes]: Handle
       authz: runnerRoute,
       rateLimit: RUNNER_CALLS,
       audit: { none },
-      handle: (ctx, { body }) => beginFilm(deps, runnerPrincipal(ctx), body),
+      handle: (ctx, { body }) => beginFilm(deps, runOf(ctx), body),
     },
     'runner.runFilms.picture': {
       authz: runnerRoute,
       rateLimit: RUNNER_FILES,
       audit: { none },
-      handle: (ctx, { params, bodyStream }) => receivePicture(deps, runnerPrincipal(ctx), params, bodyStream ?? null, declaredSha(ctx)),
+      handle: (ctx, { params, bodyStream }) => receivePicture(deps, runOf(ctx), params, bodyStream ?? null, declaredSha(ctx)),
     },
     'runner.runFilms.part': {
       authz: runnerRoute,
       rateLimit: RUNNER_FILES,
       audit: { none },
-      handle: (ctx, { params, bodyStream }) => receivePart(deps, runnerPrincipal(ctx), params, bodyStream ?? null, declaredSha(ctx)),
+      handle: (ctx, { params, bodyStream }) => receivePart(deps, runOf(ctx), params, bodyStream ?? null, declaredSha(ctx)),
     },
     'runner.runFilms.complete': {
       authz: runnerRoute,
@@ -183,7 +192,7 @@ export function filmRunnerHandlers(deps: AppDeps): { [K in RunnerRoutes]: Handle
       audit: { none },
       async handle(ctx, { params }) {
         const p = runnerPrincipal(ctx)
-        const done = await completeFilm(deps, p, params.filmId)
+        const done = await completeFilm(deps, runOf(ctx), params.filmId)
         ctx.log.info('The film of a cloud run arrived', { event: 'handoff.film_arrived', film_id: done.id, video: done.video, workspace_id: p.workspaceId, org_id: p.orgId })
         return done
       },

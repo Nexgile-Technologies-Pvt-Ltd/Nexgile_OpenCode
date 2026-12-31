@@ -79,7 +79,7 @@ test('a question to a person stands apart, and each field of its email once for 
 
 test('what the texts of a package may hold stands apart, and the head names only the field (GRD-5)', () => {
   const [basics, content] = [formatHelp('basics'), formatHelp('content')]
-  for (const field of ['data', 'own', 'topics', 'harm', 'orders_wait', 'only_topics', 'only_topics.topics[].examples', 'only_topics.away', 'sense', 'sense.least']) expect([field, content.includes(`| \`content_rules.${field}\` |`), basics.includes(`| \`content_rules.${field}\` |`)]).toEqual([field, true, false])
+  for (const field of ['data', 'own', 'topics', 'harm', 'orders_wait', 'only_topics', 'only_topics.topics[].examples', 'only_topics.away', 'sense', 'sense.least', 'severity.then.high', 'judged.own[].against', 'judged.most.usd']) expect([field, content.includes(`| \`content_rules.${field}\` |`), basics.includes(`| \`content_rules.${field}\` |`)]).toEqual([field, true, false])
   expect(basics).toContain('| `content_rules` |')
   expect(content).toStartWith('The fields below `content_rules` of the head:\n\n| Field |')
   const all = formatPartsAbout({ hasBases: true, hasContentRules: true })

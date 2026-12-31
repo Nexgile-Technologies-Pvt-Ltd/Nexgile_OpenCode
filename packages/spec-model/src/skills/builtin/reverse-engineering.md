@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative, autonomous or prototype (code nobody works with yet, which goes on with the skill prototype-to-product), agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, a sheet for each outside system the code calls and an overview of the links between several repositories, and ends with a report note."
 category: general
-version: 42
+version: 44
 ---
 
 # Reverse engineering
@@ -21,6 +21,7 @@ Call `get_workflow_state` with the project and workflow `reverse_engineering`. I
 
 - **The step is not `done`:** carry on from that step (the steps below), in this chat or in a new one ("continue reverse engineering"), with the mode, scope and feature tree as saved: do not ask again what was already confirmed. Read its note. Where its answer says each document is, it is: do not search the project for the run's documents again, and read only the files of the features left to write. At the step `features`, a feature whose documents are created or proposed is finished: never propose it again. First propose again the documents of each feature the answer lists under "Features to propose again", then those of the features it lists as "still to write", in its order, in this same answer (about five features an answer, step 7). At the step `report`, go to step 9.
 - **The mode is `prototype` and the step is not `done`:** the run is about code that is not live. Read the skill `prototype-to-product` with `read_skill` and carry on with it, not with the steps below.
+- **The person means the whole product, and the answer has `wholeProduct`** ("write down everything the shop does", "all of it", or no part named at all): this skill writes one area at a time, and the whole has a page of its own. Say in two or three sentences that an agent reads all of the code and the documents there, that the person agrees to one plan and then every page is written, and give its address as a link with the words **Write down what the product does** (never an address you make up). When its state says that it goes on, say where it stands instead. Then stop: save nothing and propose nothing. Say in the last sentence that you write down one part here when they name it. When they name a part ("the returns of the shop"), or say that they want it here, step by step, this does not apply: go on below.
 - **The step is `done`, or nothing is saved:** start a new run at step 2. What earlier runs wrote counts as covered (step 4).
 
 When `get_workflow_state` is refused because the person may not suggest in this project, stop and save nothing: say that a run suggests and proposes, which their role here does not allow, and that someone with the Editor role or above can run it. When its answer says that the person may suggest but not create documents (a Commenter), do with them only what the answer names: agree the mode, the scope and the feature tree, save each, and stop there, without reading code for the documents. When these are agreed already, stop at once. Say that an Editor or above goes on from the saved step with "continue reverse engineering" in a chat of their own. When you have no `get_workflow_state` or `set_workflow_state` tool (guided workflows are turned off for now), say so in one line and go on without saving: the steps are the same, but a new chat cannot carry the run on.
@@ -116,6 +117,17 @@ Save `{ step: 'steering', … featureTreeConfirmed: true }`. Then write what the
 
 A section that already says what the code shows (an earlier run's suggestion was accepted) gets a suggestion only for what this run's areas add, and none when they add nothing. Write only what the code, its README and its comments show. A question you cannot answer from them (who the users are, why a limit is what it is) is asked as step 8 says, not guessed. Save `steering` with the documents you suggested in or proposed.
 
+## In full depth
+
+This part holds where a project writes its requirements in full depth. There it takes the place of "one requirement a line" in step 7; everything else of that step still holds. Behaviour and rules keeps its lines, for what belongs to no single requirement.
+
+- **Each requirement has a story and criteria.** Its title is a heading with its id, `### REQ-BAP-001: Pay an invoice late`. Below it stands `**User Story:** As a …, I want …, so that …`: who does it comes from the roles, pages and callers in the code, and the last part is what this person gets from it, never a reason that you made up. Then `#### Acceptance Criteria` and one numbered list from 1, each item one sentence in the pattern of the requirement writing rules: when what happens, what the product does.
+- **First what a normal user notices:** what they see, enter, may do, are refused and are told. After it what the machine does inside: what it stores, sends, starts and tries again.
+- **Go through the project's list of cases** for each requirement, and look in the code for what it does in each one: nothing there, the limits, a wrong value, twice, two people at once, no right, a service that does not answer. What it does is a criterion. What nobody thought of is no criterion: ask as step 8 says what happens then, with two or three answers and what each one means. A case that cannot happen here is named as not needed.
+- **Evidence for each criterion:** `rule` is its number, the requirement's id with its place in the list: `AC-BAP-001.2` is item 2 of `REQ-BAP-001`. A title and a story need none.
+- **Before you propose:** a requirement with fewer than eight criteria mostly misses cases. Go through the list once more.
+- A page with more than four requirements is handed in in parts, a few whole requirements at a time. A page that is there with rules of one line keeps them, unless a person asks for the new form.
+
 ## 7. One feature document and one design document per feature
 
 Save `{ step: 'features', … }`. Read the design writing rules with `read_skill` before the first design document. In a project with several repositories, go through the tree repository by repository. Before you read the files of one that is not open, call `open_repository` with its name, and again while it answers that it is being opened. When one cannot be opened, say so with the reason, leave its features as they are, and go on with the next repository: never write a feature from a file you did not read. Then, for each feature of the tree in order, parents before their children:
@@ -193,17 +205,6 @@ After the last feature, when `links` holds any, `propose_document` one overview 
 Save its name as the state's `overview`. When the project has the document `services-overview` already, from an earlier run, propose no second one: read it, and suggest the services and links it lacks with `suggest_spec_change`.
 
 An answer holds at most 30 proposals: after about five features, or when the answer is long, save, and end the answer by saying how many features are left and that the person says "continue" to go on. Never end an answer with what you are about to do ("Let me read…"): do it in the same answer, or end by saying what the person does next. When every feature is done, and the overview is proposed when there are links, save `{ step: 'report' }` with the features, and end the answer by asking the person to press **Create** on the proposals (parents first), to accept the sections of the design documents (their code links count from then on), and to say "continue" for the run's report. Never propose the report or save the step `done` in the answer that proposes documents: the report counts the code links of documents the person created (step 9).
-
-### In full depth
-
-This part holds where a project writes its requirements in full depth. There it takes the place of "one requirement a line" in Requirements; everything else above still holds. Behaviour and rules keeps its lines, for what belongs to no single requirement.
-
-- **Each requirement has a story and criteria.** Its title is a heading with its id, `### REQ-BAP-001: Pay an invoice late`. Below it stands `**User Story:** As a …, I want …, so that …`: who does it comes from the roles, pages and callers in the code, and the last part is what this person gets from it, never a reason that you made up. Then `#### Acceptance Criteria` and one numbered list from 1, each item one sentence in the pattern of the requirement writing rules: when what happens, what the product does.
-- **First what a normal user notices:** what they see, enter, may do, are refused and are told. After it what the machine does inside: what it stores, sends, starts and tries again.
-- **Go through the project's list of cases** for each requirement, and look in the code for what it does in each one: nothing there, the limits, a wrong value, twice, two people at once, no right, a service that does not answer. What it does is a criterion. What nobody thought of is no criterion: ask as step 8 says what happens then, with two or three answers and what each one means. A case that cannot happen here is named as not needed.
-- **Evidence for each criterion:** `rule` is its number, the requirement's id with its place in the list: `AC-BAP-001.2` is item 2 of `REQ-BAP-001`. A title and a story need none.
-- **Before you propose:** a requirement with fewer than eight criteria mostly misses cases. Go through the list once more.
-- A page with more than four requirements is handed in in parts, a few whole requirements at a time. A page that is there with rules of one line keeps them, unless a person asks for the new form.
 
 ## 8. Questions and old specs
 

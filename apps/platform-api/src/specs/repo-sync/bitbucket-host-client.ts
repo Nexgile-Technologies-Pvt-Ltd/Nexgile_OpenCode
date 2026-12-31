@@ -28,6 +28,7 @@ import { type FollowedHost, type FollowedRequest, type ListedRequest, type Reque
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { branchesOf, commitTextOf, firstBranches, type FirstCommit, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost } from './gitlab-host-client.ts'
+import type { CommitToRead, FileToRead, OpenRequest, RequestsToRead, RequestToRead } from './request-to-read.ts'
 import { TreeParts } from './tree-parts.ts'
 
 /** What the client needs of the connection: made when it first calls Bitbucket. */
@@ -181,6 +182,8 @@ export const BITBUCKET_DRIFT_KEY = 'nexgile-drift-check'
 const STATUS_DESCRIPTION_MAX = 255
 export type BitbucketBuildState = 'INPROGRESS' | 'SUCCESSFUL' | 'FAILED' | 'STOPPED'
 export interface BuildStatus {
+  /** The drift check's when left out. */
+  key?: string
   state: BitbucketBuildState
   name: string
   description: string
@@ -188,7 +191,7 @@ export interface BuildStatus {
   /** The source branch of the pull request it is shown with. */
   branch: string | null
 }
-export const statusJson = (s: BuildStatus) => ({ key: BITBUCKET_DRIFT_KEY, state: s.state, name: s.name, description: [...s.description].slice(0, STATUS_DESCRIPTION_MAX).join(''), url: s.url })
+export const statusJson = (s: BuildStatus) => ({ key: s.key ?? BITBUCKET_DRIFT_KEY, state: s.state, name: s.name, description: [...s.description].slice(0, STATUS_DESCRIPTION_MAX).join(''), url: s.url })
 
 /** The beginning of the first line of a comment that this platform wrote; nobody sees it on the page. */
 export const NEXGILE_MARK = '[//]: # (nexgile-'
@@ -202,7 +205,7 @@ export interface BitbucketComment {
 /** What a call of the REST API needs of the token, by Bitbucket Cloud's name for it. */
 export type BitbucketCall = BitbucketRequest & { scope?: string }
 
-export abstract class BitbucketHostClient implements GitHostClient, FollowedHost {
+export abstract class BitbucketHostClient implements GitHostClient, FollowedHost, RequestsToRead {
   private access: Promise<BitbucketAccess> | null = null
   private rulesUsed: FetchRules | undefined
   readTreePart?: NonNullable<GitHostClient['readTreePart']>
@@ -243,6 +246,11 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
     return this.access
   }
 
+  /** The project (or the workspace) and the repository, as the addresses of the API name them. */
+  async nameThere(): Promise<string> {
+    return (await this.connection()).address
+  }
+
   // ── calls ────────────────────────────────────────────────────────────────
 
   /** Below the repository, or below the API when `path` starts with `//`. */
@@ -269,7 +277,7 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
   }
 
   /** One call of the REST API; any status under 500 but a refusal is the caller's to read. */
-  protected async send(op: string, path: string, init: BitbucketCall = {}): Promise<SafeResponse> {
+  async send(op: string, path: string, init: BitbucketCall = {}): Promise<SafeResponse> {
     const access = await this.connection()
     const { scope, ...request } = init
     let res: SafeResponse
@@ -293,19 +301,19 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
     return new BitbucketHostRequestError(op, res.status, messageOf(res), false)
   }
 
-  protected ok(op: string, res: SafeResponse): SafeResponse {
+  ok(op: string, res: SafeResponse): SafeResponse {
     if (res.status < 200 || res.status >= 300) throw this.failed(op, res)
     return res
   }
 
   /** The answer's object for a 2xx; null for a 404. */
-  protected async find(op: string, path: string, init: BitbucketCall = {}): Promise<Record<string, unknown> | null> {
+  async find(op: string, path: string, init: BitbucketCall = {}): Promise<Record<string, unknown> | null> {
     const res = await this.send(op, path, init)
     return res.status === 404 ? null : objectOf(this.ok(op, res))
   }
 
   /** The items of a list, page by page, at most `max`; null for a 404. */
-  protected async pages(op: string, path: string, max: number, init: BitbucketCall = {}): Promise<{ items: Array<Record<string, unknown>>; more: boolean } | null> {
+  async pages(op: string, path: string, max: number, init: BitbucketCall = {}): Promise<{ items: Array<Record<string, unknown>>; more: boolean } | null> {
     const items: Array<Record<string, unknown>> = []
     for (let next: string | null = path; next !== null; ) {
       const page = await this.find(op, next, init)
@@ -587,11 +595,19 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
   abstract followedRequest(number: number, wanted?: (pr: ListedRequest) => boolean): Promise<FollowedRequest | null>
   abstract followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]>
 
+  // ── PRQ-4: a pull request to read ────────────────────────────────────────
+
+  abstract openRequests(max: number): Promise<{ items: OpenRequest[]; isMore: boolean }>
+  abstract requestToRead(number: number): Promise<RequestToRead | null>
+  abstract commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }>
+  abstract filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }>
+
   /** The pull request; null when there is none with this number. */
   abstract pullRequest(number: number): Promise<BitbucketPullRequest | null>
   /** The whole id of a pull request's newest commit; null when this repository does not have it. */
   abstract headOf(pr: BitbucketPullRequest): Promise<string | null>
-  abstract listPullRequestFiles(number: number, max: number, diffs?: boolean): Promise<{ files: ComparedFileChanges[]; truncated: boolean }>
+  /** `only`: diffs are made for these files alone, where Bitbucket does not give them all at once. */
+  abstract listPullRequestFiles(number: number, max: number, diffs?: boolean, only?: ReadonlySet<string>): Promise<{ files: ComparedFileChanges[]; truncated: boolean }>
   /** Refuses a token that may not say anything about a pull request. */
   abstract assertCanReport(): Promise<void>
   /** Puts the drift check's build status on a commit, in the place of the one that is there. */

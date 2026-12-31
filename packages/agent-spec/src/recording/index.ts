@@ -52,8 +52,8 @@ export const ownValues = (run: { id: string; caseId: string; at: string }, inner
   ...Object.fromEntries(files.map(({ name, id }) => [nameOfFile(name), id])),
 })
 
-/** The sign of a hidden value, `[card 1 kfzqt]`: the letters are drawn anew for each case (`content-checks/signs.ts` of the Runtime). */
-const SIGN = /\[([a-z]{2,10} \d{1,9}(?:\.\d{1,3})?) ([bcdfghjkmnpqrstvwxz]{5})\]/g
+/** The sign of a hidden value, `[card 1 kfzqt]`: the letters are drawn anew for each case (`content-checks/signs.ts` of the Runtime). Behind those of a day stands what a model may read of it. */
+const SIGN = /\[([a-z]{2,10} \d{1,9}(?:\.\d{1,3})?) ([bcdfghjkmnpqrstvwxz]{5})((?<=\[date [\d.]{1,13} [a-z]{5}) [^[\]\\\n"]{1,60})?\]/g
 const LETTERS = '${letters}'
 
 /** Puts the names in the place of the values. */
@@ -69,7 +69,7 @@ export const asAsked = <T>(value: T, own: OwnValues): T => withoutNumbers(named(
 function withNames<T>(value: T, names: ReadonlyArray<readonly [name: string, is: string]>): T {
   let text = JSON.stringify(value)
   for (const [name, is] of names) text = text.replaceAll(is, `\${${name}}`)
-  return JSON.parse(text.replace(SIGN, `[$1 ${LETTERS}]`)) as T
+  return JSON.parse(text.replace(SIGN, `[$1 ${LETTERS}$3]`)) as T
 }
 
 /** The other way round, for the run that replays it. `letters`: those of its case, when they are known. */

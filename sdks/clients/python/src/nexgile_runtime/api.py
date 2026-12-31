@@ -13,6 +13,7 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+connection_choices.list GET /api/v1/areas/{area}/connection-choices
 secrets.list GET /api/v1/areas/{area}/secrets
 secrets.make POST /api/v1/areas/{area}/secrets
 secrets.choices GET /api/v1/areas/{area}/secret-choices
@@ -25,6 +26,8 @@ secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
 secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
 secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
 secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
+connections.questions GET /api/v1/areas/{area}/connections/{connection}/questions
+connections.questions.table GET /api/v1/areas/{area}/connections/{connection}/questions/table
 mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
 other_agents.list GET /api/v1/areas/{area}/other-agents
 other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -85,6 +88,9 @@ releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+rule_finds.list GET /api/v1/areas/{area}/rule-finds
+rule_measures.list GET /api/v1/areas/{area}/rule-measures
+rule_measures.go POST /api/v1/areas/{area}/rule-measures
 runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
 runs.failed GET /api/v1/areas/{area}/runs/failed
 runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -106,6 +112,10 @@ evidence.get GET /api/v1/areas/{area}/evidence
 evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
 evidence.changes GET /api/v1/areas/{area}/evidence/changes
 evidence.files GET /api/v1/areas/{area}/evidence/files
+person_requests.list GET /api/v1/areas/{area}/person-requests
+person_requests.days GET /api/v1/areas/{area}/person-request-days
+person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
+person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
 studio.page GET /api/v1/areas/{area}/studio
 studio.releases GET /api/v1/areas/{area}/studio/releases
 studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -141,6 +151,8 @@ knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
 knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
 knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
@@ -179,6 +191,12 @@ knowledge_facts.things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/thi
 knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
 knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
 knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
+knowledge_facts.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole
+knowledge_facts.whole_things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/things
+knowledge_facts.whole_facts GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/facts
+knowledge_facts.whole_looks GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/looks
+knowledge_facts.whole_way GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/way
+knowledge_facts.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/file
 knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
@@ -191,12 +209,22 @@ knowledge_bases.resume_source POST /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
 knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
 knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+knowledge_bases.source_news GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/news
+knowledge_bases.ask_for_notices POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/notices
 memory.list GET /api/v1/areas/{area}/memory
 memory.entries GET /api/v1/areas/{area}/memory-list
+memory.kinds GET /api/v1/areas/{area}/memory-kinds
 memory.find GET /api/v1/areas/{area}/memory-found
 memory.get GET /api/v1/areas/{area}/memory/{memory}
 memory.growth GET /api/v1/areas/{area}/memory-growth
 memory.unused GET /api/v1/areas/{area}/memory-unused
+memory.activity GET /api/v1/areas/{area}/memory-activity
+memory.calls GET /api/v1/areas/{area}/memory-calls
+memory.agents GET /api/v1/areas/{area}/memory-try
+memory.try POST /api/v1/areas/{area}/memory-try
+memory.health GET /api/v1/areas/{area}/memory-health
+memory.findings GET /api/v1/areas/{area}/memory-findings
+memory.old_kinds GET /api/v1/areas/{area}/memory-old-kinds
 memory_entries.put POST /api/v1/areas/{area}/memory-entries
 memory_entries.list GET /api/v1/areas/{area}/memory-entries
 memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
@@ -214,6 +242,10 @@ settings.list GET /api/v1/areas/{area}/settings
 settings.changes GET /api/v1/areas/{area}/settings/changes
 settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
 settings.proposals GET /api/v1/areas/{area}/settings/proposals
+changes.overview GET /api/v1/areas/{area}/changes/overview
+changes.not_done GET /api/v1/areas/{area}/changes/not-done
+changes.looks GET /api/v1/areas/{area}/changes/looks
+changes.seal GET /api/v1/areas/{area}/changes/seal
 new_parts.list GET /api/v1/areas/{area}/new-parts
 new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
 new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
@@ -241,6 +273,9 @@ schedules.history GET /api/v1/areas/{area}/schedules/{schedule}/starts
 schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
 schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
 schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+schedules.keep_call PUT /api/v1/areas/{area}/schedules/calls/{name}
+schedules.remove_call POST /api/v1/areas/{area}/schedules/calls/{name}/remove
+schedules.try_call POST /api/v1/areas/{area}/schedules/calls/{name}/try
 files.list GET /api/v1/areas/{area}/files
 files.begin POST /api/v1/areas/{area}/files
 files.space GET /api/v1/areas/{area}/files-space
@@ -262,8 +297,11 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
+files.text GET /api/v1/areas/{area}/files/{file}/text
+files.shown GET /api/v1/areas/{area}/files/{file}/shown
 files.compare GET /api/v1/areas/{area}/files/{file}/compare
 conversations.all GET /api/v1/areas/{area}/all-conversations
 runs.list GET /api/v1/areas/{area}/runs
@@ -293,6 +331,7 @@ mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
 libraries.get GET /api/v1/areas/{area}/libraries
+grpc.look GET /api/v1/areas/{area}/grpc
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
 worker.next POST /api/v1/worker/next
 worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -301,6 +340,9 @@ worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
 worker.hand_over POST /api/v1/worker/calls/{ticket}/files
 workers.list GET /api/v1/areas/{area}/workers
 door.mcp POST /api/v1/door/mcp
+ready_code.get GET /api/v1/areas/{area}/ready-code
+ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
 """
 """Each route that a program may call: its name, its method and its address."""
 
@@ -320,7 +362,7 @@ class MeAreasSees(_MeAreasSees):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     isCheck: Any
 
 
@@ -412,7 +454,7 @@ class GuardAnswerTool(_GuardAnswerTool):
 class GuardFind(TypedDict):
     """Of `guard.ask`."""
 
-    what: Literal["value", "order", "topic", "harm", "server", "off_topic", "no_sense", "tool", "sign", "depth", "stop"] | str
+    what: Literal["value", "order", "topic", "harm", "rule", "server", "off_topic", "no_sense", "tool", "sign", "depth", "stop"] | str
     kind: str
     name: str | None
     rule: Literal["note", "hide", "ask", "refuse"] | str
@@ -744,6 +786,41 @@ class StartFormExamples(TypedDict):
     input: dict[str, Any]
 
 
+class StartFormConnectionsChoicesLeadsTo(TypedDict):
+    """Of `starts.form`."""
+
+    connection: str
+    kind: str | None
+    host: str | None
+    state: Literal["works", "away", "paused", "not_tested", "gone"] | str
+
+
+class StartFormConnectionsChoicesForKeys(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    name: str | None
+
+
+class StartFormConnectionsChoicesFor(TypedDict):
+    """Of `starts.form`."""
+
+    roles: list[str]
+    keys: list[StartFormConnectionsChoicesForKeys]
+
+
+StartFormConnectionsChoices = TypedDict("StartFormConnectionsChoices", {"key": "str", "title": "str", "isForYou": "bool", "leadsTo": "StartFormConnectionsChoicesLeadsTo | None", "for": "StartFormConnectionsChoicesFor | None"})
+
+
+class StartFormConnections(TypedDict):
+    """Of `starts.form`."""
+
+    name: str
+    title: str | None
+    usual: str | None
+    choices: list[StartFormConnectionsChoices]
+
+
 class StartForm(TypedDict):
     """Of `starts.form`."""
 
@@ -760,6 +837,7 @@ class StartForm(TypedDict):
     isInYourName: bool
     files: StartFormFiles | None
     examples: list[StartFormExamples]
+    connections: list[StartFormConnections]
 
 
 class _StartRequestWebhook(TypedDict, total=False):
@@ -788,6 +866,7 @@ class StartRequestTryAgain(_StartRequestTryAgain):
 
 
 class _StartRequest(TypedDict, total=False):
+    connections: dict[str, str]
     package: str
     trigger: str
     inMyName: bool
@@ -886,7 +965,7 @@ class FileInfoProblem(TypedDict):
 class FileInfoWrittenHolds(TypedDict):
     """Of `files.get`."""
 
-    what: Literal["pages", "sheets", "rows", "slides"] | str
+    what: Literal["pages", "sheets", "rows", "slides", "script_out", "frame_out", "form_out", "style_out", "picture_out", "address_out", "link_out", "other_out"] | str
     count: int
 
 
@@ -931,6 +1010,23 @@ class FileInfoRecognised(TypedDict):
     unread: int
 
 
+class FileInfoBaseDocument(TypedDict):
+    """Of `files.get`."""
+
+    name: str
+    title: str
+    version: int
+    isNow: bool
+
+
+class FileInfoBase(TypedDict):
+    """Of `files.get`."""
+
+    id: str
+    title: str
+    document: FileInfoBaseDocument
+
+
 class FileInfo(TypedDict):
     """Of `files.get`."""
 
@@ -954,6 +1050,7 @@ class FileInfo(TypedDict):
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
+    base: FileInfoBase | None
 
 
 class RunFileMadeByDrawn(TypedDict):
@@ -983,7 +1080,7 @@ class RunFileProblem(TypedDict):
 class RunFileWrittenHolds(TypedDict):
     """Of `runs.files`."""
 
-    what: Literal["pages", "sheets", "rows", "slides"] | str
+    what: Literal["pages", "sheets", "rows", "slides", "script_out", "frame_out", "form_out", "style_out", "picture_out", "address_out", "link_out", "other_out"] | str
     count: int
 
 
@@ -1088,6 +1185,15 @@ class RunRowDoor(TypedDict):
     namedCase: bool
 
 
+class RunRowConnections(TypedDict):
+    """Of `runs.list`."""
+
+    name: str
+    nameTitle: str | None
+    key: str
+    title: str | None
+
+
 class RunRowFactsTools(TypedDict):
     """Of `runs.list`."""
 
@@ -1109,6 +1215,7 @@ class RunRowFacts(TypedDict):
 
 
 class _RunRow(TypedDict, total=False):
+    connections: list[RunRowConnections]
     facts: RunRowFacts | None
 
 
@@ -1169,6 +1276,15 @@ class RunInfoDoor(TypedDict):
 
     agent: str
     namedCase: bool
+
+
+class RunInfoConnections(TypedDict):
+    """Of `runs.get`."""
+
+    name: str
+    nameTitle: str | None
+    key: str
+    title: str | None
 
 
 class RunInfoRelease(TypedDict):
@@ -1248,6 +1364,13 @@ class RunInfoRepeatedBy(TypedDict):
     by: str | None
 
 
+class RunInfoThroughKey(TypedDict):
+    """Of `runs.get`."""
+
+    id: str
+    name: str | None
+
+
 class RunInfoNamesStepsPlanMoney(TypedDict):
     """Of `runs.get`."""
 
@@ -1284,7 +1407,36 @@ class RunInfoNamesSteps(_RunInfoNamesSteps):
     parent: str | None
 
 
-class RunInfoNamesRules(TypedDict):
+class RunInfoNamesRulesVariantsBy(TypedDict):
+    """Of `runs.get`."""
+
+    field: str
+    title: str
+
+
+class _RunInfoNamesRulesVariantsOf(TypedDict, total=False):
+    note: str
+
+
+class RunInfoNamesRulesVariantsOf(_RunInfoNamesRulesVariantsOf):
+    """Of `runs.get`."""
+
+    title: str
+    notes: dict[str, str]
+
+
+class RunInfoNamesRulesVariants(TypedDict):
+    """Of `runs.get`."""
+
+    by: RunInfoNamesRulesVariantsBy
+    of: dict[str, RunInfoNamesRulesVariantsOf]
+
+
+class _RunInfoNamesRules(TypedDict, total=False):
+    variants: RunInfoNamesRulesVariants
+
+
+class RunInfoNamesRules(_RunInfoNamesRules):
     """Of `runs.get`."""
 
     title: str
@@ -1387,8 +1539,10 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 
 class _RunInfo(TypedDict, total=False):
+    connections: list[RunInfoConnections]
     others: RunInfoOthers
     hasTries: bool
+    throughKey: RunInfoThroughKey
     searches: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None

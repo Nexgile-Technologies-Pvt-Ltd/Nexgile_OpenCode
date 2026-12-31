@@ -9,7 +9,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Lock } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { roleAllows, type StudioProgress } from '@nexgile/platform-client'
+import { memberAllows, type StudioProgress } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -241,7 +241,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const mayEdit = may('studio.package.edit') && !isProtected
   const isDeleted = reasonOf(error) === 'project_deleted'
   const actions: ProjectAction[] = [
-    ...(may('studio.package.edit') ? ['describe'] as const : []), ...(mayEdit ? ['texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(roleAllows(org.role, 'studio.project.create') ? ['copy'] as const : []),
+    ...(may('studio.package.edit') ? ['describe'] as const : []), ...(mayEdit ? ['texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(memberAllows(org, 'studio.project.create') ? ['copy'] as const : []),
     ...(hasFiles ? ['saveAsFile'] as const : []), ...(hasFiles && mayEdit ? ['takeIn'] as const : []), ...(may('studio.project.create') ? ['putIn', 'delete'] as const : []),
   ]
   const asFile: AsFile | undefined = hasFiles ? { save: () => setAsked('saveAsFile'), takeIn: mayEdit ? () => setAsked('takeIn') : null } : undefined
@@ -255,7 +255,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     // From 50rem on the page is as high as the window and its parts scroll. In a low window, or a large one at 200 %, the
     // header with its views would leave no line for them: then the page keeps this height and scrolls as a whole
     <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full min-[50rem]:min-h-[36rem]" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
-      {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, deletedBranch(error) ? 'studio.package.edit' : 'studio.project.create') ? bringBack : null} /></div>}
+      {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={memberAllows(org, deletedBranch(error) ? 'studio.package.edit' : 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
         <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
           {!open && <NoProject />}
@@ -269,7 +269,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
       {open && !isDeleted && (
         <OpenProjectView
-          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && !isProtected && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} onStep={lookHowFar} history={history} progress={progress} asFile={asFile}
+          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && !isProtected && memberAllows(org, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} onStep={lookHowFar} history={history} progress={progress} asFile={asFile}
           menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} action={asked} onAction={setAsked} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
           branch={hasLibrary && branch && branch.count > 1 && <Suspense><BranchSwitch client={client} orgId={org.orgId} orgSlug={org.slug} projectId={projectId} view={view} branch={branch} /></Suspense>}
           locks={<>{isProtected && <Suspense><ProtectedNote name={branch.name} orgSlug={org.slug} projectId={projectId} isOnGit={view === 'git'} /></Suspense>}{hasAccess && open.project.locks && open.project.locks.length > 0 && (

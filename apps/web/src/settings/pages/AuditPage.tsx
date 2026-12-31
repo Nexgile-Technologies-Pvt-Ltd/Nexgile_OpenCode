@@ -10,6 +10,8 @@
  * - Export (`audit-export.ts`): `jsonl` or `csv` with the filters applied, written straight to a picked file where the
  *   browser can, else collected and downloaded; a failure keeps the filters and names the request id.
  * - "Connect a monitoring system" (`AuditFollowDialog.tsx`): what to enter there so that it follows the log.
+ * - Above all of it, behind `studio.gaps.org`, the overview (`audit-overview/`, SEE-6): numbers and charts of the events that the
+ *   list shows, what is worth a look, and the seal. The filters then stand in the address, so that Back takes one back.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
@@ -19,20 +21,24 @@ import {
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
-import { AUDIT_OUTCOMES, type AuditEventSummary, type Member } from '@nexgile/platform-client'
+import { AUDIT_KINDS, AUDIT_OUTCOMES, type AuditEventSummary, type Member } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../specs/components/parts'
+import { useGap } from '../../studio/gaps'
 import { allMembers } from '../all-members'
 import { EXPORT_LARGE_ROWS, exportProblem, exportRows, pickExportFile, runAuditExport, saveBlobAs } from '../audit-export'
 import {
   AUDIT_ACTION_FAMILIES,
+  auditAddress,
   auditExportBody,
   auditExportFileName,
   auditFilterProblem,
   auditFiltersKey,
+  auditFiltersOf,
   auditListQuery,
   defaultAuditFilters,
   detailsPreview,
@@ -50,18 +56,14 @@ import { formatCount } from '../usage-format'
 import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
 import { AuditFollowDialog } from './AuditFollowDialog'
+import { AuditOverview, OverviewBar } from './audit-overview/AuditOverview'
+import { outcomeKey } from './audit-words'
 import { mayGiveRights } from './members-model'
 
 const FIELD = 'h-9 min-w-0 w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The kinds of actor the filter offers besides members. */
 const ACTOR_KINDS = ['api_token', 'runner', 'system', 'webhook', 'operator'] as const
-
-export const OUTCOME_KEYS: Readonly<Record<(typeof AUDIT_OUTCOMES)[number], string>> = {
-  success: 'web.settings.audit.outcome.success',
-  denied: 'web.settings.audit.outcome.denied',
-  failure: 'web.settings.audit.outcome.failure',
-}
 
 type ExportState = { status: 'idle' } | { status: 'running'; lines: number } | { status: 'done'; rows: number } | { status: 'failed'; problem: SettingsProblem }
 
@@ -70,8 +72,29 @@ export default function AuditPage() {
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
   const id = useId()
-  const [draft, setDraft] = useState<AuditFilterValues>(() => defaultAuditFilters(new Date(serverNow())))
-  const [applied, setApplied] = useState<AuditFilterValues>(draft)
+  const isOverviewOn = useGap('org', org.orgId)
+  const search = useShellSearch()
+  const [own, setOwn] = useState<AuditFilterValues>(() => defaultAuditFilters(new Date(serverNow())))
+  const inAddress = useMemo(() => auditFiltersOf(search, new Date(serverNow())), [search])
+  const applied = isOverviewOn ? inAddress : own
+  const appliedKey = auditFiltersKey(applied)
+  // What a chart, a line or Back has changed stands in the form too: what was typed belongs to the filters that were applied then
+  const [typed, setTyped] = useState({ of: appliedKey, values: applied })
+  const draft = typed.of === appliedKey ? typed.values : applied
+  const setDraft = (change: (values: AuditFilterValues) => AuditFilterValues) => setTyped((one) => ({ of: appliedKey, values: change(one.of === appliedKey ? one.values : applied) }))
+  const setApplied = (next: AuditFilterValues) => {
+    if (isOverviewOn) navigateShell(`${settingsPath(org.slug, 'audit')}${auditAddress(next, new Date(serverNow()))}`)
+    else setOwn(next)
+  }
+  const filterBy = (change: Partial<AuditFilterValues>) => {
+    setFilterProblem(null)
+    setApplied({ ...applied, ...change })
+  }
+  const listCard = useRef<HTMLDivElement>(null)
+  const openList = () => {
+    listCard.current?.scrollIntoView({ block: 'start' })
+    listCard.current?.focus({ preventScroll: true })
+  }
   const [filterProblem, setFilterProblem] = useState<string | null>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [details, setDetails] = useState<AuditEventSummary | null>(null)
@@ -80,7 +103,7 @@ export default function AuditPage() {
   const [exporting, setExporting] = useState<ExportState>({ status: 'idle' })
   const running = useRef(false)
 
-  const [snapshot, list] = usePagedList<AuditEventSummary>(`audit:${org.orgId}:${auditFiltersKey(applied)}`, cursor =>
+  const [snapshot, list] = usePagedList<AuditEventSummary>(`audit:${org.orgId}:${appliedKey}`, cursor =>
     platform.call('audit.list', { params: { orgId: org.orgId }, query: auditListQuery(applied, cursor) }),
   )
 
@@ -114,6 +137,15 @@ export default function AuditPage() {
     return t(ACTOR_TYPE_KEYS[event.actor.type] ?? 'web.settings.activity.actor.anonymous')
   }, [names, t])
 
+  /** Whom a filter means, by name. */
+  const nameOfFilter = useCallback((actor: string): string => {
+    const [type, id] = [actor.slice(0, actor.indexOf(':')), actor.slice(actor.indexOf(':') + 1)]
+    if (!type) return t(ACTOR_TYPE_KEYS[actor] ?? 'web.settings.activity.actor.anonymous')
+    if (type === 'user') return names.get(id) ?? t('web.settings.audit.look.gone')
+    const token = snapshot.items.find(({ actor: one }) => one.type === type && one.id === id)?.actor.token?.name
+    return token ? t('web.settings.audit.token', { token }) : t('web.settings.audit.oneToken')
+  }, [names, snapshot.items, t])
+
   function apply(event: FormEvent) {
     event.preventDefault()
     const problem = auditFilterProblem(draft)
@@ -124,7 +156,7 @@ export default function AuditPage() {
 
   function reset() {
     const fresh = defaultAuditFilters(new Date(serverNow()))
-    setDraft(fresh)
+    setTyped({ of: auditFiltersKey(fresh), values: fresh })
     setFilterProblem(null)
     setApplied(fresh)
   }
@@ -190,7 +222,7 @@ export default function AuditPage() {
       wideOnly: 'lg',
       cell: e => (e.target ? <span className="break-all font-mono text-foreground/80">{`${e.target.type}:${e.target.id}`}</span> : <span className="text-foreground/65">—</span>),
     },
-    { key: 'outcome', header: t('web.settings.audit.column.outcome'), className: 'max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', cell: e => <OutcomeBadge outcome={e.outcome} /> },
+    { key: 'outcome', header: t('web.settings.audit.column.outcome'), className: 'max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', cell: e => <OutcomeBadge hasOverview={isOverviewOn} outcome={e.outcome} /> },
     {
       key: 'summary',
       header: t('web.settings.audit.column.details'),
@@ -217,14 +249,21 @@ export default function AuditPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.audit.title')}>
-        {t('web.settings.audit.description')}
-        {!org.personal && mayGiveRights(org.role) && (
-          <span className="mt-1 block">
-            {t('web.settings.audit.whoReads')} <ShellLink href={settingsPath(org.slug, 'members')} className="font-medium text-accent underline underline-offset-2">{t('web.settings.audit.chooseAuditor')}</ShellLink>
-          </span>
-        )}
-      </SettingsPageHeading>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <SettingsPageHeading title={t('web.settings.audit.title')}>
+            {t(isOverviewOn ? 'web.settings.audit.overview.intro' : 'web.settings.audit.description')}
+            {!org.personal && mayGiveRights(org) && (
+              <span className="mt-1 block">
+                {t('web.settings.audit.whoReads')} <ShellLink href={settingsPath(org.slug, 'members')} className="font-medium text-accent underline underline-offset-2">{t('web.settings.audit.chooseAuditor')}</ShellLink>
+              </span>
+            )}
+          </SettingsPageHeading>
+        </div>
+        {isOverviewOn && <OverviewBar values={applied} onFilter={filterBy} />}
+      </div>
+
+      {isOverviewOn && <AuditOverview values={applied} onFilter={filterBy} nameOf={nameOfFilter} onOpenList={openList} />}
 
       {/* Two thirds and one third; with larger text each card keeps 18rem, so they go under each other */}
       <div className="flex min-w-0 flex-col gap-6 xl:flex-row xl:flex-wrap xl:[&>*]:min-w-[min(100%,18rem)] xl:[&>*]:flex-1 xl:[&>*:first-child]:flex-2">
@@ -249,6 +288,8 @@ export default function AuditPage() {
                     <optgroup label={t('web.settings.audit.filters.kinds')}>
                       {ACTOR_KINDS.map(kind => <option key={kind} value={kind}>{t(ACTOR_TYPE_KEYS[kind]!)}</option>)}
                     </optgroup>
+                    {/* one token, or somebody who is gone, that a line above the list is about */}
+                    {draft.actor.includes(':') && !names.has(draft.actor.slice(5)) && <option value={draft.actor}>{nameOfFilter(draft.actor)}</option>}
                   </select>
                 )}
               </Field>
@@ -260,6 +301,16 @@ export default function AuditPage() {
                   </select>
                 )}
               </Field>
+              {isOverviewOn && (
+                <Field label={t('web.settings.audit.filters.kind')}>
+                  {props => (
+                    <select {...props} value={draft.kind} onChange={e => setDraft(d => ({ ...d, kind: e.target.value as AuditFilterValues['kind'] }))} className={FIELD} data-audit-kind="">
+                      <option value="">{t('web.settings.audit.filters.anyKind')}</option>
+                      {AUDIT_KINDS.map(kind => <option key={kind} value={kind}>{t(`web.settings.audit.kind.${kind}`)}</option>)}
+                    </select>
+                  )}
+                </Field>
+              )}
               <Field label={t('web.settings.audit.filters.targetType')}>
                 {/* eslint-disable-next-line nexgile-web/no-literal-ui-text -- an example target type, as the platform names it */}
                 {props => <input {...props} value={draft.targetType} maxLength={100} autoComplete="off" spellCheck={false} placeholder="member" onChange={e => setDraft(d => ({ ...d, targetType: e.target.value }))} className={FIELD} data-audit-target-type="" />}
@@ -271,7 +322,7 @@ export default function AuditPage() {
                 {props => (
                   <select {...props} value={draft.outcome} onChange={e => setDraft(d => ({ ...d, outcome: e.target.value as AuditOutcomeFilter }))} className={FIELD} data-audit-outcome-filter="">
                     <option value="">{t('web.settings.audit.filters.anyOutcome')}</option>
-                    {AUDIT_OUTCOMES.map(o => <option key={o} value={o}>{t(OUTCOME_KEYS[o])}</option>)}
+                    {AUDIT_OUTCOMES.map(o => <option key={o} value={o}>{t(outcomeKey(o, isOverviewOn))}</option>)}
                   </select>
                 )}
               </Field>
@@ -320,27 +371,29 @@ export default function AuditPage() {
         </SettingsCard>
       </div>
 
-      <SettingsCard
-        icon={ScrollText}
-        id={`${id}-events`}
-        title={<>{t('web.settings.audit.events')}{snapshot.status === 'ready' && <ListCount count={snapshot.items.length} more={snapshot.hasMore} />}</>}
-      >
-        <SettingsTable
-          name="audit"
-          className="[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3 max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:p-1 max-lg:[&_td:first-child]:col-start-1 max-lg:[&_td:last-child]:col-start-2"
-          caption={t('web.settings.audit.caption')}
-          columns={columns}
-          snapshot={snapshot}
-          rowKey={e => e.id}
-          rowLabel={rowLabel}
-          emptyText={<ListEmpty icon={SearchX} title={t('web.settings.audit.empty')} />}
-          onLoadMore={() => void list.loadMore()}
-          onRetry={() => void (snapshot.items.length > 0 ? list.loadMore() : list.load())}
-        />
-      </SettingsCard>
+      <div ref={listCard} tabIndex={-1} role="group" aria-labelledby={`${id}-events`} className="min-w-0 scroll-mt-4 outline-none">
+        <SettingsCard
+          icon={ScrollText}
+          id={`${id}-events`}
+          title={<>{t('web.settings.audit.events')}{snapshot.status === 'ready' && <ListCount count={snapshot.items.length} more={snapshot.hasMore} />}</>}
+        >
+          <SettingsTable
+            name="audit"
+            className="[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3 max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:p-1 max-lg:[&_td:first-child]:col-start-1 max-lg:[&_td:last-child]:col-start-2"
+            caption={t('web.settings.audit.caption')}
+            columns={columns}
+            snapshot={snapshot}
+            rowKey={e => e.id}
+            rowLabel={rowLabel}
+            emptyText={<ListEmpty icon={SearchX} title={t('web.settings.audit.empty')} />}
+            onLoadMore={() => void list.loadMore()}
+            onRetry={() => void (snapshot.items.length > 0 ? list.loadMore() : list.load())}
+          />
+        </SettingsCard>
+      </div>
 
       {following && <AuditFollowDialog onClose={() => setFollowing(false)} />}
-      {details && <AuditDetails event={details} actor={actorOf(details)} onClose={() => setDetails(null)} />}
+      {details && <AuditDetails event={details} actor={actorOf(details)} hasOverview={isOverviewOn} onClose={() => setDetails(null)} />}
     </SettingsColumn>
   )
 }
@@ -356,14 +409,14 @@ function Field({ label, children }: { label: string; children(props: { id: strin
   )
 }
 
-function OutcomeBadge({ outcome, showIcon = false }: { outcome: AuditEventSummary['outcome']; showIcon?: boolean }) {
+function OutcomeBadge({ outcome, hasOverview, showIcon = false }: { outcome: AuditEventSummary['outcome']; hasOverview: boolean; showIcon?: boolean }) {
   const { t } = useTranslation()
   const Icon = outcome === 'success' ? CircleCheck : CircleX
   const tone = outcome === 'success' ? 'bg-success-tint text-success' : 'bg-destructive-tint text-destructive'
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-audit-outcome={outcome}>
       {showIcon && <Icon aria-hidden="true" className="size-3.5" />}
-      {t(OUTCOME_KEYS[outcome])}
+      {t(outcomeKey(outcome, hasOverview))}
     </span>
   )
 }
@@ -381,7 +434,7 @@ function DetailRow({ icon: Icon, label, children, divider }: { icon: LucideIcon;
 }
 
 /** The details of one event, read only; `details` is shown as the server sent it, as text. */
-function AuditDetails({ event, actor, onClose }: { event: AuditEventSummary; actor: string; onClose(): void }) {
+function AuditDetails({ event, actor, hasOverview, onClose }: { event: AuditEventSummary; actor: string; hasOverview: boolean; onClose(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const json = useMemo(() => JSON.stringify(event.details, null, 2), [event.details])
@@ -414,7 +467,7 @@ function AuditDetails({ event, actor, onClose }: { event: AuditEventSummary; act
             <ScrollText aria-hidden="true" className="size-5" strokeWidth={1.75} />
           </span>
           <span className="mr-auto">{t('web.settings.audit.detailsTitle')}</span>
-          <OutcomeBadge outcome={event.outcome} showIcon />
+          <OutcomeBadge hasOverview={hasOverview} outcome={event.outcome} showIcon />
         </span>
       }
       onClose={onClose}

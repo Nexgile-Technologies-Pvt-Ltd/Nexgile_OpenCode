@@ -9,9 +9,10 @@
  * - Everything else is behind the three dots at the top (all feedback with its filters, all themes, business
  *   cases, new feedback, Suggest themes) or in the theme's own menu and its part "More".
  *
- * With filters in the address (`?theme=…`, `?days=30`), or `?view=list`, the page is the list of all feedback (`FeedbackInboxPage`).
+ * With filters in the address (`?theme=…`, `?days=30`), or `?view=list`, the page is the list of all feedback (`FeedbackInboxPage`), and a message
+ * is a page of its own, gone through in that list (`FeedbackItemPage`, EAS-3).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DndContext, DragOverlay, type Announcements, type CollisionDetection } from '@dnd-kit/core'
 import { ArrowLeft, Inbox, Layers3, MessageSquarePlus, Plug, Scale, Sparkles, Tag } from 'lucide-react'
@@ -36,17 +37,20 @@ import { ShellLink } from '../../components/parts'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { roomIn } from '../../components/text-scale'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
+import { useStandAtLastRead, type StandProps } from '../../components/walk/last-read'
+import { WalkNote, WalkSteps } from '../../components/walk/WalkSteps'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { compareCasesPath, feedbackConnectPath, feedbackItemPath, feedbackPath, themePath, themesPath } from '../../paths'
 import { ALARMS_REFRESH_MS } from '../alarm-model'
-import { FeedbackItemPane } from '../FeedbackItemPage'
+import FeedbackItemPage, { FeedbackItemPane } from '../FeedbackItemPage'
 import FeedbackInboxPage, { useSuggestStore } from '../FeedbackInboxPage'
 import { CannotSend, useSenders } from '../connect/CannotSend'
 import { ALL_FEEDBACK, asksForList, feedbackProblem, mayTriage, openProposals, type FeedbackProblem } from '../model'
 import { NewFeedbackForm } from '../NewFeedbackForm'
 import { ThemeForm } from '../ThemesPage'
 import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
+import { useFeedbackWalk } from '../walk'
 import { DeskList } from './DeskList'
 import { BESIDE_FROM, growingThemes, NEW_ITEMS_PAGE, sorters, sortsNewItems, sortsWaiting } from './model'
 import { MoveDialog, MoveNotice, useMoves, type Movable } from './moves'
@@ -89,11 +93,62 @@ function holdClicks(): () => void {
   return () => void setTimeout(() => window.removeEventListener('click', hold, true), 0)
 }
 
+/** EAS-3: the message beside the list, with the steps to the next one: through what people said in a theme (`?in=THM-3`), or through all that are new. */
+function WalkedPane({ search, hasList, title, themes, ...pane }: Omit<ComponentProps<typeof FeedbackItemPane>, 'walk'> & { search: string; hasList: boolean; title: string | null }) {
+  const { t } = useTranslation()
+  const { org, project, client, itemKey, round } = pane
+  const walked = useFeedbackWalk({ org, project, client, itemKey, search, themes })
+  const { walk, state, list, back, name } = walked
+  const { look } = walk
+  useProjectEvents(org.orgId, project.id, look)
+  useAppliedFeedback(org.orgId, look)
+  // it was moved, or something else was, with the menu of the list
+  const isFirst = useRef(true)
+  useEffect(() => {
+    if (!isFirst.current) void look()
+    isFirst.current = false
+  }, [look, round])
+  const onChanged = () => {
+    pane.onChanged()
+    void look()
+  }
+  // a project without a new message has nothing to go through
+  const isEmpty = state.place !== null && state.place.total === 0 && list.of === 'new'
+  return (
+    <>
+      {(!isEmpty || !hasList) && (
+        <div className="@container min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 pointer-coarse:gap-y-2.5" data-desk-walk={list.of}>
+            {list.of === 'theme' || !hasList ? (
+              <ShellLink href={back} className={`${BACK} max-w-full min-w-0`} data-desk-back="">
+                <ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+                <span className="min-w-0 truncate" dir="auto">{list.of === 'theme' ? name : t('specs.feedback.desk.back')}</span>
+              </ShellLink>
+            ) : <span className="text-label-sm text-secondary">{name}</span>}
+            {!isEmpty && <WalkSteps state={state} label={name} title={title} onPress={(way) => walk.press(way)} />}
+          </div>
+        </div>
+      )}
+      <WalkNote state={state} onPress={(way) => walk.press(way)} onLook={() => void look()} />
+      <FeedbackItemPane key={itemKey} {...pane} onChanged={onChanged} themes={themes} walk={walked} />
+    </>
+  )
+}
+
+const BACK = 'inline-flex min-h-9 items-center gap-1.5 rounded-md text-label-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11'
+
+/** EAS-3: on a narrow page the list comes back at the new message that was read last. */
+function StandAtLastRead(props: StandProps) {
+  useStandAtLastRead(props)
+  return null
+}
+
 export type DeskOpen = { kind: 'theme' | 'item'; key: string } | null
 
 function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; open: DeskOpen }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
+  const address = useShellSearch()
   const [search, agent] = useSearchAndAgent(org, project)
   const usesAi = useFlag('cloud.ai', org.orgId)
   const canTriage = mayTriage(project)
@@ -362,6 +417,15 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
               {showsList && (
                 // on a wide page the list stays where it is while somebody reads the theme beside it
                 <div ref={list} className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
+                  {!hasRoom && open === null && (
+                    <StandAtLastRead
+                      list={feedbackPath(org.slug, project.key)}
+                      rows={news.status === 'ready' && !news.loadingMore ? news.items.map((item) => item.key) : null}
+                      hasMore={news.hasMore}
+                      onMore={() => void newsList.loadMore()}
+                      linkOf={(key) => list.current?.querySelector<HTMLElement>(`[data-desk-new="${CSS.escape(key)}"] a[href]`) ?? null}
+                    />
+                  )}
                   <DeskList
                     place={place}
                     themes={themes}
@@ -387,11 +451,11 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
               )}
               {showsPane && (
                 <div className="flex min-w-0 flex-col gap-3" data-desk-pane={shown.key} onFocusCapture={({ target }) => open === null && typingIn(target) && (wroteIn.current = shown.key)}>
-                  {!showsList && <ShellLink href={feedbackPath(org.slug, project.key)} className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-md text-label-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11" data-desk-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.feedback.desk.back')}</ShellLink>}
+                  {!showsList && shown.kind === 'theme' && <ShellLink href={feedbackPath(org.slug, project.key)} className={`${BACK} self-start`} data-desk-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.feedback.desk.back')}</ShellLink>}
                   {shown.kind === 'theme' ? (
                     <ThemePane key={shown.key} org={org} project={project} client={client} themeKey={shown.key} canTriage={canTriage} moves={moves} chosen={chosen} onChoose={choose} onMove={setMoving} onChanged={refresh} onTitle={setTitle} takesFocus={!showsList} />
                   ) : (
-                    <FeedbackItemPane key={shown.key} org={org} project={project} client={client} itemKey={shown.key} onMove={setMoving} onChanged={refresh} onTitle={setTitle} takesFocus={!showsList} round={moves.result} />
+                    <WalkedPane org={org} project={project} client={client} itemKey={shown.key} search={address} themes={themes} title={title} hasList={showsList} onMove={setMoving} onChanged={refresh} onTitle={setTitle} takesFocus={!showsList} round={moves.result} />
                   )}
                 </div>
               )}
@@ -433,5 +497,6 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
 export default function FeedbackDeskPage({ projectKey, open, client = platform }: { projectKey: string; open: DeskOpen; client?: SpecsClient }) {
   const search = useShellSearch()
   if (open === null && asksForList(search)) return <FeedbackInboxPage projectKey={projectKey} client={client} />
+  if (open?.kind === 'item' && asksForList(search)) return <FeedbackItemPage projectKey={projectKey} itemKey={open.key} client={client} />
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Desk key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} open={open} />} />
 }

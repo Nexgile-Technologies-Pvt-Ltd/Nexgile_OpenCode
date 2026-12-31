@@ -6,6 +6,8 @@
  * branch; another one may read it. A branch knows its neighbours in the tree, so that a page links to another one in place
  * of describing it again.
  */
+import { PAGES_OF_A_BRANCH } from '@nexgile/spec-model/product-tree'
+
 export interface FeatureToCut {
   id: string
   parentId: string | null
@@ -34,7 +36,7 @@ export interface CutLimits {
   neighbours: number
   nameChars: number
 }
-export const CUT_LIMITS: CutLimits = { pages: 6, files: 100, neighbours: 40, nameChars: 200 }
+export const CUT_LIMITS: CutLimits = { pages: PAGES_OF_A_BRANCH, files: 100, neighbours: 40, nameChars: 200 }
 
 interface Piece {
   features: FeatureToCut[]

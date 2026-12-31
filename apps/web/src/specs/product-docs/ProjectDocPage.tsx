@@ -9,17 +9,21 @@
  * longer has, after a delete) is the same page after the request. A document that somebody else renames while it is
  * open here is still the project's: the page follows it to its new name (`projectDocOfName`). The page
  * itself is `ProjectDocScreen.tsx` (PGE-5).
+ *
+ * DGN-5: under Designs an address can also be the place of a design that nobody wrote yet; it is the same address once somebody did.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import type { DesignPlace, ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useUnsentHold } from '../editor/unsent-hold'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { type SpecsClient, usePageIsAbout, useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { designDocPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { ProjectDocScreen } from './ProjectDocScreen'
 import { docCalled, TAB_KIND, TAB_PATH, type NamedDoc, type ProjectDocTab } from './project-doc'
@@ -27,7 +31,7 @@ import './product-document.css'
 // every tab, button and bar of a document
 import '../editor/document-parts'
 
-type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
+type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'place'; value: DesignPlace } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
 /**
  * The document a page shows: the one called `name`. When somebody gave the one that the page showed so far (`shownId`)
@@ -42,6 +46,16 @@ export function projectDocOfName<T extends NamedDoc>(items: readonly T[], name: 
   if (doc?.name === name) return { doc }
   const renamed = shown ?? doc
   return renamed ? { renamedTo: renamed.name } : null
+}
+
+/** The place of a design at this address; null when there is none (any more). */
+async function placeCalled(client: SpecsClient, params: { orgId: string; projectId: string; name: string }): Promise<DesignPlace | null> {
+  try {
+    return await client.call('specs.featureDesigns.place', { params })
+  } catch (error) {
+    if (specsProblem(error).gone) return null
+    throw error
+  }
 }
 
 /** `tab`: the project tab the page is under (`design` for a system design document, SPC-09; `skills` for a skill, SSK-1; `features` for a feature, DOC-1). */
@@ -61,6 +75,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   // the document shown so far, to follow it when somebody else renames it
   const shownId = useRef<string | null>(null)
   const hold = useUnsentHold()
+  const hasPlaces = useSetFlag('specs.full_depth', org.orgId)
 
   const load = useCallback(
     async (quiet: boolean) => {
@@ -69,9 +84,16 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
       try {
         // a system design document (the Design tab) and a skill (the Skills tab) are listed by their kind; the others are the default list
         const kind = TAB_KIND[tab]
-        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' ? { kind, retired: 'include' } : kind ? { kind } : {} })
+        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' || kind === 'system_design' ? { kind, retired: 'include' } : kind ? { kind } : {} })
         if (mine !== round.current) return
         const found = projectDocOfName(list.items, name, shownId.current)
+        const place = !found && tab === 'design' && hasPlaces ? await placeCalled(client, { orgId: org.orgId, projectId: project.id, name }) : null
+        if (mine !== round.current) return
+        if (place && place.name !== name) return hold.leave('document', () => navigateShell(designDocPath(org.slug, project.key, place.name), { replace: true }))
+        if (place) {
+          hold.stay('document')
+          return setDoc({ status: 'place', value: place })
+        }
         if (!found) return hold.leave('document', () => setDoc({ status: 'notFound' }))
         if ('renamedTo' in found) return hold.leave('document', () => navigateShell(TAB_PATH[tab](org.slug, project.key, found.renamedTo), { replace: true }))
         hold.stay('document')
@@ -85,16 +107,26 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
         else setDoc({ status: 'error', error })
       }
     },
-    [client, hold, name, org.orgId, org.slug, project.id, project.key, tab],
+    [client, hasPlaces, hold, name, org.orgId, org.slug, project.id, project.key, tab],
   )
 
   useEffect(() => {
     void load(false)
   }, [load])
 
+  usePageIsAbout(project.id, [doc.status === 'ready' ? doc.value.id : null])
   useProjectEvents(org.orgId, project.id, () => void load(true))
 
-  useShownAs(doc.status === 'ready' ? doc.value.title : null)
+  /** Somebody wrote the first word at the place of a design. */
+  const onMade = useCallback((made: ProjectDocumentSummary) => {
+    if (made.name !== name) return navigateShell(designDocPath(org.slug, project.key, made.name), { replace: true })
+    // a reading that began before does not know it
+    round.current++
+    shownId.current = made.id
+    setDoc({ status: 'ready', value: made })
+  }, [name, org.slug, project.key])
+
+  useShownAs(doc.status === 'ready' ? doc.value.title : doc.status === 'place' ? doc.value.featureTitle : null)
   if (doc.status === 'notFound') return <NotFoundPage />
-  return <ProjectDocScreen org={org} project={project} client={client} tab={tab} doc={doc} onReload={load} onRightsChanged={onRightsChanged} onUnsent={hold.onUnsent} />
+  return <ProjectDocScreen org={org} project={project} client={client} tab={tab} doc={doc} onReload={load} onMade={onMade} onRightsChanged={onRightsChanged} onUnsent={hold.onUnsent} />
 }

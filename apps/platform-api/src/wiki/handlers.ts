@@ -5,10 +5,11 @@
  * repository at its Git host gets the same 404 as for one that is not there (access.ts).
  */
 import type { OrgTx } from '@nexgile/db'
-import { roleAllows, WIKI_DEFAULTS, type ROUTES, type Wiki } from '@nexgile/platform-client'
+import {  WIKI_DEFAULTS, type ROUTES, type Wiki } from '@nexgile/platform-client'
 import type { AuditAction } from '../audit/catalogue.ts'
 import type { AuditEventInput } from '../audit/sink.ts'
 import { isServiceToken, memberIdOf, orgScope } from '../authz/authorize.ts'
+import { memberAllows } from '../authz/policy.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -59,8 +60,8 @@ export function wikiHandlers(deps: AppDeps, env: WikiEnv = wikiEnv(deps)): { [Id
   const asker = (ctx: RequestContext) => {
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     const userId = isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal)
-    const role = ctx.principal.kind === 'user' ? ctx.org?.role : undefined
-    return { userId, may: { manage: role !== undefined && roleAllows(role, 'wiki.manage'), edit: role !== undefined && roleAllows(role, 'wiki.edit') } }
+    const who = ctx.principal.kind === 'user' ? ctx.org?.standing : undefined
+    return { userId, may: { manage: who !== undefined && memberAllows(who, 'wiki.manage'), edit: who !== undefined && memberAllows(who, 'wiki.edit') } }
   }
   const person = (ctx: RequestContext): string => {
     if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -99,11 +100,11 @@ export function wikiHandlers(deps: AppDeps, env: WikiEnv = wikiEnv(deps)): { [Id
     })
   const orgAnswer = async (ctx: RequestContext, tx: OrgTx) => {
     const settings = await store.orgSettings(tx)
-    const role = ctx.principal.kind === 'user' ? ctx.org?.role : undefined
+    const who = ctx.principal.kind === 'user' ? ctx.org?.standing : undefined
     const usd = (await store.spentIn(tx, null, now())).all
     return {
       settings: { isAutomatic: settings.isAutomatic, monthlyUsd: settings.monthlyUsd }, version: settings.version, monthUsd: Math.round(usd * 10_000) / 10_000,
-      may: { manage: role !== undefined && roleAllows(role, 'org.update') }, problem: (await env.models.names(tx)).length === 0 ? ('no_model' as const) : null,
+      may: { manage: who !== undefined && memberAllows(who, 'org.update') }, problem: (await env.models.names(tx)).length === 0 ? ('no_model' as const) : null,
     }
   }
 
@@ -153,7 +154,7 @@ export function wikiHandlers(deps: AppDeps, env: WikiEnv = wikiEnv(deps)): { [Id
       ...manage,
       handle: (ctx, { params, body }) =>
         forRepository(ctx, params, 'write', async (tx, repository) => {
-          const problem = problemOf(env, tx.orgId, repository, await env.models.names(tx))
+          const problem = problemOf(env, tx.orgId, repository, await env.models.names(tx, { repositoryIds: [repository.id] }))
           if (problem) throw new ApiError('conflict', SENTENCES[problem] ?? 'The wiki cannot be written now.', { details: { reason: problem } })
           const userId = person(ctx)
           await store.makeWiki(tx, repository.id, { userId, isAutomatic: false, language: 'en' })
@@ -193,7 +194,7 @@ export function wikiHandlers(deps: AppDeps, env: WikiEnv = wikiEnv(deps)): { [Id
           const next: store.SettingsToPut = { isOn: body.isOn, pace: body.pace, monthlyUsd: Math.round(body.monthlyUsd * 100) / 100, audience: body.audience, language: body.language, leftOut: [...new Set(leftOut as string[])], model: body.model }
           const fields = (Object.keys(next) as Array<keyof store.SettingsToPut>).filter((key) => JSON.stringify(next[key]) !== JSON.stringify(wiki[key]))
           if (fields.length === 0) return answer(ctx, tx, repository)
-          if (next.model !== null && fields.includes('model') && !(await env.models.names(tx)).includes(next.model)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.model', message: 'is no model of the organisation' }] })
+          if (next.model !== null && fields.includes('model') && !(await env.models.names(tx, { repositoryIds: [repository.id] })).includes(next.model)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.model', message: 'is no model of the organisation' }] })
           // of two people who make the wiki at the same moment the second one is told
           if (!(await store.putSettings(tx, repository.id, wiki.version, next, now()))) throw conflict((await store.wikiById(tx, repository.id))?.version ?? 0)
           // for other readers, in another language or of other files the pages are written again; so it is after a time when it was off

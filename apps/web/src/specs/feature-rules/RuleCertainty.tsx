@@ -14,7 +14,7 @@ import { codeOf, reasonOf } from '../../shell/errors'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { certaintyWordsOf, evidenceNotes } from './certainty'
+import { certaintyWordsOf, evidenceNotes, reasonWords } from './certainty'
 import { ruleLabel, type Words } from './model'
 
 /** Who may say that a rule is right: who edits the document, also while it is approved (the server's `checkRight`). */
@@ -29,14 +29,16 @@ export function confirmProblem(error: unknown): SpecsProblem {
   return specsProblem(error)
 }
 
-/** Who confirmed it and when. */
+/** Who confirmed it and when: somebody here, or somebody without an account whose table a person here took over (EAS-6). */
 export const confirmedWords = (c: NonNullable<FeatureRuleCertainty['confirmation']>, date: (iso: string) => string): Words =>
-  c.byName ? { key: 'specs.rules.confirm.byOn', values: { name: c.byName, date: date(c.at) } } : { key: 'specs.rules.confirm.on', values: { date: date(c.at) } }
+  c.expert !== undefined ? { key: c.byName ? 'specs.verdictFiles.by.broughtBy' : 'specs.verdictFiles.by.brought', values: { name: c.expert, date: date(c.at), ...(c.byName ? { by: c.byName } : {}) } }
+  : c.byName ? { key: 'specs.rules.confirm.byOn', values: { name: c.byName, date: date(c.at) } } : { key: 'specs.rules.confirm.on', values: { date: date(c.at) } }
 
 /** The state of one rule. `marked`: somebody said something of the feature's rules; else nothing is said of a rule without evidence. */
 export function RuleCertaintyState({ certainty, marked, isOther = false, date }: { certainty: FeatureRuleCertainty; marked: boolean; /** The code does something else today. */ isOther?: boolean; date(iso: string): string }) {
   const { t } = useTranslation()
-  const { state, reason, confirmation } = certainty
+  const { state, confirmation } = certainty
+  const why = reasonWords(certainty)
   const notes = evidenceNotes(certainty)
   if (!marked && state === 'without_evidence' && !confirmation && notes.length === 0) return null
   const words = certaintyWordsOf(certainty, isOther)
@@ -45,9 +47,9 @@ export function RuleCertaintyState({ certainty, marked, isOther = false, date }:
       <p className="font-medium">
         <span aria-hidden="true">{words.symbol}</span> {t(words.sentence)}
       </p>
-      {(state === 'concluded' || state === 'observed') && reason && (
+      {why && (
         <p className="min-w-0 break-words" dir="auto" data-rule-reason="">
-          {t(state === 'observed' ? 'specs.rules.certainty.seen' : 'specs.rules.certainty.why', { reason })}
+          {t(why.key, why.values)}
         </p>
       )}
       {confirmation?.current && <p className="min-w-0 break-words text-foreground/70" data-rule-confirmed="now">{t(confirmedWords(confirmation, date).key, confirmedWords(confirmation, date).values)}</p>}

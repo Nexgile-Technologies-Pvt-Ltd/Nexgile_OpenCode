@@ -21,7 +21,7 @@
  * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list. RPO-10: the
  * code of releases of either (`releases`, releases.ts) is made from their clones.
  */
-import { accessSync, constants, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnCodeIndexGit } from '@nexgile/server-core/services/code-index'
 import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
@@ -56,9 +56,9 @@ import { BitbucketCloudClient } from '../bitbucket/cloud-client.ts'
 import { BitbucketPullRequests } from '../bitbucket/pull-requests.ts'
 import { BitbucketServerClient, serverPerson } from '../bitbucket/server-client.ts'
 import { ThreadPullRequests } from '../host-pull-requests.ts'
+import { BITBUCKET_SSH_PORT } from '../person-git/addresses.ts'
+import { ownGitSocketOf } from '../sandbox-launcher.ts'
 
-/** The SSH port of a Bitbucket Data Center server that nobody changed. */
-const BITBUCKET_SSH_PORT = 7999
 export const DEFAULT_SOCKET_PATH = '/run/nexgile/git-credentials.sock'
 /** Variables that would hand a GitHub token to every command; the token comes from the socket instead. */
 export const GITHUB_TOKEN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'] as const
@@ -101,15 +101,13 @@ export interface GitHubAccessHandle {
   socket: CredentialSocket
   /**
    * PRQ-6: a new socket at the same address. Commands that run already keep the old one, which answers no more: from now on each
-   * session has its own.
+   * session has its own. The runner's own Git keeps its socket (`ownGitSocketOf`).
    */
   renewSocket(): Promise<void>
   /** PRQ-6: what opens a pull request in the name of who asked for it. */
   setOpenAsPerson(open: RunnerThreadGitHostOptions['openAsPerson']): void
   /** PRQ-6: GitHub tokens for less than the runner may do. */
   smallerBrokers: Record<'read' | 'talk', GitHubTokenBroker>
-  /** PRQ-6: a Git server of the workspace as the checkouts' remotes name it. */
-  addressOf(server: { provider: string; host: string }): { webBase: string; sshHost: string | null }
   /** RUN-05: repository trust, set once the engine is loaded. */
   setTrust(trust: TrustHooks | null): void
   /** The workspace and one project per connected repository; before the engine starts. */
@@ -250,9 +248,11 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   })
 
   let socket: CredentialSocket
-  const openSocket = (path: string) => startCredentialSocket({ path, broker, host: cfg.github, allowHttp, hostTokens })
+  let ownSocket: CredentialSocket
+  const openSocket = (path = socketPath) => startCredentialSocket({ path, broker, host: cfg.github, allowHttp, hostTokens })
   try {
-    socket = await openSocket(socketPath)
+    socket = await openSocket()
+    ownSocket = await openSocket(ownGitSocketOf(socketPath))
   } catch (error) {
     throw new Error(`NEXGILE_GIT_CREDENTIAL_SOCKET: cannot listen on the credential socket (${error instanceof Error ? error.message : String(error)})`)
   }
@@ -384,19 +384,14 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     get socket() { return socket },
     async renewSocket() {
       const old = socket
-      socket = await openSocket(`${socketPath}.next`)
+      // It takes the address over at once: outside a sandbox the runner's own Git asks here too, and may be asking right now
+      socket = await openSocket()
       await old.close()
-      renameSync(socket.path, socketPath)
     },
     setOpenAsPerson(open) {
       openAsPerson = open
     },
     smallerBrokers,
-    addressOf({ provider, host }) {
-      if (provider === 'github') return { webBase: cfg.github.webBase, sshHost: cfg.github.hostname }
-      const entry = hostTokens.current().find(e => e.provider === provider && e.host === host)
-      return entry ? { webBase: entry.webBase, sshHost: sshOf(entry).sshHost } : { webBase: `https://${host}`, sshHost: null }
-    },
     setTrust(next) {
       trust = next
     },
@@ -494,7 +489,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       setCloudWorkspaceService(null)
       stopListening()
       if (largeFileHost() === largeFiles) setLargeFileHost(null)
-      await socket.close()
+      await Promise.all([socket.close(), ownSocket.close()])
       rmSync(socketPath, { force: true })
     },
   }

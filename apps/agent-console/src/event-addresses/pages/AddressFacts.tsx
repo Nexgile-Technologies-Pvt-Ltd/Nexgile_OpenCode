@@ -1,6 +1,7 @@
 /** What an address does, for whoever does not change it: how its events are proven, which are taken, and which value of the run comes out of which place. */
 import type { ReactNode } from 'react'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { saidWords } from '../../choices/later.ts'
 import { fieldOf } from '../../starts/input.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -16,10 +17,12 @@ export function AddressFacts({ area, one, isAdministrator, at, refresh }: { area
   const value = one.value as unknown as AddressValue | null
   const input = one.input as unknown as ObjectData | null
   const titleOf = (name: string): string => visible(input && Object.hasOwn(input.properties, name) ? fieldOf(name, input.properties[name]!, false).title : name)
+  const chosen = saidWords({ t }, value?.connections)
   const facts: ReadonlyArray<readonly [string, ReactNode]> = [
     [t('schedules.facts.does'), ofWorkflow(address)],
     [t('addresses.form.sign'), t(formKey(address.form))],
     [t('addresses.form.take'), value?.take ? visible(value.take.join(', ')) : t('addresses.form.take.all')],
+    ...(chosen === null ? [] : [[t('chosen.later.facts'), chosen] as const]),
   ]
   const fields = Object.entries(value?.input ?? {})
   return (

@@ -17,6 +17,7 @@
  * PATCH  /outside/:outsideId            studio.registry.changeOutside   studio.package.edit
  * DELETE /outside/:outsideId            studio.registry.deleteOutside   studio.package.edit
  * POST   /card                          studio.registry.readCard        studio.package.edit
+ * GET    /fields, /values and more      studio-registry-values.ts: notes of one's own (BLD-3)
  * GET    /views                         studio.registry.views           studio.project.view
  * POST   /views                         studio.registry.keepView        studio.project.view
  * DELETE /views/:viewId                 studio.registry.deleteView      studio.project.view
@@ -27,6 +28,11 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
 import { STUDIO_AGENT_DOES, STUDIO_AGENTS_LIMITS, StudioAgentItem, StudioAgentPlace } from './studio-agents.ts'
 import { STUDIO_PACKAGE_WORK, StudioPerson } from './studio-projects.ts'
+import { line, NoControls, words } from './studio-registry-line.ts'
+import {
+  STUDIO_FIELD_KINDS, STUDIO_VALUES_LIMITS as V, StudioAgentNotes, StudioAgentRef, StudioField, StudioFieldChange, StudioFieldInput, StudioFieldKept, StudioFields, StudioNoteFilter, StudioNoteName, StudioNoteOffer, StudioNoteValue, StudioRowNote, StudioValuesFileLook,
+  StudioValuesFileLooked, StudioValuesFileTake, StudioValuesFileTaken, StudioValuesInput, StudioValuesOffered, StudioValuesQuery, StudioValuesSet,
+} from './studio-registry-values.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_REGISTRY_LIMITS = {
@@ -47,6 +53,8 @@ export const STUDIO_REGISTRY_LIMITS = {
   text: 2_000,
   /** Views that a person keeps. */
   views: 50,
+  /** Values of one filter: the agent has to have one of them. */
+  values: 30,
   /** Choices that a filter offers, those with the most agents first. */
   choices: 300,
   /** The numbers of a row are about so many days, and so many days without work are named. */
@@ -64,17 +72,6 @@ export const STUDIO_REGISTRY_LIMITS = {
 const L = STUDIO_REGISTRY_LIMITS
 
 const Count = z.number().int().min(0)
-/** One line, and no half of a character that takes two places. */
-const NoControls = /^[^\p{Cc}\p{Cs}\u2028\u2029]*$/u
-/** The same with new lines. */
-const Printed = /^(?:[^\p{Cc}\p{Cs}]|[\t\n\r])*$/u
-/** One line that a person typed, as it was typed. */
-const line = (max: number) => z.string().trim().min(1).max(max).regex(NoControls, { message: 'must be one line' }).refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
-const words = (max: number) => z.string().trim().min(1).max(max).regex(Printed, { message: 'has a character that nobody can see' }).refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
-
-/** Two names are the same when only capital letters or the way in which a letter is written are different: `EU only`, `eu Only`. */
-export const registryKeyOf = (name: string): string => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
-
 /** A tag, with single spaces: `customer data`. */
 export const StudioTag = line(L.tag).transform((tag) => tag.replace(/\s+/g, ' '))
 const Tags = z.array(StudioTag).max(L.tags)
@@ -90,7 +87,7 @@ export type StudioOwnerInput = z.infer<typeof StudioOwnerInput>
 
 /** As it stands in an address: `nobody`, `person:<id>` or `role:<name>`. */
 export const ownerKey = (owner: StudioOwnerInput | null): string => (owner === null ? 'nobody' : owner.kind === 'person' ? `person:${owner.id}` : `role:${owner.name}`)
-const OwnerKey = z.string().max(5 + L.role).regex(NoControls).refine((key) => key === 'nobody' || (key.startsWith('person:') && Id.safeParse(key.slice(7)).success) || (key.startsWith('role:') && key.length > 5), { message: 'is nobody, person:<id> or role:<name>' })
+export const StudioOwnerKey = z.string().max(5 + L.role).regex(NoControls).refine((key) => key === 'nobody' || (key.startsWith('person:') && Id.safeParse(key.slice(7)).success) || (key.startsWith('role:') && key.length > 5), { message: 'is nobody, person:<id> or role:<name>' })
 
 export const StudioFolder = z.strictObject({ id: Id, name: z.string() })
 export type StudioFolder = z.infer<typeof StudioFolder>
@@ -149,7 +146,42 @@ export const StudioOutsideAgent = z.strictObject({
 })
 export type StudioOutsideAgent = z.infer<typeof StudioOutsideAgent>
 
+// ── what an agent is like, out of its package (BLD-3) ─────────────────────────
+
+/**
+ * What can begin the work of an agent: a person who presses a button (`hand`), a time, something that happened elsewhere, a program, somebody who
+ * writes to it here or in a chat program (`channel`), or another agent that asks it. The first four are the starts of the workflows that use it.
+ */
+export const STUDIO_AGENT_STARTS = ['hand', 'schedule', 'event', 'chat', 'channel', 'program', 'agent'] as const
+export type StudioAgentStart = (typeof STUDIO_AGENT_STARTS)[number]
+/** `text`: its answer is one text and nothing else. `object`: several fields. `file`: it writes files too. */
+export const STUDIO_AGENT_ANSWERS = ['text', 'object', 'file'] as const
+export type StudioAgentAnswer = (typeof STUDIO_AGENT_ANSWERS)[number]
+/** `public`: people without an account talk with it, as a Runtime told. */
+export const STUDIO_AGENT_CAN = ['files', 'search', 'write_files', 'browser', 'code', 'memory', 'public'] as const
+export type StudioAgentCan = (typeof STUDIO_AGENT_CAN)[number]
+
+export const StudioAgentFacts = z.strictObject({
+  starts: z.array(z.enum(STUDIO_AGENT_STARTS)),
+  answer: z.array(z.enum(STUDIO_AGENT_ANSWERS)),
+  can: z.array(z.enum(STUDIO_AGENT_CAN)),
+  /** In which language its instructions are written, as a code of two letters. Null: too few words to tell. */
+  language: z.string().nullable(),
+  /** The versions that are active where it does real work, or else in tests, or else the last release. Empty: no release has it. */
+  versions: z.array(z.string()).max(STUDIO_AGENTS_LIMITS.places),
+  /** The last release, when one of `versions` is older. */
+  newer: z.string().nullable(),
+})
+export type StudioAgentFacts = z.infer<typeof StudioAgentFacts>
+
 const noted = {
+  /** Of an agent of another platform, and of one whose package was not read yet: null. */
+  facts: StudioAgentFacts.nullable(),
+  /** When its file came into the project, and when it was changed last. Of an agent of another platform: when it came into the list. */
+  madeAt: Timestamp.nullable(),
+  changedAt: Timestamp.nullable(),
+  /** The fields of the organisation, and the other notes that are columns of this list. */
+  notes: z.array(StudioRowNote).max(V.fields + V.columns),
   owner: StudioOwner.nullable(),
   folder: StudioFolder.nullable(),
   tags: z.array(z.string()).max(L.tags),
@@ -177,33 +209,87 @@ export type StudioRegistryItem = z.infer<typeof StudioRegistryItem>
 
 // ── the list ─────────────────────────────────────────────────────────────────
 
-/** `name`: as in a book, and what has the searched words in its name first. The others: the most, or the last, first. */
-export const STUDIO_REGISTRY_SORTS = ['name', 'used', 'runs', 'failed', 'cost', 'owner'] as const
-export type StudioRegistrySort = (typeof STUDIO_REGISTRY_SORTS)[number]
+/**
+ * `name`: as in a book, and what has the searched words in its name first. The others: the most, or the last, first. `note:` and a field or the
+ * name of a note: as in a book, the smallest number, the first day. Those without a value come last.
+ */
+export const STUDIO_REGISTRY_SORTS = ['name', 'used', 'runs', 'failed', 'cost', 'owner', 'made', 'changed', 'version'] as const
+export type StudioRegistrySort = (typeof STUDIO_REGISTRY_SORTS)[number] | `note:${string}`
+const NoteOf = z.string().max(V.name + 5).regex(/^note:/).refine((said) => z.union([Id, StudioNoteName]).safeParse(said.slice(5)).success, { message: 'Write the name of a note after "note:".' }) as unknown as z.ZodType<`note:${string}`, `note:${string}`>
+
+/** Columns that a person can choose beside the name. */
+export const STUDIO_REGISTRY_COLUMNS = ['does', 'starts', 'answer', 'can', 'version', 'state', 'owner', 'folder', 'tags', 'model', 'project', 'cost', 'runs', 'used', 'made', 'changed', 'language'] as const
+export type StudioRegistryColumn = (typeof STUDIO_REGISTRY_COLUMNS)[number] | `note:${string}`
+
+/** `within_7`, `within_30`: in so many days until now. `over_30`, `over_90`: the last time is longer ago. `never`: nobody has told of any use. */
+export const STUDIO_AGENT_USED = ['within_7', 'within_30', 'over_30', 'over_90', 'never'] as const
+export type StudioAgentUsed = (typeof STUDIO_AGENT_USED)[number]
+
+/** One value, or several of which an agent has to have one: `state=works`, `state=works&state=tried`. */
+const some = <T extends z.ZodType>(of: T) => z.union([of, z.array(of).min(1).max(L.values)]).optional()
+/** The values of a filter as a list. */
+export const manyOf = <T>(value: T | readonly T[] | undefined): readonly T[] => (value === undefined ? [] : Array.isArray(value) ? (value as readonly T[]) : [value as T])
+
+const DAYS = /^(\d{4}-\d{2}-\d{2})?\.\.(\d{4}-\d{2}-\d{2})?$/
+const isDay = (day: string | undefined): boolean => day === undefined || z.iso.date().safeParse(day).success
+/** `2026-06-01..2026-09-30`: from the first to the last of these days, in universal time. One end can be open. */
+const DaysBetween = z.string().regex(DAYS, { message: 'Write two days: "2026-06-01..2026-09-30". One of them can be missing.' })
+  .refine((value) => { const [, from, to] = DAYS.exec(value) ?? []; return isDay(from) && isDay(to) && (from ?? to) !== undefined && (from ?? '') <= (to ?? '9999-12-31') }, { message: 'Write two days, the earlier one first: "2026-06-01..2026-09-30". One of them can be missing.' })
+const MONEY = /^(\d{1,9}(?:\.\d{1,6})?)?\.\.(\d{1,9}(?:\.\d{1,6})?)?$/
+/** `10..100`: US dollars, both ends with it. One end can be open. */
+const MoneyBetween = z.string().regex(MONEY, { message: 'Write two amounts: "10..100". One of them can be missing.' })
+  .refine((value) => { const [, from, to] = MONEY.exec(value) ?? []; return (from ?? to) !== undefined && (to === undefined || Number(from ?? 0) <= Number(to)) }, { message: 'Write two amounts, the smaller one first: "10..100". One of them can be missing.' })
+/** The two ends of such a value. */
+export const endsOf = (between: string): [from: string | null, to: string | null] => {
+  const [from, to] = between.split('..')
+  return [from || null, to || null]
+}
 
 const filters = {
   /** Words that the name, the description, the tools, the project, the tags, the folder or whoever answers for it have. */
   search: z.string().trim().max(STUDIO_AGENTS_LIMITS.search).regex(NoControls, { message: 'must be one line' }).default(''),
-  does: z.enum(STUDIO_AGENT_DOES).optional(),
+  // An agent has to pass every filter that is there. Of a filter with several values, one is enough.
+  does: some(z.enum(STUDIO_AGENT_DOES)),
   /** `works` leaves all of `STATES_AT_WORK`. */
-  state: z.enum(STUDIO_AGENT_STATES).optional(),
-  kind: z.enum(STUDIO_REGISTRY_KINDS).optional(),
-  folder: z.union([z.literal('none'), Id]).optional(),
-  tag: z.string().trim().min(1).max(L.tag).regex(NoControls).optional(),
-  owner: OwnerKey.optional(),
+  state: some(z.enum(STUDIO_AGENT_STATES)),
+  kind: some(z.enum(STUDIO_REGISTRY_KINDS)),
+  folder: some(z.union([z.literal('none'), Id])),
+  tag: some(z.string().trim().min(1).max(L.tag).regex(NoControls)),
+  owner: some(StudioOwnerKey),
   /** The role of a model in the packages. */
-  model: z.string().min(1).max(100).regex(NoControls).optional(),
+  model: some(z.string().min(1).max(100).regex(NoControls)),
   /** `read:get-invoice` */
-  tool: z.string().min(1).max(120).regex(NoControls).optional(),
-  runtime: Id.optional(),
-  project: Id.optional(),
+  tool: some(z.string().min(1).max(120).regex(NoControls)),
+  runtime: some(Id),
+  project: some(Id),
   /** Those that work and have done nothing for 90 days. */
   unused: z.literal('yes').optional(),
-  sort: z.enum(STUDIO_REGISTRY_SORTS).default('name'),
+  /** `newest`: no place has an older one than the last release. `older`: one has. Or exactly this version: `1.8.0`. */
+  version: some(z.string().min(1).max(60).regex(NoControls)),
+  starts: some(z.enum(STUDIO_AGENT_STARTS)),
+  answer: some(z.enum(STUDIO_AGENT_ANSWERS)),
+  can: some(z.enum(STUDIO_AGENT_CAN)),
+  /** A code of two letters: `de`. `none`: too few words to tell. */
+  language: some(z.string().regex(/^(?:[a-z]{2}|none)$/)),
+  /** Between two days: its file came into the project, and it was changed last. */
+  made: DaysBetween.optional(),
+  changed: DaysBetween.optional(),
+  used: some(z.enum(STUDIO_AGENT_USED)),
+  /** What its models cost in the last 30 days. */
+  cost: MoneyBetween.optional(),
+  /** `SAP module:FI`, see `StudioNoteFilter`. Several of one note: one is enough. */
+  note: some(StudioNoteFilter),
+  /** Those of which a field that must be there is empty. */
+  incomplete: z.literal('yes').optional(),
+  sort: z.union([z.enum(STUDIO_REGISTRY_SORTS), NoteOf]).default('name'),
+  /** The columns that the person has chosen, in their order. It leaves no agent out. */
+  columns: z.union([z.enum(STUDIO_REGISTRY_COLUMNS), NoteOf, z.array(z.union([z.enum(STUDIO_REGISTRY_COLUMNS), NoteOf])).min(1).max(V.columns)]).optional(),
 }
 export const StudioRegistryFilters = z.strictObject(filters)
 export type StudioRegistryFilters = z.infer<typeof StudioRegistryFilters>
-export const StudioRegistryQuery = z.strictObject({ ...filters, /** `next` of the page before. */ after: z.coerce.number().int().min(0).max(20_000).default(0) })
+/** The days in `made` and `changed` are those of whoever asks. A list that is kept has no time zone: everybody reads it in their own. */
+const timeZone = z.string().min(1).max(100).default('UTC')
+export const StudioRegistryQuery = z.strictObject({ ...filters, timeZone, /** `next` of the page before. */ after: z.coerce.number().int().min(0).max(20_000).default(0) })
 export type StudioRegistryQuery = z.infer<typeof StudioRegistryQuery>
 
 const choice = <T extends z.ZodRawShape>(of: T) => z.array(z.strictObject({ ...of, count: Count })).max(L.choices)
@@ -231,9 +317,26 @@ export const StudioRegistryList = z.strictObject({
     states: z.record(z.enum(STUDIO_AGENT_STATES), Count),
     does: z.record(z.enum(STUDIO_AGENT_DOES), Count),
     kinds: z.record(z.enum(STUDIO_REGISTRY_KINDS), Count),
+    newest: Count, older: Count, versions: choice({ version: z.string() }),
+    starts: z.record(z.enum(STUDIO_AGENT_STARTS), Count),
+    answers: z.record(z.enum(STUDIO_AGENT_ANSWERS), Count),
+    can: z.record(z.enum(STUDIO_AGENT_CAN), Count),
+    used: z.record(z.enum(STUDIO_AGENT_USED), Count),
+    languages: choice({ language: z.string() }),
+    /** The notes by which a list can be filtered and sorted, and which can be columns. Their values: `studio.registry.offerValues`. */
+    notes: z.array(StudioNoteOffer).max(V.names),
   }),
-  /** Of all that the person may see: those for which nobody answers, and those that work and have done nothing for 90 days. */
-  named: z.strictObject({ nobody: Count, unused: Count }),
+  /** The names of people in the filters for notes, by their id. */
+  people: z.array(z.strictObject({ id: Id, name: z.string() })).max(L.values),
+  /** What every agent of the organisation has. */
+  fields: z.array(StudioField).max(V.fields),
+  /** Of all that the person may see: those for which nobody answers, those that work and have done nothing for 90 days, and those of which a field that must be there is empty. */
+  named: z.strictObject({ nobody: Count, unused: Count, incomplete: Count }),
+  /** What the signed-in person has to do: the agents for which they answer, with the fields that must be there and are empty. */
+  todo: z.strictObject({
+    total: Count,
+    agents: z.array(z.strictObject({ of: StudioAgentRef, name: z.string(), project: z.string().nullable(), fields: z.array(z.strictObject({ id: Id, name: z.string(), kind: z.enum(STUDIO_FIELD_KINDS), mayChange: z.boolean() })).max(V.fields) })).max(20),
+  }),
   /** Files that were not read yet: ask again. */
   waiting: Count,
   /** There are more agents than one answer looks at. */
@@ -271,10 +374,19 @@ export const StudioRegistryNoted = z.strictObject({ changed: Count })
 export type StudioRegistryNoted = z.infer<typeof StudioRegistryNoted>
 /** `details` of 409 `conflict`. `changed`: somebody noted something else about these meanwhile, and nothing was written. */
 export const StudioRegistryConflict = z.discriminatedUnion('reason', [
-  z.strictObject({ reason: z.literal('changed'), agents: z.array(z.strictObject({ name: z.string(), by: StudioPerson.nullable() })).max(20), total: Count }),
+  z.strictObject({
+    reason: z.literal('changed'),
+    agents: z.array(z.strictObject({ name: z.string(), by: StudioPerson.nullable() })).max(20),
+    total: Count,
+    /** For `studio.registry.setValues`: which of the `changes` were refused, by their place, and what stands there now. The first 20 say its value. */
+    notes: z.array(z.strictObject({ nth: Count, revision: Count, value: StudioNoteValue.nullable().optional() })).max(V.atOnce).optional(),
+  }),
   z.strictObject({ reason: z.literal('name_taken'), name: z.string() }),
   /** Somebody gave the folder another name than the one that the person saw. */
   z.strictObject({ reason: z.literal('renamed'), name: z.string() }),
+  /** Somebody changed the field meanwhile, or a file would write something else than the person saw. */
+  z.strictObject({ reason: z.literal('field_changed'), name: z.string() }),
+  z.strictObject({ reason: z.literal('other_values') }),
 ])
 export type StudioRegistryConflict = z.infer<typeof StudioRegistryConflict>
 
@@ -388,10 +500,14 @@ const PATH = '/api/v1/orgs/:orgId/studio/registry'
 const gone = { response: z.undefined(), status: 204 } as const
 /** A request about 1,000 agents with their projects. */
 const NOTE_BYTES = 512 * 1024
+/** 1,000 values. The longest ones need several requests. */
+const VALUES_BYTES = 4 * 1024 * 1024
+const FILE_BYTES = Math.ceil(V.fileBytes / 3) * 4 + 64 * 1024
+const ofField = z.strictObject({ orgId: Id, fieldId: Id })
 
 export const STUDIO_REGISTRY_ROUTES = {
   'studio.registry.list': defineRoute({ ...studioRead, id: 'studio.registry.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: PATH, params: ofOrg, query: StudioRegistryQuery, response: StudioRegistryList }),
-  'studio.registry.csv': defineRoute({ ...studioRead, id: 'studio.registry.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioRegistryFilters.extend(SpreadsheetQuery.shape), response: { kind: 'stream', contentTypes: ['text/csv'] } }),
+  'studio.registry.csv': defineRoute({ ...studioRead, id: 'studio.registry.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioRegistryFilters.extend({ ...SpreadsheetQuery.shape, timeZone }), response: { kind: 'stream', contentTypes: ['text/csv'] } }),
   'studio.registry.agent': defineRoute({ ...studioRead, id: 'studio.registry.agent', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/agents/:projectId/:agent`, params: z.strictObject({ orgId: Id, projectId: Id, agent: AgentId }), response: StudioAgentPage }),
   'studio.registry.note': defineRoute({ ...studioWrite, id: 'studio.registry.note', method: 'POST', path: `${PATH}/notes`, params: ofOrg, body: StudioRegistryNote, response: StudioRegistryNoted, idempotency: 'supported', maxBodyBytes: NOTE_BYTES }),
   'studio.registry.makeFolder': defineRoute({ ...studioWrite, id: 'studio.registry.makeFolder', method: 'POST', path: `${PATH}/folders`, params: ofOrg, body: StudioFolderInput, response: StudioFolder, status: 201, idempotency: 'supported' }),
@@ -405,5 +521,15 @@ export const STUDIO_REGISTRY_ROUTES = {
   'studio.registry.views': defineRoute({ ...studioRead, id: 'studio.registry.views', method: 'GET', path: `${PATH}/views`, params: ofOrg, response: StudioRegistryViews }),
   'studio.registry.keepView': defineRoute({ ...studioWrite, id: 'studio.registry.keepView', method: 'POST', path: `${PATH}/views`, params: ofOrg, body: StudioRegistryKeep, response: StudioRegistryView, status: 201, idempotency: 'supported' }),
   'studio.registry.deleteView': defineRoute({ ...studioWrite, id: 'studio.registry.deleteView', method: 'DELETE', path: `${PATH}/views/:viewId`, params: z.strictObject({ orgId: Id, viewId: Id }), ...gone }),
+  'studio.registry.fields': defineRoute({ ...studioRead, id: 'studio.registry.fields', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/fields`, params: ofOrg, response: StudioFields }),
+  'studio.registry.makeField': defineRoute({ ...studioPeople('settings'), id: 'studio.registry.makeField', method: 'POST', path: `${PATH}/fields`, params: ofOrg, body: StudioFieldInput, response: StudioFieldKept, status: 201, idempotency: 'supported' }),
+  'studio.registry.changeField': defineRoute({ ...studioPeople('settings'), id: 'studio.registry.changeField', method: 'PATCH', path: `${PATH}/fields/:fieldId`, params: ofField, body: StudioFieldChange, response: StudioFieldKept }),
+  'studio.registry.deleteField': defineRoute({ ...studioPeople('settings'), id: 'studio.registry.deleteField', method: 'DELETE', path: `${PATH}/fields/:fieldId`, params: ofField, ...gone }),
+  'studio.registry.agentNotes': defineRoute({ ...studioRead, id: 'studio.registry.agentNotes', method: 'GET', path: `${PATH}/agents/:projectId/:agent/notes`, params: z.strictObject({ orgId: Id, projectId: Id, agent: AgentId }), response: StudioAgentNotes }),
+  'studio.registry.outsideNotes': defineRoute({ ...studioRead, id: 'studio.registry.outsideNotes', method: 'GET', path: `${PATH}/outside/:outsideId/notes`, params: z.strictObject({ orgId: Id, outsideId: Id }), response: StudioAgentNotes }),
+  'studio.registry.offerValues': defineRoute({ ...studioRead, id: 'studio.registry.offerValues', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/values`, params: ofOrg, query: StudioValuesQuery, response: StudioValuesOffered }),
+  'studio.registry.setValues': defineRoute({ ...studioWrite, id: 'studio.registry.setValues', method: 'POST', path: `${PATH}/values`, params: ofOrg, body: StudioValuesInput, response: StudioValuesSet, idempotency: 'supported', maxBodyBytes: VALUES_BYTES }),
+  'studio.registry.lookValuesFile': defineRoute({ ...studioWrite, id: 'studio.registry.lookValuesFile', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PATH}/values-file/look`, params: ofOrg, body: StudioValuesFileLook, response: StudioValuesFileLooked, maxBodyBytes: FILE_BYTES }),
+  'studio.registry.takeValuesFile': defineRoute({ ...studioWrite, id: 'studio.registry.takeValuesFile', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PATH}/values-file`, params: ofOrg, body: StudioValuesFileTake, response: StudioValuesFileTaken, idempotency: 'supported', maxBodyBytes: FILE_BYTES }),
   'studio.registry.settings': defineRoute({ ...studioPeople('settings'), id: 'studio.registry.settings', method: 'PUT', path: `${PATH}/settings`, params: ofOrg, body: StudioRegistrySettings, response: StudioRegistrySettings }),
 } as const

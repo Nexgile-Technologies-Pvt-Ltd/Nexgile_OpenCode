@@ -183,11 +183,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     for (const name of readdirSync(t.folder, { recursive: true, withFileTypes: true })) if (name.isFile() && readFileSync(join(name.parentPath, name.name)).includes(word)) found.push(name.name)
     return found
   },
-  /** As if today had been yesterday, for the numbers of the days (GRD-1): a report is only about days that are over. */
-  dayOver: async () => {
+  /** As if today had been that day, which is over, for the numbers of the days (GRD-1): a report is only about days that are over. */
+  dayOver: async ({ day }: { day: string }) => {
     await until('today is counted', async () => ((await t.owner`select count(*)::int as days from proof_days where area_id = ${area} and counts is not null and facts is not null`) as Array<{ days: number }>)[0]!.days > 0, 60_000)
     await t.owner`delete from proof_days where day < (select max(day) from proof_days)`
-    await t.owner`update proof_days set day = day - 1, is_whole = true, version = version + 1`
+    await t.owner`update proof_days set day = ${day}::date, is_whole = true, version = version + 1`
   },
   log: async ({ word }: { word: string }) => t.lines.filter(({ event }) => event.includes(word)),
 }

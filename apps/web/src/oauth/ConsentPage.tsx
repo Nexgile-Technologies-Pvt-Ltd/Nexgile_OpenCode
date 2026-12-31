@@ -8,6 +8,8 @@
  * warning to allow only a sign-in you started; the person's email; what each scope lets the app do. Then Cancel,
  * **Allow read only** (when the app asks to read and change) and Allow, in that Tab order.
  *
+ * A tool that asks to work with threads of Cowork (DOR-3) is asked about on a card of its own (`ToolConsent.tsx`), which has all of this too.
+ *
  * A decision sends the tab to the app's redirect URI with the code (or `access_denied`), `state` and `iss`. Nexgile's
  * own app with a grant that already covers the request is allowed without asking. An expired, decided or another
  * person's request is "gone".
@@ -24,6 +26,7 @@ import type { ShellPageProps } from '../shell/routes'
 import { useSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
 import { consentProblem, consentRequestId, CONSENT_PROBLEM_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, type ConsentProblem } from './consent'
+import { AboutApp, ToolConsent } from './ToolConsent'
 
 type State =
   | { status: 'loading' }
@@ -98,6 +101,7 @@ export default function ConsentPage(_props: ShellPageProps) {
   }
 
   const r = state.request
+  if (r.coworkIn) return <ToolConsent request={r} coworkIn={r.coworkIn} email={session?.user.email} busy={busy} heading={heading} onDecide={(allow, some) => void decide(allow, some)} />
   const scopes = orderedScopes(r.scopes)
   const readOnly = readOnlyScopes(scopes.map((s) => s.scope))
   const name = nameProps(r.client.name)
@@ -108,13 +112,7 @@ export default function ConsentPage(_props: ShellPageProps) {
       </h1>
       <section aria-labelledby="oauth-consent-app" className="flex flex-col gap-2 rounded-md border border-border p-4 text-label-sm" data-oauth-consent="">
         <h2 id="oauth-consent-app" className="sr-only">{t('web.oauth.consent.aboutApp')}</h2>
-        <p className="font-medium" data-oauth-client-verified={r.client.verified ? 'true' : 'false'}>
-          {t(r.client.verified ? 'web.oauth.consent.verified' : 'web.oauth.consent.unverified')}
-        </p>
-        {r.client.host && <p data-oauth-client-host="">{t('web.oauth.consent.clientHost', { host: r.client.host })}</p>}
-        <p data-oauth-redirect-host="">{t('web.oauth.consent.redirectHost', { host: r.redirectHost })}</p>
-        {r.loopbackOnly && <Notice tone="info">{t('web.oauth.consent.loopbackWarning')}</Notice>}
-        {session?.user.email && <p className="text-foreground/70" data-oauth-email="">{t('web.oauth.consent.signedInAs', { email: session.user.email })}</p>}
+        <AboutApp request={r} email={session?.user.email} />
       </section>
       <section aria-labelledby="oauth-consent-scopes" className="flex flex-col gap-2 text-label-sm">
         <h2 id="oauth-consent-scopes" className="font-medium">{t('web.oauth.consent.scopesHeading')}</h2>

@@ -1,5 +1,6 @@
 /** What a message has to be before an agent gets it: neither empty nor too long, and through the content checks of the area. The same for an employee and for whoever tries a draft. */
 import { harmDesk, type HarmDesk } from '../content-checks/harm/desk.ts'
+import { saysToWriter } from '../content-checks/judged/words.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { ContentChecks, HarmFinding, JsonObject } from '../contracts/index.ts'
 import type { OpenSheet } from '../sheets/types.ts'
@@ -22,6 +23,8 @@ export interface HeldMessage {
   hides: boolean
   harms: HarmFinding[]
   refusal: TalkRefused
+  /** What the rules of the area found in it. Null: it is not about them. */
+  note: ContentNote | null
 }
 
 export interface MessageGiven {
@@ -61,7 +64,7 @@ export async function checkMessage(
   // what others wrote there is no reason to refuse the question of this person. Then the agent hears only that something is left out
   if (before.length > 0 && !isAgain && (note.verdict === 'refuse' || harms.length > 0)) return checkMessage({ content, harm }, { ...given, before: [{ ...NOT_LET_IN, at: before[0]!.at }] }, true, hides)
   const held = heldBy(harm, areaId, note, said)
-  if (held) return { hides, harms, ...held }
+  if (held) return { hides, harms, ...held, note }
   const { text, files: names, before: read, view }: typeof whole = typeof value === 'string' ? { text: value, files: [], before: [] } : (value as unknown as typeof whole)
   // where a message comes from is no word of anybody
   const known = read.map((one, index) => { const id = before[index]?.id; return id === undefined || read.length !== before.length ? one : { ...one, id } })
@@ -77,6 +80,9 @@ export function heldBy(harm: HarmDesk, areaId: string, note: ContentNote, said: 
   }
   if (note.verdict !== 'refuse') return null
   const { refusedBy } = note
+  // the rule and the sentence of theirs that it is about
+  const broken = refusedBy ? null : saysToWriter(note, said)
+  if (broken !== null) return { refusal: { ...refused('content_refused', broken), say: broken } }
   const refusal = refused('content_refused', refusedBy ? `The check "${refusedBy.name}" does not let this message in: ${refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.')
   return { refusal: { ...refusal, ...(refusedBy?.forPeople && { say: refusedBy.reason }) } }
 }

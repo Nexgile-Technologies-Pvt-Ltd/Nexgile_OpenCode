@@ -19,6 +19,7 @@ import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
 import { signedStatement } from './saml.ts'
+import { sharedKey, tokenOver } from './shared-key.ts'
 import type { InOwnHeader, KeyInAddress, KeyInHeader, OfInstalledApp, OfProgram, OfStatement, SignedTokenSettings, StatementSettings } from './settings.ts'
 import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
@@ -101,6 +102,36 @@ function behindAddress({ name, below }: NonNullable<KeyInHeader['in_address']>, 
         url.searchParams.set(name, key)
         return { ...request, url: url.href }
       },
+    }
+  }
+}
+
+/** At this one address the system tells about the key that stands behind it, and it is this key and no other. */
+function aboutItself({ at }: NonNullable<KeyInHeader['asks_itself']>, key: string, system: string, elsewhere: SignIn): SignIn {
+  if (!/^[\w:.~-]+$/.test(key)) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a sign in it that cannot stand in an address.`)
+  return async () => {
+    const access = (await elsewhere())!
+    return { ...access, signed: (request, ...rest) => access.signed(request.url === at ? { ...request, url: `${at}/${key}` } : request, ...rest) }
+  }
+}
+
+/** Below some addresses a token that a second word of the secret has signed stands in the place of the key. Without that word nothing goes there. */
+function signingBelow({ below }: NonNullable<KeyInHeader['signs']>, words: string | undefined, system: string, elsewhere: SignIn): SignIn {
+  const isThere = ({ url }: HttpRequest): boolean => below.some((one) => url.startsWith(`${one}/`))
+  if (words !== undefined) sharedKey(words, system)
+  return async () => {
+    const access = (await elsewhere())!
+    return {
+      ...access,
+      signed(request, now, hide) {
+        if (!isThere(request)) return access.signed(request, now, hide)
+        const token = tokenOver(request, sharedKey(words, system), now)
+        hide(token)
+        return withHeaders(request, { authorization: `Bearer ${token}` })
+      },
+      // they are sent to nobody, but whoever made them over there could write them into an answer
+      secrets: [...access.secrets, ...(words === undefined ? [] : [words])],
+      readsBody: true,
     }
   }
 }
@@ -212,7 +243,9 @@ export class SignIns {
       // it would end the text around it, and what follows would be read as something else
       if (before.endsWith('"') && key.includes('"')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a quotation mark in it, which cannot stand in its header.`)
       const inHeader = fixed(sign_in.header, key, before, after)
-      return 'in_address' in sign_in && sign_in.in_address ? behindAddress(sign_in.in_address, key, system, inHeader) : inHeader
+      const orBehind = 'in_address' in sign_in && sign_in.in_address ? behindAddress(sign_in.in_address, key, system, inHeader) : inHeader
+      const orItself = 'asks_itself' in sign_in && sign_in.asks_itself ? aboutItself(sign_in.asks_itself, key, system, orBehind) : orBehind
+      return 'signs' in sign_in && sign_in.signs ? signingBelow(sign_in.signs, parts.signing_key, system, orItself) : orItself
     }
     if ('path' in sign_in) return inAddress(settings.url, sign_in.path, word(parts.key), system)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')

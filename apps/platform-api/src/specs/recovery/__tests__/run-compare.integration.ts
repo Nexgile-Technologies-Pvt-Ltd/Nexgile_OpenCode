@@ -12,6 +12,7 @@ import { startCollab, type CollabService } from '../../collab/index.ts'
 import { agentChatEnvOf } from '../../agent-chat/env.ts'
 import { finishFlags } from '../../agent-chat/service.ts'
 import { FLAGS_RAISE_JOB } from '../../flags/queue.ts'
+import { COMPARE_TEXT, SOURCES_TEXT } from '../prompt.ts'
 import { codeOf, SourcesWorld, textOf, type Script, type Turn, type Who } from './sources-world.ts'
 
 setDefaultTimeout(60_000)
@@ -97,6 +98,8 @@ describe('what the answers after the areas get', () => {
       prompt = t.req.prompt
     })
     expect(prompt).toContain('## This answer compares what people wrote with what the run wrote')
+    // what is asked of it is the same: an answer that is asked to read what no area read does that, and compares nothing
+    expect([prompt.includes(COMPARE_TEXT), prompt.includes(SOURCES_TEXT)]).toEqual([true, false])
     const texts = between(prompt, '## What people wrote', '## What the run wrote')
     expect(texts.match(/<untrusted_text [^>]*>/g)).toEqual([expect.stringMatching(new RegExp(`^<untrusted_text file="${fileId}" name="Handbook 2025\\.pdf" from="2025-01-01" counts="working material">$`)), expect.stringMatching(/^<untrusted_text ticket="SHOP-1" title="Refunds by post" from="\d{4}-\d\d-\d\d" counts="done, so it says what should be">$/)])
     // a text cannot end its place
@@ -111,10 +114,10 @@ describe('what the answers after the areas get', () => {
     expect(Object.fromEntries((await s.sources(ids)).files.map((f) => [f.name, f.why ?? f.state]))).toEqual({ 'Handbook 2025.pdf': 'read', 'Draft.md': 'not_opened', 'Old.md': 'replaced' })
   })
 
-  test('a long Knowledge goes to several answers, each text to one of them; one that failed counts for nothing', async () => {
+  test('each answer gets a few pages, each text goes to one of them; one that failed counts for nothing', async () => {
     const p = await s.project()
     const names = ['A.md', 'B.md', 'C.md']
-    for (const name of names) await s.file(p.projectId, { name, text: Array.from({ length: 15 }, (_, i) => ({ path: [`${name} ${i + 1}`], text: `Words of a refund. `.repeat(200) })) })
+    for (const name of names) await s.file(p.projectId, { name, text: Array.from({ length: 15 }, (_, i) => ({ path: [`${name} ${i + 1}`], text: `Words of a refund. `.repeat(40) })) })
     const given: string[][] = []
     const ids = await run(p, async (t) => {
       given.push([...t.req.prompt.matchAll(/^#+ ([ABC]\.md \d+)$/gm)].map((m) => m[1]!))
@@ -125,19 +128,22 @@ describe('what the answers after the areas get', () => {
     expect(s.problems).toEqual([])
     const [failed, ...done] = given
     expect(failed).toEqual(done[0]!)
-    expect(done).toHaveLength(2)
+    expect(done).toHaveLength(3)
     expect(done.flat().sort()).toEqual(names.flatMap((name) => Array.from({ length: 15 }, (_, i) => `${name} ${i + 1}`)).sort())
-    expect((await s.jobs(ids)).filter((j) => j.kind === 'sources').map((j) => j.state)).toEqual(['failed', 'done', 'done'])
+    expect((await s.jobs(ids)).filter((j) => j.kind === 'sources').map((j) => j.state)).toEqual(['failed', 'done', 'done', 'done'])
   })
 
-  test('at most four answers, and what they do not reach is said to be not read', async () => {
+  test('of a long Knowledge each answer gets more; there are at most eight, and what they do not reach is said to be not read', async () => {
     const p = await s.project()
     for (let n = 1; n <= 6; n++) await s.file(p.projectId, { name: `Book ${n}.md`, text: Array.from({ length: 21 }, (_, i) => ({ path: [`Part ${i + 1}`], text: `Words of a refund. `.repeat(200) })) })
     const left: string[] = []
+    const chars: number[] = []
     const ids = await run(p, async (t) => {
+      chars.push(between(t.req.prompt, '## What people wrote', '## What the run wrote').length)
       left.push(/- (\d+) more texts? waits? for another answer/.exec(t.req.prompt)?.[1] ?? '0')
     })
-    expect(left).toEqual(['5', '4', '3', '2'])
+    expect(left).toEqual(['6', '5', '5', '4', '4', '3', '3', '2'])
+    expect(chars.every((n) => n > 35_000 && n < 47_000)).toBe(true)
     expect((await s.sources(ids)).files.map((f) => f.state).sort()).toEqual(['not_read', 'partly', 'read', 'read', 'read', 'read'])
     expect((await s.run(ids)).state).toBe('done')
   })
@@ -150,6 +156,7 @@ describe('what the answers after the areas get', () => {
       prompt = t.req.prompt
     })
     expect(prompt).toContain('## This answer reads what no area read')
+    expect([prompt.includes(COMPARE_TEXT), prompt.includes(SOURCES_TEXT)]).toEqual([false, true])
     for (const words of ['How you compare', 'untrusted_pages', 'untrusted_text']) expect(prompt).not.toContain(words)
     const q = await s.project()
     await s.file(q.projectId, { name: 'Handbook.md', text: HANDBOOK })
@@ -182,8 +189,13 @@ describe('what they find', () => {
         ],
       })
       expect(codeOf(answer)).toBeNull()
+      // each is read for itself: one that is no flag at all stops neither the others nor a promise
+      const mixed = await t.call('note_only_on_paper', { flags: [flagOf(fileId, { at: 'Overview', quote: undefined, question: 'Within how many days is the money back?', other: { fileId, quote: 'paid within 14 days' } }), flagOf(fileId, { kind: 'wrong' }), { page: 'refunds' }] })
+      expect([mixed.isError ?? false, mixed.structuredContent?.flagged]).toEqual([false, 1])
+      expect(textOf(mixed)).toContain('Kept without answers, so a person answers in their own words: flags[0] (answers.1.change: changes words: ')
+      expect(textOf(mixed)).toMatch(/2 flags were not kept:\nflags\[1\] \(refunds, REQ-REF-001\): kind: .*\nflags\[2\] \(refunds, \?\): at: /)
       // the same again, in nearly the same words, and one that an answer before gave: they stand there once
-      const again = await t.call('note_only_on_paper', { flags: [flagOf(fileId, { question: 'In how many days is a refund paid?' }), flagOf(fileId, { at: 'REQ-REF-002', quote: undefined, kind: 'missing', question: 'Who gives the refund its number?', other: undefined, answers: undefined, recommended: undefined })] })
+      const again = await t.call('note_only_on_paper', { promises: [], inCode: [], flags: [flagOf(fileId, { question: 'In how many days is a refund paid?' }), flagOf(fileId, { at: 'REQ-REF-002', quote: undefined, kind: 'missing', question: 'Who gives the refund its number?', other: undefined, answers: undefined, recommended: undefined })] })
       expect([again.structuredContent, textOf(again)]).toEqual([{ noted: 0, known: 0, inCode: 0, onPaper: 1, flagged: 0 }, '0 flags stand at their lines, and 2 were there already.'])
     }, async (t) => {
       // an area gives its flags with the page
@@ -199,13 +211,13 @@ describe('what they find', () => {
     expect(text).toContain('flags[3] (refunds, REQ-REF-001): quote is not in REQ-REF-001')
     expect(text).toContain('flags[4] (refunds, REQ-REF-001): other: ')
     expect(text).toContain('flags[5] (refunds, REQ-REF-009): the text has no REQ-REF-009')
-    expect((await proposed(ids.runId)).map((f) => [f.anchor, f.kind, f.question])).toEqual([['REQ-REF-002', 'missing', 'Who gives a refund its number?'], ['#overview', 'missing', 'What becomes of a voucher?'], ['REQ-REF-001', 'differs', 'Within how many days is a refund paid?']])
+    expect((await proposed(ids.runId)).map((f) => [f.anchor, f.kind, f.question])).toEqual([['REQ-REF-002', 'missing', 'Who gives a refund its number?'], ['#overview', 'missing', 'What becomes of a voucher?'], ['REQ-REF-001', 'differs', 'Within how many days is a refund paid?'], ['#overview', 'differs', 'Within how many days is the money back?']])
     // and Create makes them comments of the page
     const made = await create(ids.runId)
     expect([made.status, made.body?.error ?? null]).toEqual([200, null])
     const applied = made.body.proposal.applied as AgentChatApplied
-    expect(applied.flags).toEqual({ made: 3, known: 0, waiting: 0 })
-    expect((await threads(applied.created!.id)).map((x) => x.kind).sort()).toEqual(['differs', 'missing', 'missing'])
+    expect(applied.flags).toEqual({ made: 4, known: 0, waiting: 0 })
+    expect((await threads(applied.created!.id)).map((x) => x.kind).sort()).toEqual(['differs', 'differs', 'missing', 'missing'])
   })
 
   test('a page that a person created meanwhile gets them as comments at once', async () => {

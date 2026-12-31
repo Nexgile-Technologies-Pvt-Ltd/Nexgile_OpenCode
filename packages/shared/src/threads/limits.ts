@@ -84,7 +84,7 @@ export function nextRetry(
   now: number,
   delays: { failed?: (attempt: number) => number; providerLimit?: (attempt: number) => number } = {},
 ): ThreadRetry | null {
-  const kind: ThreadRetry['kind'] = isProviderLimitError(detail) ? 'provider_limit' : 'failed'
+  const kind: Exclude<ThreadRetry['kind'], 'budget'> = isProviderLimitError(detail) ? 'provider_limit' : 'failed'
   const same = previous?.kind === kind ? previous : undefined
   const attempt = (same?.attempt ?? 0) + 1
   const since = same?.since ?? new Date(now).toISOString()
@@ -104,10 +104,12 @@ export function nextRetry(
 export const RETRY_TEXT_STARTS = {
   provider_limit: 'Your last request stopped because the model provider\'s rate or usage limit was reached.',
   failed: 'Your last request failed, and the app tries it again by itself',
+  budget: 'Your last turn stopped because a budget for AI models was used up.',
 } as const satisfies Record<ThreadRetry['kind'], string>
 
 /** What the thread reads when it tries again (sent hidden: the person did not write it). */
 export function retryMessage(retry: Pick<ThreadRetry, 'kind' | 'attempt'>): string {
+  if (retry.kind === 'budget') return `${RETRY_TEXT_STARTS.budget} There is money again: carry on where you stopped.`
   return retry.kind === 'provider_limit'
     ? `${RETRY_TEXT_STARTS.provider_limit} The wait is over: carry on where you stopped.`
     : `${RETRY_TEXT_STARTS.failed} (${retry.attempt}/${THREAD_RETRY_ATTEMPTS}). Carry on where you stopped.`

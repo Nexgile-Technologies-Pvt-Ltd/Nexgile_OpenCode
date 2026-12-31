@@ -8,6 +8,7 @@
  * - An action that cannot be taken back needs two people, also when it belongs to one of them. An entry of a person who left needs another
  *   owner first.
  * - A version from before an approval comes back, and one press approves the entry again.
+ * - A variant of a decision table is an entry of its own: whoever answers for it approves it, and nothing else.
  * - Drafts from a file, up to 50 approved with one click, and a mark where somebody was very fast.
  * - The results of `map check` from a file: what passed is tested, and an entry that somebody changed since gets none.
  * - 5,000 entries and an entry with 60 fields.
@@ -16,6 +17,7 @@
  */
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import type { StudioMapKey, StudioProject } from '@nexgile/platform-client'
+import { FILE as VARIANTS, PATH as VARIANTS_PATH } from '../../src/studio/tables/variants/__tests__/made-up.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
 import { closeMessages } from '../support/notices.ts'
@@ -323,6 +325,49 @@ test('a version from before an approval comes back: the page says what happened,
   await expect(entry(page, key)).toBeVisible()
   await expect(entry(page, key)).not.toContainText(en('studio.map.approvalNotInFile'))
   expect(await now(page.request, org, project, key)).toMatchObject({ state: 'approved' })
+})
+
+test('whoever answers for one variant of a table approves it after the basis, sees what is different in it, and decides about nothing else', async ({ page, org, addMember, browser }) => {
+  const table = VARIANTS.replace('owner: role:head-of-austria', 'owner: person:editor@acme.test')
+  const project = await makeProject(page.request, org, 'Refunds', [{ path: VARIANTS_PATH, content: table }])
+  await addMember(org, 'editor@acme.test', 'editor')
+  const [rule, austria, france] = ['rule/refund-needs-person', 'variant/refund-needs-person.austria', 'variant/refund-needs-person.france']
+  // what the file says about its own approvals counts for nothing
+  expect(await Promise.all([rule, austria, france].map(async (key) => (await now(page.request, org, project, key!)).state))).toEqual(['draft', 'draft', 'draft'])
+  await pageOf(browser, 'editor@acme.test', mapPath(org, project, { entry: keyOf(austria!) }), async (theirs) => {
+    await expect(theirs.locator('[data-entry-blocks="rule_first"]')).toBeVisible()
+    await expect(decide(theirs, 'approve')).toHaveCount(0)
+
+    await page.goto(mapPath(org, project, { entry: keyOf(austria!) }))
+    await expect(page.locator('[data-entry-blocks]')).toHaveAttribute('data-entry-blocks', 'other_owner rule_first')
+    await page.goto(mapPath(org, project, { entry: keyOf(rule!) }))
+    await expect(page.locator('[data-entry-variant]')).toHaveText(['Austria', 'Switzerland', 'France'])
+    await decide(page, 'approve').click()
+    await expect(done(page)).toBeVisible()
+
+    await theirs.reload()
+    await expect(theirs.locator('[data-variant-table="2"]')).toBeVisible()
+    await expect(theirs.locator('[data-variant-row="small"]')).toContainText('<= 300.00')
+    await expect(theirs.locator('[data-variant-row="small"]')).toContainText('<= 500.00')
+    await expectAccessible(theirs)
+    await theirs.setViewportSize({ width: 320, height: 720 })
+    await expectNoSidewaysScroll(theirs, 'the entry of a variant')
+    await theirs.setViewportSize({ width: 1280, height: 800 })
+    await decide(theirs, 'approve').click()
+    await expect(done(theirs)).toContainText(en('studio.map.done.approve', { title: 'Austria' }))
+    // the others are there to read
+    for (const key of [rule, france]) {
+      await theirs.goto(mapPath(org, project, { entry: keyOf(key!) }))
+      await expect(entry(theirs, key!)).toBeVisible()
+      await expect(theirs.locator('[data-decide], [data-open]')).toHaveCount(0)
+    }
+  })
+  expect(await Promise.all([rule, austria, france].map(async (key) => (await now(page.request, org, project, key!)).state))).toEqual(['approved', 'approved', 'draft'])
+  expect(await now(page.request, org, project, austria!)).toMatchObject({ approved: { by: { name: 'Eddie Editor' } } })
+  await page.goto(mapPath(org, project, { entry: keyOf(france!) }))
+  await expect(page.locator('[data-variant-table]')).toContainText(/whole/)
+  await decide(page, 'approve').click()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'France' }))
 })
 
 test('drafts of a database: the owner and the days are said once for all of them', async ({ page, org, addMember, consoleGuard }) => {
@@ -720,7 +765,7 @@ test('a change as text, a wrong one, and a rule that nobody may use any more', a
   await page.getByLabel(en('studio.map.decide.reason')).fill('We do not need it.')
   await decide(page, 'reject').click()
   await expect(done(page)).toBeVisible()
-  await page.getByLabel(en('studio.map.filter.state')).selectOption('removed')
+  await page.getByLabel(en('studio.map.filter.state'), { exact: true }).selectOption('removed')
   await row(page, key).getByRole('link').click()
   await decide(page, 'bring_back').click()
   await expect(done(page)).toContainText(en('studio.map.done.bring_back', { title: 'When money goes back' }))
@@ -794,7 +839,7 @@ test('a slow and a failed request, a double press, back and reload, a deleted pr
   await expect(entry(page, 'rule/refund-allowed')).toBeVisible()
   await page.reload()
   await expect(entry(page, 'rule/refund-allowed')).toBeVisible()
-  await expect(page.getByLabel(en('studio.map.filter.state'))).toHaveValue('all')
+  await expect(page.getByLabel(en('studio.map.filter.state'), { exact: true })).toHaveValue('all')
   await page.goBack()
   await expect(page.locator('[data-map-entry]')).toHaveCount(0)
   await page.goForward()

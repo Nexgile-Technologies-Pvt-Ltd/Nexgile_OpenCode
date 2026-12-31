@@ -1,0 +1,37 @@
+id: green-at-once
+title: Nobody can order nothing
+workflow: repair-issue
+at: 2027-02-01T09:00:00Z
+input: { repository: shop/web, issue: "215" }
+start:
+  code:
+    repositories:
+      - name: shop/web
+        files:
+          package.json: |
+            { "name": "shop", "type": "module", "scripts": { "test": "node --test" } }
+          src/order.js: |
+            /** Whether somebody can send an order with so many lamps. */
+            export const canSend = (lamps) => lamps >= 0 && lamps <= 500
+          test/order.test.js: |
+            import assert from 'node:assert/strict'
+            import { test } from 'node:test'
+            import { canSend } from '../src/order.js'
+
+            test('ten lamps can be ordered', () => assert.equal(canSend(10), true))
+            test('more than 500 are asked for by mail', () => assert.equal(canSend(501), false))
+        issues:
+          - { number: "215", title: "An order without a lamp can be sent", text: "Set the number of lamps to 0 and press Send. The order goes out. It has to be refused, as an order with less than nothing is." }
+        checks:
+          - { name: tests, takes: 5m }
+answers:
+  - { step: repair, by: role:dev-team, answer: "yes", after: 20m }
+expect:
+  result: repaired
+  actions:
+    - { action: open-pull-request, times: 1 }
+  systems:
+    - { read: get-branch, with: { repository: shop/web, branch: agent/issue-215 }, expect: "${output.is_there}" }
+  output:
+    - "not is_missing(${output.repositories}) and len(where(${output.repositories}, 'state', '==', 'open')) == 1"
+    - "not is_missing(${output.repositories}) and len(where(${output.repositories}, 'checks', '==', 'green')) == 1"

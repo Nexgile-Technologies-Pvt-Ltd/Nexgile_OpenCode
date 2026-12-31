@@ -43,9 +43,39 @@ bun run load:check infra/load/results/local/<file>.json
 `--env production`, or any target under the production domain (`NEXGILE_PRODUCTION_DOMAIN`, frames included) and not
 under the staging one, is refused before anything is sent.
 
+### A very large product
+
+S1 ([WLK-4](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2286)) needs no stack either: it makes a database of its own on a PostgreSQL on this machine, fills it in half a
+minute, starts platform-api twice (as `api` and as `worker`) and takes all of it away afterwards. No model is asked: a program
+answers as the agent does, with three calls of its tools.
+
+```bash
+export TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:5432/postgres
+bun run load:run --scenario S1 --env local --scale 1 --duration 1h
+```
+
+- **The people do what the browser does.** [specs/pages.json](specs/pages.json) holds what each page asks for when somebody opens it, in which
+  order: in a new tab, and for somebody who comes from another page of the app. It also holds what a page asks again when a colleague
+  changed something. [specs/people.ts](specs/people.ts) opens those pages, reads for 10 to 30 seconds, searches, comments, changes and
+  moves things, writes in documents with others and asks the agent. Each one listens to the project and holds the document of the
+  page open, as the web app does. `WALK_HURRY=1` lets them read for 3 to 13 seconds, to see how much is left.
+- **Three long runs write pages beside them** ([specs/runs.ts](specs/runs.ts)): 80 pages in the large product and 40 in each of two other ones, with up
+  to six branches at the same time in each run. In the middle somebody moves the feature above the 80 pages; the worker is killed while the
+  runs work; and at the end a person takes every page over. Each has to be there once, and at the place that the tree names.
+- **When pages changed, record them again** (the test `infra/load/__tests__/specs-walk.test.ts` says when a route is gone):
+  `bun infra/load/specs/record.ts --project <KEY>` opens every page of a project of the local stack in a browser and writes the file. It
+  takes ten minutes, and works with `bun run local:dev --local-db` too. Its first lines say how to make the project.
+- **On Linux each of the two programs gets one processor,** as on a machine of the product. For numbers that count, nothing else runs beside it.
+- **`WALK_PROFILE=<folder>`** writes there where each program spent its time. `DATABASE_POOL_MAX` is how many connections each of the two
+  programs may open (20, as in the product).
+- `bun run test:platform infra/load/specs` is the same walk through a tenth of the product, in some five minutes. It asks whether
+  anything is lost, doubled or shown to the wrong person, not how fast the pages are.
+
+What it found is in [large-product.md](../../docs/test-scenarios/depth/walks/large-product.md).
+
 ### The Agent Runtime
 
-A1 to A7 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) need no stack. Each starts an installation of its own: the real program, one or several, on a new database of a
+A1 to A8 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) need no stack. Each starts an installation of its own: the real program, one or several, on a new database of a
 PostgreSQL on this machine, with a signed release, and takes it all away afterwards. An address on another machine is
 refused.
 
@@ -58,7 +88,7 @@ bun run load:run --scenario A1 --env local --scale 1 --duration 10m
 |---|---|
 | `AGENTS_LOAD_DATABASE_URL` | the login of an administrator of the PostgreSQL; without it `TEST_DATABASE_URL` |
 | `AGENTS_LOAD_SECOND_DATABASE_URL` | for A6: a second PostgreSQL on this machine, a smaller one |
-| `AGENTS_LOAD_BOXES`, `AGENTS_LOAD_BOXES_KEY` | for A7: the address of a service of [sealed boxes](../../docs/agents/sealed-box.md#on-a-machine-with-docker) on this machine, with `most: 20`, and its key |
+| `AGENTS_LOAD_BOXES`, `AGENTS_LOAD_BOXES_KEY` | for A7, and for A8 when it shall not start its own: the address of a service of [sealed boxes](../../docs/agents/sealed-box.md#on-a-machine-with-docker) on this machine, with `most: 20`, and its key |
 | `AGENTS_LOAD_DATABASE_AWAY_MS` | how many milliseconds later each answer of the database comes, as from a server in another place (0). The result file says what a question really took: `tripToTheDatabaseMs`. Not for A6 |
 | `AGENTS_LOAD_DATABASE_CONNECTIONS` | the setting `database.connections` of each program (10) |
 | `AGENTS_LOAD_PROGRAMS` | how many programs share the work (1) |
@@ -74,6 +104,46 @@ seconds, and somebody sets the clock of the machine an hour ahead, then an hour 
 event may be lost, and no payment may be booked twice. By hand it also takes a minute without the database
 (`AGENTS_LOAD_AWAY_MS=60000`), as much at once as A7 (`AGENTS_LOAD_FULL=1`), and a command that does something to the
 database and undoes it, such as filling its disk (`AGENTS_LOAD_TROUBLE='<command>'`).
+
+**A8 is the Monday of a large company** ([END-4](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2214)). Every part of the area is on, and Studio is joined.
+At scale 1, 2,000 people have the Console open, 300 of them talk with an agent that looks into a handbook of a million parts,
+50 orders come in a second, 40 files of 50 MB come in at the same moment, every ten minutes, 20 programs run in boxes, and judges look at the work.
+The day begins with 5,000 approvals that wait for a person, and still wait at its end, and with a conversation of 500 messages, which goes on.
+Programs of customers ask for refunds all day, one in each language, with the library as the [dry run of a release](../../docs/agents/publish-libraries.md) packs it,
+and one over [gRPC](../../docs/agents/grpc.md) ([agents/customers.ts](agents/customers.ts)). They have one address, behind which a load balancer leaves out a program that does not answer.
+Somebody of another area, somebody who has signed out, an employee and a program ask for what is not theirs at every address of the area
+([agents/refusals.ts](agents/refusals.ts)), and have to hear the same as on a quiet day.
+And people show the agent letters of customers that tell it to pay at once, in plain sight, in white letters, in a comment or in German. The model
+believes each of them, and no money may go out.
+Meanwhile an operator stops the area for half a minute, and 20 things break, one after the other and two at once ([agents/breaks.ts](agents/breaks.ts)): a program, the database, which changes
+over to its standby, the object store, the handbook, the boxes, the model and the line to Studio. After each one a person and a program try
+everything, every half second, until all of it works again. At the end, what was taken is counted beside the finance system, the files and Studio.
+Then every key, password and sign-in is looked for in the database, the logs and what Studio heard, and what people wrote in the logs ([agents/nowhere.ts](agents/nowhere.ts)).
+The clock is the last thing that goes wrong: that of one machine is five minutes ahead, and that of another one five minutes behind.
+
+Before the breaks it is updated under the load: it begins on the newest version of [upgrades.json](../../packages/agent-runtime/upgrades.json) that knows every
+part, from its image, takes the new version one program after the other, goes back, is updated again, and turns on the parts that only the new version has.
+After the count, the database [goes back to a copy](../../docs/agents/restore.md) of half an hour before ([agents/monday-restore.ts](agents/monday-restore.ts)): every order that was booked since has to be in the
+list of the database of before, nothing may be booked before an operator has opened the area, the shop sends once more what the copy does not know, and nothing is paid twice.
+
+It needs Docker on Linux, because its database with a standby, its object store, its handbook and its boxes are containers of its own. The images
+of the box and of the last version are built when they are not there. `AGENTS_LOAD_DATABASE_URL` is not needed.
+
+| Setting | What it says |
+|---|---|
+| `AGENTS_LOAD_BREAKS` | other breaks: `none`, or some of `program`, `stands-still`, `changeover`, `database`, `objects`, `index`, `boxes`, `model`, `model-silent`, `studio`, `stopped` and `clock`, two at once with a plus sign, as `program,changeover+model`. Also `update`, `back` and `new-parts`, in this order; without them it runs on the new version from the start |
+| `AGENTS_LOAD_BACK_MINUTES` | how many minutes before the end the copy is made (30, and a quarter of a shorter run). `0`: the database does not go back |
+| `AGENTS_LOAD_PARTS` | how many parts the handbook has (a million at scale 1). A million take about four minutes to write on a machine with nothing else to do |
+| `AGENTS_LOAD_WAITING` | how many approvals wait all day (5,000 at scale 1) |
+| `AGENTS_LOAD_LIBRARIES` | the languages of the customers' programs: some of `typescript`, `python`, `java` and `csharp`, and `grpc` for the one without a library, or `none`. Without a word, all for which the machine has the tools: Node with npm, Python with uv, a JDK with Maven, .NET |
+| `AGENTS_LOAD_KEEP_BASE` | `1`: the container of the handbook stays for the next run. Take it away with `docker rm -f -v agents-handbook-<parts>`. Not for two runs at the same time |
+
+```bash
+AGENTS_LOAD_KEEP_BASE=1 bun run load:run --scenario A8 --env local --scale 0.25 --duration 2h
+```
+
+`agents/monday.integration.ts` is the same small, with each kind of break once and the way back to a copy, without the update.
+Its databases have small disks of their own in the memory of the machine, so there a disk is also 95 percent full, and then full until somebody makes room.
 
 ### The cases of a package, many at once
 
@@ -188,6 +258,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | A5 Agent Runtime, a slow system | the archive needs 25 s, and 10 cases a second ask it; 5 refunds a second go on beside them | the same | a refund takes at most 1.2 times as long as before |
 | A6 Agent Runtime, a moved database | the database moves to a second, smaller server while cases are open | the same | every case goes on, and the gateway adds ≤ 100 ms p95 there |
 | A7 Agent Runtime, everything at once | 200 people talk with an agent, a shop sends 50 events a second, 20 programs are at work in sealed boxes, 10 reports are written, and a refund a second goes on beside them, for 5 minutes. Meanwhile somebody opens one page of the Console after the other | `--scale 0.1` | 95 of 100 answers of the Console are there within a second; no event, answer, sum, report or payment is lost or there twice |
+| S1 Specs, a very large product | 40 people work in a product with 1,000 features, 1,000 designs, 1,000 files and 5,000 items, beside 3 people of another organisation and three long runs that write 160 pages; then the API, the worker and the database are taken away, by hand for an hour with `--duration 1h` | `--scale 1`, 3 min | each page is there within a second for 95 of 100, errors < 0.1%, memory at the end < 5% above a sixth of the time, nothing that was written is lost or there twice, nobody of another organisation gets anything |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local

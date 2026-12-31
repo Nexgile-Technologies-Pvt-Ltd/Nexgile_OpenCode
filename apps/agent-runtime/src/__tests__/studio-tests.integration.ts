@@ -13,12 +13,12 @@ import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
 import { listAreas, sha256 } from '@nexgile/agent-runtime/store'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { digestPackage, packPackage } from '@nexgile/agent-spec/release'
-import type { StudioLinkAnswer, StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkAnswer, StudioLinkJudgedRuns, StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import { readReport, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { parse } from 'yaml'
 import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { besideWork } from '../package-tests/beside-work.ts'
-import { readsLetters, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
+import { readsLetters, type Script, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { readSettings } from '../settings.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
@@ -49,6 +49,8 @@ const without = (path: string, part: string) => (all: Files) => {
   all.set(path, text.replace(part, ''))
 }
 
+/** It reads letters. The Runtime itself asks the second model of a role now and then whether it is there. */
+const script: Script = (asked) => (asked.asked[0]?.includes('<data-') ? readsLetters(asked) : { says: 'Yes.' })
 let t: TestInstallation
 let business: FakeBusiness
 let model: ScriptedModelServer
@@ -81,6 +83,7 @@ beforeAll(async () => {
   server = studio.serve()
   business = await startFakeBusiness({ port: 0 })
   model = startScriptedModel()
+  model.script = script
   postgres = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
   const ledgerly = (more: string) => `{ kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: ${more} }`
   const area = (id: string, connection: string) => `
@@ -94,7 +97,8 @@ beforeAll(async () => {
   // as for real work, with a secret that an administrator gave: nothing here is for tests
   const signIn = `{ authorize_url: "${business.url}/login", token_url: "${business.url}/token", client_id: acme, scope: Sites.Read.All }`
   const handbook = `{ kind: sharepoint, settings: { sites: ["https://acme.sharepoint.com/sites/handbook"], url: "${business.url}/microsoft", sign_in: { person: ${signIn} } }, secret: stored }`
-  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }`)}${area('try-out', `${ledgerly(`{ env: LEDGERLY_KEY }, ${world}`)}, handbook: ${handbook}`)}${area('stored', ledgerly(`stored, ${world}`))}${area('real-system', ledgerly('{ env: LEDGERLY_KEY }'))}${area('saved', ledgerly(`{ env: LEDGERLY_KEY }, ${world}`))}
+  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }`)}${area('try-out', `${ledgerly(`{ env: LEDGERLY_KEY }, ${world}`)}, handbook: ${handbook}`)}${area('stored', ledgerly(`stored, ${world}`))}${area('real-system', ledgerly('{ env: LEDGERLY_KEY }'))}${area('two-models', ledgerly(`{ env: LEDGERLY_KEY }, ${world}`))}
+    features: [models]${area('saved', ledgerly(`{ env: LEDGERLY_KEY }, ${world}`))}
     features: [models, settings]
     connectionHosts: [127.0.0.1]
 network: { noProxy: [127.0.0.1] }
@@ -103,6 +107,7 @@ models:
   connections: { made-up: { kind: openai-compatible, address: "${model.url}", key: none } }
   areas:
 ${['try-out', 'stored', 'real-system', 'saved'].map((id) => `    ${id}: { main: { connection: made-up, model: made-up-1, prices: { input: "1.00", output: "2.00" } } }`).join('\n')}
+    two-models: { main: { connection: made-up, model: made-up-1, prices: { input: "1.00", output: "2.00" }, next: [{ connection: made-up, model: made-up-2, prices: { input: "3.00", output: "4.00" } }] } }
 releases:
   keys:
     - { name: Test, publicKey: { file: ./release-key.pem } }
@@ -122,7 +127,7 @@ afterAll(async () => {
   else process.env.TMPDIR = TMPDIR
 }, 60_000)
 beforeEach(() => {
-  Object.assign(model, { script: readsLetters, refuses: null, calls: 0 })
+  Object.assign(model, { script, refuses: null, calls: 0 })
   t.lines.length = 0
 })
 afterEach(nothingIsLeft)
@@ -191,9 +196,40 @@ describe('the tests of a draft', () => {
     expect(said('studio_tests_ended')).toMatchObject([{ order: id, area: 'try-out', code: 0, runs: 18 }])
     // nothing of it was in the Runtime with the real work
     const store = program.runtime.store
-    expect((await store.asAdministrator(listAreas)).map(({ id: area }) => area).toSorted()).toEqual(['finance', 'real-system', 'sales', 'saved', 'stored', 'try-out'])
+    expect((await store.asAdministrator(listAreas)).map(({ id: area }) => area).toSorted()).toEqual(['finance', 'real-system', 'sales', 'saved', 'stored', 'try-out', 'two-models'])
     expect((await t.owner`select count(*)::int as n from runs`)[0].n).toBe(0)
     expect(studio.answers.get(id)).toHaveLength(1)
+  }, 90_000)
+
+  test('for one model alone: the second one of its role does not run them too (BLD-2)', async () => {
+    const both = await reportOf(order({ area: 'two-models', times: 1 }))
+    expect(both.parts.map(({ reserve_for: of, models }) => [of, Object.values(models).map(({ name }) => name)])).toEqual([[null, ['made-up-1']], ['main', ['made-up-2']]])
+    const one = await reportOf(order({ area: 'two-models', times: 1, alone: true }))
+    expect(one.parts.map(({ models, cases }) => [Object.values(models).map(({ name }) => name), cases.map(({ id, runs }) => [id, runs.length])])).toEqual([[['made-up-1'], TESTS.toSorted().map((id) => [id, 1])]])
+    expect(said('studio_tests_ended').map(({ runs }) => runs)).toEqual([4, 2])
+  }, 90_000)
+
+  test('bring what judges could look at, only when Studio asks for it and the settings let Studio see what a draft does (EVA-5)', async () => {
+    const judgedIn = async (id: string) => ((await answerOf(id)) as { result: { judged?: StudioLinkJudgedRuns } }).result.judged
+    expect(await judgedIn(order({ times: 1, judged: true }))).toBeUndefined()
+    await program.stop()
+    await start(settings((text) => text.replace('orders: [releases, tests]', 'orders: [releases, try, tests]')))
+    await until('it is connected again', () => studio.asked.at(-1)!.takes.includes('try'))
+    try {
+      const locked = { id: 'secret-case', title: 'Nobody reads it', workflow: 'refund', input: {}, expect: { result: 'failed' } }
+      const judged = await judgedIn(order({ times: 2, judged: true, locked: [locked] }))
+      expect(judged!.leftOut).toBe(0)
+      expect(judged!.runs.map(({ test }) => test).sort()).toEqual(TESTS.toSorted())
+      const { title, run } = judged!.runs.find(({ test }) => test === 'small-refund')!
+      expect(title).not.toBe('')
+      expect(run.answer).toEqual(run.output)
+      expect(run.work.calls!.length).toBeGreaterThan(0)
+      expect(await judgedIn(order({ times: 1 }))).toBeUndefined()
+    } finally {
+      await program.stop()
+      await start()
+      await until('it is as before', () => !studio.asked.at(-1)!.takes.includes('try'))
+    }
   }, 90_000)
 
   test('of a package that reads a SharePoint have its documents in themselves: the one of the area is not asked, and its settings stay as they are', async () => {

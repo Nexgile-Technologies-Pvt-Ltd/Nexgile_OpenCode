@@ -174,7 +174,17 @@ describe('who is busy', () => {
     expect(await of(eve)).toMatchObject({ of: 'person', state: 'works', name: "Eve's box", owner: { userId: eve.userId }, mine: true, work: [] })
     expect(await of(ben)).toMatchObject({ name: "Eve's box", owner: { userId: eve.userId }, mine: false })
     expect(await of(vic)).toMatchObject({ name: null, owner: null, mine: false })
-    await l.w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = now() where id = ${box}`
+    // The machine of one of its threads (MCH-1) is named by the same rule, and by whose workspace it is in, never by its thread
+    const machine = Bun.randomUUIDv7()
+    await l.w.t.admin`insert into workspaces (id, org_id, name, owner_user_id, kind, thread_of, desired_state, state, provider) values (${machine}, ${acme.orgId}, 'a machine', ${eve.userId}, 'thread', ${box}, 'running', 'running', 'fake')`
+    await l.w.t.admin`insert into thread_machines (workspace_id, org_id, parent_id, thread_id, started_by, created_at) values (${machine}, ${acme.orgId}, ${box}, 'secret-thread', ${eve.userId}, now())`
+    const thread = async (who: Person) => (await look(who)).line.busy!.find((w) => w.workspaceId === machine)
+    expect(await thread(eve)).toMatchObject({ of: 'thread', name: "Eve's box", threadOf: box, owner: { userId: eve.userId }, mine: true, work: [] })
+    expect(await thread(ben)).toMatchObject({ of: 'thread', name: "Eve's box", mine: false })
+    expect(await thread(vic)).toMatchObject({ of: 'thread', name: null, owner: null, mine: false })
+    expect((await thread(vic))!.threadOf).toBeUndefined()
+    for (const who of [eve, ben, vic]) expect((await look(who)).text).not.toContain('secret-thread')
+    await l.w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = now() where id in ${l.w.t.admin([box, machine])}`
   })
 
   test('with the switch off the routes are closed, and somebody without a session gets nothing', async () => {

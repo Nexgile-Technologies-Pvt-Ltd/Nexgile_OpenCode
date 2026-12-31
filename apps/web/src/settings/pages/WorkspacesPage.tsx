@@ -24,12 +24,13 @@ import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
 import { SettingsLoading } from '../components/SettingsLoading'
-import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceKind, WorkspaceMemberRole } from '@nexgile/platform-client'
+import { canWorkIn, memberAllows, type Member, type Workspace, type WorkspaceAccessEntry, type WorkspaceKind, type WorkspaceMemberRole } from '@nexgile/platform-client'
 import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { placeWords, waitsAt } from '../../cloud/line/line-words'
+import { RunsOn } from '../../cloud/agents/RunsOn'
 import { isInLine, isPassing, shownState, stateKeyOf, workspaceErrorKey, workspaceReasonKey } from '../../cloud/agents/state-labels'
 import { WorkspaceSettingsDialog } from '../../cloud/agents/WorkspaceSettingsDialog'
 import { POLL_FAST_MS, useWorkspaces } from '../../cloud/agents/workspaces-store'
@@ -48,6 +49,7 @@ import { ListEmpty } from '../components/SettingsList'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
+import { OrgContainersPanel } from '../OrgContainersPanel'
 import { CodeIndexDialog } from './CodeIndexDialog'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
@@ -67,7 +69,7 @@ import {
   type WorkspaceControl,
 } from './workspaces-model'
 
-/** Agents that work in workspaces of their own: the Specs agent, Studio's assistant where Studio is on, and the automatic review of pull requests where it is on. */
+/** Agents that work in workspaces of their own: the Specs agent, Studio's assistant where Studio is on, the automatic review of pull requests and the searches of repositories where they are on. */
 type AgentKind = Exclude<WorkspaceKind, 'interactive'>
 
 const AGENT_WORKSPACES: Record<AgentKind, { view: string; help: string; caption: string; empty: string }> = {
@@ -88,6 +90,12 @@ const AGENT_WORKSPACES: Record<AgentKind, { view: string; help: string; caption:
     help: 'web.settings.workspaces.reviewAgentHelp',
     caption: 'web.settings.workspaces.reviewAgentCaption',
     empty: 'web.settings.workspaces.reviewAgentEmpty',
+  },
+  search_agent: {
+    view: 'web.settings.workspaces.viewSearchAgent',
+    help: 'web.settings.workspaces.searchAgentHelp',
+    caption: 'web.settings.workspaces.searchAgentCaption',
+    empty: 'web.settings.workspaces.searchAgentEmpty',
   },
 }
 
@@ -115,10 +123,11 @@ interface RowChanges {
 export default function WorkspacesPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const specsAllowed = canSeeSpecsAgentWorkspaces(org.role)
+  const specsAllowed = canSeeSpecsAgentWorkspaces(org)
   const studioOn = useSetFlag('studio.enabled', org.orgId)
   const reviewOn = useSetFlag('cloud.auto_review', org.orgId)
-  const views: readonly WorkspaceKind[] = ['interactive', 'specs_agent', ...(studioOn ? ['studio_agent' as const] : []), ...(reviewOn ? ['review_agent' as const] : [])]
+  const searchOn = useSetFlag('cloud.weakness_search', org.orgId)
+  const views: readonly WorkspaceKind[] = ['interactive', 'specs_agent', ...(studioOn ? ['studio_agent' as const] : []), ...(reviewOn ? ['review_agent' as const] : []), ...(searchOn ? ['search_agent' as const] : [])]
   const [view, setView] = useState<WorkspaceKind>('interactive')
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -137,7 +146,7 @@ export default function WorkspacesPage() {
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.workspaces.title')}>{t('web.settings.workspaces.description')}</SettingsPageHeading>
-        {canCreateWorkspace(org.role) && (
+        {canCreateWorkspace(org) && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>
             <Plus aria-hidden="true" className="size-4" />
             {t('cloud.agents.newWorkspace')}
@@ -178,6 +187,7 @@ export default function WorkspacesPage() {
       >
         {view === 'interactive' ? <InteractiveWorkspaces {...list} /> : <AgentWorkspaces key={view} kind={view} {...list} />}
       </SettingsCard>
+      <OrgContainersPanel canEdit={memberAllows(org, 'org.update')} />
 
       {dialog?.open.kind === 'access' && (
         <AccessDialog
@@ -417,6 +427,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
               <span {...nameProps(ws.project.name)} />
             </span>
           )}
+          <RunsOn ws={ws} />
         </div>
       ),
     },
@@ -463,7 +474,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       className: 'text-right',
       cell: ws => (
         <div className="flex flex-wrap gap-1.5 empty:hidden xl:justify-end min-[90rem]:flex-nowrap min-[90rem]:whitespace-nowrap">
-          {workspaceControls(ws, org.role).map(control => (
+          {workspaceControls(ws, org).map(control => (
             <SecondaryButton
               key={control}
               className={`min-h-8 !px-2.5 !py-1 !text-label-sm ${control === 'delete' ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
@@ -551,10 +562,11 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
   const [removing, setRemoving] = useState<string | null>(null)
 
   const members = state?.members ?? []
-  const orgRoleOf = (userId: string) => members.find(m => m.userId.toLowerCase() === userId.toLowerCase())?.role
+  const memberOf = (userId: string) => members.find(m => m.userId.toLowerCase() === userId.toLowerCase())
   const addable = state ? addableMembers(members, state.access) : []
   const chosen = addable.find(m => m.userId === person)
-  const addRoles = accessRoleOptions(chosen?.role)
+  const onlyLooks = !!chosen && !canWorkIn(chosen, 'cowork')
+  const addRoles = accessRoleOptions(chosen ?? undefined)
   const addRole = addRoles.includes(role) ? role : addRoles[0]!
 
   function entryName(entry: WorkspaceAccessEntry): string {
@@ -650,7 +662,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                 const name = entryName(entry)
                 const self = entry.userId.toLowerCase() === session?.user.id.toLowerCase()
                 const by = entry.role === 'owner' ? null : addedByName(entry.addedBy, members, t('web.settings.members.unnamed'))
-                const options = accessRoleOptions(orgRoleOf(entry.userId))
+                const options = accessRoleOptions(memberOf(entry.userId))
                 return (
                   <li key={entry.userId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-access-user={entry.userId} data-access-role={entry.role}>
                     <div className="flex min-w-0 flex-col">
@@ -719,7 +731,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                       id={`${id}-role`}
                       value={addRole}
                       disabled={busy}
-                      aria-describedby={chosen?.role === 'viewer' ? `${id}-viewer-only` : undefined}
+                      aria-describedby={onlyLooks ? `${id}-viewer-only` : undefined}
                       onChange={event => setRole(event.target.value as WorkspaceMemberRole)}
                       className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
                     >
@@ -731,7 +743,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                   </PrimaryButton>
                 </div>
               )}
-              {chosen?.role === 'viewer' && <p id={`${id}-viewer-only`} className="text-label-sm text-foreground/70">{t('web.settings.workspaces.viewerOnlyHint')}</p>}
+              {onlyLooks && <p id={`${id}-viewer-only`} className="text-label-sm text-foreground/70">{t('web.settings.workspaces.viewerOnlyHint')}</p>}
             </div>
           )}
           {notice && <Notice tone="info">{notice}</Notice>}

@@ -14,8 +14,9 @@ export interface OwnProcess {
 /** Every program that was started, so that none outlives the tests. */
 const children: Bun.Subprocess[] = []
 
-export async function startProcess(t: Pick<TestInstallation, 'env' | 'folder'>, settings: string, { off }: { off?: Off } = {}): Promise<OwnProcess> {
-  const path = join(t.folder, 'runtime.yaml')
+/** `file`: where its settings stand, for programs whose settings are not the same. */
+export async function startProcess(t: Pick<TestInstallation, 'env' | 'folder'>, settings: string, { off, file = 'runtime.yaml' }: { off?: Off; file?: string } = {}): Promise<OwnProcess> {
+  const path = join(t.folder, file)
   // another one of the same test may read it at this moment
   const own = `${path}.${crypto.randomUUID()}`
   await writeFile(own, `${textWithPartsHere(settings, off)}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n`)

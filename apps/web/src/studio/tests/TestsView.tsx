@@ -31,11 +31,15 @@ const JudgesPage = lazy(() => import('../judges/JudgesPage').then((module) => ({
 const ProposedPage = lazy(() => import('../proposed/ProposedPage').then((module) => ({ default: module.ProposedPage })))
 const ReportPage = lazy(() => import('../trend/ReportPage').then((module) => ({ default: module.ReportPage })))
 const SimulatePage = lazy(() => import('../simulate/SimulatePage').then((module) => ({ default: module.SimulatePage })))
+const RunsPage = lazy(() => import('./runs/RunsPage').then((module) => ({ default: module.RunsPage })))
+const SavedPage = lazy(() => import('./SavedPage').then((module) => ({ default: module.SavedPage })))
 const ImprovePage = lazy(() => import('../improve/ImprovePage').then((module) => ({ default: module.ImprovePage })))
 const ScoresPage = lazy(() => import('../classes/ScoresPage').then((module) => ({ default: module.ScoresPage })))
 /** They read something else than the page with all tests, and say themselves when they are there. Each group stands behind its own switch: `studio.gaps.qua` and `studio.gaps.flw`. */
 const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed', 'report', 'simulate', 'improve'])
 const OF_FLOW: ReadonlySet<string | null> = new Set(['scores'])
+/** Behind `studio.gaps.qua` too, and about the sets of this page (EVA-6). */
+const SAVED = 'saved'
 
 export default function TestsView({ project, version, files, read, findings, mayEdit, onReload, history, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
@@ -45,12 +49,14 @@ export default function TestsView({ project, version, files, read, findings, may
   const hasScores = useGap('flw', org.orgId)
   const place = useMemo(() => {
     const asked = placeOf(search)
-    return (OF_QUALITY.has(asked.page) && !hasQuality) || (OF_FLOW.has(asked.page) && !hasScores) ? placeOf('') : asked
+    return ((OF_QUALITY.has(asked.page) || asked.page === SAVED) && !hasQuality) || (OF_FLOW.has(asked.page) && !hasScores) ? placeOf('') : asked
   }, [search, hasQuality, hasScores])
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project is a reason to ask again: another rule gives other results
   const ask = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params, version])
-  const { value: tests, error, again } = useKept(ask)
+  const { value: answer, error, again } = useKept(ask)
+  // without this part a project has the tests that it had before
+  const tests = useMemo(() => (answer && !hasQuality ? { ...answer, sets: answer.sets.filter(({ runs }) => runs === null) } : answer), [answer, hasQuality])
   const hrefOf = useCallback((to: Partial<TestsPlace>) => studioProjectPath(org.slug, project.id, 'tests', queryOf(to)), [org.slug, project.id])
   const checkHref = useCallback((entry: string) => studioProjectPath(org.slug, project.id, 'map', { entry: entry.replace(':', '/') }), [org.slug, project.id])
   /** What the person just did, for them to read and for a screen reader to say. */
@@ -78,14 +84,18 @@ export default function TestsView({ project, version, files, read, findings, may
     moving.current = null
   }, [])
   const isOfOthers = OF_QUALITY.has(place.page) || OF_FLOW.has(place.page)
-  const isThere = tests !== null && !isOfOthers
+  const set: StudioTestSet | undefined = tests?.sets.find(({ id }) => id === place.set)
+  /** These pages are loaded when somebody opens them, and say themselves when they are there. */
+  const isLoaded = place.page === SAVED || (place.page === null && set !== undefined && set.runs !== null)
+  const isThere = tests !== null && !isOfOthers && !isLoaded
+  /** A file for this page that somebody chose on another one. */
+  const [saved, setSaved] = useState<File | null>(null)
   useEffect(() => {
     if (isThere) settle()
   }, [where, isThere, settle])
 
   const classSteps = useMemo(() => classStepsOf(read.package.model).length, [read])
-  const set: StudioTestSet | undefined = tests?.sets.find(({ id }) => id === place.set)
-  const fields = useMemo(() => (set ? fieldsOf(read.package.model, set.tests) : { input: [], decision: [] }), [read, set])
+  const fields = useMemo(() => (set && set.tests.kind !== 'runs' ? fieldsOf(read.package.model, { kind: set.tests.kind, id: set.tests.id }) : { input: [], decision: [] }), [read, set])
   const testedTitle = set && (tests!.tested.find(({ kind, id }) => kind === set.tests.kind && id === set.tests.id)?.title ?? set.tests.id)
   const shared = { client, params, hrefOf, onMove, heading }
   const back: { to: Partial<TestsPlace>; words: string } = place.set !== null && place.page !== null ? { to: { set: place.set }, words: 'studio.tests.backToSet' }
@@ -103,12 +113,12 @@ export default function TestsView({ project, version, files, read, findings, may
         {tests && place.set === null && place.page === null && <Overview {...shared} checkHref={checkHref} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} classSteps={hasScores ? classSteps : 0} place={place} version={version} onChanged={again} onReload={onReload} />}
         {place.page === 'judges' && (
           <Suspense fallback={<LoadingRows label={t('studio.judges.reading')} />}>
-            <JudgesPage {...shared} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
+            <JudgesPage {...{ ...shared, project, files, findings }} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
           </Suspense>
         )}
         {place.page === 'report' && (
           <Suspense fallback={<LoadingRows label={t('studio.trend.reading')} />}>
-            <ReportPage {...shared} key={place.report} onShown={settle} id={place.report} />
+            <ReportPage key={place.report} {...shared} onShown={settle} id={place.report} />
           </Suspense>
         )}
         {place.page === 'scores' && (
@@ -136,13 +146,32 @@ export default function TestsView({ project, version, files, read, findings, may
           : <p>{t('studio.errors.notAllowed')}</p>)}
         {tests && place.set !== null && !set && <p data-set-gone="">{t('studio.tests.set.gone')}</p>}
         {tests && set && ((place.page === 'edit' && !tests.mayDecide) || (place.page === 'file' && !mayEdit)) && <p>{t('studio.errors.notAllowed')}</p>}
-        {tests && set && place.page === 'edit' && tests.mayDecide && <SetForm {...shared} key={set.id} tests={tests} set={set} onDone={(changed, focus) => { again(); go({ set: changed.id }, t('studio.tests.done.changed'), focus) }} />}
-        {tests && set && place.page === 'file' && mayEdit && (
-          <FilePage {...shared} key={set.id} set={set} testedTitle={testedTitle!} model={read.package.model} onKept={again} />
+        {tests && set && place.page === 'edit' && tests.mayDecide && <SetForm key={set.id} {...shared} tests={tests} set={set} onDone={(changed, focus) => { again(); go({ set: changed.id }, t('studio.tests.done.changed'), focus) }} />}
+        {tests && set && !set.runs && place.page === 'file' && mayEdit && (
+          <FilePage key={set.id} {...shared} set={set} testedTitle={testedTitle!} model={read.package.model} onKept={again}
+            onSaved={hasQuality ? (file) => { setSaved(file); onMove(); navigateShell(hrefOf({ set: set.id, page: SAVED })) } : undefined}
+          />
         )}
-        {tests && set && place.page === null && (
+        {tests && place.page === SAVED && !mayEdit && <p>{t('studio.errors.notAllowed')}</p>}
+        {tests && place.page === SAVED && mayEdit && (set || place.set === null) && (
+          <Suspense fallback={<LoadingRows label={t('studio.tests.reading')} />}>
+            <SavedPage
+              key={place.set} {...shared} tests={tests} set={set ?? null} first={saved} onShown={() => { setSaved(null); settle() }}
+              onKept={(id, words, focus) => { again(); go({ set: id }, words, focus) }}
+            />
+          </Suspense>
+        )}
+        {tests && set?.runs && place.page === null && (
+          <Suspense fallback={<LoadingRows label={t('studio.tests.reading')} />}>
+            <RunsPage
+              key={set.id} {...shared} set={set} list={place.list} search={place.search} onSearch={(words) => navigateShell(hrefOf({ ...place, search: words }), { replace: true })} mayEdit={mayEdit} mayDecide={tests.mayDecide} version={tests.version}
+              onShown={settle} onChanged={again} onReload={onReload} onSay={onSay} onDeleted={(focus) => { again(); go({}, t('studio.tests.done.deleted', { title: set.title }), focus) }}
+            />
+          </Suspense>
+        )}
+        {tests && set && !set.runs && place.page === null && (
           <SetPage
-            {...shared} key={set.id} set={set} testedTitle={testedTitle!} fields={fields} list={place.list} search={place.search} onSearch={(words) => navigateShell(hrefOf({ ...place, search: words }), { replace: true })} mayEdit={mayEdit} mayDecide={tests.mayDecide} version={tests.version}
+            key={set.id} {...shared} set={set} testedTitle={testedTitle!} fields={fields} list={place.list} search={place.search} onSearch={(words) => navigateShell(hrefOf({ ...place, search: words }), { replace: true })} mayEdit={mayEdit} mayDecide={tests.mayDecide} hasQuality={hasQuality} version={tests.version}
             onChanged={again} onSay={onSay} onDeleted={(focus) => { again(); go({}, t('studio.tests.done.deleted', { title: set.title }), focus) }}
           />
         )}

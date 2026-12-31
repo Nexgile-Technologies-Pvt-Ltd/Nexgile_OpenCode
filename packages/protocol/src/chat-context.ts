@@ -60,6 +60,12 @@ export interface ChatContextSuggestRequest {
   limit?: number
 }
 
+/** Whose names dictation should know: a session's project, or a folder that no session has yet. */
+export interface ChatContextNamesRequest {
+  sessionId?: string
+  workingDirectory?: string
+}
+
 /**
  * Editor content the renderer adds itself (`#current`, `#code`, Cmd/Ctrl+L): the main process
  * says which of these files the agent ignore files exclude, so they are not sent either.

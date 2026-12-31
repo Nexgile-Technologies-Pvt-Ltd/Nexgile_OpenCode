@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { sameAddress } from '../routes.ts'
+import { sameAddress } from '../file.ts'
 import { candidates, inRepository, isOnMachine } from '../paths.ts'
 
 describe('where a file is in the repository', () => {

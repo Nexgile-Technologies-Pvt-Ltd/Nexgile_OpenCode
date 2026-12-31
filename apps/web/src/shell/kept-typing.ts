@@ -6,7 +6,7 @@
  * - Only fields that the person typed in count, and only while the words stand in them: a form that was sent is empty or gone.
  * - A field that keeps its words itself says so with `data-keeps-itself` (the agent's box; `page`: a comment or the box of a new change,
  *   whose words are lost when the page itself is gone), and one whose words are stored already with `data-is-stored`.
- * - Only on the pages where people write to each other (`PAGES`), so not in the settings, where keys are entered, and never a password, a
+ * - Only on the pages where people write to each other (`PAGES`), so not where keys are entered, as in the settings of Git and AI, and never a password, a
  *   code or a search (`isForKeeping`). Studio keeps its words itself (`studio/unsent.ts`).
  * - A key that has several lines, so that its field cannot be a password, says so with `data-is-secret`.
  * - A name that is typed to confirm that something goes (`data-is-confirming`) is typed again.
@@ -36,8 +36,8 @@ export type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem'
 export const KEPT_FROM_CHARS = 20
 /** More fields than this were not typed by a person in one go. */
 const FIELDS_MAX = 30
-/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, and the findings (SCN-1). */
-export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|agents\/security)(?:[/?]|$)/
+/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, the findings (SCN-1), the wikis (WIS-3), the pull requests (PRQ-5), the settings of the automatic review, of environments and of own machines, where nobody types a key (PRQ-2, MCH-4, MCH-10), the databases, whose fields for keys say what they are (WIS-4), the roles (CTL-3), the budgets with the person's own page of them (CTL-1, CTL-2), the chat programs, whose keys are passwords (DOR-5), and the scheduled tasks of a workspace (AUT-1). */
+export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|agents\/(?:security|wiki|pull-requests)|settings\/(?:automatic-review|chat-programs|environments|machines|databases|sign-in-data|roles|usage))(?:[/?]|$)|^\/account\/usage(?:[/?]|$)|^\/o\/[^/]+\/agents\/w\/[^/?]+\?(?:[^#]*&)?route=automations(?:%2[Ff]|[/&]|$)/
 
 export const storage = (): StorageLike | null => {
   try {

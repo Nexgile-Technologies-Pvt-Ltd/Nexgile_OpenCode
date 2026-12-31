@@ -33,6 +33,7 @@ describe('the words of a box', () => {
     expect(say('work_item', { state: 'in_progress' })).toBe('Work, in progress')
     expect(say('work_item', { state: 'in_review', fact: { code: 'status', name: 'Waiting for QA' } })).toBe('Work, Waiting for QA')
     expect(say('theme', { state: 'open', fact: { code: 'people', count: 2 } })).toBe('Theme, 2 people')
+    expect(say('work_item', { state: 'done', fact: { code: 'from_past' } })).toBe('Work, From the past')
     expect(say('theme', { state: 'planned' })).toBe('Theme, planned')
     expect(say('feedback', { state: 'triaged' })).toBe('Feedback, triaged')
     expect(say('pull_request', { state: 'merged' })).toBe('Pull request, merged')
@@ -59,6 +60,9 @@ describe('the words of a box', () => {
     expect(say('design', { state: 'empty' })).toBe('Design, nothing written yet')
     expect(say('source', { source: 'comment', fact: { code: 'said', name: 'Mia', at: '2026-12-12T08:00:00Z' } })).toBe('A comment, Mia, today')
     expect(say('source', { source: 'web' })).toBe('A web page')
+    // SOU-5: compared with a rule, and nobody said yet that it is the reason
+    expect(say('source', { source: 'ticket', fact: { code: 'fits', fit: 94 } })).toContain('94 of 100')
+    expect(say('knowledge', { state: 'here', fact: { code: 'fits', fit: 88 } })).toContain('88 of 100')
     // the address of a phase or of an open point, whose name the platform found
     expect(say('source', { source: 'web', title: 'Payments', place: { url: PHASE } })).toBe('Phase')
     expect(say('source', { source: 'web', title: 'OP-3 Which bank?', place: { url: 'https://app.nexgile.test/o/acme/specs/SHOP/open-points/OP-3' } })).toBe('An open point')

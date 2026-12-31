@@ -11,8 +11,9 @@
  * This module writes ids into text, and settles the ids and numbers of a text an agent wrote. Pure and browser-safe.
  */
 import type { SpecLanguage } from './ears-languages.ts';
-import { isTouchUp, matchFeatureRules, parseFeatureRules, ruleKey, ruleSimilarity, splitRuleRef, type FeatureRule } from './feature-rules.ts';
-import { requirementHeadingOf } from './requirement-form.ts';
+import { featureRuleSectionOf, isTouchUp, matchFeatureRules, parseFeatureRules, plainRuleText, ruleKey, ruleSimilarity, splitRuleRef, type FeatureRule } from './feature-rules.ts';
+import { headingOf, specLines } from './grammar/spec/lines.ts';
+import { requirementHeadingOf, splitCriterionId } from './requirement-form.ts';
 import { criterionIdFor, documentIdPrefix, ID_PREFIX_REGEX, idPrefixFromName, isStableRequirementId, parseStableCriterionId, parseStableRequirementId } from './requirement-ids.ts';
 
 /** What stands before a rule's words: spaces, a list marker, a checkbox. */
@@ -94,6 +95,39 @@ export function replaceRuleIds(markdown: string, ids: ReadonlyMap<string, string
   return markdown.replace(ID_IN_TEXT, (id) => changedRuleId(id, ids));
 }
 
+/**
+ * Whether `now` is the line `was` with nothing but the numbers that the platform gives by itself (`numbersToGive`): an id at a requirement's
+ * heading that had none or had one twice, the same id further down, and the number of a criterion. The rest is what somebody wrote.
+ * `given` holds the ids that changed above this line, and gets the one of this heading.
+ */
+export function isLineButNumbers(was: string, now: string, isHeading: boolean, given: Map<string, string>): boolean {
+  if (was === now) return true;
+  if (isHeading) {
+    const [before, after] = [requirementHeadingOf(was.trimEnd()), requirementHeadingOf(now.trimEnd())];
+    if (!after || !isStableRequirementId(after.id) || (before?.title ?? was.trim()) !== after.title) return false;
+    if (before) given.set(before.id, after.id);
+    return true;
+  }
+  const [before, after] = [splitCriterionId(was), splitCriterionId(now)];
+  return replaceRuleIds(was, given) === now || (before.id !== null && after.id !== null && before.rest === after.rest);
+}
+
+/** The same of a whole Markdown text; an item of a numbered list may have another number. */
+export function isTextButNumbers(was: string, now: string): boolean {
+  if (was === now) return true;
+  const [before, after] = [was.split(/\r?\n/), now.split(/\r?\n/)];
+  const given = new Map<string, string>();
+  return (
+    before.length === after.length &&
+    before.every((line, i) => {
+      const [a, b] = [line, after[i]!].map((l) => HEADING_START.exec(l)?.[0]);
+      if (a !== undefined || b !== undefined) return a === b && isLineButNumbers(line.slice(a!.length), after[i]!.slice(a!.length), true, given);
+      const [x, y] = [line, after[i]!].map((l) => LINE_START.exec(l)![0]);
+      return x!.replace(/\d+/, '') === y!.replace(/\d+/, '') && isLineButNumbers(line.slice(x!.length), after[i]!.slice(y!.length), false, given);
+    })
+  );
+}
+
 /** The ids that lines of a passage begin with, each once: the rules it would write into a feature document. */
 export function idsOfPassage(text: string): string[] {
   const out = new Set<string>();
@@ -103,6 +137,29 @@ export function idsOfPassage(text: string): string[] {
     if (ref) out.add(ref);
   }
   return [...out];
+}
+
+/**
+ * DPH-7: the headings of requirements (`REQ-BSK-001: Find the basket again`, `Requirement 1: …`) of `after` that stand in none of the two
+ * sections of rules, and that `before` did not have there: they look like requirements, and nothing counts, tests or builds them.
+ */
+export function misplacedRequirements(before: string, after: string): string[] {
+  const had = new Set(requirementHeadingsOutside(before));
+  return requirementHeadingsOutside(after).filter((heading) => !had.has(heading));
+}
+
+function requirementHeadingsOutside(markdown: string): string[] {
+  const out: string[] = [];
+  let isIn = false;
+  for (const line of specLines(markdown)) {
+    const heading = headingOf(line);
+    if (!heading) continue;
+    if (heading.level <= 2) isIn = featureRuleSectionOf(line.text) !== null;
+    if (isIn) continue;
+    const { ref } = splitRuleRef(heading.text);
+    if ((ref && isStableRequirementId(ref)) || requirementHeadingOf(plainRuleText(heading.text))) out.push(plainRuleText(heading.text));
+  }
+  return out;
 }
 
 /** The ids of rules that a new text of a document left out, although the rule itself is still there. */

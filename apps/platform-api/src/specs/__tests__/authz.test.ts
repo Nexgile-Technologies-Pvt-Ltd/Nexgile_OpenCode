@@ -149,7 +149,7 @@ function fakeTx(w: World, queries: string[] = []): OrgTx {
       case 'authz.membership':
         return w.orgRole ? [{ role: w.orgRole }] : []
       case 'specs.authz.role':
-        return w.orgRole ? [{ orgRole: w.orgRole, projectRole: w.projectRole }] : []
+        return w.orgRole ? [{ who: { role: w.orgRole }, projectRole: w.projectRole }] : []
       case 'specs.authz.project':
         return w.archived ? [] : [{ id: PROJECT, visibility: w.visibility, kind: w.kind ?? 'project' }]
       case 'specs.authz.any_project':

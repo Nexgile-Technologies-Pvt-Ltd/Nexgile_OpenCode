@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
+import { formatDateTime } from '../../../format'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
 import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
@@ -17,10 +18,10 @@ const list = (r: RecoveryRun, areas: RecoveryArea[], over: Partial<Parameters<ty
   render(createElement(AreaList, { run: r, areas, owners: ownersOfRun(areas), peopleOf: new Map(), query: { show: 'all', repository: null, owner: null }, userId: EDDIE.id, mayCreate: true, chatHref: (id) => `/ask?chat=${id}`, designHref: (name) => `/design/${name}`, onQuery: nothing, onAsk: nothing, ...over }))
 const pressed = (html: string) => [...html.matchAll(/data-recovery-area-press="(\w+)"/g)].map((m) => m[1])
 
-function State({ of, to = OLIVIA.id }: { of: RecoveryRun; to?: string }) {
-  return createElement('p', null, useStateText(to)(of))
+function State({ of, to = OLIVIA.id, hasReport }: { of: RecoveryRun; to?: string; hasReport?: boolean }) {
+  return createElement('p', null, useStateText(to, hasReport)(of))
 }
-const said = (over: Partial<RecoveryRun>) => textOf(render(createElement(State, { of: run(over) })))
+const said = (over: Partial<RecoveryRun>, hasReport?: boolean) => textOf(render(createElement(State, { of: run(over), hasReport })))
 
 test('a run that was paused or stopped is read again soon while an area still ends', () => {
   const areas = { waiting: 1, running: 1, done: 1, failed: 0, left_out: 0 }
@@ -46,10 +47,17 @@ describe('where a run is', () => {
     expect(said({ state: 'planning' })).toBe(en('specs.recovery.now.planning'))
     // WHL-7: with nothing but what people wrote, nobody lists or reads code
     expect(said({ state: 'planning', way: 'tree' })).toBe(en('specs.recovery.now.planningTree'))
-    expect(said({ state: 'planning', way: 'tree', repositories: [] })).toBe(en('specs.recovery.now.planningNew'))
+    expect(said({ state: 'planning', way: 'tree', repositories: [], isNew: true })).toBe(en('specs.recovery.now.planningNew'))
+    // of a product with code the repositories are not known yet either
+    expect(said({ state: 'planning', way: 'tree', repositories: [] })).toBe(en('specs.recovery.now.planningTree'))
     expect(said({ state: 'reading', way: 'tree', isNew: true })).toContain(en('specs.recovery.now.readingNew'))
     expect(said({ state: 'failed', error: 'no_source' })).toBe(en('specs.recovery.repository.noSource'))
     expect(said({ state: 'planned', allowed: ['plan', 'start', 'stop'] })).toContain('then start the run')
+    // WHL-5: with a tree the report leads on, and nobody makes the documents area by area
+    expect(said({ state: 'done' })).toContain('area by area')
+    expect(said({ state: 'done', way: 'tree' })).toBe(en('specs.recovery.now.doneTree'))
+    // nobody is sent to a report that is switched off by now
+    expect(said({ state: 'done', way: 'tree' }, false)).toContain('area by area')
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
     expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')
@@ -68,6 +76,22 @@ describe('where a run is', () => {
 
   const facts = (over: Partial<RecoveryRun>, areas: RecoveryArea[] = []) => textOf(render(createElement(RunFacts, { run: run(over), areas, onReview: nothing })))
 
+  test('one that rests after failed tries says until when, and only who can have a part tried again is told how to end it', () => {
+    const areas = { waiting: 6, running: 0, done: 0, failed: 1, left_out: 0 }
+    const restsUntil = '2026-12-31T08:01:42.000Z'
+    const rests = en('specs.recovery.now.rests', { time: formatDateTime(restsUntil) })
+    expect(said({ areas, restsUntil, allowed: ['plan', 'pause'] })).toBe(`${rests} ${en('specs.recovery.now.restsAgain')}`)
+    expect(said({ areas, restsUntil, allowed: [] })).toBe(rests)
+    // nothing failed for good yet, so there is no such button
+    expect(said({ areas: { ...areas, failed: 0 }, restsUntil, allowed: ['plan'] })).toBe(rests)
+  })
+
+  test('a paused run with a tree speaks of helpers, and one without of areas', () => {
+    const areas = { waiting: 2, running: 1, done: 3, failed: 0, left_out: 0 }
+    expect(said({ state: 'paused', pause: 'person', way: 'tree', areas })).toMatch(/1 helper still finishes what it began\.$/)
+    expect(said({ state: 'paused', pause: 'person', way: 'areas', areas })).toMatch(/1 area that was being worked on is still being finished\.$/)
+  })
+
   test('one without a free machine says what it waits for, and not that the next area starts soon', () => {
     const areas = { waiting: 6, running: 0, done: 0, failed: 0, left_out: 0 }
     expect(said({ areas, noMachine: true })).toBe(en('specs.recovery.now.noMachine'))
@@ -83,6 +107,15 @@ describe('where a run is', () => {
     expect(text).not.toContain('$0.00')
     expect(facts({ estimate: { lowUsd: 5, highUsd: 60, basis: 'assumed', areas: 1 }, timeLeft: null })).toContain('A guess from the number of files.')
     expect(facts({ timeLeft: null })).not.toContain('Time left')
+  })
+
+  test('a budget that the areas finished so far say will not reach is said while the run goes on (WHL-3)', () => {
+    const measured = (lowUsd: number, over: Partial<RecoveryRun> = {}) => facts({ budgetUsd: 3, estimate: { lowUsd, highUsd: 9, basis: 'measured', areas: 2 }, ...over })
+    const short = 'This is more than the budget of $3.00.'
+    expect(measured(3.32)).toContain(short)
+    expect(measured(3.32, { state: 'paused', pause: 'budget' })).toContain(short)
+    // it may reach, nobody has set one, nothing is measured yet, or the run is over
+    for (const text of [measured(3), measured(3.32, { budgetUsd: null }), measured(3.32, { state: 'stopped' }), measured(3.32, { state: 'done' }), facts({ budgetUsd: 3, estimate: { lowUsd: 5, highUsd: 60, basis: 'assumed', areas: 1 } })]) expect(text).not.toContain('This is more than the budget')
   })
 
   test('the map of the system: found with the plan, looked for, drawn, or not, and what may be missing (DGN-1)', () => {
@@ -146,6 +179,9 @@ describe('where a run is', () => {
     for (const words of ['It took', 'About 5 hours', 'Worked for', '4 files changed in the code since']) expect(text).toContain(words)
     expect(text).not.toContain('Cost so far')
     expect(facts({ ...over, startedBy: null })).toContain('Former member')
+    // WHL-5: with a tree there is a report, and nobody looks through the chats
+    expect(facts({ questions: 2 })).toContain('2 questions that the code does not answer. They are in the chats')
+    expect(facts({ questions: 2, way: 'tree' })).toContain('2 questions that the code does not answer. They are in the report.')
     expect(facts({ state: 'planned', startedAt: null, startedBy: null, questions: 0 })).not.toMatch(/Works for|Documents|Questions/)
   })
 })
@@ -227,7 +263,7 @@ describe('the areas', () => {
 })
 
 describe('DGN-2: the pages of the design', () => {
-  const page = (kind: 'overview' | 'part' | 'piece', over: Partial<NonNullable<RecoveryArea['page']>> = {}): Pick<RecoveryArea, 'page' | 'files' | 'paths'> => ({ page: { kind, name: `${kind}-page`, documentId: null, suggested: 0, ...over }, files: 0, paths: [{ path: 'services/ordering/', files: 0 }] })
+  const page = (kind: 'overview' | 'part' | 'piece' | 'features', over: Partial<NonNullable<RecoveryArea['page']>> = {}): Pick<RecoveryArea, 'page' | 'files' | 'paths'> => ({ page: { kind, name: `${kind}-page`, documentId: null, suggested: 0, ...over }, files: 0, paths: [{ path: 'services/ordering/', files: 0 }] })
   const counts = { waiting: 0, running: 0, done: 0, failed: 0, left_out: 0 }
 
   test('stand below the areas with what each is about, and without files, a number or a place in the order', () => {
@@ -248,6 +284,15 @@ describe('DGN-2: the pages of the design', () => {
     const html = list(run({ state: 'done' }), areas)
     expect(html).toContain('href="/design/ordering-part"')
     expect(textOf(html)).toMatch(/Ordering.*Open the page.*Money.*3 suggestions in the page.*Answer the suggestions/)
+  })
+
+  test('DGN-3: the designs of the features of an area are one of them, and are created together', () => {
+    const areas = [done(1, { name: 'Ordering' }), done(2, { name: 'Ordering', documents: 3, ...page('features') }), area(3, { name: 'System overview', ...page('overview') })]
+    const html = list(run({ state: 'running' }), areas, { userId: EDDIE.id })
+    expect(textOf(html)).toMatch(/Pages of the design.*Ordering.*How the features of this area work inside · 3 documents proposed.*Create these designs.*System overview/)
+    expect(textOf(html)).not.toContain('Create this page')
+    expect(textOf(html)).toContain('what of it nobody has decided yet')
+    expect(textOf(list(run({ state: 'done' }), [done(1, { documents: 0, ...page('features', { suggested: 2 }) })]))).toContain('2 suggestions in these designs')
   })
 
   test('one that failed says why in words that fit a page', () => {

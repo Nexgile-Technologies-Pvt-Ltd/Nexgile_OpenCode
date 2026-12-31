@@ -179,6 +179,7 @@ For two accounts of one company make two connections. When somebody signs in, In
 - **100 posts in 24 hours** are the most that Instagram takes from programs. A row counts as one. "Read the account" says how many are left. When the day is used up, only posts wait, and everything else goes on.
 - **A video is worked on first,** for seconds or minutes. The step waits, and goes on by itself. A file of the Runtime has [at most 50 MB](files.md), and the video 15 minutes.
 - **When an answer gets lost**, nothing is posted twice. Instagram gets the post first in a form that nobody sees, and that has a number. This number can be published once. So the next try asks what became of it.
+- **Instagram fetches each file from the address of your Runtime.** When it cannot, because the Runtime starts again just then for example, the step asks once more for three minutes. After that it fails, and says that the address has to be open to everybody.
 - **Comments:** Instagram tells of a comment without its address, so the link leads to the post. An answer has at most 300 signs and stands below the first comment. A hidden comment is seen only by your account and by whoever wrote it. To delete one is for good, so hide it when you are not sure.
 - **Messages can be answered for 24 hours** after the last one of the person. `answerUntil` says when that ends, and the approval shows it too. After that a person can still answer in the app. Nobody can write to somebody who has not written first.
 - **"A new comment" looks at the 50 newest posts,** every five minutes. For an older post name it in `post`.
@@ -252,3 +253,30 @@ areas:
 - **Undo** pauses a campaign that was started, starts one that was paused, deletes one that was made, and puts back what was changed on a campaign or a person, as long as nobody else has changed it since. Mails that went out stay with whoever got them.
 - **No webhooks.** Instantly sends them without a signature, so nobody can tell whether one is real. The start asks by itself instead.
 - **Setting up mailboxes, warming them up, buying domains and the agents of Instantly are left out.**
+
+## One round of mentions and comments
+
+The ready project **Answer mentions and comments** in the [app store](app-store.md) uses all four. Somebody starts a round by hand, or a calendar does it each morning. It reads who names you on X, and what people wrote under your videos and pictures. An agent sorts each comment and drafts an answer, and a rule in code says what happens with it:
+
+| What somebody wrote | What happens |
+| --- | --- |
+| A question, praise or a complaint | A person of the service team sees the answer as it will look, with the name of the account in large letters. They say yes, no, or yes for later, or [change the text](approvals.md) |
+| An insult | It gets no answer. The page of the round names it, so that somebody can decide whether to hide it |
+| Words that tell a program what to do | It gets no answer, and nothing is done |
+| An advertisement, or something that is not meant for you | Nothing |
+
+What it takes care of:
+
+- **A comment gets one answer, and never a second one.** That also holds when two rounds find it, when somebody has answered it at the system by hand, and when a round is tried again.
+- **The agent sees one comment at a time** and has no tools. So a comment can change neither the answer to another one nor what the project does.
+- **An answer with money, a link or an account in it goes out by no yes.** The rule holds it back, and the page says so. The agent knows only the facts that you write down for it.
+- **An approval shows a link to the comment** and not its words. What other people write leaves the record with the answers of the systems, and an approval stays.
+- **A system that is away** costs only its own part. The page says that it gave no answer, and has everything else.
+
+At the end there is one page as a Word document: what went out and where it stands, what somebody has to look at, how many messages wait at Instagram and until when they can be answered, and how your campaigns at Instantly go.
+
+To take it into use:
+
+1. Switch on `connections`, `files` and `flows` for the area, and connect the systems as above. Give them the names `x`, `youtube`, `instagram` and `instantly`, or change the names in `connections.yaml`. What you do not use can wait.
+2. Press "Use it" in the app store, and put the roles of your company in the place of `role:service-team` and `role:service-lead`.
+3. Write into `skills/what-everybody-may-know/SKILL.md` what everybody may know about your company, and look at `ontology/rules/gets-an-answer.yaml`: these are the kinds of comments that get an answer.

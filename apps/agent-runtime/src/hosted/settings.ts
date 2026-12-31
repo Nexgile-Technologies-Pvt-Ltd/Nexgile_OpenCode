@@ -13,7 +13,7 @@ import { CHECK_KEY } from './check-release.ts'
 /** The names of variables that only this program sets, for itself. */
 export const ENV = { database: 'NEXGILE_HOSTED_DATABASE_URL', owner: 'NEXGILE_HOSTED_DATABASE_OWNER_URL', client: 'NEXGILE_HOSTED_SIGN_IN_SECRET', bucketId: 'NEXGILE_HOSTED_BUCKET_ID', bucketKey: 'NEXGILE_HOSTED_BUCKET_KEY', key: 'NEXGILE_HOSTED_KEY_' } as const
 /** What the customer's part never says. */
-export const OURS = ['address', 'listen', 'clientCertificateHeader', 'database', 'objects', 'encryptionKeys', 'development', 'signIn', 'releases', 'network', 'boxes', 'office'] as const
+export const OURS = ['address', 'listen', 'clientCertificateHeader', 'database', 'objects', 'encryptionKeys', 'development', 'signIn', 'releases', 'network', 'boxes', 'office', 'grpc'] as const
 /** Of the connection with Studio, the customer says what it may tell and be told. */
 const STUDIO_OURS = ['address', 'testDatabase'] as const
 /** Of a secret of the customer. */

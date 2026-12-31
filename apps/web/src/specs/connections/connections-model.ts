@@ -167,6 +167,8 @@ export function factWords(node: OpenConnectionNode, at: WordsAt): string | null 
       return t('specs.connections.fact.places', { count: fact.count })
     case 'heading':
       return fact.text
+    case 'fits':
+      return t('specs.connections.fact.fits', { fit: fact.fit })
     case 'minute':
       return t('specs.connections.fact.minute', { time: clockOf(fact.second) })
     case 'lines':
@@ -175,6 +177,8 @@ export function factWords(node: OpenConnectionNode, at: WordsAt): string | null 
       return fact.name === null ? dayWords(fact.at, at) : t('specs.connections.fact.said', { name: fact.name, day: dayWords(fact.at, at) })
     case 'status':
       return fact.name
+    case 'from_past':
+      return t('specs.pastWork.mark')
     default:
       return stateWords(node, at)
   }

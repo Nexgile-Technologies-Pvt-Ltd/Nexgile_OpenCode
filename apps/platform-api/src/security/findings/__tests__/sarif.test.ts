@@ -27,7 +27,8 @@ describe('what is no file of ours', () => {
     expect(why({ runs: [] })).toContain('must be SARIF 2.1.0')
     expect(why({ version: '2.1.0', runs: [] })).toBeNull()
     // what no tool should write is read as nothing, and not as a broken file
-    expect(why({ version: '2.1.0', runs: [null, 3, {}, { results: 'x' }, { results: [null, 5, {}] }] })).toBeNull()
+    expect(why({ version: '2.1.0', runs: [null, 3, {}, { results: [null, 5, {}] }] })).toBeNull()
+    expect(why({ version: '2.1.0', runs: [{ results: [] }, { results: 'x' }] })).toBe('runs[1].results must be a list')
     expect(() => readSarif(new Uint8Array([0xff, 0xfe, 0x7b]))).toThrow()
   })
 })
@@ -42,6 +43,10 @@ describe('the severity', () => {
     expect([of({ level: 'error' }), of({ level: 'warning' }), of({ level: 'note' }), of({ level: 'none' }), of({})]).toEqual(['high', 'medium', 'low', 'low', 'medium'])
     expect(of({}, { defaultConfiguration: { level: 'error' } })).toBe('high')
     expect(of({ level: 'nonsense' })).toBe('medium')
+    // as zizmor and gosec say it; a tag that is a topic is no severity
+    expect(of({ level: 'error', properties: { 'zizmor/confidence': 'High', 'zizmor/severity': 'Low' } })).toBe('low')
+    expect(of({ level: 'warning' }, { properties: { tags: ['security', 'LOW'] } })).toBe('low')
+    expect(of({ level: 'warning' }, { properties: { tags: ['security', 'error', 'info'] } })).toBe('medium')
   })
 })
 
@@ -123,6 +128,7 @@ describe('what is left out', () => {
 
   test('a tool that broke off says so, and when it ended', () => {
     const run = read({ tool: { driver: { name: ' T ' } }, invocations: [{ executionSuccessful: true, endTimeUtc: '2026-12-01T10:00:00Z' }, { executionSuccessful: false, endTimeUtc: '2026-12-01T11:00:00Z' }], versionControlProvenance: [{ repositoryUri: 'https://github.com/acme/shop', branch: 'refs/heads/feature/a', revisionId: 'abc1234' }] })
+    for (const [results, isBroken] of [[[], false], [undefined, true], [null, true], [[{}, null], true]] as const) expect([results, read({ results }).isBroken]).toEqual([results, isBroken])
     expect(run).toMatchObject({ source: 'T', isBroken: true, endedAt: new Date('2026-12-01T11:00:00Z'), branch: 'feature/a', commit: 'abc1234', repositories: ['https://github.com/acme/shop'] })
   })
 })
@@ -138,7 +144,7 @@ test('10,000 results are read at once', () => {
 describe('our own file', () => {
   const row = (more: Partial<FileRow> = {}): FileRow => ({
     id: Bun.randomUUIDv7(), repositoryId: '01934f5e-7a1b-7c3d-8e9f-0000000000d2', repositoryName: 'acme/shop', area: 'security', kind: 'sql_injection', cwe: [89], severity: 'high', severityRank: 1, confidence: 'sure', title: 'A query out of texts',
-    path: 'src/größe/a b#1.ts', startLine: 4, endLine: 5, dependency: null, state: 'new', acceptedUntil: null, assignee: null, foundBy: [{ kind: 'own_scan', name: 'own_scan', ref: null }], openedAt: new Date(0), lastSeenAt: new Date(0), version: 1,
+    path: 'src/größe/a b#1.ts', startLine: 4, endLine: 5, dependency: null, state: 'new', acceptedUntil: null, pullRequest: null, assignee: null, foundBy: [{ kind: 'own_scan', name: 'own_scan', ref: null }], openedAt: new Date(0), lastSeenAt: new Date(0), version: 1,
     description: 'Words', steps: ['first', 'second'], proposal: 'Do that', code: { startLine: 3, lines: ['a', 'b', 'c', 'd'] }, advisories: [], printExact: 'p', stateReason: null, firstSeenAt: new Date(0), closedAt: null,
     repositoryUrl: 'https://github.com/acme/shop', defaultBranch: 'main', commit: 'a'.repeat(40), ...more,
   })

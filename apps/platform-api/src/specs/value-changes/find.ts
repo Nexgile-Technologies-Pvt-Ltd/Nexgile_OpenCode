@@ -4,20 +4,23 @@
  * release. No model is asked (`@nexgile/spec-model/value-places`, `name-places`). PostgreSQL picks the texts that may have it, and only
  * those are read.
  *
- * What nobody may change is found too: finished work, approved and signed pages, a released version (`stays`).
+ * What nobody may change is found too: finished work, approved and signed pages, a released version, and the files of Knowledge (`stays`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { testCaseKey, VALUE_CHANGE_LIMITS, workItemKey, type TestDataPlan, type ValuePlaceFoundOn } from '@nexgile/platform-client'
+import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, testCaseKey, VALUE_CHANGE_LIMITS, workItemKey, type TestDataPlan, type ValuePlaceFoundOn } from '@nexgile/platform-client'
 import { namePattern, valuePattern } from '@nexgile/spec-model/value-search'
 import { placesOfName, placesOfRule } from '@nexgile/spec-model/name-places'
-import { piecesWith, placeSays, placesOfValue, refsOf, stemsIn, textPieces, valueLanguageOf, type Place, type TextPiece, type ValueFit } from '@nexgile/spec-model/value-places'
+import { likeness, piecesWith, placeSays, placesOfValue, refsOf, stemsIn, textPieces, valueLanguageOf, type Place, type TextPiece, type ValueFit } from '@nexgile/spec-model/value-places'
+import { goneWords, nearRule, tellingWords, type NearRule } from '@nexgile/spec-model/decided-rules'
 import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { turnedFacts } from '@nexgile/spec-model/what-changed'
 import type { ValueLanguage } from '@nexgile/spec-model/written-values'
+import { ofProject } from '../../knowledge/shared/rule.ts'
+import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import type { WorkItemRow } from '../work-items/records.ts'
 import { hasTaskLine } from '../work-items/records.ts'
 import { LOOKED_AT } from './notice.ts'
-import type { Facts, FoundPlace } from './store.ts'
+import { isForPeople, type Facts, type FoundPlace } from './store.ts'
 
 const L = VALUE_CHANGE_LIMITS
 const SENTENCE = 1200
@@ -43,8 +46,22 @@ export function finderOf(facts: Facts): Finder {
       })
   }
   if (facts.kind === 'name') return (pieces, { language } = {}) => placesOfName(pieces, facts, language ?? facts.language).map(({ text, ...p }) => ({ ...p, nowText: text, isGrammar: false, fit: 'same' }))
-  // a sentence that says it again goes; one that only names it is a person's to write
-  return (pieces) => placesOfRule(pieces, facts).map(({ how, ...p }) => ({ ...p, nowText: how === 'says' ? '' : null, isGrammar: false, fit: how === 'says' ? 'like' : 'same' }))
+  // something new has no old words that a page could still have
+  if (facts.now === facts.text) return () => []
+  // a sentence that says it again goes, or says what was decided when it is the same one; one that only names it is a person's to write
+  const now = (written: string): string | null => {
+    if (facts.now === undefined) return ''
+    const { lead, rest } = splitRuleRef(written)
+    // a long one was cut when it was kept
+    return rest === facts.text && !facts.now.endsWith('…') ? lead + facts.now : null
+  }
+  // the page that was changed says what was decided, and often in almost the same words
+  const [before, after] = [stemsIn(facts.text), facts.now === undefined ? null : stemsIn(facts.now)]
+  const isNew = (written: string): boolean => {
+    const said = stemsIn(splitRuleRef(written).rest)
+    return after !== null && likeness(said, after) >= likeness(said, before)
+  }
+  return (pieces) => placesOfRule(pieces, facts).filter((p) => p.how !== 'says' || !isNew(p.written)).map(({ how, ...p }) => ({ ...p, nowText: how === 'says' ? now(p.written) : null, isGrammar: false, fit: how === 'says' ? 'like' : 'same' }))
 }
 
 /** What `textPieces` takes to read only what may have it; undefined: everything. */
@@ -52,7 +69,14 @@ export const piecesOf = (facts: Facts): RegExp | undefined => (facts.kind === 'v
 
 const ESCAPE = /[.*+?^${}()|[\]\\]/g
 /** Whether a text of the database may have it. */
-function mayHave(tx: OrgTx, facts: Facts): (text: SqlFragment) => SqlFragment {
+function mayHave(tx: OrgTx, facts: Facts, isNear = false): (text: SqlFragment) => SqlFragment {
+  if (facts.kind === 'rule' && isNear) {
+    const words = tellingWords(facts)
+    const least = Math.max(1, Math.min(2, words.length))
+    const has = (text: SqlFragment, some: readonly string[]) => tx.fragment`(select count(*) from unnest(string_to_array(${some.join(' ')}, ' ')) telling_word where telling_word <> '' and ${text} ~* telling_word)`
+    // each word is asked for alone, and those that are there are counted; one that only the old rule has is enough
+    return (text) => tx.fragment`(${has(text, words)} >= ${least} or ${has(text, goneWords(facts))} > 0)`
+  }
   if (facts.kind !== 'rule') {
     const pattern = facts.kind === 'value' ? valuePattern(facts.was) : namePattern(facts.was)
     return (text) => tx.fragment`${text} ~* ${pattern}`
@@ -116,6 +140,11 @@ export interface PageRow {
   specTitle: string | null
   markdown: string
   stays: FoundPlace['stays']
+}
+/** The sentences of a page that an agent named before, as far as they stand there still. */
+export function placesStillThere(page: PageRow, facts: RuleFacts, written: ReadonlySet<string>): FoundPlace[] {
+  const near = nearRule(facts)
+  return placesOnPage(page, facts, (pieces) => near.find(pieces).filter((p) => written.has(p.written)).map((p) => ({ ...p, nowText: null, isGrammar: false, fit: 'like' as const })))
 }
 /** The places of one page. */
 export function placesOnPage(page: PageRow, facts: Facts, find: Finder = finderOf(facts), only = piecesOf(facts)): FoundPlace[] {
@@ -203,14 +232,45 @@ export interface FoundPlaces {
   more: number
 }
 
+/** Passages of files that are named: nobody reads more of them beside a page. */
+const FILE_PLACES = 20
+
 /**
- * Every place of the project, the page where it changed first and what nobody may change last. `within`: a rule whose number only counts in
- * its page is looked for in the pages of the same change, or in the design of the same feature.
+ * Every place of the project, the page where it changed first and what nobody may change last. `inFiles`: also the files of Knowledge that still
+ * say the old value, but the one in which it was decided (`decidedIn`), which names both.
  */
-export async function findPlaces(tx: OrgTx, projectId: string, facts: Facts, origin: { documentId: string }): Promise<FoundPlaces> {
-  const may = mayHave(tx, facts)
-  const find = finderOf(facts)
-  const only = piecesOf(facts)
+export async function findPlaces(tx: OrgTx, projectId: string, facts: Facts, origin: { documentId: string }, inFiles?: { decidedIn: string | null }): Promise<FoundPlaces> {
+  const search: Search = { facts, may: mayHave(tx, facts), find: finderOf(facts), only: piecesOf(facts), isNear: false }
+  const out = [...(await placesInTexts(tx, projectId, search, origin)), ...(await placesInTheRest(tx, projectId, search))]
+  // the list is about what somebody can change: for a file alone nobody is asked to look at one
+  if (inFiles && facts.kind === 'value' && out.some(isForPeople)) out.push(...(await placesInFiles(tx, projectId, search, inFiles.decidedIn)))
+  const places = [...out.filter((p) => p.stays === null), ...out.filter((p) => p.stays !== null)]
+  return { places: places.slice(0, L.places), more: Math.max(0, places.length - L.places) }
+}
+
+/** The sentences that speak of the same things as the rule that `near` knows, those that have most of it first: an agent reads which of them still tell the old one. */
+export async function findNearPlaces(tx: OrgTx, projectId: string, facts: RuleFacts, near: NearRule, origin: { documentId: string }, max: number): Promise<FoundPlace[]> {
+  const find: Finder = (pieces) => near.find(pieces).map((p) => ({ ...p, nowText: null, isGrammar: false, fit: 'like' }))
+  const out = await placesInTexts(tx, projectId, { facts, may: mayHave(tx, facts, true), find, only: undefined, isNear: true }, origin)
+  return out
+    .filter((p) => isForPeople(p) && near.isNear(p.written) && !near.saysNew(p.written))
+    .map((p, i) => ({ p, i, weight: near.weigh(p.written) }))
+    .sort((a, b) => b.weight - a.weight || a.i - b.i)
+    .slice(0, max)
+    .map(({ p }) => p)
+}
+
+type RuleFacts = Extract<Facts, { kind: 'rule' }>
+interface Search {
+  facts: Facts
+  may: (text: SqlFragment) => SqlFragment
+  find: Finder
+  only: RegExp | undefined
+  isNear: boolean
+}
+
+/** What people read and change: pages, names, tests, work items and terms. */
+async function placesInTexts(tx: OrgTx, projectId: string, { facts, may, find, only, isNear }: Search, origin: { documentId: string }): Promise<FoundPlace[]> {
   const out: FoundPlace[] = []
   let read = 0
   const pause = async () => void (++read % 25 === 0 && (await breathe()))
@@ -235,7 +295,8 @@ export async function findPlaces(tx: OrgTx, projectId: string, facts: Facts, ori
     const language = valueLanguageOf(caseFields(c).map(([, text]) => text).join('\n').slice(0, 5000))
     for (const [field, text] of caseFields(c)) out.push(...find(linesOf(text), { isTest: true, language }).flatMap((h) => placeFrom({ foundOn: 'test', name: short(`${testCaseKey(c.number)} ${c.title}`, NAME), objectId: c.id, field }, h) ?? []))
   }
-  const sets = await tx.named('specs.value_changes.test_data')<{ id: string; name: string; plan: TestDataPlan }>`
+  // the rows are made from their plan, which is no sentence
+  const sets = isNear ? [] : await tx.named('specs.value_changes.test_data')<{ id: string; name: string; plan: TestDataPlan }>`
     select id, name, plan from test_data_sets where org_id = ${tx.orgId} and project_id = ${projectId} and state in ('draft', 'ready') and plan is not null and (keep_until is null or keep_until >= current_date)
       and ${may(tx.fragment`(plan -> 'rules')::text`)} order by name, id limit ${TEXTS}`
   for (const set of sets) {
@@ -256,7 +317,14 @@ export async function findPlaces(tx: OrgTx, projectId: string, facts: Facts, ori
   const terms = await tx.named('specs.value_changes.terms')<{ id: string; term: string; meaning: string }>`
     select id, term, meaning from spec_terms where org_id = ${tx.orgId} and project_id = ${projectId} and ${may(tx.fragment`meaning`)} order by term, id limit ${TEXTS}`
   for (const t of terms) out.push(...find(linesOf(t.meaning)).flatMap((h) => placeFrom({ foundOn: 'term', name: t.term, objectId: t.id, field: 'meaning' }, h) ?? []))
-  out.push(...(await placesInComments(tx, projectId, facts, may, find)))
+  return out
+}
+
+/** What is written elsewhere: comments, drawings, the lines of code that requirements rest on, and the newest release. */
+async function placesInTheRest(tx: OrgTx, projectId: string, { facts, may, find, only }: Search): Promise<FoundPlace[]> {
+  let read = 0
+  const pause = async () => void (++read % 25 === 0 && (await breathe()))
+  const out = await placesInComments(tx, projectId, facts, may, find)
   const drawings = await tx.named('specs.value_changes.drawings')<{ id: string; title: string; html: string; documentId: string | null; stays: 'finished' | null }>`
     select w.id, w.title, v.html, d.id as "documentId", case when s.finished_at is not null then 'finished' end as stays
     from spec_drawings w join lateral (select html from spec_drawing_versions v where v.org_id = w.org_id and v.drawing_id = w.id and v.kept_at is not null order by v.number desc limit 1) v on true
@@ -283,15 +351,51 @@ export async function findPlaces(tx: OrgTx, projectId: string, facts: Facts, ori
     const [first] = placesOnPage({ id: r.documentId, specId: null, kind: r.kind, title: r.title, specTitle: null, markdown: r.markdown, stays: 'released' }, facts, find, only)
     if (first) out.push({ ...first, foundOn: 'release', objectId: r.releaseId, name: short(`${r.release}: ${r.title}`, NAME), nowText: null })
   }
+  return out
+}
 
-  const places = [...out.filter((p) => p.stays === null), ...out.filter((p) => p.stays !== null)]
-  return { places: places.slice(0, L.places), more: Math.max(0, places.length - L.places) }
+/** What only says how a line of a file is shown: a sign of a list or a heading, and the edges of a row of a table. */
+const LINE_SIGNS = /^[ \t]*(?:[-*+•][ \t]+|#{1,6}[ \t]+|\|[ \t]*)|[ \t]*\|[ \t]*$/gm
+/**
+ * What people wrote before it was decided otherwise: the brief, a handbook, a table. Only what counts now and everybody of the project may open: a
+ * private file is nobody's business here. What was said in a meeting is no rule of the product, so transcripts and recordings are left out.
+ */
+async function placesInFiles(tx: OrgTx, projectId: string, { may, find }: Search, decidedIn: string | null): Promise<FoundPlace[]> {
+  const rows = await tx.named('specs.value_changes.files')<{ fileId: string; name: string; chunkId: string; headingPath: string[]; text: string }>`
+    select f.id as "fileId", f.name, c.id::text as "chunkId", c.heading_path as "headingPath", c.text
+    from knowledge_files f join knowledge_chunks c on c.org_id = f.org_id and c.file_id = f.id and c.version = f.current_version
+      join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
+    where f.org_id = ${tx.orgId} and ${ofProject(tx, projectId)} and f.status = 'ready' and f.document_id is null and f.superseded_by is null and f.withdrawn_at is null
+      and (f.valid_to is null or f.valid_to >= current_date) and f.id is distinct from ${decidedIn}::uuid
+      and v.content_type <> all (string_to_array(${KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES.join(',')}, ','))
+      and not exists (select 1 from knowledge_recordings k where k.org_id = f.org_id and k.file_id = f.id) and ${may(tx.fragment`c.text`)}
+    order by f.name, f.id, c.ordinal limit ${TEXTS}`
+  if (rows.length === 0) return []
+  const closed = new Set((await restrictedAmong(tx, projectId, await peopleOf(tx, projectId), rows.map((r) => r.fileId))).map((f) => f.id))
+  const seen = new Set<string>()
+  const out: FoundPlace[] = []
+  for (const [n, r] of rows.entries()) {
+    if (n % 25 === 24) await breathe()
+    if (closed.has(r.fileId)) continue
+    const found = find(linesOf(r.text.replace(LINE_SIGNS, '')), { language: valueLanguageOf(r.text.slice(0, 5000)) })
+    for (const h of found) {
+      // a value just beside the old one belongs to a test; and two passages of a file repeat a piece of each other
+      const key = JSON.stringify([r.fileId, h.sentence, h.at])
+      if (h.fit === 'near' || seen.has(key)) continue
+      seen.add(key)
+      const place = placeFrom({ foundOn: 'file', name: r.name, objectId: r.fileId, field: r.chunkId, stays: 'file' }, { ...h, nowText: null }, { heading: r.headingPath.at(-1) ?? null })
+      if (place) out.push(place)
+      if (out.length === FILE_PLACES) return out
+    }
+  }
+  return out
 }
 
 /** What to look for in an index of code, which knows a number however its thousands are written. */
 export function codeQuery({ facts }: { facts: Facts }): string | null {
   if (facts.kind === 'name') return facts.was
-  if (facts.kind === 'rule') return facts.ref
+  // the number of a rule that says something else names it still
+  if (facts.kind === 'rule') return facts.now === undefined ? facts.ref : null
   const { was } = facts
   // a small number stands everywhere, and a date or a time is hardly ever a line of code
   const count = Number((was.amount / was.times).toPrecision(12))

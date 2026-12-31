@@ -275,7 +275,7 @@ describe('fields', () => {
     const sentence = { code: 'set_in_tracker', message: `Jira sets this field. Change it in ${ticket}.` }
     for (const [body, fields] of [[{ status: 'done' }, ['status']], [{ title: 'Mine' }, ['title']], [{ priority: 'low', dueDate: '2027-01-01' }, ['priority', 'dueDate']], [{ assigneeId: P.admin.userId }, ['assignee']], [{ status: 'in_progress' }, ['status']]] as const) {
       const a = await patch(key, body)
-      expect([a.status, a.body.error]).toEqual([409, { ...sentence, requestId: expect.any(String), details: { fields: [...fields], key: ticket, url: at(ticket) } }] as never)
+      expect([a.status, a.body.error]).toEqual([409, { ...sentence, requestId: expect.any(String), details: { fields: [...fields], key: ticket, url: at(ticket), tracker: 'jira' } }] as never)
     }
     expect((await call(P.owner, 'POST', `${itemPath(key)}/cancel`, {})).body.error).toMatchObject(sentence)
     const bulk = await call(P.owner, 'PATCH', `/api/v1/orgs/${A}/spec-projects/${project}/work-items/bulk`, { items: [{ key, version: (await read(key)).version }], set: { priority: 'low' } })

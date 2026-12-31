@@ -7,9 +7,10 @@
  * item, change a theme or merge themes (`feedbackLine`).
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType, type RaisedFlags } from '@nexgile/platform-client'
+import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { contentsPath, designDocPath, featurePath, knowledgeFilePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath, workItemPath } from '../../paths'
-import { cardSentence, isChange } from '../../new-change/change-card'
+import { cardSentence, isChange, isThere } from '../../new-change/change-card'
 import type { ChatPlace } from './answer'
 import { countsLine, structureCounts } from './structure'
 import { formatList } from '../../../format'
@@ -132,8 +133,18 @@ export function feedbackLine(p: FeedbackProposal, t: T): string {
   }
 }
 
+/**
+ * How much a written page holds, counted in its text (`specs.full_depth`): the agent's own sentence above it was written before the second
+ * agent had added to the page, and a number that a model counted is often wrong.
+ */
+function pageNumbers(markdown: string, t: T): string[] {
+  const requirements = casedRequirementsOf(markdown, 'feature')
+  const criteria = requirements.reduce((n, r) => n + r.criteria.length, 0)
+  return requirements.length === 0 ? [] : [t('specs.agent.chat.work.requirements', { count: requirements.length }), t('specs.agent.chat.proposal.criteria', { count: criteria })]
+}
+
 /** The line under the proposal's summary: what it changes, naming the item. */
-export function proposalLine(p: AgentChatProposal, t: T): string | null {
+export function proposalLine(p: AgentChatProposal, t: T, inDepth = false): string | null {
   switch (p.kind) {
     case 'suggestion':
       return t('specs.agent.chat.proposal.suggestion', { title: p.documentTitle ?? t('specs.agent.chat.proposal.unknownDocument'), count: p.changes.length })
@@ -144,7 +155,7 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       if (isChange(p)) return `${cardSentence(p, t)} ${p.change.why}`
       const what = t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
       // TRC-1: the files its text rests on; RUL-1: the lines of code; RUL-2: what was only concluded
-      return [what, ...(p.sourceCount ? [t('specs.agent.chat.proposal.sources', { count: p.sourceCount })] : []), ...(p.evidenceCount ? [t('specs.agent.chat.proposal.evidence', { count: p.evidenceCount })] : []), ...(p.concludedCount ? [t('specs.agent.chat.proposal.concluded', { count: p.concludedCount })] : [])].join(' · ')
+      return [what, ...(inDepth && p.documentType === 'feature' ? pageNumbers(p.markdown, t) : []), ...(p.sourceCount ? [t('specs.agent.chat.proposal.sources', { count: p.sourceCount })] : []), ...(p.evidenceCount ? [t('specs.agent.chat.proposal.evidence', { count: p.evidenceCount })] : []), ...(p.concludedCount ? [t(p.evidenceCount ? 'specs.agent.chat.proposal.concluded' : 'specs.agent.chat.proposal.concludedUnnamed', { count: p.concludedCount })] : [])].join(' · ')
     }
     case 'rename':
       return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })
@@ -191,7 +202,7 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
     case 'work_items':
       return t('specs.agent.chat.proposal.create')
     case 'document':
-      if (isChange(p)) return t(p.change.existing ? 'specs.newChange.card.agreeThere' : 'specs.newChange.card.agree')
+      if (isChange(p)) return t(isThere(p) ? 'specs.newChange.card.agreeThere' : 'specs.newChange.card.agree')
       return t('specs.agent.chat.proposal.createDocument')
     case 'rename':
       return t('specs.agent.chat.proposal.renameButton')
@@ -249,7 +260,7 @@ function doneLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string
       return duplicates.length > 0 ? `${created} ${t('specs.agent.chat.proposal.duplicates', { count: duplicates.length, keys: duplicates.map((d) => d.key).join(', ') })}` : created
     }
     case 'document':
-      if (isChange(p) && p.change.existing) return t('specs.newChange.made.there', { name: p.title })
+      if (isChange(p) && isThere(p)) return t('specs.newChange.made.there', { name: p.title })
       return [t(applied.textChanged ? 'specs.agent.chat.proposal.pageCreatedOwn' : applied.withText ? 'specs.agent.chat.proposal.pageCreated' : 'specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : '', raisedLine(applied.flags, t)].filter(Boolean).join(' ')
     case 'rename':
       return t('specs.agent.chat.proposal.renamed', { title: p.title })

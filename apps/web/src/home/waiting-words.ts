@@ -5,7 +5,7 @@
 import type { OrgHomeWaitingEntry, SpecPhase } from '@nexgile/platform-client'
 import { routes } from '@nexgile/app-ui/shared/routes'
 import { workspacePath } from '../cloud/agents/agents-model'
-import { formatDay, formatRelative } from '../format'
+import { formatDay, formatDollars, formatRelative } from '../format'
 import { automationRunPath, isDocumentKind, ownDocPath, projectPath, specPath } from '../specs/paths'
 import { studioProjectPath } from '../studio/paths'
 import type { HomeProduct } from './suggest-product'
@@ -132,6 +132,15 @@ export function waitingWords(entry: OrgHomeWaitingEntry, orgSlug: string, now: n
         title: { key: entry.people > 1 ? 'web.home.waiting.role.many' : 'web.home.waiting.role.one', values: { name: entry.name ?? entry.email, count: entry.people - 1 } },
         lines: [{ key: 'web.home.waiting.since', values: { when } }, { key: 'web.home.waiting.role.now' }],
         action: { key: 'web.home.waiting.join.action', href: `/o/${encodeURIComponent(orgSlug)}/settings/members` },
+      }
+    case 'budget_requests':
+      return {
+        product: 'people',
+        title: entry.name === null
+          ? { key: 'web.home.waiting.budget.somebody', values: { amount: formatDollars(entry.amountUsd) } }
+          : { key: 'web.home.waiting.budget.one', values: { name: entry.name, amount: formatDollars(entry.amountUsd) } },
+        lines: [{ key: 'web.home.waiting.since', values: { when } }, entry.requests > 1 ? { key: 'web.home.waiting.budget.more', values: { count: entry.requests - 1 } } : { key: 'web.home.waiting.budget.wait' }],
+        action: { key: 'web.home.waiting.budget.action', href: `/account/usage?space=${encodeURIComponent(orgSlug)}` },
       }
     case 'comments': {
       const { specSlug, documentKind: kind, documentName, projectKey, threadId } = entry

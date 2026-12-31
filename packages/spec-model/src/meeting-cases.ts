@@ -18,15 +18,16 @@ import {
   makesUpNumber,
   markdownOf,
   MEETING_POINTS,
-  namedIn,
   numberOf,
   objects,
   oneLine,
   pageLines,
+  placeNamed,
   placeOf,
   says,
   statementOf,
   str,
+  withoutNotes,
   wordsKey,
   type MeetingPage,
   type MeetingPassage,
@@ -123,6 +124,7 @@ export function buildMeetingCasesPrompt(input: MeetingCasesInput): string {
     '2. **The page says it already**, or the decision itself or one of the other decisions does: leave it out. Never write the same thing in other words.',
     '3. **A statement of a page no longer fits the decision**: `change` it, with `at` as its number and `text` as the whole statement as it has to read then, or `remove` it when nothing takes its place. Only where the decision really makes it wrong. A statement that has the same number and means something else stays as it is.',
     `4. **Nobody said it, and whoever builds it has to know**: ask. \`question\` is one short question that anybody of the meeting can answer, with ${L.answersMin} or 3 possible answers that differ in what gets built, the most usual first. Each answer has the criterion that it makes, and \`own\` is that criterion with \`${MEETING_ANSWER}\` where another answer goes. At most ${L.questions} questions for one decision: those whose answer changes what is built. Not one that the page answers.`,
+    '   When a decision rests on something that people set up beforehand (somebody they name, an address, a list), nobody may have done so, or it cannot be used just then. What holds in that case changes what is built more than how it is set up: ask that first when nobody said it.',
     '   Two decisions can say the same for two pages, such as the page of a feature and its requirements. Give what they need once: with the one whose page has criteria in the form WHEN … THEN …, and for the other only what changes or goes on its own page.',
     '5. The case has nothing to ask here: leave it out in silence.',
     '',
@@ -152,11 +154,15 @@ export function buildMeetingCasesPrompt(input: MeetingCasesInput): string {
     '',
     '## Answer',
     '',
-    `Answer with one fenced code block tagged \`${MEETING_CASES_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
+    `Answer with one fenced code block tagged \`${MEETING_CASES_LANGUAGE}\` that holds one JSON object, and nothing before or after it:`,
     `${FENCE}json`,
-    `{"decisions": [{"decision": "D1", "criteria": [{"what": "add" | "change" | "remove", "page": "P1" | null, "at": "<number>" | null, "case": "C1", "text": "<the criterion>", "quote": "<words of the meeting>"}], "questions": [{"case": "C9", "page": "P1" | null, "at": "<number>" | null, "question": "<one question>", "answers": [{"answer": "<at most 12 words>", "text": "<the criterion it makes>"}], "own": "<the criterion with ${MEETING_ANSWER} in it>"}]}]}`,
+    `{"decisions": [{"decision": "D1", "relies": ["<what it needs>: <what happens without it>, asks"], "looked": ["C1 there: P2 AC-SHO-001.1", "C2 asks: <what is open>", "C3 no"], "criteria": [{"what": "add" | "change" | "remove", "page": "P1" | null, "at": "<number>" | null, "case": "C1", "text": "<the criterion>", "quote": "<words of the meeting>"}], "questions": [{"case": "C9", "page": "P1" | null, "at": "<number>" | null, "question": "<one question>", "answers": [{"answer": "<at most 12 words>", "text": "<the criterion it makes>"}], "own": "<the criterion with ${MEETING_ANSWER} in it>"}]}]}`,
     FENCE,
-    `Every decision once, in this order, also one that needs nothing more: then both lists are empty. At most ${L.criteria} criteria and ${L.questions} questions for each.`,
+    '`relies` and `looked` are where you think before you decide, in notes of at most 20 words, without quotation marks. Nobody else reads them.',
+    '- `relies`: the persons, things, places, numbers and other systems that the decision needs to work, each with what happens when **that one is missing, cannot act or is wrong**. Who steps in for somebody can be away as well, an entry can be empty, a system can refuse.',
+    '- `looked`: one note for **every** case of the list, in its order. Picture the person whom it is about, step by step, and what can be otherwise: before it, while it runs, afterwards, twice, together with the other decisions.',
+    'Each note has one word for who says what happens then: `said` (the meeting; it becomes a criterion, unless the decision has it already), `there` (a page or another decision, by its number), `asks` (nobody, and two people who build it would build two different things; it becomes a question) or `no` (the decision does not raise it).',
+    `${decisions.length === 1 ? 'One entry, for D1' : `${decisions.length} entries, one for each of D1 to D${decisions.length}`}, also for one that needs nothing more: then \`criteria\` and \`questions\` are empty. At most ${L.criteria} criteria and ${L.questions} questions for each: of more \`asks\` first those of \`relies\`, then the ones that somebody would notice first in the finished product.`,
   ].join('\n')}\n`;
 }
 
@@ -211,7 +217,7 @@ class Known {
 
 /** What the agent answered; for each decision null when it said nothing about it. Null when the reply holds no answer. */
 export function parseMeetingCases(reply: string, input: Pick<MeetingCasesInput, 'passages' | 'decisions' | 'others' | 'pages' | 'cases'>): Array<DecisionCases | null> | null {
-  const raw = answerWith(reply, MEETING_CASES_LANGUAGE, 'decisions');
+  const raw = answerWith(withoutNotes(reply, 'relies', 'criteria'), MEETING_CASES_LANGUAGE, 'decisions');
   if (!raw) return null;
   const { passages, cases } = input;
   const decisions = input.decisions.slice(0, L.decisions);
@@ -227,7 +233,7 @@ export function parseMeetingCases(reply: string, input: Pick<MeetingCasesInput, 
     const page = placeOf(v.page, 'P', pages.length);
     const at = page === null ? null : numberOf(v.at);
     const own = page === null ? null : pages[page]!.statements;
-    const statement = own ? namedIn(own, at) : undefined;
+    const statement = own ? placeNamed(own, v.at) : undefined;
     // a page that it may have read with its tools is asked for the number when it is written
     return { page, at: own ? (statement?.id ?? null) : at, statement };
   };

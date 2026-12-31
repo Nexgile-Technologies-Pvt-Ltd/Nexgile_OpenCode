@@ -36,7 +36,7 @@ approvals of the gateway hold also when nothing is found here.
 | `secret` | keys and tokens of known shapes, private keys, the password in an address | hidden |
 | `email` | every address, also `ada%40acme.test` in a link, `ada (at) acme.test`, `ada at acme dot test` and `ada @ acme.test` | goes through |
 | `phone` | with its country or in the American form; else only where something says it: a word such as "Tel." or "my number is", the head of the column, the name of the field (`workPhone`), or what stands beside the value (`{ "label": "Telefon", "value": … }`) | goes through |
-| names, postal addresses, user names, dates of birth, the numbers for the tax, the health insurance and the identity of a person, passports, driving licences, plates, bank codes and account numbers, addresses of computers, places on the map | [personal-data.md](personal-data.md) lists them, with the small model that finds names | goes through |
+| names, postal addresses, user names, dates of birth, the numbers for the tax, the health insurance and the identity of a person, passports, driving licences, plates, bank codes and account numbers, addresses of computers, places on the map, and one by one links, days, times, ages, numbers of devices, towns, countries, regions, organisations and jobs | [personal-data.md](personal-data.md) lists them, with the small models that find names, towns and organisations | goes through |
 
 What comes in is looked at **before the first row is written**: the input of a run by whoever starts it (`triggers/starts.ts`), the
 answer of a person by the inbox (`people/questions.ts`), and an event for a step that waits by the way in for events
@@ -63,6 +63,13 @@ start, `"The request of ${output.personName}"`, and nobody can say any more in w
 words in the whole input, as words of their own: "April" is found, and "Aprilia" is not.
 
 What an area does with a find is its own rule, here as everywhere. Where names go through, they go through here too.
+
+### A name in more than one field
+
+"Summer Rain, 4 pieces" says to nobody that Summer Rain is a person. "My name is Summer Rain." in another field does. So a name, an address or
+a user name that one text of an answer, a letter or a question to the model gives away is hidden in all its other texts too, with the same sign.
+It has to say enough by itself for that: a name has at least two words with a capital letter, a user name has a digit or a sign in it. One
+everyday word, such as "Rain" or "admin", stays where nothing says that it is a name.
 
 ## What an area chooses
 
@@ -128,7 +135,8 @@ models:
 | `own[].name` | The Console, the record and questions to people call the rule by it. So it does not hold the word itself |
 | `own[].words` | Up to 500 words or names, each with 2 to 200 characters |
 | `own[].pattern` | A pattern of the [expression language](expressions.md#functions) with at most 500 characters. What it finds has at most 500 too |
-| `own[].then`, `places` | One of the five choices above. `hide` when nothing is said |
+| `own[].then`, `places` | One of the five choices above, or `by_severity`. `hide` when nothing is said |
+| `own[].severity`, `topics[].severity` | How bad it is: `low`, `medium`, `high` or `critical`. Lists and alerts sort by it. With `then: by_severity` the [table of the area](checks-by-a-model.md#how-bad-it-is-and-what-follows) says what follows |
 | `topics[].about` | What belongs to the subject, in a sentence or two for the model |
 | `topics[].places` | Where it is looked for. `to_system` alone when nothing is said |
 | `topics[].then` | `refuse` (when nothing is said), `approval`: the next action that changes something waits for a person, or `note` |
@@ -161,6 +169,7 @@ models:
   and its own words in `about`. A note stands beside the answer of one case. Whether two groups *get* the same shows only a [test that compares groups](fairness-tests.md).
   With 20 made-up answers in three languages, each asked five times, `deepseek-v4-pro` noted 49 and `deepseek-flash` 50 of 50 that judge somebody, and 4 of 50 others: always the
   one that quotes such a sentence to say sorry for it (`packages/agent-runtime/src/content-checks/__tests__/judges-a-group/real-models.ts`).
+- **A sentence that is against a rule**, such as a promise of a return, is more than a subject. For it there are [rules in words](checks-by-a-model.md), which name the sentence and say why.
 - A model can be wrong about a topic. So a topic is a net below the instructions of the agent, and no limit of an action rests on it.
 
 ## Signs
@@ -253,8 +262,8 @@ not be shown and taken back a moment later, so the end of the text waits until n
 
 - **Every rule of the area counts,** its own words and patterns too, and every shape of the table above that it hides from people. The last word
   always waits.
-- **Names, addresses and other kinds that have no shape,** and a rule for a topic, need the whole answer. In an area that hides one of these from
-  people, or looks for a topic in what goes out, the answer appears when it is whole.
+- **Names, addresses and other kinds that have no shape,** a rule for a topic, and [a rule in words](checks-by-a-model.md) need the whole answer. In an area
+  that hides one of these from people, or in which a model can stop what goes out, the answer appears when it is whole.
 - **An own pattern** can wait for as long as it could still fit, so one that begins with `.*` holds everything back until the end.
 - **The whole answer is looked at once more** when it is there, and this one stays. What was shown before is its beginning.
 

@@ -34,6 +34,7 @@ import { comeBack, hearBack, move, readyToMove, setBack } from './copies/back.ts
 import { dropOld, hearCopies, keepExports, keepWhole, type StepOf } from './copies/keep.ts'
 import type { CopiesPlace } from './copies/place.ts'
 import { changeUpdate, endRestore, forgetOfCopies, listOpenRestores, openUpdate, readRestore, type RestoreRow, setAllCopiesDeleted, spacesOf, type UpdateRow } from './copies/store.ts'
+import { tellOperators } from './copies/tell.ts'
 import { announce, isOver, prepare, setBack as setVersionBack, setDone, worksNow } from './copies/updates.ts'
 import { addressOfHosted, type HostedConfig, type HostedRegion } from './settings.ts'
 import type { AskSignIn } from './sign-in.ts'
@@ -324,11 +325,12 @@ class Work {
     let row = before
     try {
       const update = await announce(step, row)
-      const isUpdating = update !== null && update.state !== 'announced'
+      // also the one that begins now: its copy is asked for at the next look
+      const isUpdating = update !== null && (update.state !== 'announced' || update.beginsAt.getTime() <= this.env.now())
       const isExporting = await keepExports(step, row, at, said)
       if (step.place.copies) {
         row = await hearCopies(step, row, said)
-        await keepWhole(step, row, at, said, isUpdating || (update !== null && update.beginsAt.getTime() <= this.env.now()))
+        await keepWhole(step, row, at, said, isUpdating)
         await dropOld(step, row)
         await tryOne(step, row)
       }
@@ -546,12 +548,14 @@ class Work {
         database: !row.databaseAt && said.database, keys: !row.keysAt && said.generation > 0, signIn: !row.signInAt && holds && said.signIn === true, connected: !row.connectedAt && connected,
         administrator: !row.administratorAt && said.administratorAt !== null, release: !row.releaseAt && hasRelease,
       }
-      const isNew = said.version !== row.version || said.generation !== row.told || problem !== row.problem || row.tries > 0 || !isTrusted || Object.values(steps).some(Boolean)
+      // a machine that says something is not yet one that works: what ends again and again while it begins would begin without a pause
+      const tries = row.state === 'ready' ? 0 : row.tries
+      const isNew = said.version !== row.version || said.generation !== row.told || problem !== row.problem || tries !== row.tries || !isTrusted || Object.values(steps).some(Boolean)
       if (!isNew) return row
       if (problem === null && row.toldProblemAt) await tx.named('studio.hosted.told_well')`update studio_hosted set told_problem_at = null where org_id = ${tx.orgId} and id = ${row.id}`
       if (holds && said.generation !== row.told) await this.keepGood(tx, row)
       return change(tx, this.me, row, 'set_heard', tx.fragment`
-        runtime_version = ${said.version}, told = ${said.generation}, problem = ${problem}, tries = 0, trusted = ${trusted}::text::jsonb, generation = generation + ${isTrusted ? 0 : 1},
+        runtime_version = ${said.version}, told = ${said.generation}, problem = ${problem}, tries = ${tries}, trusted = ${trusted}::text::jsonb, generation = generation + ${isTrusted ? 0 : 1},
         database_at = coalesce(database_at, case when ${steps.database} then ${at}::timestamptz end), keys_at = coalesce(keys_at, case when ${steps.keys} then ${at}::timestamptz end),
         sign_in_at = coalesce(sign_in_at, case when ${steps.signIn} then ${at}::timestamptz end), connected_at = coalesce(connected_at, case when ${steps.connected} then ${at}::timestamptz end),
         administrator_at = coalesce(administrator_at, case when ${steps.administrator} then ${at}::timestamptz end), release_at = coalesce(release_at, case when ${steps.release} then ${at}::timestamptz end)`)
@@ -620,13 +624,14 @@ class Work {
     await this.inOrg('machine_gone', (tx) => setMachineGone(tx, this.me, row))
   }
 
-  /** A machine that ended by itself, or never answered. Its volume stays, and the next one gets it. */
+  /** A machine that ended by itself, or never answered. Its volume stays, and the next one gets it, later each time. The operators hear of the third one that does not get to work. */
   private async startAnew(row: HostedRow): Promise<number> {
     await this.removeMachines(row)
     await this.inOrg('anew', async (tx) => {
       let now = await setMachineGone(tx, this.me, row)
       if (now.state === 'ready') now = await setState(tx, this.me, now, 'changing', this.now())
-      await setProblem(tx, this.me, now, 'broken', true)
+      const { tries } = await setProblem(tx, this.me, now, 'broken', true)
+      if (tries === SILENT_TRIES) await tellOperators(tx, this.env, row, { what: 'falls_over' }, `${row.id}:falls_over:${this.now().toISOString().slice(0, 10)}`)
     })
     this.env.logger.warn('A hosted Runtime gets another machine', { event: 'studio_hosted_anew', hosted_id: row.id, org_id: this.orgId, state: row.state, tries: row.tries })
     return row.state === 'ready' ? 0 : again(row.tries)

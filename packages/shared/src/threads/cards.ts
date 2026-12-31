@@ -11,6 +11,7 @@
  */
 
 import { setupCardChatLine } from './setup.ts'
+import type { ThreadWorksOn } from './machines.ts'
 import type { DecisionOption, PlannedThread, ProjectChatEntry } from './types.ts'
 
 export type SuggestedThreadsCard = Extract<ProjectChatEntry, { kind: 'suggested_threads' }>
@@ -26,8 +27,9 @@ export type ProjectCard = SuggestedThreadsCard | PlanCard | DecisionCard | Instr
 
 /** What the person did on a card, from the project page. */
 export type CardAction =
-  | { action: 'start'; key: string }
-  | { action: 'start_all' }
+  /** MCH-2: `worksOn`: where the person lets it work, else as its suggestion or the workstream says; with **Start all** by its key. */
+  | { action: 'start'; key: string; worksOn?: ThreadWorksOn }
+  | { action: 'start_all'; worksOn?: Record<string, ThreadWorksOn> }
   | { action: 'start_plan'; threads?: PlannedThread[] }
   | { action: 'edit_plan'; threads: PlannedThread[] }
   | { action: 'choose'; option: number }
@@ -163,6 +165,7 @@ export function startablePlan(threads: readonly PlannedThread[]): PlannedThread[
       ...(doneWhen.length ? { doneWhen } : {}),
       ...(th.mode ? { mode: th.mode } : {}),
       ...(th.budgetUsd ? { budgetUsd: th.budgetUsd } : {}),
+      ...(th.worksOn ? { worksOn: th.worksOn } : {}),
     }
   })
   if (plan.length === 0 || plan.some(th => !th.title || !th.task)) return undefined

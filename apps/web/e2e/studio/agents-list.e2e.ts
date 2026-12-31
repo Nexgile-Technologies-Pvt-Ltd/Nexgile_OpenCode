@@ -17,13 +17,13 @@ import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { makeProject, type TextFile } from './support/projects.ts'
-import { agentFile, dialog, filterBy, isReady, names as registryNames, note, openRegistry, registryOf, registryPath, rowOf, rows as registryRows } from './support/registry.ts'
+import { agentFile, dialog, filterBy, isReady, names as registryNames, note, openFilter, openRegistry, registryOf, registryPath, rowOf, rows as registryRows } from './support/registry.ts'
 import { as, EDITOR } from './support/releases.ts'
 import { closeStudio, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-  await openStudio(page.request, org)
+  await openStudio(page.request, org, { without: ['lib'] })
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
@@ -286,22 +286,30 @@ test.describe('with folders, tags and people', () => {
     await makeProject(page.request, org, 'Orders', [...helpers(3), agentFile('writer', 'Letter writer', { mode: 'act', tools: ['action:send-letter'] })])
     await openRegistry(page, org)
     const key = (name: string) => page.keyboard.press(name)
-    const filter = page.locator('[data-registry-filter="does"] button')
-    await filter.focus()
+    const [add, filter] = [page.locator('[data-filter-add]'), page.locator('[data-registry-filter="does"] [data-filter-open]')]
+    await add.focus()
     await key('Enter')
     await expect(page.locator('[data-registry-choices]')).toBeVisible()
     await key('Escape')
     await expect(page.locator('[data-registry-choices]')).toHaveCount(0)
-    await expect(filter).toBeFocused()
+    await expect(add).toBeFocused()
     await key('ArrowDown')
-    await key('ArrowDown')
+    await page.keyboard.type(en('studio.registry.column.does').slice(0, 6))
+    await key('Enter')
+    await expect(page.locator('[data-registry-filter="does"] [role="listbox"]')).toBeFocused()
     await key('Enter')
     await expect(registryRows(page)).toHaveCount(1)
-    await expect(filter).toBeFocused()
-    await filter.press('Enter')
-    await key('Home')
-    await key('Enter')
+    // the list stays open for a second value, and Escape goes back to the filter
+    await key('ArrowDown')
+    await key(' ')
     await expect(registryRows(page)).toHaveCount(4)
+    await key(' ')
+    await expect(registryRows(page)).toHaveCount(1)
+    await key('Escape')
+    await expect(filter).toBeFocused()
+    await page.locator('[data-registry-filter="does"] [data-filter-take]').press('Enter')
+    await expect(registryRows(page)).toHaveCount(4)
+    await expect(add).toBeFocused()
 
     await rowOf(page, 'Letter writer').locator('[data-choose-agent]').focus()
     await key('Space')
@@ -507,9 +515,8 @@ test.describe('with folders, tags and people', () => {
         await expectNoSidewaysScroll(page, `folders at ${width} px`)
       }
       for (const filter of ['owner', 'project']) {
-        const button = page.locator(`[data-registry-filter="${filter}"] button`)
-        await button.click()
-        const box = (await page.locator('[data-registry-choices]').boundingBox())!
+        const panel = (await openFilter(page, filter)).locator('[data-registry-choices]')
+        const box = (await panel.boundingBox())!
         expect([box.x >= 0, box.x + box.width <= width], `${filter} at ${width} px`).toEqual([true, true])
         await expectNoSidewaysScroll(page, `${filter} at ${width} px`)
         await page.keyboard.press('Escape')

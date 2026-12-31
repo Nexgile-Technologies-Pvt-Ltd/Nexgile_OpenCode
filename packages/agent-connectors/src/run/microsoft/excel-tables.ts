@@ -401,6 +401,9 @@ function lookIn(input: JsonObject): JsonObject {
 }
 const meets = (one: Area, other: Area): boolean => one.sheet === other.sheet && one.top <= other.bottom && other.top <= one.bottom && one.left <= other.right && other.left <= one.right
 
+/** Excel finds a table by its name. With another name it goes once in one try: the second one would hear that there is no such table. The next try finds the new name. */
+const changeOf = (book: Book, sheet: string, table: string, body: JsonObject) => change(book, 'PATCH', '/tables/{table}', { sheet, values: { table }, body, ...(!('name' in body) && { how: { mayRepeat: true as const } }) })
+
 const makeTable: AppFunction = async (parts) => {
   const { input } = parts
   const wantedName = isText(input.name) ? nameOfTable(input.name) : null
@@ -428,7 +431,7 @@ const makeTable: AppFunction = async (parts) => {
       name = given
     }
     const body = { ...(wantedName !== null && !sameName(name, wantedName) && { name: wantedName }), ...look }
-    if (Object.keys(body).length > 0) await change(book, 'PATCH', '/tables/{table}', { sheet: area.sheet, values: { table: name }, body, how: { mayRepeat: true } })
+    if (Object.keys(body).length > 0) await changeOf(book, area.sheet, name, body)
     const { area: place, columns } = await placeOf(book, { name: wantedName ?? name })
     return { table: wantedName ?? name, sheet: area.sheet, range: addressOf(place), columns }
   })
@@ -483,7 +486,7 @@ const changeTable: AppFunction = async (parts) => {
       await book.writeDown({ name, before })
     }
     const body = { ...(wantedName !== null && wantedName !== name && { name: wantedName }), ...(wantsTotals !== null && wantsTotals !== (table.showTotals === true) && { showTotals: wantsTotals }), ...look }
-    if (Object.keys(body).length > 0) await change(book, 'PATCH', '/tables/{table}', { sheet, values: { table: name }, body, how: { mayRepeat: true } })
+    if (Object.keys(body).length > 0) await changeOf(book, sheet, name, body)
     const now = wantedName ?? name
     // Excel puts a total under the last column on its own
     if (wanted.size > 0) await writeTotals(book, now, (_, at, last) => wanted.get(at) ?? (at === last && at > 0 && before.totals === false ? '' : null))
@@ -502,7 +505,7 @@ const putTableBack: AppFunction = async (parts) => {
     }
     if (book.known === null) await book.writeDown({ name: now })
     const body = { ...(now !== name && { name }), ...(typeof before.totals === 'boolean' && before.totals !== (table.showTotals === true) && { showTotals: before.totals }), ...look }
-    if (Object.keys(body).length > 0) await change(book, 'PATCH', '/tables/{table}', { sheet, values: { table: now }, body, how: { mayRepeat: true } })
+    if (Object.keys(body).length > 0) await changeOf(book, sheet, now, body)
     if (before.totals === true) {
       const row = new Map(objects(before.row).map(({ column, kind, text }) => [plain(String(column)), typed({ kind: kind as Held['kind'], text: String(text) })]))
       await writeTotals(book, name, (column) => row.get(plain(column)) ?? '')

@@ -429,3 +429,78 @@ describe('when something fails', () => {
 function ok(res: { status: number; body: unknown }): void {
   expect([res.status, res.status === 200 ? null : res.body]).toEqual([200, null])
 }
+
+describe('a design that got the new value (WLK-3)', () => {
+  const REQUIREMENTS = '# Requirements\n\n### Requirement 1: Approval\n\n**User Story:** As a lead, I want to approve, so that nobody pays twice.\n\n#### Acceptance Criteria\n\n1. WHEN an invoice is over 5,000 euros THE SYSTEM SHALL ask a second person.\n2. THE SYSTEM SHALL ask the second person by email.\n'
+  const DESIGN = '# Design\n\n## Overview\n\nThe service asks a second person over 5,000 euros. It sends an email.\n'
+  const isBehind = async (documentId: string) => {
+    const res = await x.app.call(x.P.editor, 'GET', `${x.org()}/documents/${documentId}/alerts`)
+    expect(res.status).toBe(200)
+    return (res.body as { items: Array<{ kind: string }> }).items.some((a) => a.kind === 'design_behind')
+  }
+  /** A change with a design that was written after its requirements. */
+  async function approval(requirements = REQUIREMENTS) {
+    const s = await x.scene()
+    const spec = await x.spec(s, 'approval', { requirements, design: DESIGN })
+    await x.settle()
+    // the texts are older than what happens now, and a version of each is kept
+    await x.w.t.admin`update spec_documents set text_changed_at = text_changed_at - interval '1 hour' where spec_id = ${spec.specId}`
+    await x.w.t.admin`delete from spec_document_versions where document_id = any(${`{${spec.requirements},${spec.design}}`}::uuid[])`
+    await x.w.t.admin`
+      insert into spec_document_versions (id, org_id, document_id, project_id, kind, state, markdown, markdown_sha256, revision, size_bytes, text_at, created_at)
+      select gen_random_uuid(), org_id, id, project_id, 'auto', ''::bytea, markdown, markdown_sha256, revision, size_bytes, text_changed_at, text_changed_at from spec_documents where spec_id = ${spec.specId} and kind in ('requirements', 'design')`
+    expect(await isBehind(spec.design)).toBe(false)
+    return { s, ...spec }
+  }
+  const everywhere = async (s: Scene, who = x.P.editor) => {
+    await x.settle()
+    const c = await x.only(s)
+    return x.done(s, c.id, 'change', ticked(c), who)
+  }
+
+  test('is in step when its requirements changed in nothing else', async () => {
+    const e = await approval()
+    await x.edit(e.requirements, '5,000 euros', '10,000 euros')
+    expect(await isBehind(e.design)).toBe(true)
+    await everywhere(e.s)
+    expect(await x.markdownOf(e.design)).toContain('over 10,000 euros')
+    expect(await isBehind(e.design)).toBe(false)
+  })
+
+  test('is still behind when they changed in more, until somebody writes it', async () => {
+    const e = await approval()
+    await x.edit(e.requirements, '5,000 euros', '10,000 euros')
+    await x.edit(e.requirements, 'by email', 'by email and in the chat')
+    await everywhere(e.s)
+    expect(await x.markdownOf(e.design)).toContain('over 10,000 euros')
+    expect(await isBehind(e.design)).toBe(true)
+    // the next value does not hide it either
+    await x.edit(e.requirements, '10,000 euros', '12,000 euros')
+    await x.settle()
+    const next = await x.get(e.s, (await x.list(e.s)).find((c) => c.was === '10,000 euros')!.id)
+    await x.done(e.s, next.id, 'change', ticked(next))
+    expect(await x.markdownOf(e.design)).toContain('over 12,000 euros')
+    expect(await isBehind(e.design)).toBe(true)
+    await x.edit(e.design, 'It sends an email.', 'It sends an email and a message in the chat.')
+    expect(await isBehind(e.design)).toBe(false)
+  })
+
+  test('also when it got the value as a suggestion that somebody accepted', async () => {
+    const e = await approval()
+    await x.edit(e.requirements, '5,000 euros', '10,000 euros')
+    await x.edit(e.requirements, 'by email', 'by email and in the chat')
+    const c = await everywhere(e.s, x.P.commenter)
+    const suggestion = ((await x.w.t.admin`select suggestion_id as id from value_change_places where change_id = ${c.id} and document_id = ${e.design}`) as Array<{ id: string }>)[0]!.id
+    expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/suggestions/${suggestion}/accept`, {})).status).toBe(200)
+    await x.until(async () => (await x.markdownOf(e.design)).includes('over 10,000 euros'))
+    expect(await isBehind(e.design)).toBe(true)
+  })
+
+  test('is written after its requirements, which say the value a second time', async () => {
+    const e = await approval(`${REQUIREMENTS}3. WHEN an invoice is over 5,000 euros THE SYSTEM SHALL say who approved it.\n`)
+    await x.edit(e.requirements, 'over 5,000 euros THE SYSTEM SHALL ask', 'over 10,000 euros THE SYSTEM SHALL ask')
+    await everywhere(e.s)
+    expect(await x.markdownOf(e.requirements)).not.toContain('5,000 euros')
+    expect(await isBehind(e.design)).toBe(false)
+  })
+})

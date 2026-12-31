@@ -32,6 +32,8 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   agents(agent: Model['agents'][string], add) {
     add('models', agent.model, ['model'])
     add('models', agent.chat?.history?.model, ['chat', 'history', 'model'])
+    agent.chat?.public?.tools.forEach(({ use }, index) => add(PART_OF[toolOf(use).kind], toolOf(use).id, ['chat', 'public', 'tools', index, 'use']))
+    add('workflows', agent.chat?.public?.hand_over?.workflow, ['chat', 'public', 'hand_over', 'workflow'])
     add('models', agent.memory?.propose?.model, ['memory', 'propose', 'model'])
     add('models', agent.sources?.model, ['sources', 'model'])
     agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))
@@ -58,6 +60,8 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       if (step.kind === 'rule') add('rules', step.rule, [...path, 'rule'], here)
       if (step.kind === 'action') add('actions', step.action, [...path, 'action'], here)
       add('workflows', ownWorkflowOf(step), [...path, 'workflow'], here)
+      // which account the other workflow works with stands under the name of its connection
+      if (step.kind === 'workflow' && step.package === undefined) for (const name of Object.keys(step.connections ?? {})) add('connections', name, [...path, 'connections', name], here)
       if (step.kind === 'script') add(step.language, step.script, [...path, 'script'], here)
       if (step.kind === 'write-file' && step.template !== undefined) add('templates', step.template, [...path, 'template'], here)
       if (step.kind === 'code' || step.kind === 'keep-in-knowledge') add('connections', step.connection, [...path, 'connection'], here)
@@ -141,6 +145,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   judges(judge: Model['judges'][string], add) {
     add('models', judge.model, ['model'])
     if (judge.check) toolsOfCheck(judge.check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['check', ...path])))
+    if (judge.code) add(judge.code.language, judge.code.script, ['code', 'script'])
   },
   personas() {
     // it names nothing
@@ -180,6 +185,9 @@ export function referencesOf(part: PartName, value: Json): FileReference[] {
   return found
 }
 
+/** What a system holds at the start of a test, and the account that another workflow works with, stand under the name of the connection. */
+const isKey = (part: PartName, path: ValuePath): boolean => ((part === 'tests' || part === 'wishes') && path[0] === 'start') || (part === 'workflows' && path.at(-2) === 'connections')
+
 /**
  * The same file with new ids in the places that `newId` knows. `later`: the file as it is after the change. When it still has the old id,
  * or the new one was there before, the names say more than a new name, and stay as they are.
@@ -199,9 +207,9 @@ export function withNewNames(part: PartName, value: Json, newId: (part: PartName
     for (const key of path.slice(0, -1)) place = place[key] as Record<string | number, Json>
     const last = path.at(-1)!
     // "rule:limit" and "customer.country" hold more than the id
-    if ((part !== 'tests' && part !== 'wishes') || path[0] !== 'start') place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
+    if (!isKey(part, path)) place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
     else {
-      // What a system holds at the start of a test stands under the name of its connection. It keeps its place among the others
+      // It keeps its place among the others
       const fields = Object.entries(place)
       for (const [name] of fields) delete place[name]
       for (const [name, value] of fields) place[name === last ? next : name] = value

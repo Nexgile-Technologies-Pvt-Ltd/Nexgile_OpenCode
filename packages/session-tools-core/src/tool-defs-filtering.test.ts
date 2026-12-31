@@ -10,6 +10,7 @@ import {
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
   CODE_GRAPH_TOOL_NAMES,
+  DATABASE_TOOL_NAMES,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TRY_OUT_ONLY_TOOLS,
@@ -47,7 +48,7 @@ describe('session tool filtering helpers', () => {
   });
 
   it('offers an answer of the Specs agent only what reads the code or works something out, each tool behind its own switch', () => {
-    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includeHelpers: true, platform: 'linux' as const };
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includeHelpers: true, platform: 'linux' as const };
     expect(getSessionToolNames({ ...everything, forSpecsAgent: true })).toEqual(new Set(SPECS_AGENT_APP_TOOLS));
     expect([...getSessionToolNames({ forSpecsAgent: true, platform: 'linux' })].sort()).toEqual(['call_llm', 'mermaid_validate', 'script_sandbox']);
     const blocked = getSessionSafeBlockedToolNames();
@@ -55,7 +56,7 @@ describe('session tool filtering helpers', () => {
   });
 
   it('offers a helper of such an answer only what reads the code, and never helpers of its own (LIV-3)', () => {
-    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includeHelpers: true, platform: 'linux' as const };
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includeHelpers: true, platform: 'linux' as const };
     expect(getSessionToolNames({ ...everything, forSpecsAgent: true, forSpecsHelper: true })).toEqual(new Set(SPECS_HELPER_APP_TOOLS));
     expect(getSessionToolNames({ forSpecsAgent: true, forSpecsHelper: true, platform: 'linux' })).toEqual(new Set());
     for (const name of SPECS_HELPER_APP_TOOLS) expect(SPECS_AGENT_APP_TOOLS.has(name)).toBe(true);
@@ -176,14 +177,17 @@ describe('session tool filtering helpers', () => {
       expect(names({ profile: 'default' })).toEqual(names());
       expect(names({ profile: 'default', includeDecide: true })).toEqual(names({ includeDecide: true }));
       // The code graph tools are off unless the host keeps code graphs (includeCodeGraph), code_history unless it
-      // answers that (includeCodeHistory), read_repository_wiki unless it has a wiki to read (includeRepositoryWiki), and fetch_large_file unless it fetches files kept in Git LFS (includeLargeFiles).
+      // answers that (includeCodeHistory), read_repository_wiki unless it has a wiki to read (includeRepositoryWiki), the database_* tools unless it reaches databases (includeDatabases), and fetch_large_file unless it fetches files kept in Git LFS (includeLargeFiles).
       // Office tools are off unless Office add-ins are on; computer_use is off unless the user turned it on;
       // report_to_project and message_project only in a session that runs a project's thread (THR-04,
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeTryItOut: true, includeTryOut: 'commands', includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && name !== 'fetch_large_file' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers'));
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
+      expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
+      // The agent that tries out what has no window does not get the screen (MCH-7)
+      expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks'));
       expect([...TEAM_TOOLS]).toEqual(['team_message', 'team_tasks']);
       expect(names({ profile: 'coding', includeTeamTools: true })).toEqual(expect.arrayContaining(['team_message', 'team_tasks']));
       expect(names({ profile: 'coding' })).not.toContain('team_message');
@@ -193,6 +197,9 @@ describe('session tool filtering helpers', () => {
       expect(names()).not.toContain('run_app');
       expect(names({ includeThreadReport: true })).toContain('run_app');
       expect(SESSION_TOOL_DEFS.find(d => d.name === 'run_app')?.safeMode).toBe('block');
+      // PRQ-8: why a check failed, for who has a pull request: a thread and a Coding chat. It only reads.
+      expect(names({ includeThreadReport: true })).toContain('failed_checks');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'failed_checks')).toMatchObject({ safeMode: 'allow', readOnly: true });
       // CWK-2: report_step only where the thread's cloud run has steps.
       expect(names({ includeThreadReport: true })).not.toContain('report_step');
       expect(names({ includeRunSteps: true })).not.toContain('report_step');
@@ -205,6 +212,17 @@ describe('session tool filtering helpers', () => {
       expect(names({ includeThreadReport: true, includeTryItOut: true }).filter(name => TRY_OUT_ONLY_TOOLS.has(name))).toEqual([]);
       expect(names({ includeTryOut: 'pages' }).filter(name => name.startsWith('try_'))).toEqual(['try_result']);
       expect(names({ profile: 'coding', includeTryOut: 'commands' }).filter(name => name.startsWith('try_'))).toEqual(['try_result', 'try_command']);
+      // What has a window is tried on the workspace's screen, and nothing else is (MCH-7)
+      const on = (includeTryOut?: 'pages' | 'commands' | 'windows') => names({ includeComputerUse: 'workspace', includeTryOut }).filter(name => /^(?:try_|computer_use|browser_tool|browser_handle)/.test(name));
+      expect(on().sort()).toEqual(['browser_handle_dialog', 'browser_tool', 'computer_use']);
+      expect(on('windows').sort()).toEqual(['computer_use', 'try_result']);
+      expect(on('pages')).not.toContain('computer_use');
+      expect(on('commands')).not.toContain('computer_use');
+      const kinds = (includeComputerUse: boolean | 'workspace') => {
+        const { inputSchema } = getSessionToolDefs({ includeTryItOut: true, includeThreadReport: true, includeComputerUse }).find(d => d.name === 'try_it_out')!;
+        return ['command', 'window'].filter(kind => inputSchema.safeParse({ kind }).success);
+      };
+      expect([kinds('workspace'), kinds(true), kinds(false)]).toEqual([['command', 'window'], ['command'], ['command']]);
       expect(['try_it_out', 'try_result', 'try_command'].map(name => SESSION_TOOL_DEFS.find(d => d.name === name)?.safeMode)).toEqual(['block', 'allow', 'allow']);
       // #346: no one watches a thread, so it is not offered the tools that ask the person mid-turn
       // (it asks with a blocked report and its question); classification (forThread unset) keeps them.
@@ -226,7 +244,7 @@ describe('session tool filtering helpers', () => {
     it('keeps only the always-on coding tools in a bare coding session', () => {
       const pages = ['list_pages', 'get_page', 'create_page', 'update_page', 'write_page_data', 'delete_page'];
       const artifacts = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'export_artifact', 'write_artifact_data', 'read_rows', 'write_rows'];
-      const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge'];
+      const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge', 'failed_checks'];
       expect(names({ profile: 'coding' })).toEqual([
         'SubmitPlan', 'switch_mode', 'ask_followup_question', 'ask_questions', 'new_task', 'new_parallel_tasks', 'message_task', 'attempt_completion', 'run_slash_command', 'batch_start_workers', 'security_scan', 'run_journeys', 'plan_exit', 'spec_checkpoint', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
         'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'dev_server', 'memory_read', 'update_folder_instructions', ...artifacts, ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',

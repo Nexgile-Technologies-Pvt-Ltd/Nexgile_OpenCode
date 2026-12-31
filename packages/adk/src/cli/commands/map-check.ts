@@ -5,7 +5,7 @@ import { keyOf, reviewRank, type BusinessMap, type CheckResult, type MapEntry } 
 import { isZone } from '@nexgile/agent-spec/expr'
 import { bytesOfDraft, type PackageFiles } from '@nexgile/agent-spec/files'
 import { LARGEST_PAST_FILE, readPastFile, type PastFile } from '@nexgile/agent-spec/make-tests'
-import { digestOf, pathOf } from '../../map/state.ts'
+import { digestOf, pathOf, valueWith, writtenKeyOf } from '../../map/state.ts'
 import type { Call, Command, Option, Result, Surroundings } from '../command.ts'
 import { aboutAccount, databaseFrom } from '../database.ts'
 import { CommandError, EXIT, fileError, wrongUse } from '../exit.ts'
@@ -136,10 +136,11 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
   for (const entry of next.entries) {
     if (entry.state === before.get(keyOf(entry))!.state) continue
     const path = pathOf(entry.kind, entry.content.id)
-    // the file as its author wrote it, and only the state is another
-    const bytes = bytesOfDraft(path, { ...entry.content, state: entry.state }, folder.files.get(path))
+    // the file as its author wrote it, and only the state is another. A rule and its variants can both have another one
+    const now = new Map([...folder.files, ...files])
+    const bytes = bytesOfDraft(path, valueWith(now, next, entry)!, now.get(path))
     files.set(path, bytes)
-    written[keyOf(entry)] = await digestOf(bytes)
+    written[writtenKeyOf(entry.kind, entry.content.id)] = await digestOf(bytes)
   }
   const changed = await folder.write(files, { ...folder.disk, map: next, written })
 

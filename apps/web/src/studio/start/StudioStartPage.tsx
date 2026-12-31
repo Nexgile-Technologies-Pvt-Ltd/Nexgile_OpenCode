@@ -6,7 +6,7 @@
 import { ArrowRight, FileText, LoaderCircle, SlidersHorizontal, Upload, UserRound, UsersRound, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows, STUDIO_ASSISTANT_LIMITS } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_ASSISTANT_LIMITS } from '@nexgile/platform-client'
 import { takeDraft } from '../../home/draft'
 import { StartLayout } from '../../home/StartLayout'
 import { RequestError } from '../../notifications/RequestError'
@@ -82,7 +82,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
   const org = useCurrentOrg()
   const id = useId()
   const heading = usePageHeadingFocus()
-  const mayCreate = roleAllows(org.role, 'studio.project.create')
+  const mayCreate = memberAllows(org, 'studio.project.create')
   const starter = useMemo(() => new AgentStarter(client, org.orgId), [client, org.orgId])
   const [draft] = useState(() => takeDraft('studio', org.slug))
   const [text, setText] = useState(draft?.text ?? '')

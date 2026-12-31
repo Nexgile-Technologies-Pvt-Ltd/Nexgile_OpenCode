@@ -712,6 +712,7 @@ test('the answer to several gets lost: the page says of each what became of it, 
 })
 
 test('a question: every kind of field, what does not fit beside its field, a file, and a card number that nobody keeps', async ({ context, bench }) => {
+  await bench.asWritten('finance')
   const role = newRole()
   const form = {
     type: 'object',

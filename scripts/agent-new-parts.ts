@@ -136,7 +136,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/hints/names.ts`,
     what: 'Names that a hint offers for its fields, and whether a test can give an answer for the step.',
     knows: or(compared, inside('const PART_OF'), has((name) => `\\[(?:'[\\w-]+', )*${quoted(name)}(?:, '[\\w-]+')*\\]\\.includes\\(String\\(kind\\)\\)`)),
-    nothing: { for: ['choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'code', 'classify', 'rank'], because: 'they name no entry, or name it in a field that has its hint for every kind' },
+    nothing: { for: ['choose', 'parallel', 'each', 'repeat', 'data', 'script', 'code', 'classify', 'rank'], because: 'they name no entry, or name it in a field that has its hint for every kind' },
   },
   {
     file: `${SPEC}/forms/names.ts`,
@@ -221,7 +221,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${RUNTIME}/releases/check.ts`,
     what: 'In `NEEDS_FEATURE`, for a kind behind a switch: which part of the Runtime an area must have on before the release can work there.',
     knows: compared,
-    nothing: { for: ['read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'end'], because: 'they have no switch of their own, or what they name has it, such as the script of a step' },
+    nothing: { for: ['read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'end'], because: 'they have no switch of their own, or what they name has it, such as the script of a step' },
   },
   {
     file: `${RUNTIME}/interpreter/workflow-run.ts`,

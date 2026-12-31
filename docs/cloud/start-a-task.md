@@ -23,6 +23,8 @@ https://app.example.com/api/v1/starts/nxs_AbCd…
 - **Its runs have the rights of who made it.** They run as a run of the schedule does: with the permission mode, the approvals and
   the limits of the task, and what is done counts as done for that person. When they may not start tasks in this workspace any
   more, the messages wait, and the page says so. Whoever makes a new address takes them over.
+- **It has [limits](task-limits.md):** at first 6 runs in an hour, 20 in a day, 2 US dollars for a run and 60 for a month. A message above them is
+  skipped, or waits, as you choose, and you hear of it.
 - **A task that is switched off** takes no messages: the sender gets 409.
 
 ## Send a message
@@ -40,7 +42,7 @@ says "started by a message to its address".
 
 | Answer | When |
 | --- | --- |
-| 202 | It was taken. `number` counts the messages of the task. `repeated: true`: this one came before, and starts nothing again |
+| 202 | It was taken. `number` counts the messages of the task. `repeated: true`: this one came before, and starts nothing again. `skipped: true`: a [limit of the task](task-limits.md) is reached, so it starts nothing |
 | 400 `bad_request` | It is not valid JSON, or not text in the character set that it names |
 | 401 `unauthenticated` | The address asks for a [signature](#ask-for-a-signature). `details.reason`: `signature_missing`, `signature_wrong` or `signature_old` |
 | 403 `feature_disabled` | Starts from outside are switched off |
@@ -125,12 +127,12 @@ became of it, with a link to its run.
 | Waits | The workspace is not awake yet. The page says why |
 | Runs, needs you, finished, failed, stopped | How its run stands |
 | Nothing new | The run reported that there was nothing to do |
-| Skipped | The task was switched off, or wanted no run now |
+| Skipped | The task was switched off, wanted no run now, or one of its [limits](task-limits.md) was reached |
 | Refused | It was not taken: its signature, its form, or the task was off. The last 20 are kept |
 | Too late | The workspace could not start for a day |
 
 Of the last ten, the content is kept, and an editor can start the task again from one of them (**Start again**). It is a run of its own, in the
-name of whoever pressed it.
+name of whoever pressed it. When they may not start tasks here any more before it began, it is refused, and nobody else takes it over.
 
 ### While the workspace cannot start
 
@@ -145,6 +147,7 @@ A message waits for up to a day, in the order in which it came, and starts by it
 | Switched off by the organisation or the operator | Ask an administrator |
 | Who made the address may not start tasks here any more | Make a new address: the messages are yours then |
 | The workspace has no owner | An administrator gives it one |
+| The task may start no more runs in this hour or today, or as many as it may have at once are working | Nothing: it starts when there is room. Or raise [the limits of the task](task-limits.md) |
 | It does not answer | It is tried again after half a minute, then later and later, up to every 15 minutes |
 | It runs an older version | Restart the workspace |
 

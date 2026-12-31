@@ -90,6 +90,7 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
       const titles = new Map([...places.pages, ...places.others].map((p) => [p.documentId, p.title]))
       const { language } = await projectWritingStandard(tx, projectId)
       const pages = [...places.pages, ...places.others]
+      const inDepth = envOf().switchOn(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: requestedBy })
       return {
         prompt: buildMeetingPointsPrompt({
           name: file.name,
@@ -103,10 +104,12 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
           // the pages' own language, whatever was spoken
           language: languageToWrite(places.pages.map((p) => p.markdown).join('\n').slice(0, 20_000), language),
           tools: ctx.specsTools ?? null,
-          inDepth: envOf().switchOn(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: requestedBy }),
+          inDepth,
         }),
         context: { readingId: reading.id, part: reading.partsRead, passages, next: secondOf(parts[reading.partsRead + 1]?.[0]), pages, phases: phases.map(({ id, name }) => ({ id, name })), before: before.map((p) => p.id) } satisfies PartContext,
         noFiles: true,
+        // in full depth it thinks in its answer (`talked`): a tenth of the time (bench/meetings)
+        ...(inDepth ? { thinking: 'off' as const } : {}),
         ...(ctx.specsTools ? { specsTools: true } : {}),
       }
     },
@@ -124,12 +127,26 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
         before: context.before.map(() => ({ what: 'discussed' as const, short: '', page: null })),
       })
       if (!answer) return { error: 'no_verdict', detail: 'no_points_block' }
+      // it noted the decisions and stopped: the part stays unread, so it is asked for once more (`goOnReading`). A second time it is no answer
+      if (answer.isUnfinished) {
+        if (await env.db.withOrg(orgId, (tx) => wasUnfinished(tx, job, context), { userId: requestedBy, name: 'specs.meetings.was_unfinished' })) return { error: 'no_verdict', detail: 'unfinished' }
+        await saveReport(jobs, job, (r) => ({ ...r, counts: { ...(r.counts as object), unfinished: 1 } }))
+        return { suggestionCount: 0, skippedCount: 0 }
+      }
       const kept = await env.db.withOrg(orgId, (tx) => keepPart(tx, env, job, context, answer.points, answer.back, answer.refused), { userId: requestedBy, name: 'specs.meetings.keep' })
       if (!kept) return { error: 'target_gone', detail: 'reading_gone' }
       await saveReport(jobs, job, (r) => ({ ...r, counts: { ...(r.counts as object), points: kept.points, left_out: kept.leftOut } }))
       return { suggestionCount: 0, skippedCount: 0 }
     },
   }
+}
+
+/** Whether the answer before this one, about the same part of the same reading, stopped after its notes too. */
+async function wasUnfinished(tx: OrgTx, job: Pick<AgentJobRow, 'id' | 'projectId'>, { readingId, part }: Pick<PartContext, 'readingId' | 'part'>): Promise<boolean> {
+  const [last] = await tx.named('specs.meetings.unfinished')<{ part: number; unfinished: boolean }>`
+    select (result->'counts'->>'part')::int as part, result->'counts' ? 'unfinished' as unfinished from agent_jobs
+    where org_id = ${tx.orgId} and project_id = ${job.projectId} and kind = ${MEETING_POINTS_KIND} and id <> ${job.id} and result->>'readingId' = ${readingId} order by created_at desc, id desc limit 1`
+  return last !== undefined && last.unfinished && last.part === part + 1
 }
 
 export const pagesOfPrompt = (pages: readonly (Page | PageText)[]): MeetingPointsInput['pages'] => pages.map((p) => ({ title: p.title, folder: p.folder, statements: 'statements' in p ? p.statements : null }))

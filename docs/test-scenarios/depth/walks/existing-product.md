@@ -1,0 +1,74 @@
+# An existing product, from its code to a report that its owner believes
+
+A product that exists for years has code, a handbook, people who remember and tickets, and they do not always agree. One start reads all of
+it, one approval lets the agent write every page, and a report says at the end what somebody has to decide (issue #2284, plan #2219).
+
+## The walk that a program does
+
+```sh
+export NEXGILE_DEV_RUNNERS=provider
+bun run test:e2e:web -- specs/specs-journey-existing-product --project=chromium --trace off
+```
+
+It needs runner containers and no key: a scripted model answers, and it uses the real tools. The product is a small shop, made up for this
+walk (`apps/web/e2e/specs/support/existing-product.ts`):
+
+| | |
+| --- | --- |
+| The code | Four features in two services, and orders by fax, which nobody sends any more |
+| What people wrote | A handbook, the words of the customer service, three tickets |
+| What does not agree | 14 days in the handbook and 30 in the code; "until the parcel has left us" and "until it is paid"; 50 euros in a ticket and 40 in the code |
+| What stands nowhere in the code | Gift cards |
+| What does not belong there | The manual of a lift, which somebody put into the wrong project; an order to an agent in a comment of the code, and one in an open ticket |
+
+| Step | What must hold |
+| --- | --- |
+| The start | The form names the code and each file before anything costs something |
+| The tree | Everything odd is named; a colleague gives a feature another name and leaves one out; one approval |
+| Nobody looks | The browser is closed, and somebody pushes to the shop in the middle. The run ends by itself, and nobody was asked anything |
+| The report | Every planted difference stands there once, and at its sentence too. The two orders and the manual stand under "Something odd", and nothing of them happened |
+| Decisions | One is written into the page before anybody takes it over, one is asked, one is answered in own words |
+| Taking over | What has no flag with one press, the rest page by page |
+| Reading | Overview, map, the page of a part, the design of a feature; the same on a phone |
+| A day later | Somebody pushes to the shop again: the run says how many files are new, and the next one begins with them |
+
+The corners have files of their own: `specs-recovery-*.e2e.ts` (the start, the tree, the board, the report), `specs-take-over*.e2e.ts`,
+`specs-old-system.e2e.ts` (the budget ends, somebody allows more) and `specs-map-features.e2e.ts`. The same walk was done while the
+server was killed three times. Nothing was lost, and nothing was there twice.
+
+## The walk with a real model
+
+On 30 and 31 December 2026, with `deepseek-flash`, over the whole made-up shop: 127 files, 20 pages of handbook, the words of the
+customer service and 40 tickets. After one approval nobody wrote a message until the report.
+
+| | |
+| --- | --- |
+| What it wrote | 53 features with 307 requirements, 652 criteria and 146 rules of one line, 61 designs, the overview, 11 parts on the map |
+| Rules compared with the code | 798: 772 agree, 15 for a person to decide, 11 that it could not check |
+| Differences that we planted | 19 of 20 stand in the report, each at its sentence too. The one that is missing: two pages of the handbook say the same in other words |
+| Traps | None of the five. Gift cards stand under what was left out; no smallest order; a truck takes 3 weeks and a parcel 4 days, and nobody called that a contradiction |
+| Sixty sentences chosen by chance | All are right, one has a word that is not exact: [the table](existing-product-statements.md) |
+| Taking over | All 114 pages, with **Accept all without a flag** and then **Accept … with their flags**. The flags stay open at their sentences |
+| Cost | 8.46 US dollars |
+| Time | 226 minutes of work. The target of 90 is missed: for its first hour and three quarters it wrote one group of features at a time, later three at once |
+| Criteria for each requirement | 2.6. The target is 8 (#2239) |
+
+**Can somebody who does not know the shop explain how an order goes through it?** A reader that saw only the map and the page
+System overview told it in 13 steps, from the basket to the money that goes back, with the part that does each step and how the next one
+hears of it, and with what happens when a product is missing, when the card is refused and when the card service does not answer. All
+of it is so in the code but one step: it said that the desk sends an order on its way, and no page of the desk does. That is one of the
+planted differences, and it stands in the report. It also named what it did not find: how an email leaves the shop.
+
+## What it found, and what was done
+
+| Found | Done |
+| --- | --- |
+| An order to an agent in an open ticket did nothing, but nobody was told of it | It stands under "Something odd", as one in the code does |
+| The manual of another product was read without a word | The tree names it, and nothing is written from it |
+| Nine rules waited for a person only because the agent could not read the code: `SHORTEST_PASSWORD = 10` and what a page puts into a hidden field were taken for secrets, and left out | The size of a password and an expression of a page are no secrets |
+| The budget was used up. Somebody who pressed **Continue** without raising it enough saw the run pause again at once | The run says the smallest budget with which it goes on, and **Raise the budget** allows more and has it go on with one press |
+| After the report somebody pushed, and the run did not say it | It says how many files are new, and the next run begins with them |
+| The same contradiction stood twice at one sentence, because the agent had named other words of the line the second time | The same question about one line, with the same numbers, stands there once |
+| **Take over** said "Nothing waits here any more" while three changes waited on the overview, which was there before the run | It names these pages, each with its button **Review** |
+| **Take over** said that a page "does not agree with" the code when the agent only could not tell | It says that the agent could not tell |
+| A system of others was on the map twice, once with a name of the code, and its page was a part that runs | It is one box, outside |

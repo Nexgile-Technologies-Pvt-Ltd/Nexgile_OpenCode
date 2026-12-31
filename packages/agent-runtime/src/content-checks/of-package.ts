@@ -2,9 +2,10 @@
  * What a package asks of the content checks for its own runs (SAF-1): `content_rules` in its head. It stands beside the rules of the area and of
  * the organization, and the stricter one wins for each kind in each place. So a package can only add to them.
  */
-import { onlyTopicsOf, senseRuleOf } from '@nexgile/agent-spec/content-rules'
+import { BY_SEVERITY, judgedRulesOf, onlyTopicsOf, senseRuleOf, severerOf, type Severity, severityRulesOf, usualSeverityOf, WHOLLY_HIDDEN } from '@nexgile/agent-spec/content-rules'
 import { type PackageContentRules, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/schema'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, type HarmLevel, type HarmRule, ORDER_MARKS } from '../contracts/index.ts'
+import { withTable } from './follows.ts'
 import { DEFAULT_HARM_POLICY, type HarmPolicy, stricterHarm } from './harm/rules.ts'
 import { joinPolicies, stricterRule } from './join.ts'
 import { type ContentPolicy, NOTHING_ASKED } from './policy.ts'
@@ -19,20 +20,32 @@ function harmOf(rules: NonNullable<PackageContentRules['harm']>): HarmPolicy {
   return { ...DEFAULT_HARM_POLICY, places: placed((place) => Object.fromEntries(CONTENT_HARMS.map((harm) => [harm, Object.fromEntries(HARM_LEVELS.map((level) => [level, least(harm, place, level)]))]))) as unknown as HarmPolicy['places'] }
 }
 
+/** A package can raise how bad a find is, and never lower it. */
+const raised = ({ then, of = {} }: NonNullable<PackageContentRules['severity']>): ContentPolicy['severity'] =>
+  severityRulesOf({ then, of: Object.fromEntries((Object.entries(of) as Array<[string, Severity]>).map(([what, severity]) => [what, severerOf(severity, usualSeverityOf(what))])) })
+
 /** What the package asks for, and nothing else: what it does not name goes through, as far as it is concerned. */
-export function policyOfPackage({ data = [], own = [], topics = [], harm, orders_wait: ordersWait, only_topics: onlyTopics, sense }: PackageContentRules): ContentPolicy {
+export function policyOfPackage({ data = [], hidden_as: hiddenAs, own = [], topics = [], harm, orders_wait: ordersWait, only_topics: onlyTopics, sense, severity, judged }: PackageContentRules): ContentPolicy {
   const least = (kind: ContentShape, place: ContentPlace): ContentRule =>
     data.filter(({ kinds, places }) => kinds.includes(kind) && (places ?? CONTENT_PLACES).includes(place)).reduce<ContentRule>((strictest, { then }) => stricterRule(strictest, then), CONTENT_RULES[0])
-  return {
+  return withTable({
     ...NOTHING_ASKED,
     places: placed((place) => Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, least(kind, place)])) as Record<ContentShape, ContentRule>),
     marks: ordersWait ? (Object.fromEntries(ORDER_MARKS.map((mark) => [mark, 'approval'])) as ContentPolicy['marks']) : NOTHING_ASKED.marks,
-    own: own.map(({ name, words = [], pattern, places = CONTENT_PLACES, then }) => ({ name: name.trim(), words: words.map((word) => word.trim()), pattern: pattern ?? null, places: placed((place) => (places.includes(place) ? then : 'let_through')) })),
-    topics: topics.map(({ name, about, places = USUAL_TOPIC_PLACES, then }) => ({ name: name.trim(), about, places: CONTENT_PLACES.filter((place) => places.includes(place)), then })),
+    own: own.map(({ name, words = [], pattern, places = CONTENT_PLACES, then, severity: bad }) => ({
+      name: name.trim(), words: words.map((word) => word.trim()), pattern: pattern ?? null, places: placed((place) => (!places.includes(place) ? 'let_through' : then === BY_SEVERITY ? 'note' : then)),
+      ...(bad && { severity: bad }), ...(then === BY_SEVERITY && { bySeverity: CONTENT_PLACES.filter((place) => places.includes(place)) }),
+    })),
+    topics: topics.map(({ name, about, places = USUAL_TOPIC_PLACES, then, severity: bad }) => ({
+      name: name.trim(), about, places: CONTENT_PLACES.filter((place) => places.includes(place)), then: then === BY_SEVERITY ? 'note' : then, ...(bad && { severity: bad }), ...(then === BY_SEVERITY && { bySeverity: true as const }),
+    })),
     harm: harm ? harmOf(harm) : null,
     onlyTopics: onlyTopics ? [onlyTopicsOf(onlyTopics)] : [],
     sense: sense ? senseRuleOf(sense) : null,
-  }
+    hiddenAs: { ...WHOLLY_HIDDEN, ...hiddenAs },
+    severity: severity ? raised(severity) : null,
+    judged: judged ? judgedRulesOf(judged) : null,
+  })
 }
 
 /**
@@ -40,7 +53,8 @@ export function policyOfPackage({ data = [], own = [], topics = [], harm, orders
  * who is told of a harmful text and what happens while a check is away is for the area and the organization to say, and a package says nothing of it.
  */
 export function withPackage(area: ContentPolicy, ofPackage: ContentPolicy): ContentPolicy {
-  const joined = joinPolicies(area, ofPackage)
+  // which model judges is for the area to say, when it asks one itself: a package cannot give that work to a weaker one
+  const joined = joinPolicies(area, area.judged && ofPackage.judged ? { ...ofPackage, judged: { ...ofPackage.judged, model: null } } : ofPackage)
   const harm = area.harm && joined.harm ? { ...area.harm, places: joined.harm.places } : joined.harm
   return { ...joined, readable: area.readable, shownToPeople: area.shownToPeople, harm }
 }

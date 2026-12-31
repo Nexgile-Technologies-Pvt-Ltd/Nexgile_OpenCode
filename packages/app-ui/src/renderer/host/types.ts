@@ -10,10 +10,12 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
+import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
 import type { SettingsSubpage } from '../../shared/settings-registry'
 import type { ActionOverrides } from '../actions/registry'
+import type { HostDictation } from '../dictation/source'
 import type { ProviderHostKind } from '@config/provider-availability'
 
 export type HostKind = 'desktop' | 'web' | 'test'
@@ -150,8 +152,11 @@ export interface HostWorkspaceMenu {
  */
 export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
-/** OPS-16's kill switches the shared screens follow (WEB-08): the workspace's terminal and its browser. */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool'
+/**
+ * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
+ * on until somebody turns them off. `cloud.prompt_hints` (EVR-6) is off until somebody turns it on.
+ */
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -181,6 +186,25 @@ export interface HostPullRequestReviewProps {
   isOpen: boolean
 }
 
+/** What the costs that stand somewhere are of: a chat, a thread or a project (its slug). */
+export type HostCostOf = { sessionId: string } | { threadId: string; /** The chat that the thread has now. */ sessionId?: string } | { runnerProjectId: string }
+
+/** CTL-12: what the person used of their budget in money, in the window of a cloud workspace. */
+export interface HostOwnUse {
+  /**
+   * The small sign at a box where one writes; it draws nothing before the warning of a budget. `work`: what the box starts, a chat or the work of a
+   * project (its chat and its threads). `isWorking`: an answer is being written.
+   */
+  Sign: ComponentType<{ work: 'chat' | 'thread'; isCompact?: boolean; isWorking?: boolean }>
+  /** Beside the cost of a chat, a thread or a project: the part of it that counts for the person's own budget. */
+  Part: ComponentType<{ of: HostCostOf; /** What stands beside it: when that changes, the part is read again. */ cost?: number; className?: string }>
+  /**
+   * CTL-2: in a chat that waits for money, the button to ask for more of that budget, or what became of it; it draws nothing where nobody could give any.
+   * `onGiven`: there is more now, so the chat need not wait until its workspace hears of it.
+   */
+  Ask: ComponentType<{ end: { scope: string; work: string; period: string }; onGiven?(): void }>
+}
+
 /** Where an answer of a chat can go on: another part of the product takes its text (the web host's Specs and Studio). */
 export interface HostAnswerHandoff {
   id: string
@@ -203,10 +227,96 @@ export interface HostTaskRun {
 export interface HostTaskStarts {
   /** A React hook: whether the person has it here now. Without it the page is as it always was. */
   useOn(): boolean
+  /** A React hook: how many messages of a task the platform skipped by itself while a limit held it back (AUT-5), how many wait there, and whether it has an address; null while that is not known. */
+  useOutside(taskId: string): { skipped: number; waiting: number; hasAddress: boolean } | null
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
+}
+
+/**
+ * MCH-1: the machine that a thread has for itself, drawn by the host that knows the machines (a cloud workspace on the web). Each draws nothing for a
+ * thread that works where its workspace does.
+ */
+export interface HostThreadMachines {
+  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. */
+  Card: ComponentType<{ threadId: string }>
+  /** At the end of the thread's pane: what becomes of the machine and its disk when the thread is over. */
+  End: ComponentType<{ threadId: string }>
+}
+
+/**
+ * SHW-2: **Share** beside an app that runs in this workspace, so that others open it in their own browser. Its part draws nothing where nobody may share
+ * and nothing is shared.
+ */
+export interface HostPreviewsProps {
+  /** The app's port; null when none is on the screen, and the person picks one of those that run. */
+  port: number | null
+  /** The chat whose app it is. */
+  sessionId?: string
+  /** It is a thread's app, so that its pull request can name the address. */
+  isThread?: boolean
+  /** `icon`: in a row of icon buttons. */
+  look: 'icon' | 'words'
+}
+export interface HostPreviews {
+  /** Whether apps can be shared here now: what is about sharing alone is hidden otherwise. */
+  useIsOffered(): boolean
+  Share: ComponentType<HostPreviewsProps>
+}
+
+/**
+ * CLI-6: **Go on on my computer** for a chat of this workspace. A browser cannot bring a chat by itself: the host's question opens the desktop app with a link,
+ * and says what to do without one.
+ */
+export interface HostComputer {
+  /** Whether it is turned on for the workspace's organisation. */
+  useIsOffered(): boolean
+  Question: ComponentType<{ sessionId: string; onClose(): void }>
+}
+
+/**
+ * SHW-6: the editor that developers know, which runs in this workspace. The host shows it beside the app; the app only says what to open there.
+ */
+export interface HostEditorPlace {
+  /** The folder that it shows: a chat's or a thread's. Without one: the project of the file, or what was open last. */
+  folder?: string
+  file?: string
+  line?: number
+  column?: number
+}
+export interface HostWebEditor {
+  /** Whether this person may open it here now. */
+  useIsOffered(): boolean
+  /** Whether it stands beside the app now, so that both are on the page. */
+  useIsBeside(): boolean
+  open(place?: HostEditorPlace): void
+}
+
+/**
+ * CTL-7: sources that people sign in to with their own account (docs/cloud/personal-sign-ins.md). Who does, and how, only the platform knows, so the
+ * host draws it.
+ */
+export interface HostSourceSignIns {
+  /** In a chat that waits for the person: the button with which they sign in, its `children` beside it, and below them what became of it. */
+  SignIn: ComponentType<{ card: SourceSignInCard; onSignedIn(): void; children: ReactNode }>
+  /** On the page of a source: whose sign-in is used, the person's own, and for administrators all the others. Draws nothing where nobody has
+   *  one. `onChanged`: what the source has for this person is not what it was. `onWhose`: whose sign-in is used, null while that is not known. */
+  OfSource: ComponentType<{ slug: string; name: string; onChanged(): void; onWhose(mode: 'all' | 'own' | 'both' | null): void }>
+}
+
+/**
+ * WIS-4: the databases of the organisation that this person can ask in a chat (docs/cloud/data-connections.md), beside the chat. Only the platform knows which there
+ * are, what is hidden and what was asked, so the host draws it.
+ */
+export interface HostDatabases {
+  /** Whether there is one to ask, read anew. */
+  look(): Promise<boolean>
+  /** The same, as it is known. */
+  useIsOffered(): boolean
+  /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
+  Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
 }
 
 export interface AppHost {
@@ -226,13 +336,18 @@ export interface AppHost {
    */
   workspaceAccess?: WorkspaceAccess
   /**
+   * CTL-3: what the person may do in this workspace by the roles that their organisation put together itself (`CLOUD_RIGHTS`). Not set where
+   * `workspaceAccess` alone decides, as for everybody with one of the built-in roles.
+   */
+  workspaceRights?: readonly string[]
+  /**
    * The person as the workspace's runner knows them (WEB-08): the gateway's `sub`, the platform user id. The Browser
    * panel compares it with the member who has a cloud browser (RUN-14's `takeover.holder.sub`). On desktop it is set
    * while the window shows a cloud workspace (HND-05).
    */
   memberId?: string
   /**
-   * Called when `workspaceAccess` or `memberId` changed: the desktop's window goes from one workspace to another
+   * Called when `workspaceAccess`, `workspaceRights` or `memberId` changed: the desktop's window goes from one workspace to another
    * without a new page. Not set where they never change (the web app).
    */
   onMemberChanged?: (callback: () => void) => () => void
@@ -265,6 +380,22 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** CTL-12: the person's own use beside the box and the costs. Not set on desktop, where nobody but the person pays. */
+  ownUse?: HostOwnUse
+  /** EVR-3: dictation in the person's language, everywhere one writes. Not set: the microphone of the message box as it was. */
+  dictation?: HostDictation
+  /** MCH-1: the machines of threads. Not set on desktop, whose threads work on the computer. */
+  threadMachines?: HostThreadMachines
+  /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
+  previews?: HostPreviews
+  /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
+  computer?: HostComputer
+  /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
+  webEditor?: HostWebEditor
+  /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
+  sourceSignIns?: HostSourceSignIns
+  /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
+  databases?: HostDatabases
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

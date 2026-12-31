@@ -60,6 +60,12 @@ describe('what goes on in a workspace', () => {
     expect(workspaceWords(busy({ of: 'studio', work: [] }), en)).toBe("Studio's assistant works")
     expect(workspaceWords(busy({ of: 'person', work: [], name: null }), en)).toBe("Somebody's workspace in Cowork")
     expect(workspaceWords(busy({ of: 'person', work: [], name: 'checkout' }), en)).toBe('checkout')
+    expect(plain(workspaceWords(busy({ of: 'thread', work: [], name: 'checkout' }), en))).toBe('Machine of a thread in checkout')
+    expect(workspaceWords(busy({ of: 'thread', work: [], name: null }), en)).toBe("Machine of a thread in somebody's workspace")
+  })
+
+  test('a thread that wants a machine of its own is not called a workspace', () => {
+    expect([kindWords('cowork', en, { type: 'thread_machine', workspaceId: AT, machineId: AT }), kindWords('cowork', en, { type: 'workspace', workspaceId: AT })]).toEqual(['Machine of a thread', 'Workspace in Cowork'])
   })
 
   test('a kind of work that this page does not know yet is work of an agent', () => {

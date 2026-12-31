@@ -36,6 +36,7 @@ export const OFFER_REASON_WORDS: Readonly<Record<OfferReason, string>> = {
   may_not_accept: 'specs.comments.offers.reason.mayNotAccept',
   approved: 'specs.comments.offers.reason.approved',
   not_accepted: 'specs.comments.offers.reason.notAccepted',
+  text_waits: 'specs.comments.offers.reason.textWaits',
   gone: 'specs.comments.offers.reason.gone',
   settled: 'specs.comments.offers.reason.settled',
   no_offer: 'specs.comments.offers.reason.noOffer',

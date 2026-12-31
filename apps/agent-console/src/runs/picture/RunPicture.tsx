@@ -25,10 +25,11 @@ import { fromStep } from '../repeat/from.ts'
 import type { RepeatCardProps } from '../repeat/RepeatCard.tsx'
 import type { ArrangedProps } from './Arranged.tsx'
 import { ARRANGED } from './arranged.ts'
-import { BesideRuns } from './BesideRuns.tsx'
+import type { BesideRunsProps } from './BesideRuns.tsx'
 import { pictureOfRun } from './picture-of-run.ts'
+import { SPEEDS } from './play.ts'
 import { PictureTools, searchedIn } from './PictureTools.tsx'
-import { PlayBar } from './PlayBar.tsx'
+import type { PlayBarProps } from './PlayBar.tsx'
 import { runSoFar, type RunTime } from './run-times.ts'
 import { slowStep, StepsOnPicture } from './StepsOnPicture.tsx'
 import type { StepSideProps } from './StepSide.tsx'
@@ -37,9 +38,13 @@ import { laneWords } from './words.ts'
 
 type Run = Answer<'runs.get'>
 /** What a step did, with the story of its call: only whoever chooses a step needs it. */
-const SIDE = { path: 'runs/step-side', load: async () => (await withLateTexts(import('./StepSide.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).StepSide }
+const SIDE = { path: 'runs/step-side', load: async () => (await withLateTexts(import('./StepSide.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.steps', 'runs.story', 'severity')).StepSide }
 /** Only for operators where the part `flows` is on. */
-const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem')).RepeatCard }
+const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem', 'runs.steps')).RepeatCard }
+/** What happened at each moment, in sentences: only whoever goes through the run needs it. */
+const PLAY = { path: 'runs/play-bar', load: async () => (await withLateTexts(import('./PlayBar.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story', 'severity')).PlayBar }
+/** The runs to put beside this one: only whoever asks for them needs the list. */
+const BESIDE = { path: 'runs/beside-runs', load: async () => (await withLateTexts(import('./BesideRuns.tsx'), 'picture')).BesideRuns }
 const LOOK = { path: 'runs/look-now', load: async () => (await withLateTexts(import('../repeat/LookNow.tsx'), 'repeat')).LookNow }
 
 export interface RunPictureProps {
@@ -171,7 +176,7 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
           <PictureTools texts={texts} found={found} onFound={(keys) => setFound(new Set(keys))} onStep={go} zoom={zoom} onZoom={setZoom} size={arrangement} room={room}>
             <Button aria-expanded={isBeside} onClick={() => setBeside(!isBeside)}>{t('picture.beside')}</Button>
           </PictureTools>
-          {isBeside && <BesideRuns area={area.id} run={run} times={times} />}
+          {isBeside && <OpenPage<BesideRunsProps> page={BESIDE} area={area.id} run={run} times={times} />}
           <PictureRoom
             id={run.id} label={t('picture.label', { workflow: picture.title })} keys={t('picture.keys')} arrangement={arrangement} zoom={zoom} onZoom={setZoom} room={room}
             current={current} moveTo={(move) => moveFrom(picture, current, move)} onActive={setActive} laneWords={(lane) => laneWords(t, lane, lane === picture.failure)}
@@ -185,7 +190,7 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
             </StartBox>
             <StepsOnPicture picture={picture} on={on} placed={arrangement.steps} lanes={arrangement.lanes} chosen={rounds} slow={slow} current={current} open={open?.key ?? null} found={found} onActive={setActive} onOpen={choose} words={words} />
           </PictureRoom>
-          {play.at !== null && <PlayBar play={play} events={events} index={soFar.index} words={words} times={times} />}
+          {play.at !== null && <OpenPage<PlayBarProps> page={PLAY} play={play} speeds={SPEEDS} events={events} index={soFar.index} words={words} times={times} />}
         </div>
         {open && (
           <div className="grid min-w-0 content-start gap-4">

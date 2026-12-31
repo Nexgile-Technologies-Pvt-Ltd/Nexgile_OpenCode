@@ -382,7 +382,7 @@ describe('the draw', () => {
     expect(await plan(s)).toEqual({ population: 0, money: 0, size: 0, toAccept: 0 })
     expect(answered(await draw(s, [P.anna]))).toEqual([409, 'conflict', 'no_rules'])
     for (const who of [P.viewer, P.stranger, P.outsider]) expect(answered(await draw(s, [P.anna, who]))).toEqual([400, 'validation_failed', null])
-    for (const wrong of [{ goal: { share: 1, within: 0.03 } }, { goal: { share: 0.97, within: 0.001 } }, { personIds: [] }, { systemId: 'x' }, { rules: ['mine'] }, { seed: 'a'.repeat(32) }]) expect((await draw(s, [P.anna], wrong)).status).toBe(400)
+    for (const wrong of [{ goal: { share: 1, within: 0.03 } }, { goal: { share: 0.97, within: 0.001 } }, { personIds: 'x' }, { systemId: 'x' }, { rules: ['mine'] }, { seed: 'a'.repeat(32) }]) expect((await draw(s, [P.anna], wrong)).status).toBe(400)
     expect(answered(await draw({ ...s, system: Bun.randomUUIDv7() }, [P.anna]))).toEqual([404, 'not_found', null])
     expect((await view(s)).samples).toEqual([])
   })
@@ -929,7 +929,7 @@ describe('who may what', () => {
     const before = await count()
     await changed(s, id, { personIds: ids(P.anna, P.ben) })
     expect(await count()).toBe(before)
-    for (const wrong of [{}, { personIds: [] }, { personIds: ids(P.viewer) }, { end: false }, { end: true, personIds: ids(P.anna) }]) expect((await change(s, id, wrong)).status).toBe(400)
+    for (const wrong of [{}, { personIds: null }, { personIds: ids(P.viewer) }, { end: false }, { end: true, personIds: ids(P.anna) }]) expect((await change(s, id, wrong)).status).toBe(400)
   })
 
   test('the only one who could know the last rule is taken out: the sample goes on or ends at once, it does not stand still', async () => {

@@ -50,7 +50,7 @@ describe('the images of the workbench', () => {
   const dockerfile = readFileSync(join(ROOT, 'infra/agent-runtime/workbench/Dockerfile'), 'utf8')
 
   test('only the programs of the box and the notices go into the build', () => {
-    expect(dockerfile.match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY infra/agent-runtime/box/inside.py infra/agent-runtime/workbench/bench.py infra/agent-runtime/workbench/maven.xml', 'COPY LICENSE NOTICE TRADEMARK.md'])
+    expect(dockerfile.match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY LICENSE NOTICE TRADEMARK.md', 'COPY infra/agent-runtime/box/inside.py infra/agent-runtime/workbench/bench.py infra/agent-runtime/workbench/maven.xml'])
   })
 
   test.each(Object.entries(IMAGES))('%s has its tools and its notices, and no program that gives the rights of its owner', (name, image) => {
@@ -59,7 +59,8 @@ describe('the images of the workbench', () => {
     const tools: Record<string, string> = { general: 'git jq rg curl unzip sqlite3 patch make', python: 'python3 pip git', node: 'node npm npx git', java: 'java javac mvn git' }
     expect(sh(`for one in ${tools[name]}; do command -v $one > /dev/null || echo no $one; done`)).toBe('')
     expect(sh('find / -xdev -perm /6000 -type f')).toBe('')
-    expect(sh('id -u; pwd')).toBe('65531\n/work')
+    // a PostgreSQL that the tests of a repository bring with them starts only for somebody with a name
+    expect(sh('id -u; id -un; pwd')).toBe('65531\nagent\n/work')
     const notices = sh('cat /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt')
     expect(notices.length).toBeGreaterThan(5_000)
     expect(notices).toContain('git')

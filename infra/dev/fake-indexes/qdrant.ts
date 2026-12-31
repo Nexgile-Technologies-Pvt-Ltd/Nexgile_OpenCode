@@ -73,6 +73,7 @@ export function startQdrant({ port, key = 'made-up-qdrant-key' }: { port?: numbe
   const collections = new Map<string, Collection>()
   const answer = ({ method, steps, body }: Asked): Reply => {
     const [first, name, what, more] = steps
+    if (first === '' && method === 'GET') return { status: 200, body: { title: 'qdrant - vector search engine', version: '1.17.0' } }
     if (first === 'collections' && name === undefined && method === 'GET') return ok({ collections: [...collections.keys()].map((name) => ({ name })) })
     if (first !== 'collections' || name === undefined) return { status: 404, body: '' }
     const there = (): Collection => {

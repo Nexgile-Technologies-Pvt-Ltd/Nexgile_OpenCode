@@ -23,6 +23,7 @@ import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { decideSuggestion, suggestionsEnv, withdrawSuggestion } from '../src/specs/suggestions.ts'
 import { putVariants } from '../src/specs/variants/store.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
+import { readRulesOf } from './helpers/skills-read.ts'
 
 setDefaultTimeout(30_000)
 
@@ -129,10 +130,7 @@ async function withTurn<T>(who: { userId: string }, fn: (c: Client) => Promise<T
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${f.project.id}, ${who.userId})`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
   if (opts.rules !== false) {
-    await w.t.admin`
-      update spec_agent_chat_messages set skill_reads = (
-        select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${f.project.id} and d.kind = 'skill' and d.deleted_at is null)
-      where id = ${messageId}`
+    await readRulesOf(w.t, messageId)
   }
   const issued = await issueInternalAgentToken(w.t.db, {
     userId: who.userId, orgId: A, projectId: f.project.id, scopes: opts.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now),
@@ -186,7 +184,8 @@ describe('read_spec_document', () => {
     await withTurn(f.people.editor, async (c) => {
       const plain = await call(c, 'read_spec_document', { document })
       expect(ok(plain).variants).toBeUndefined()
-      expect(textOf(plain)).toBe(COMMON)
+      // how complete the page is stands after its text, where the cases are looked at (DPH-6)
+      expect(textOf(plain).replace(/\n\n_How complete this page is, not part of the document: .+_$/, '')).toBe(COMMON)
       expect(ok(await call(c, 'read_spec_document', { document, variant: 'DE' }))).toMatchObject({ markdown: COMMON, variant: { codes: ['DE'], leftOut: 0 } })
     })
   })

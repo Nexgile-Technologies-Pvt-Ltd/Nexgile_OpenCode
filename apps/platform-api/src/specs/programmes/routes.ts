@@ -43,8 +43,8 @@ export function programmeHandlers(deps: AppDeps): Handlers<typeof SPECS_PROGRAMM
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
-        const { tx, role } = orgScope(ctx)
-        return { items: await listProgrammes(tx, actorOf(ctx).userId, role) }
+        const { tx, standing } = orgScope(ctx)
+        return { items: await listProgrammes(tx, actorOf(ctx).userId, standing) }
       },
     },
 

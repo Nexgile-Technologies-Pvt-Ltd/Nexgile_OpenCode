@@ -292,9 +292,9 @@ class ModeManager {
         lastChangedBy: 'system',
       };
       this.states.set(sessionId, state);
-    } else if (!isPermissionModeAllowed(getRuntimeManagedSettings(), state.permissionMode)) {
+    } else if (!isPermissionModeAllowed(getRuntimeManagedSettings(sessionId), state.permissionMode)) {
       // The organization forbade this level while the session ran at it: the next check already uses Auto
-      state = this.applyMode(sessionId, state, permittedPermissionMode(getRuntimeManagedSettings(), state.permissionMode), { changedBy: 'system' });
+      state = this.applyMode(sessionId, state, permittedPermissionMode(getRuntimeManagedSettings(sessionId), state.permissionMode), { changedBy: 'system' });
     }
     return state;
   }
@@ -310,7 +310,7 @@ class ModeManager {
     metadata?: { changedBy?: PermissionModeChangedBy; changedAt?: string }
   ): boolean {
     const existing = this.getState(sessionId);
-    const mode = permittedPermissionMode(getRuntimeManagedSettings(), requested);
+    const mode = permittedPermissionMode(getRuntimeManagedSettings(sessionId), requested);
 
     // No-op when mode is unchanged (prevents duplicate logs/events)
     if (existing.permissionMode === mode) {
@@ -463,7 +463,7 @@ export function cyclePermissionMode(
   const currentMode = getPermissionMode(sessionId);
   // The workspace's cycle in Claude Code's order (Manual → Edit automatically → Plan → Auto),
   // without the level the organization may forbid
-  const modes = permissionModeCycle(enabledModes?.filter(mode => isPermissionModeAllowed(getRuntimeManagedSettings(), mode)));
+  const modes = permissionModeCycle(enabledModes?.filter(mode => isPermissionModeAllowed(getRuntimeManagedSettings(sessionId), mode)));
   const currentIndex = modes.indexOf(currentMode);
 
   // If current mode not in enabled list, jump to first enabled mode
@@ -1875,6 +1875,8 @@ export function shouldAllowToolInMode(
     plansFolderPath?: string;
     dataFolderPath?: string;
     permissionsContext?: PermissionsContext;
+    /** The session tries a change out in a program on the workspace's screen (MCH-7): its use of that program is what it is there for. */
+    triesOnScreen?: boolean;
   }
 ): ToolCheckResult {
   // Get config: merged custom if context provided, otherwise defaults
@@ -1920,7 +1922,7 @@ export function shouldAllowToolInMode(
 
   // Computer use: Explore mode may look (screenshots, app list) but never sends input.
   if (isComputerUseToolName(toolName)) {
-    if (isReadOnlyComputerUseInput(toolInput)) return { allowed: true };
+    if (options?.triesOnScreen || isReadOnlyComputerUseInput(toolInput)) return { allowed: true };
     return {
       allowed: false,
       reason: `Clicking and typing in desktop apps is blocked in ${config.displayName}. Screenshots and "list_apps" still work. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to let the agent use apps.`,
@@ -2108,10 +2110,11 @@ export function shouldAllowToolInMode(
         includeDecide: true,
         // Same for the read-only Office add-in tools (office_list_documents / office_get_context).
         includeOffice: true,
-        // The code graph tools, the history of lines and the wiki of the repository only read.
+        // The code graph tools, the history of lines, the wiki of the repository and the organisation's databases only read.
         includeCodeGraph: true,
         includeCodeHistory: true,
         includeRepositoryWiki: true,
+        includeDatabases: true,
         // fetch_large_file only puts a file's own content in the place of its pointer.
         includeLargeFiles: true,
         // ask_helpers starts agents that only read (LIV-3).

@@ -63,6 +63,7 @@ Thumbs.db
 !/docs/agents/other-packages.md
 !/docs/agents/fairness-tests.md
 !/docs/agents/knowledge-bases.md
+!/docs/agents/written-files.md
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md
@@ -90,6 +91,10 @@ infra/
 !infra/runner/gitconfig
 !infra/runner/fonts/
 !infra/runner/screen/
+!infra/runner/system/
+# MCH-5: the changes and settings of the Linux that Docker runs in, and the notices of its programs
+!infra/runner/engine/
+!infra/notices/docker.txt
 # ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
 !infra/runner/security/provider-hosts.json
 # OPS-13: the abuse detector's blocklist (platform-api image)
@@ -102,6 +107,9 @@ infra/
 # ADR 0015: what a runner's or a gateway's Fly Machine runs first; platform-api gives it to each Machine it makes
 # (platform-api image)
 !infra/runner/security/fly-init.sh
+# MCH-9: a machine of a customer loads the runner's profile itself (infra/Dockerfile.machine)
+!infra/runner/security/apparmor-runner
+!infra/runner/security/load-apparmor.sh
 # OPS-14: the Debian package listing both images append to their THIRD_PARTY_LICENSES.txt
 !infra/notices/debian-packages.sh
 # OPS-06: the daily dump job, the drill's check and the files they import, which the backup image bundles, and the

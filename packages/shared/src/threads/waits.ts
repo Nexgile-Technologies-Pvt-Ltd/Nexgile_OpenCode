@@ -123,9 +123,9 @@ export function waitingOn<T extends Pick<ThreadRecord, 'id' | 'resolvedAt' | 'la
  * stopped (by the person, the coordinator or a limit). A thread the app's closing cut off is not
  * a failure; nor is Blocked, which waits on something it names.
  */
-export function waitBlockedBy(other: Pick<ThreadRecord, 'resolvedAt' | 'running' | 'lastReport' | 'stopped'>): WaitBlock | undefined {
+export function waitBlockedBy(other: Pick<ThreadRecord, 'resolvedAt' | 'running' | 'lastReport' | 'stopped'> & Partial<Pick<ThreadRecord, 'heldBack'>>): WaitBlock | undefined {
   if (other.resolvedAt || other.running) return undefined
-  if (other.stopped && other.stopped.reason !== 'app_closed') {
+  if (other.stopped && other.stopped.reason !== 'app_closed' && !(other.stopped.reason === 'rules' && other.heldBack)) {
     return other.stopped.reason === 'cost_limit'
       ? { kind: 'budget', why: 'it was stopped at its budget' }
       : { kind: 'stopped', why: 'it was stopped' }
@@ -170,8 +170,13 @@ export function threadWaitLine(
 }
 
 /** The i18n key of a thread's state label: a thread stopped at its budget says so (THR-10). */
-export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'resolvedBy' | 'checking'>>): string {
+export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'resolvedBy' | 'checking' | 'machine' | 'heldBack'>>): string {
   const state = threadState(thread)
+  // MCH-2: it has its place in the workstream, and waits for a machine of its own
+  if (state === 'queued' && thread.machine?.line) return 'threads.state.waitsForMachine'
+  if (state === 'queued' && thread.machine) return 'threads.state.machineStarts'
+  // CTL-6: a set of rules leaves it no place now; it goes on by itself
+  if (thread.heldBack && state !== 'working' && state !== 'resolved') return thread.heldBack.atOnce === 0 ? 'threads.state.noneAllowed' : 'threads.state.waitsForRules'
   // THR-06: its chat is idle while a check reads its work, which can take minutes.
   if (state === 'working' && thread.running && thread.checking) return 'threads.state.checking'
   if (state === 'stopped' && thread.stopped?.reason === 'cost_limit') return 'threads.state.stoppedAtBudget'
@@ -183,9 +188,15 @@ export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & 
   if (state === 'stopped' && thread.stopped?.reason === 'archived') return 'threads.state.stoppedArchived'
   // stop_thread: stopped by the coordinator (its row and the Overview say why).
   if (state === 'stopped' && thread.stopped?.reason === 'coordinator') return 'threads.state.stoppedByCoordinator'
+  if (state === 'stopped' && thread.stopped?.reason === 'rules') return 'threads.state.stoppedByRules'
   // Resolved by itself: it finished with nothing left to do, or sat idle for 7 days.
   if (state === 'resolved' && thread.resolvedBy === 'auto') return 'threads.state.resolvedAuto'
   return THREAD_STATE_LABEL_KEYS[state]
+}
+
+/** The values of that label. */
+export function threadStateLabelValues(thread: Partial<Pick<ThreadRecord, 'machine' | 'heldBack'>>): Record<string, number> {
+  return { ...(thread.machine?.line && { place: thread.machine.line.place }), ...(thread.heldBack && { count: thread.heldBack.atOnce }) }
 }
 
 /** The budget line of a card and a row: "$1.20 of $5.00". */
@@ -276,6 +287,16 @@ export function parseBudget(value: unknown): number | undefined {
 /** A new thread's budget. */
 export function newBudget(usd: number): ThreadBudget {
   return { usd, base: usd, spentUsd: 0 }
+}
+
+/**
+ * AUT-5: the budget of a thread that one more run of its task goes on in: what this run may cost comes on top of what the
+ * thread spent, or of its whole budget while the run before it still works. Null: no limit, so none.
+ */
+export function continuedBudget(thread: Pick<ThreadRecord, 'budget' | 'running'>, runUsd: number | null, spentUsd: number): ThreadBudget | undefined {
+  if (runUsd === null) return undefined
+  const from = thread.running && thread.budget ? Math.max(thread.budget.usd, spentUsd) : spentUsd
+  return { ...newBudget(Math.round((from + runUsd) * 10_000) / 10_000), base: runUsd, spentUsd: Math.round(spentUsd * 10_000) / 10_000, ...(thread.budget?.withoutPrice ? { withoutPrice: true } : {}) }
 }
 
 /** Whether the thread has spent its budget. */

@@ -50,14 +50,16 @@ export function ChooseTests({ area, which, moreAt, usualName, onMade }: ChooseTe
     if (known.data) before.current = known.data
   })
   const isOld = known.data === undefined && known.error === null && before.current !== undefined
-  const look = known.data ?? (isOld ? before.current : undefined)
+  /** What stood there when the set was sent off. As soon as the Runtime has made it, none of its runs is left to choose, and the page would forget what it waits for. */
+  const [sent, setSent] = useState<Look | null>(null)
+  const look = sent ?? known.data ?? (isOld ? before.current : undefined)
   useHeard(() => (known.data ? t('caseSets.heard.able', { count: known.data.able }) : null), { when: of?.package ?? '' })
   return (
     <KnownPart known={isOld ? { ...known, data: look, at: null } : known} isSecond>
       {look && (look.caseTests !== 'on' ? <Notice>{t(`caseTests.is.${look.caseTests}`)}</Notice> : look.able === 0 ? (
         <Notice title={t(look.found === 0 ? 'caseSets.nothing' : 'caseSets.nothing.able')}><LeftOutList leftOut={look.leftOut} /></Notice>
       ) : (
-        <Choosing area={area} which={which} look={look} isOld={isOld} moreAt={moreAt} usualName={usualName} onMade={onMade} onPackage={(name) => setOf({ package: name, filter: look.filter })} />
+        <Choosing area={area} which={which} look={look} isOld={isOld} moreAt={moreAt} usualName={usualName} onMade={onMade} onPackage={(name) => setOf({ package: name, filter: look.filter })} onSent={(is) => setSent(is ? look : null)} />
       ))}
     </KnownPart>
   )
@@ -68,9 +70,11 @@ interface ChoosingProps extends ChooseTestsProps {
   /** What stands there is about another package than the one that is asked for now. */
   isOld: boolean
   onPackage(name: string): void
+  /** It is on its way, or only its answer is lost. False: it was refused. */
+  onSent(is: boolean): void
 }
 
-function Choosing({ area, which, look, isOld, moreAt, usualName, onMade, onPackage }: ChoosingProps) {
+function Choosing({ area, which, look, isOld, moreAt, usualName, onMade, onPackage, onSent }: ChoosingProps) {
   const { t, language } = useTexts()
   const { client, voice } = useConsole()
   const zone = useAnswer('area.get', { params: { area } }).data?.timeZone ?? 'UTC'
@@ -108,6 +112,7 @@ function Choosing({ area, which, look, isOld, moreAt, usualName, onMade, onPacka
     if (isBusy.current || isOld || isWrong) return
     isBusy.current = true
     setSending(true)
+    onSent(true)
     setFailure(null)
     try {
       await client('case_sets.make', { params: { area }, body: { ...(look.filter ? { filter: look.filter } : which), ...(look.package !== null && { package: look.package }), id: set, name: name.trim() || named, plan, most: Math.max(1, Math.min(most, MOST_RUNS)) } }, { timeoutMs: LONGEST_MS })
@@ -115,7 +120,10 @@ function Choosing({ area, which, look, isOld, moreAt, usualName, onMade, onPacka
     } catch (error) {
       const why = failureOf(error)
       setFailure(why)
-      if (!(why instanceof Lost)) setSet(newUuid())
+      if (!(why instanceof Lost)) {
+        setSet(newUuid())
+        onSent(false)
+      }
       setSending(false)
     } finally {
       isBusy.current = false

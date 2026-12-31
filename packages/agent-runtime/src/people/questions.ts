@@ -5,6 +5,7 @@
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { isYes } from '@nexgile/agent-spec/mails'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { brokenIn } from '../content-checks/judged/words.ts'
 import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import { fileName, ScannerAway, whyRefused } from '../files/index.ts'
@@ -147,7 +148,7 @@ export class PostgresQuestions implements Questions {
     const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer, about: { run: seen.row.runId } })
     if (note.verdict === 'refuse') {
       const words = await harmRefused(this.deps, areaId, seen.row, note, fits.answer)
-      return refusedContent(note, words, 'outsideId' in who)
+      return refusedContent(note, words, 'outsideId' in who, fits.answer)
     }
     // A large answer goes to the object store before its row names it. Whoever says no without the form has filled in none of its fields
     const said = declines === undefined ? { answer, reason: null } : { answer: null, reason: (answer as { reason: string }).reason }
@@ -219,7 +220,7 @@ export class PostgresQuestions implements Questions {
       if (!may.may && may.why !== 'late') return refused(may.why, MAY_NOT[may.why])
       if (row.state !== 'open' || !may.may) return { kind: 'late' as const }
       if (!isFileField(form as unknown as ObjectData, input.field)) return refused('unknown_field', 'The question has no such field for a file.')
-      const { maxBytes, ...kinds } = detailsOf(details, input.field)
+      const { maxBytes, reading: _, ...kinds } = detailsOf(details, input.field)
       if (type !== null && !(lookInto ? takesType(kinds.types, type) : takesKind(kinds, type))) {
         return refused('file_kind', kinds.types ? `This question does not take such a file, only ${kinds.types.join(', ')}.` : 'This file holds a program, and none is taken here.')
       }
@@ -249,7 +250,7 @@ export class PostgresQuestions implements Questions {
       if (now.kind !== 'open') return now
       const file: QuestionFile = {
         id, questionId, personId: nameOf(who), field: input.field, name, type: /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type.toLowerCase() : 'application/octet-stream',
-        digest, size: input.bytes.length, told, addedAt: this.deps.clock.now(),
+        digest, size: input.bytes.length, told, reading: detailsOf(details, input.field).reading ?? null, addedAt: this.deps.clock.now(),
       }
       await addQuestionFile(tx, file)
       return { kind: 'taken', file }
@@ -272,13 +273,14 @@ export class PostgresQuestions implements Questions {
 
 const NOT_TAKEN = 'The rules of this area do not take what stands here, such as the number of a card.'
 /** Nothing of it is kept, so the person can write it in another way. `words`: what the area says to whoever wrote a text that can hurt somebody. */
-function refusedContent(note: ContentNote, words: string | null, isOutside: boolean): Refused {
+function refusedContent(note: ContentNote, words: string | null, isOutside: boolean, answer: Json): Refused {
   // the place is a JSON pointer such as `/lines/0`, and the name of a field has no other characters than letters, digits and underscores
-  const fields = [...new Set(note.found.filter(({ rule }) => rule === 'refuse').flatMap(({ paths }) => paths.map(path => path.split('/')[1] ?? '')))]
+  const places = [...note.found.filter(({ rule }) => rule === 'refuse').flatMap(({ paths }) => paths), ...brokenIn(note).map(({ path }) => path)]
+  const fields = [...new Set(places.map((path) => path.split('/')[1] ?? ''))]
   const problems: AnswerProblem[] = fields.map(field => ({ field, code: 'not_taken', message: NOT_TAKEN }))
   const said = isOutside ? (words ?? NOT_TAKEN) : [`The answer was not kept. ${whyNotTaken(note)}`, ...(words === null ? [] : [words])].join(' ')
   // nobody outside hears what the checks of the company are called and why they said no
-  const say = isOutside ? { ...(words !== null && { say: words }) } : sayOf(note, words)
+  const say = isOutside ? { ...(words !== null && { say: words }) } : sayOf(note, words, answer)
   return { kind: 'refused', problem: { code: 'content_refused', message: said, details: { problems: problems as unknown as Json, ...say } } }
 }
 const refusedAnswer = (problems: ReadonlyArray<AnswerProblem>): Refused => ({

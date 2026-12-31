@@ -186,6 +186,26 @@ function withoutOthers(node: ProseMirrorNode, id: string): ProseMirrorNode | nul
 }
 
 /**
+ * Those of `ids` that add to a section whose heading waits in a suggestion that is not among them. Accepted alone, their text would stand where no
+ * heading says what it belongs to.
+ */
+export function withoutTheirHeading(doc: ProseMirrorNode, ids: ReadonlySet<string>): string[] {
+  const headings: Array<{ pos: number; addedBy: string | null; removedBy: string | null }> = []
+  doc.forEach((node, pos) => {
+    if (node.type.name !== N.heading) return
+    const suggested = blockSuggestionOf(node)
+    const by = (kind: SuggestionPartKind) => (suggested?.kind === kind ? suggested.id : null)
+    const added = by('insert')
+    // in other words than the one before it, which stands there as long as nobody decided
+    headings.push({ pos, addedBy: added !== null && headings.at(-1)?.removedBy === added ? null : added, removedBy: by('delete') })
+  })
+  return [...suggestionsIn(doc).values()].flatMap((s) => {
+    const over = ids.has(s.id) ? headings.findLast((h) => h.pos <= s.from && h.addedBy !== s.id) : undefined
+    return over?.addedBy && !ids.has(over.addedBy) ? [s.id] : []
+  })
+}
+
+/**
  * The text a suggestion in `doc` inserts, as `inserted` has it, without what other pending suggestions propose inside
  * it: a suggestion made on the text of another one is a proposal of its own and changes nothing of that one yet.
  */

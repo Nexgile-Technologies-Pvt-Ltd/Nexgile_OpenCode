@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { SessionToolContext, PrWatchToolCallbacks, PrToolStatusResult } from '../context.ts';
-import { handlePrStatus, handlePrBind, handlePrUnbind, handlePrSetAutoMerge } from './pr-tools.ts';
+import { handleFailedChecks, handlePrStatus, handlePrBind, handlePrUnbind, handlePrSetAutoMerge } from './pr-tools.ts';
 
 function ctxWith(prWatch?: Partial<PrWatchToolCallbacks>): SessionToolContext {
   return { prWatch } as unknown as SessionToolContext;
@@ -16,6 +16,7 @@ describe('pr tools: unavailable when ctx.prWatch is missing', () => {
       await handlePrBind(ctx, { pr: '123' }),
       await handlePrUnbind(ctx, { pr: '123' }),
       await handlePrSetAutoMerge(ctx, { pr: '123', enabled: true }),
+      await handleFailedChecks(ctx, {}),
     ]) {
       expect(result.isError).toBe(true);
       expect(text(result)).toContain('unavailable');
@@ -81,5 +82,34 @@ describe('pr_set_auto_merge', () => {
     expect(result.isError).toBe(false);
     expect(seen).toEqual({ ref: '7', enabled: true, method: 'squash' });
     expect(JSON.parse(text(result))).toMatchObject({ ok: true, enabled: true, method: 'squash' });
+  });
+});
+
+describe('failed_checks (PRQ-8)', () => {
+  const session = (message: string) => ({ failedChecks: async (input: unknown) => { seen.push(input); return { message }; } });
+  const seen: unknown[] = [];
+
+  it('asks the thread for its own requests, any other session for those of its carousel', async () => {
+    const both = { prWatch: session('of the chat'), threadReport: session('of the thread') } as unknown as SessionToolContext;
+    expect(text(await handleFailedChecks(both, {}))).toBe('of the thread');
+    expect(text(await handleFailedChecks({ prWatch: session('of the chat') } as unknown as SessionToolContext, { pr: 3, job: '41', from_line: 5, to_line: 9 }))).toBe('of the chat');
+    expect(seen).toEqual([{}, { pr: 3, job: '41', from_line: 5, to_line: 9 }]);
+  });
+
+  it('refuses numbers that are none, and lines without a job, before anything is read', async () => {
+    const before = seen.length;
+    const ctx = ctxWith(session('') as never);
+    for (const [input, said] of [[{ pr: 0 }, 'pr'], [{ pr: 1.5 }, 'pr'], [{ job: ' ' }, 'job'], [{ job: '4', from_line: -1 }, 'from_line'], [{ job: '4', to_line: Number.NaN }, 'to_line'], [{ from_line: 3 }, 'name the job']] as const) {
+      const result = await handleFailedChecks(ctx, input);
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain(said);
+    }
+    expect(seen).toHaveLength(before);
+  });
+
+  it('gives the host\'s refusal as an error', async () => {
+    const result = await handleFailedChecks(ctxWith({ failedChecks: async () => { throw new Error('There is no job "9" in the newest checks of !12.'); } }), { job: '9' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('There is no job "9"');
   });
 });

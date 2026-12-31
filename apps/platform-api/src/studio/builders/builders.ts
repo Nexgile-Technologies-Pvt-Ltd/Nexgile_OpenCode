@@ -3,8 +3,9 @@
  * long as the organisation shows it at all; everybody has their own line.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, StudioBuildersBy, StudioBuildersKey, StudioBuildersLine, StudioBuildersQuery, StudioBuildersReport, StudioBuildersSums } from '@nexgile/platform-client'
-import { roleAllows } from '../../authz/policy.ts'
+import type {  StudioBuildersBy, StudioBuildersKey, StudioBuildersLine, StudioBuildersQuery, StudioBuildersReport, StudioBuildersSums } from '@nexgile/platform-client'
+import { type Who } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { daysAsked } from '../all-runtimes/use.ts'
 import { isTime, keysOf, NOT_TOLD, todayOf } from '../all-runtimes/use-store.ts'
@@ -13,7 +14,7 @@ import { peopleOf, showsPeople, sumBuilders, titlesOf, triesFrom } from './store
 
 export interface BuildersAsked {
   query: Pick<StudioBuildersQuery, 'time' | 'from' | 'to' | 'beside' | 'by' | 'then'>
-  role: OrgRole
+  who: Who
   /** Who asks. */
   userId: string
   now: number
@@ -31,11 +32,11 @@ interface Found {
 const order = (by: StudioBuildersBy) => (a: Found, b: Found): number =>
   (isTime(by) ? 0 : b.line.sums.changes - a.line.sums.changes || b.line.sums.tries - a.line.sums.tries || b.line.sums.releases - a.line.sums.releases) || byName.compare(a.text, b.text)
 
-export async function readBuilders(tx: OrgTx, { query, role, userId, now, most }: BuildersAsked): Promise<StudioBuildersReport> {
+export async function readBuilders(tx: OrgTx, { query, who, userId, now, most }: BuildersAsked): Promise<StudioBuildersReport> {
   const { by, then = null } = query
   if (by === then) throw new ApiError('validation_failed', 'The second grouping is the same as the first one.', { details: [{ path: 'then', message: 'The second grouping is the same as the first one.' }] })
   const { days, beside } = daysAsked(query, await todayOf(tx, now))
-  const people = !(await showsPeople(tx)) ? 'off' : roleAllows(role, 'studio.runtime.manage') ? 'all' : 'role'
+  const people = !(await showsPeople(tx)) ? 'off' : memberAllows(who, 'studio.runtime.manage') ? 'all' : 'role'
 
   const places = await sumBuilders(tx, { days, beside, by, then })
   const isShown = (kind: StudioBuildersBy, key: string): boolean => kind !== 'person' || people === 'all' || key === userId

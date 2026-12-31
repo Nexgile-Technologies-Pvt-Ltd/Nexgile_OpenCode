@@ -23,8 +23,13 @@ public final class Area {
         this.name = name;
     }
 
-    /** How a run is started, when the workflow and its input do not say it all. What is null is left out. */
-    public record Start(String key, String packageName, String trigger, Api.StartRequestWebhook webhook, Map<String, String> headers) {}
+    /**
+     * How a run is started, when the workflow and its input do not say it all. What is null is left out. {@code connections}: which one to work with, where an
+     * administrator has set up several under one name, as {@code Map.of("supplier", "south")} (docs/agents/connection-choices.md).
+     */
+    public record Start(String key, String packageName, String trigger, Api.StartRequestWebhook webhook, Map<String, String> headers, Map<String, String> connections) {
+        public Start(String key, String packageName, String trigger, Api.StartRequestWebhook webhook, Map<String, String> headers) { this(key, packageName, trigger, webhook, headers, null); }
+    }
 
     /** What {@link #follow} gives: these names, or all with an empty list, behind this event, of one workflow or of everybody. */
     public record Follow(List<String> events, String after, String workflow, String packageName, boolean everybody, Duration limit) {
@@ -69,6 +74,7 @@ public final class Area {
         var body = new LinkedHashMap<String, Object>(Map.of("input", input));
         if (how.packageName() != null) body.put("package", how.packageName());
         if (how.trigger() != null) body.put("trigger", how.trigger());
+        if (how.connections() != null) body.put("connections", how.connections());
         if (how.webhook() != null) body.put("webhook", how.webhook().events() == null ? Map.of("address", how.webhook().address()) : Map.of("address", how.webhook().address(), "events", how.webhook().events()));
         var headers = new LinkedHashMap<>(how.headers());
         headers.put("Idempotency-Key", how.key() == null ? UUID.randomUUID().toString() : how.key());
@@ -159,6 +165,9 @@ public final class Area {
 
     /** A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations. */
     public Agent agent(String name) { return new Agent(this, name); }
+
+    /** The same, and everything that is begun with it works with these connections, as {@code Map.of("supplier", "south")} (docs/agents/connection-choices.md). */
+    public Agent agent(String name, Map<String, String> connections) { return new Agent(this, name, connections); }
 
     /** What agents remember about a customer, a person, a case or the area. */
     public Memory memory() { return new Memory(this); }

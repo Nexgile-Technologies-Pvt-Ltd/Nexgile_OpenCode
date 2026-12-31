@@ -10,6 +10,7 @@
  * rules the server applies.
  */
 
+import type { TokenPrices } from './model-prices.ts';
 import { normalizeThinkingLevel, type ThinkingLevel } from '../agent/thinking-levels.ts';
 
 /** Verbosity of the model's answers (OpenAI models). */
@@ -76,6 +77,20 @@ export function profileModelPrices(settings: ProfileModelSettings | undefined): 
     cacheReads: cacheReadsPrice ?? 0,
     cacheWrites: cacheWritesPrice ?? 0,
   };
+}
+
+/**
+ * The prices that replace what an engine says a model costs: the profile's own, or those of the organisation's contract with
+ * the provider (CTL-1).
+ */
+export function modelPricesOf(
+  connection: { modelSettings?: ProfileModelSettings; modelPrices?: Record<string, TokenPrices> } | null | undefined,
+  model: string | undefined,
+): ProfileModelPrices | undefined {
+  const own = profileModelPrices(connection?.modelSettings);
+  if (own) return own;
+  const contract = model ? connection?.modelPrices?.[model.replace(/^pi\//, '')] : undefined;
+  return contract && { input: contract.input, output: contract.output, cacheReads: contract.cacheRead, cacheWrites: contract.cacheWrite };
 }
 
 /** The cost in USD of the tokens a turn was billed for, at the profile's prices. */

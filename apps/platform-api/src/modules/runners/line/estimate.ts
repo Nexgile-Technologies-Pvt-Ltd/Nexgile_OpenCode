@@ -22,6 +22,7 @@ export const USUAL_MS: Readonly<Record<LineKind, number>> = {
   cowork: 45 * MIN,
   reading: 0.5 * MIN,
   pull_request: 4 * MIN,
+  search: 30 * MIN,
 }
 /** From the end of the work in one workspace until another one runs: the first goes to sleep, the next one starts. */
 export const USUAL_CHANGE_MS = 1.25 * MIN

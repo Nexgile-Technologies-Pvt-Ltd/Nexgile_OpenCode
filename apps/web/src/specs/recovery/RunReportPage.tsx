@@ -3,10 +3,10 @@
  * the documents and the code do not say the same, what nobody could say, what is missing, and what comes next (docs/specs/recovery-runs.md#the-report).
  * It is counted again each time it is read, so what somebody decides elsewhere stands here too. Behind `specs.full_depth`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Download, FileText } from 'lucide-react'
-import { createIdempotencyKey, type PagesToTake, type RecoveryReport, type RecoveryReportLine, type RecoveryReportRun, type SpecProjectDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, type PagesToTake, type RecoveryReport, type RecoveryReportRun, type SpecProjectDetail } from '@nexgile/platform-client'
 import { reportHead } from '@nexgile/spec-model/run-report-words'
 import { formatDateTime, formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -15,6 +15,7 @@ import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
+import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -29,10 +30,12 @@ import { recoveryPath, runReportPath, takeOverPath } from '../paths'
 import { seesLess } from '../permissions'
 import { groupsOf } from '../take-over/model'
 import { readRecoveryQuery, recoveryProblem, type RecoveryProblem } from './model'
-import { headline, isMoving, lineOf, reportProblem, RunReportStore, sayOf } from './run-report'
+import { headline, isMoving, lineOf, reportProblem, sayOf, type RunReportStore } from './run-report'
+import { SomethingOdd } from './SomethingOdd'
 import { WhatComesNext, WhatIsMissing, WhatWasLeftOut, WhatWasWritten } from './RunReportCards'
 import { LINE_SHEET, ReportLines } from './RunReportLines'
 import { LineSheet } from './RunReportSheet'
+import { useAskLine, useReportStore, useSaid } from './use-report-store'
 
 const K = 'specs.recovery.report'
 /** How often the report is read again while the agent works on it, and otherwise. */
@@ -67,18 +70,8 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   const { orgId } = org
   const projectId = project.id
   const place = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
-  const store = useMemo(() => {
-    const at = { params: { orgId, projectId, runId } }
-    return new RunReportStore({
-      read: () => client.call('specs.recovery.report.get', at),
-      decide: (body, idempotencyKey) => client.call('specs.recovery.report.decide', { ...at, body }, { idempotencyKey }),
-      ask: (body, idempotencyKey) => client.call('specs.recovery.report.ask', { ...at, body }, { idempotencyKey }),
-      order: (body) => client.call('specs.recovery.report.order', { ...at, body }),
-      change: (body, idempotencyKey) => client.call('specs.recovery.report.change', { ...at, body }, { idempotencyKey }),
-      weigh: (idempotencyKey) => client.call('specs.recovery.report.weigh', at, { idempotencyKey }),
-    })
-  }, [client, orgId, projectId, runId])
-  const view = useSyncExternalStore(store.subscribe, store.get, store.get)
+  const params = useMemo(() => ({ orgId, projectId, runId }), [orgId, projectId, runId])
+  const { store, view } = useReportStore(client, params)
   const { report, problem } = view
   // BIG-2: how many pages wait without a flag, and which are taken over; the report stands without an answer
   const [pages, setPages] = useState<PagesToTake | null>(null)
@@ -111,36 +104,16 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   useProjectEvents(orgId, projectId, readAgain)
   usePeriodicRefresh(() => void store.read(), isMoving(view) ? MOVING_REFRESH_MS : RESTING_REFRESH_MS)
 
-  const [said, setSaid] = useState('')
-  // the same sentence twice is said again: a screen reader passes over a text that did not change
-  const onSaid = useCallback((words: string) => setSaid((was) => (was === words ? `${words}\u00a0` : words)), [])
-  const [asking, setAsking] = useState<ReadonlySet<string>>(new Set())
-  const [problems, setProblems] = useState<ReadonlyMap<string, RecoveryProblem>>(new Map())
-  const unnamed = t('specs.members.unnamed')
-  const onAsk = useCallback(
-    async (line: RecoveryReportLine) => {
-      const person = line.mayKnow
-      if (!person) return
-      setAsking((now) => new Set(now).add(line.id))
-      setProblems((now) => new Map([...now].filter(([id]) => id !== line.id)))
-      try {
-        await store.ask({ asks: [{ line: line.id, seen: line.seen, personId: person.id }] }, createIdempotencyKey())
-        onSaid(t(`${K}.said.asked`, { name: person.name ?? unnamed }))
-      } catch (error) {
-        const found = reportProblem(error)
-        setProblems((now) => new Map(now).set(line.id, found))
-        if (found.stale) void store.read()
-      } finally {
-        setAsking((now) => new Set([...now].filter((id) => id !== line.id)))
-      }
-    },
-    [store, onSaid, t, unnamed],
-  )
+  const [said, onSaid] = useSaid()
+  const { asking, problems, onAsk } = useAskLine(store, onSaid)
   const sheet = useSheet()
   const filesOn = useFlag(DOCUMENT_FILES_FLAG, orgId)
+  const userId = useSession().session?.user.id ?? null
 
   // while the run works its own page has the lines that wait for people (WritingBoard)
   if (report?.state === 'running' || (!report && problem?.key === `${K}.refused.notReady`)) return <NoReport place={place} runId={runId} isPart={isPart} />
+  // an old address, or the run was deleted: nothing to try again, but the others are a press away
+  if (!report && problem?.key === 'specs.recovery.errors.gone') return <NoReport place={place} runId={null} isGone isPart={isPart} />
   if (!report) {
     return problem ? <SpecsProblemNotice problem={problem} onRetry={readAgain} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
   }
@@ -149,12 +122,12 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   const readHref = takeOverPath(org.slug, project.key, { run: runId })
   const ended = report.endedAt ? t(`${K}.runEnded`, { date: formatDateTime(report.endedAt) }) : t(`${K}.runWaits`)
   const shown = sheet?.kind === LINE_SHEET ? sheet : null
-  const written = report.written.features + report.written.designs + report.written.gone
+  const written = report.written.features + report.written.designs + report.written.products + report.written.gone
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-run-report={report.runId} data-report-early={report.early ?? undefined}>
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-1 basis-96 flex-col gap-1">
-          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none wrap-anywhere" data-report-title="">{headline(report, (key, values) => t(key, values))}</h2>
+          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none wrap-anywhere" data-report-title="">{headline(report, (key, values) => t(key, values), userId)}</h2>
           <p className="text-label-sm text-foreground/70 wrap-anywhere" data-report-head="">{reportHead({ ...report, early: null }, say).join(' ')}</p>
           <p className="text-label-sm text-foreground/70 wrap-anywhere" data-report-of="">
             {report.isPart ? ended : <ShellLink href={recoveryPath(org.slug, project.key, runId)} className={SPECS_LINK}>{ended}</ShellLink>}
@@ -172,11 +145,12 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {report.early && <WhatIsMissing report={report} place={place} />}
       <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <ReportLines report={report} place={place} asking={asking} problems={problems} onAsk={(line) => void onAsk(line)} orderState={<OrderState report={report} store={store} />} />
+        <ReportLines userId={userId} report={report} place={place} asking={asking} problems={problems} onAsk={onAsk} orderState={<OrderState report={report} store={store} />} />
         <div className="flex min-w-0 flex-col gap-4">
           <WhatWasWritten report={report} place={place} />
           {!report.early && <WhatIsMissing report={report} place={place} />}
           <WhatWasLeftOut report={report} place={place} />
+          {report.odd && <SomethingOdd {...report.odd} place={place} isOver={report.endedAt !== null} />}
           {!report.isPart && <WhatComesNext {...{ report, org, project, client, store, pages, pagesProblem, readPages, onSaid }} />}
         </div>
       </div>
@@ -206,11 +180,11 @@ function OrderState({ report, store }: { report: RecoveryReport; store: RunRepor
   )
 }
 
-function NoReport({ place, runId, isPart }: { place: { orgSlug: string; projectKey: string }; runId: string | null; isPart: boolean }) {
+function NoReport({ place, runId, isGone = false, isPart }: { place: { orgSlug: string; projectKey: string }; runId: string | null; isGone?: boolean; isPart: boolean }) {
   const { t } = useTranslation()
   return (
     <ProjectEmpty icon={FileText} data-run-report-none="">
-      <p className="max-w-xl text-label-sm text-muted-foreground">{t(runId ? `${K}.refused.notReady` : `${K}.none`)}</p>
+      <p className="max-w-xl text-label-sm text-muted-foreground">{t(isGone ? `${K}.gone` : runId ? `${K}.refused.notReady` : `${K}.none`)}</p>
       {!isPart && <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, runId ?? undefined)} className={`${SPECS_LINK} text-label-sm text-accent`}>{t(runId ? `${K}.toRun` : `${K}.toRuns`)}</ShellLink>}
     </ProjectEmpty>
   )

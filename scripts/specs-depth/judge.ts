@@ -202,18 +202,24 @@ interface Readable {
   requirement: ReadRequirement
   /** What the judge sees in front of each criterion */
   labels: string[]
+  /** Rules beside whole requirements: their words may answer a case of those, and nobody asks the cases of them */
+  isBeside: boolean
 }
 
-/** The requirements of a page as the judge reads them. Rules of one line are read together, as one requirement: each alone says one thing. */
+/**
+ * The requirements of a page as the judge reads them. Rules of one line are read together: each alone says one thing. On a page that has
+ * nothing else they are its one requirement. Beside whole requirements they are what holds for all of these ("There are 5,000 suppliers"),
+ * as the check of a page reads them too (`rest` of `DepthPage`): such a list has no normal way and no double press of its own.
+ */
 function readable(requirements: readonly ReadRequirement[]): Readable[] {
   const long = requirements.filter((r) => !r.oneLine)
   const short = requirements.filter((r) => r.oneLine)
   const all: ReadRequirement[] = [...long]
   if (short.length > 0) all.push({ id: null, title: 'Rules', line: short[0]!.line, story: null, criteria: short.flatMap((r) => r.criteria), oneLine: false })
-  return all.map((requirement, r) => ({ requirement, labels: requirement.criteria.map((_, c) => `${r + 1}.${c + 1}`) }))
+  return all.map((requirement, r) => ({ requirement, labels: requirement.criteria.map((_, c) => `${r + 1}.${c + 1}`), isBeside: long.length > 0 && r === long.length }))
 }
 
-const requirementText = ({ requirement, labels }: Readable, n: number) =>
+const requirementText = ({ requirement, labels }: Pick<Readable, 'requirement' | 'labels'>, n: number) =>
   [`Requirement ${n}: ${requirement.title}`, ...(requirement.story ? [`Story: ${requirement.story}`] : []), ...requirement.criteria.map((c, i) => `${labels[i]} ${c.text}`)].join('\n')
 
 export interface RequirementCases {
@@ -266,10 +272,10 @@ export function casesOfPage(asking: Asking, { page, requirements }: ReadPage, qu
     return found
   }
 
-  return read.map((r, n) => async () => {
+  return read.flatMap((r, n) => (r.isBeside ? [] : [async () => {
     const votes = await Promise.all(Array.from({ length: VOTES }, (_, v) => vote(n, turned(list, Math.floor((v * list.length) / VOTES)))))
     return { page, requirement: r.requirement, cases: list.map((c) => agreed(votes.map((v) => v.get(c.id)), c.id, asking.stopped)) }
-  })
+  }]))
 }
 
 const turned = <T>(list: readonly T[], by: number): T[] => [...list.slice(by), ...list.slice(0, by)]
@@ -319,6 +325,35 @@ export function counted(j: CaseJudgement, requirement: ReadRequirement, sheet: R
   if (j.state === null) return applies ? null : 'not_needed'
   if (j.state === 'answered' || j.state === 'open') return 'covered'
   return applies ? 'missing' : 'not_needed'
+}
+
+// ── cases that the writer left out with a reason ───────────────────────────
+
+/** Whether each reason holds, by its case; null: not judged. */
+export type ReasonJudgements = ReadonlyMap<string, { holds: boolean | null; why: string }>
+
+const REASONS_ASK = `The writer of a specification says that a requirement needs no criterion for some cases, and gives a reason for each. Say for each one whether the reason holds.
+
+- "holds": true when the case cannot come up for this requirement, whatever it is built like, and the reason says why.
+- "holds": false when the case can come up. It does not hold either when the reason only says that nobody wrote about the case, that it is rare or not important, or when it says what the system does then: that belongs into a criterion.
+
+Answer: {"reasons":[{"case":"...","holds":true,"why":"..."}, ...one for each case...]}`
+
+/**
+ * Whether what the writer gives as the reason for leaving a case out holds (DPH-5). It is asked only about cases that count as missing: the list
+ * of cases stays as long as the sheet or the rule of the product makes it, and this is counted as a number of its own.
+ */
+export async function judgeReasons(asking: Asking, { page, requirement }: Pick<RequirementCases, 'page' | 'requirement'>, given: ReadonlyArray<{ case: string; why: string }>, list: readonly AskedCase[]): Promise<ReasonJudgements> {
+  const asked = given.flatMap((g) => list.filter((c) => c.id === g.case).map((of) => ({ of, why: judged(g.why) }))).filter((g) => g.why)
+  if (asked.length === 0) return new Map()
+  const text = requirementText({ requirement, labels: requirement.criteria.map((_, i) => `1.${i + 1}`) }, 1)
+  const question: Question = {
+    system: SYSTEM,
+    text: `${REASONS_ASK}\n\nThe cases:\n${caseLines(asked.map((a) => a.of))}\n\n${tag('page', { name: page.name }, text)}`,
+    ask: tag('reasons', {}, asked.map((a) => `${a.of.id}: ${a.why}`).join('\n')),
+  }
+  const votes = await Promise.all(Array.from({ length: VOTES }, async () => new Map(rowsOf(await asking.ask(question), 'reasons').flatMap((r) => (typeof r.holds === 'boolean' ? [[string(r.case), { holds: r.holds, why: string(r.why) }] as const] : [])))))
+  return new Map(asked.map(({ of }) => [of.id, mostOf(votes.map((v) => v.get(of.id)), (v) => String(v.holds)) ?? { holds: null, why: `not judged: ${asking.stopped ?? NO_ANSWER}` }]))
 }
 
 // ── planted mistakes ───────────────────────────────────────────────────────

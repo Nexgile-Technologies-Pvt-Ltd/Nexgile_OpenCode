@@ -10,7 +10,7 @@ import type { SecretsToTry } from '../secrets/index.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
-import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow } from './http/index.ts'
+import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow, storedPaces } from './http/index.ts'
 import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard, timed } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
@@ -153,7 +153,7 @@ export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLoo
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { connectionWithSecret, rowNow } from './together.ts'
-export { areaSignInOf, calledTo, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
+export { areaSignInOf, calledTo, digestOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
 export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, formsOfArea, titleOfDatabase, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
@@ -253,7 +253,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     now,
   })
   // a check goes beside the other calls to the same system, and all of them together keep its limits
-  const ofApps = { gates: new Map(), now, dayLimits }
+  const ofApps = { gates: new Map(), now, dayLimits, paces: storedPaces(store) }
   const app = createAppConnector({ ...ofApps, connectionOf: connectionsOf('app'), fetch, eventsOf })
   const ofCheck = ({ app: description, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
     const theSame = connectionsOf('app', (row) => {

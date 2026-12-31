@@ -1,9 +1,11 @@
 /** How often the work of an agent is looked at by itself, in the database (EVA-7; migration 0601_studio_findings.sql). Rules are in watches.ts and looking.ts. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { StudioSeverity, StudioWatch, StudioWatchProblem } from '@nexgile/platform-client'
+import { uuidList } from '../lists.ts'
 import type { OrderFailure } from '../runtimes/orders.ts'
 import { textList } from '../lists.ts'
 import { titleLine } from './findings-store.ts'
+import { holdLimit, limitsOf, monthOf, openCosts, type LimitRow } from './limits-store.ts'
 
 export interface WatchPlace {
   projectId: string
@@ -16,11 +18,14 @@ export interface WatchRow extends WatchPlace, Pick<StudioWatch, 'isOn' | 'every'
   runtimeName: string
   /** The line of its file (`titleIn`). */
   agentTitle: string | null
+  /** Its own. It counts for nothing as long as the agent shares a limit with others. */
   monthUsd: string
   /** Of this month, with what its open orders have cost until now. */
   spentUsd: string
-  /** What is left of this month when each open order costs as much as it may. */
+  /** What is left of this month when each open order costs as much as it may: of its own limit, or of the one that it shares. */
   leftUsd: string
+  limitId: string | null
+  shared: LimitRow | null
   nextAt: Date | null
   lookedAt: Date | null
   isLooking: boolean
@@ -28,33 +33,45 @@ export interface WatchRow extends WatchPlace, Pick<StudioWatch, 'isOn' | 'every'
   setByName: string | null
 }
 
-const month = (tx: OrgTx, now: Date) => tx.fragment`date_trunc('month', ${now}::timestamptz at time zone w.time_zone)::date`
-/** Orders of a watch that are not in the sum of the month yet. */
-const notCounted = (tx: OrgTx) => tx.fragment`
-  select o.state, l.usd, l.cost_usd from studio_wrong_looks l join studio_runtime_orders o on o.org_id = l.org_id and o.id = l.id where l.org_id = w.org_id and l.watch_id = w.id and not l.is_counted
-  union all select o.state, i.usd, i.cost_usd from studio_improvements i join studio_runtime_orders o on o.org_id = i.org_id and o.id = i.id where i.org_id = w.org_id and i.watch_id = w.id and not i.is_counted`
 const watchesWith = (tx: OrgTx, now: Date) => tx.fragment`
   w.id, w.project_id as "projectId", w.runtime_id as "runtimeId", r.name as "runtimeName", w.area, w.agent, (
     select ${titleLine(tx)} from studio_files a where a.org_id = w.org_id and a.project_id = w.project_id and a.path = 'agents/' || w.agent || '.yaml' and a.to_version is null) as "agentTitle", w.is_on as "isOn", w.every, w.after_low as "afterLow", w.time_zone as "timeZone", trim_scale(w.month_usd)::text as "monthUsd",
-  w.propose_from as "proposeFrom", w.version, w.next_at as "nextAt", w.looked_at as "lookedAt", w.problem, w.set_by as "setBy", u.display_name as "setByName",
+  w.propose_from as "proposeFrom", w.version, w.next_at as "nextAt", w.looked_at as "lookedAt", w.problem, w.set_by as "setBy", u.display_name as "setByName", w.limit_id as "limitId",
   trim_scale(coalesce(m.usd, 0) + n.spent)::text as "spentUsd", trim_scale(w.month_usd - coalesce(m.usd, 0) - n.held)::text as "leftUsd",
   exists (select 1 from studio_wrong_looks l join studio_runtime_orders o on o.org_id = l.org_id and o.id = l.id where l.org_id = w.org_id and l.watch_id = w.id and not l.is_counted and o.state in ('waiting', 'taken')) as "isLooking"
   from studio_agent_watches w join studio_runtimes r on r.org_id = w.org_id and r.id = w.runtime_id left join users u on u.id = w.set_by
-  left join studio_watch_months m on m.org_id = w.org_id and m.watch_id = w.id and m.month = ${month(tx, now)}
-  cross join lateral (select coalesce(sum(c.cost_usd), 0) as spent, coalesce(sum(case when c.state in ('waiting', 'taken') then greatest(c.usd, c.cost_usd) else c.cost_usd end), 0) as held from (${notCounted(tx)}) c) n`
+  left join studio_watch_months m on m.org_id = w.org_id and m.watch_id = w.id and m.month = ${monthOf(tx, now)}
+  cross join lateral ${openCosts(tx)} n`
 
-export function listWatches(tx: OrgTx, projectId: string, now: Date): Promise<WatchRow[]> {
-  return tx.named('studio.watches.list')<WatchRow>`select ${watchesWith(tx, now)} where w.org_id = ${tx.orgId} and w.project_id = ${projectId} order by w.agent, lower(r.name), w.area`
+type OwnRow = Omit<WatchRow, 'shared'>
+async function withLimits(tx: OrgTx, rows: readonly OwnRow[], now: Date): Promise<WatchRow[]> {
+  const limits = await limitsOf(tx, [...new Set(rows.flatMap(({ limitId }) => limitId ?? []))], now)
+  return rows.map((row) => {
+    const shared = (row.limitId !== null && limits.get(row.limitId)) || null
+    return { ...row, shared, leftUsd: shared?.leftUsd ?? row.leftUsd }
+  })
+}
+export async function listWatches(tx: OrgTx, projectId: string, now: Date): Promise<WatchRow[]> {
+  return withLimits(tx, await tx.named('studio.watches.list')<OwnRow>`select ${watchesWith(tx, now)} where w.org_id = ${tx.orgId} and w.project_id = ${projectId} order by w.agent, lower(r.name), w.area`, now)
 }
 export async function findWatch(tx: OrgTx, { projectId, runtimeId, area, agent }: WatchPlace, now: Date): Promise<WatchRow | null> {
-  const [row] = await tx.named('studio.watches.find')<WatchRow>`
+  const rows = await tx.named('studio.watches.find')<OwnRow>`
     select ${watchesWith(tx, now)} where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.runtime_id = ${runtimeId} and w.area = ${area} and w.agent = ${agent}`
-  return row ?? null
+  return (await withLimits(tx, rows, now))[0] ?? null
 }
 export async function readWatch(tx: OrgTx, id: string, now: Date): Promise<WatchRow | null> {
-  const [row] = await tx.named('studio.watches.read')<WatchRow>`select ${watchesWith(tx, now)} where w.org_id = ${tx.orgId} and w.id = ${id}`
-  return row ?? null
+  return (await withLimits(tx, await tx.named('studio.watches.read')<OwnRow>`select ${watchesWith(tx, now)} where w.org_id = ${tx.orgId} and w.id = ${id}`, now))[0] ?? null
 }
+/** What is set in these places, held until the end of the transaction, by `placeKey`. */
+export async function holdWatches(tx: OrgTx, places: readonly WatchPlace[], now: Date): Promise<Map<string, WatchRow>> {
+  const held = await tx.named('studio.watches.hold_many')<{ id: string }>`
+    select w.id from studio_agent_watches w join jsonb_to_recordset(${JSON.stringify(places)}::text::jsonb) as p ("projectId" uuid, "runtimeId" uuid, area text, agent text)
+      on w.project_id = p."projectId" and w.runtime_id = p."runtimeId" and w.area = p.area and w.agent = p.agent
+    where w.org_id = ${tx.orgId} order by w.id for update of w`
+  const rows = held.length === 0 ? [] : await tx.named('studio.watches.held')<OwnRow>`select ${watchesWith(tx, now)} where w.org_id = ${tx.orgId} and w.id = any(${uuidList(tx, held.map(({ id }) => id))})`
+  return new Map((await withLimits(tx, rows, now)).map((row) => [placeKey(row), row]))
+}
+export const placeKey = ({ projectId, runtimeId, area, agent }: WatchPlace): string => `${projectId} ${runtimeId} ${area} ${agent}`
 
 export interface AgentOfProject {
   agent: string
@@ -77,18 +94,18 @@ export async function knowsTimeZone(tx: OrgTx, name: string): Promise<boolean> {
   return (await tx.named('studio.watches.time_zone')`select 1 from pg_timezone_names where name = ${name}`).length > 0
 }
 
-export type WatchToPut = WatchPlace & { package: string } & Pick<StudioWatch, 'isOn' | 'every' | 'afterLow' | 'timeZone' | 'monthUsd' | 'proposeFrom'> & { by: string | null; now: Date; /** It is looked at within a minute. */ isNow: boolean }
+export type WatchToPut = WatchPlace & { package: string } & Pick<StudioWatch, 'isOn' | 'every' | 'afterLow' | 'timeZone' | 'monthUsd' | 'proposeFrom'> & { limitId: string | null; by: string | null; now: Date; /** It is looked at within a minute. */ isNow: boolean }
 /** Null: somebody else has set it since `version`. */
-export async function putWatch(tx: OrgTx, { projectId, runtimeId, area, package: name, agent, isOn, every, afterLow, timeZone, monthUsd, proposeFrom, by, now, isNow }: WatchToPut, version: number): Promise<string | null> {
+export async function putWatch(tx: OrgTx, { projectId, runtimeId, area, package: name, agent, isOn, every, afterLow, timeZone, monthUsd, proposeFrom, limitId, by, now, isNow }: WatchToPut, version: number): Promise<string | null> {
   const next = isNow ? tx.fragment`${now}::timestamptz` : nextAfter(tx, now, every, timeZone)
   const nextAt = isOn ? next : tx.fragment`null::timestamptz`
   const [row] = version === 0
     ? await tx.named('studio.watches.insert')<{ id: string }>`
-        insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, after_low, time_zone, month_usd, propose_from, set_by, set_at, next_at)
-        values (${tx.orgId}, ${Bun.randomUUIDv7()}, ${projectId}, ${runtimeId}, ${area}, ${name}, ${agent}, ${isOn}, ${every}, ${afterLow}, ${timeZone}, ${monthUsd}::numeric, ${proposeFrom}, ${by}, ${now}, ${nextAt})
+        insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, after_low, time_zone, month_usd, propose_from, limit_id, set_by, set_at, next_at)
+        values (${tx.orgId}, ${Bun.randomUUIDv7()}, ${projectId}, ${runtimeId}, ${area}, ${name}, ${agent}, ${isOn}, ${every}, ${afterLow}, ${timeZone}, ${monthUsd}::numeric, ${proposeFrom}, ${limitId}, ${by}, ${now}, ${nextAt})
         on conflict do nothing returning id`
     : await tx.named('studio.watches.update')<{ id: string }>`
-        update studio_agent_watches set package = ${name}, is_on = ${isOn}, every = ${every}, after_low = ${afterLow}, time_zone = ${timeZone}, month_usd = ${monthUsd}::numeric, propose_from = ${proposeFrom}, set_by = ${by}, set_at = ${now},
+        update studio_agent_watches set package = ${name}, is_on = ${isOn}, every = ${every}, after_low = ${afterLow}, time_zone = ${timeZone}, month_usd = ${monthUsd}::numeric, propose_from = ${proposeFrom}, limit_id = ${limitId}, set_by = ${by}, set_at = ${now},
           next_at = ${nextAt}, try_at = null, problem = null, version = version + 1
         where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and agent = ${agent} and version = ${version} returning id`
   return row?.id ?? null
@@ -118,9 +135,10 @@ export function dueWatches(tx: Tx, now: Date, limit: number): Promise<DueWatch[]
 
 /** Held until the end of the transaction. Null: another program is at it, or it is gone. */
 export async function holdWatch(tx: OrgTx, id: string, now: Date): Promise<(WatchRow & { isDue: boolean }) | null> {
-  const [held] = await tx.named('studio.watches.hold')<{ isDue: boolean }>`
-    select is_on and coalesce(try_at, '-infinity') <= ${now}::timestamptz and coalesce(next_at <= ${now}::timestamptz or ${lowIsDue(tx, now)}, false) as "isDue"
+  const [held] = await tx.named('studio.watches.hold')<{ isDue: boolean; limitId: string | null }>`
+    select limit_id as "limitId", is_on and coalesce(try_at, '-infinity') <= ${now}::timestamptz and coalesce(next_at <= ${now}::timestamptz or ${lowIsDue(tx, now)}, false) as "isDue"
     from studio_agent_watches w where org_id = ${tx.orgId} and id = ${id} for update of w skip locked`
+  if (held?.limitId) await holdLimit(tx, held.limitId)
   const row = held && (await readWatch(tx, id, now))
   return row ? { ...row, isDue: held.isDue } : null
 }

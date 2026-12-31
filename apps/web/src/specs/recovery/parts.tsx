@@ -1,5 +1,5 @@
 /** RPO-7.3: small pieces of the page of a long recovery run: its state and that of an area, a boxed sentence, and one request at a time. */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryAreaState, RecoveryRun, RecoveryRunState } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
@@ -34,6 +34,18 @@ export function Tick({ checked, busy, onChange, children, ...data }: { checked: 
 export const Boxed = ({ children, ...data }: { children: ReactNode; [data: `data-${string}`]: string | number | undefined }) => (
   <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm wrap-anywhere" {...data}>{children}</p>
 )
+
+/** The rest of a list, folded: its line says how much there is, and once it is open that it can show fewer again. */
+export function TheRest({ words, children }: { words: string; children: ReactNode }) {
+  const { t } = useTranslation()
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <details className="min-w-0 text-label-sm" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer py-1.5 font-medium">{isOpen ? t('specs.recovery.fewer') : words}</summary>
+      {children}
+    </details>
+  )
+}
 
 /** A folder or file of an area. */
 export function PlaceName({ path }: { path: string }) {

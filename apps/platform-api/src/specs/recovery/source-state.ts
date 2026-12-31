@@ -9,7 +9,7 @@ import { fileOutline, titlesOf } from '../../knowledge/outline/outline.ts'
 import { sectionId } from '../../knowledge/outline/sections.ts'
 import type { ListedFile, ListedPromise } from './source-lines.ts'
 import { readPromises, readsOfRun, type FileRead } from './source-store.ts'
-import { factsOf, filesOf, SHOWN, ticketsOf, type RunFile, type RunTicket, type SourceReader } from './sources.ts'
+import { factsOf, filesOf, readableOf, SHOWN, ticketsOf, type RunFile, type RunTicket, type SourceReader } from './sources.ts'
 
 /** Chapters of one file that a list names. */
 const CHAPTERS_NAMED = 15
@@ -87,12 +87,15 @@ export async function leftToRead(tx: OrgTx, who: SourceReader, runId: string): P
   const facts = await factsOf(tx, files)
   const { tickets } = who.tickets ? await ticketsOf(tx, who.projectId, [], TICKETS_LOOKED_AT) : { tickets: [] }
   const unread = unreadTickets(tickets, reads.tickets)
+  // somebody else may go on with a run: what an area found for the one before them in a file that is closed to them is not told
+  const promises = await readPromises(tx, runId, { open: true })
+  const open = await readableOf(tx, who, promises.flatMap((p) => p.fileId ?? []))
   return {
     files: files.map((f) => ({ ...f, ...facts.get(f.id)!, found: [] })),
     moreFiles: more,
     tickets: unread.slice(0, SHOWN.tickets),
     moreTickets: Math.max(0, unread.length - SHOWN.tickets),
-    promises: (await readPromises(tx, runId, { open: true })).map((p) => ({ id: p.id, says: p.says, label: p.ticketKey ?? [p.label, ...p.headingPath].join(' › ') })),
+    promises: promises.filter((p) => p.fileId === null || open.has(p.fileId)).map((p) => ({ id: p.id, says: p.says, label: p.ticketKey ?? [p.label, ...p.headingPath].join(' › ') })),
   }
 }
 

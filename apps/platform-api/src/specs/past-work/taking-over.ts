@@ -130,7 +130,7 @@ async function phasesFor(tx: OrgTx, past: PastWorkRow, actor: SpecsChangeActor, 
     select id, name, from_past as "fromPast", start_date::text as "startDate" from spec_project_phases where org_id = ${tx.orgId} and project_id = ${past.projectId} order by position, created_at, id`
   const again = spans.filter((s) => s.madePhaseId !== null)
   const { order, made } = arranged(there, spans.filter((s) => s.madePhaseId === null))
-  if (order.length > VIEW_LIMITS.phasesPerProject) throw limitReached('phases_per_project', VIEW_LIMITS.phasesPerProject)
+  if (there.filter((p) => p.fromPast).length + made.length > VIEW_LIMITS.phasesPerProject) throw limitReached('phases_per_project', VIEW_LIMITS.phasesPerProject)
   if (made.length > 0) {
     await tx.named('specs.past_work.phases_make')`
       insert into spec_project_phases (id, org_id, project_id, name, position, start_date, target_date, from_past, created_by, created_at, updated_at)
@@ -194,7 +194,7 @@ export async function takeOver(tx: OrgTx, c: WorkItemsContext, actor: SpecsChang
   const dayOf = daysIn(tz)
   const items = await tx.named('specs.past_work.items_to_take')<ItemToTake>`
     select v.id, v.title, v.phase_id as "phaseId", v.feature_id as "featureId", v.from_at as "from", v.to_at as "to" from ${SEEN_ITEMS(tx, past.id, visible)} v
-    where not v.taken_out and v.work_item_id is null order by v.from_at, v.id`
+    where not v.taken_out and v.work_item_id is null order by v.to_at, v.id`
   await lockPhases(tx, past.projectId)
   const { of: phaseOf, made } = await phasesFor(tx, past, actor, items, dayOf, at)
   const moved = await intoPhases(tx, past, at)
@@ -205,7 +205,8 @@ export async function takeOver(tx: OrgTx, c: WorkItemsContext, actor: SpecsChang
 
   const [taken] = await tx.named('specs.past_work.numbers_take')<{ next: number }>`
     update spec_projects set next_item_number = next_item_number + ${items.length} where org_id = ${tx.orgId} and id = ${past.projectId} returning next_item_number as next`
-  const [there] = await tx.named('specs.past_work.items_there')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${past.projectId}`
+  // the past has room of its own: it takes none away from the work of today, and today's none from it
+  const [there] = await tx.named('specs.past_work.items_there')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${past.projectId} and from_past`
   const max = c.workItemLimits?.itemsPerProject ?? DEFAULT_WORK_ITEM_LIMITS.itemsPerProject
   if (there!.n + items.length > max) {
     c.onLimit?.('work_items_per_project')

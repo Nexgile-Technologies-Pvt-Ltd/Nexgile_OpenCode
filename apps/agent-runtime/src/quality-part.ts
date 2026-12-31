@@ -3,6 +3,7 @@
  * judged, a few at once, and others for the runs that people have judged at once (EVA-4). No run waits for it. docs/agents/quality.md is the page.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
+import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ContentChecks, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
@@ -42,17 +43,18 @@ export interface QualityBase {
   stops: Pick<Stops, 'covering'>
   content: ContentChecks
   models: Pick<ModelClient, 'call' | 'highestCost'>
+  code: CodeDesk
   files: PicturesOfCases & { office: OpensOldFiles | null }
   programId: string
   clock: Clock
   log: Log
 }
 
-export function createQuality({ settings, areaSettings, store, record, releases, stops, content, models, files, programId, clock, log }: QualityBase, { everyMs, leaseMs, roundEveryMs = 5_000, roundLeaseMs }: QualityTimes = { everyMs: 30_000 }): { quality: QualityDesk; rounds: RoundDesk; part: Part } {
+export function createQuality({ settings, areaSettings, store, record, releases, stops, content, models, code, files, programId, clock, log }: QualityBase, { everyMs, leaseMs, roundEveryMs = 5_000, roundLeaseMs }: QualityTimes = { everyMs: 30_000 }): { quality: QualityDesk; rounds: RoundDesk; part: Part } {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'quality')
   const keys = settings.encryptionKeys
   const base = {
-    store, keys, record, releases, stops, content, models, clock, program: programId,
+    store, keys, record, releases, stops, content, models, code, clock, program: programId,
     files: new StoredCaseFiles({ store, keys, pictures: files, reader: createDocumentReader({ office: files.office }) }),
     chats: new StoredChatTurns({ store, keys, clock }),
     modelOf: (area: string, role: string) => areaSettings.of(area, 'models')[role]?.model ?? null,

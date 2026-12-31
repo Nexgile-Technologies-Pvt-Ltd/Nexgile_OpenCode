@@ -23,7 +23,6 @@ import { nameOfSite, siteAt } from './sites.ts'
 const NAMED = 'id,displayName,description,webUrl,createdBy,list'
 const LONGEST = 255
 /** SharePoint takes more, and nobody chooses among them: https://support.microsoft.com/en-us/office/sharepoint-limits */
-const MOST_COLUMNS = 100
 /** Longest name that SharePoint keeps for its own use. */
 const INNER = 32
 
@@ -149,7 +148,7 @@ const addColumn: AppFunction = async (parts) => {
   const column = await columnFor(parts, there.site, input as unknown as Asked, new Set([...OF_EVERY_LIST, ...now.map((one) => one.name.toLowerCase())]))
   if (isText(known?.field)) column.name = known.field
   else await writeDown({ field: column.name! })
-  const { value } = await sent(parts, 'POST', `${LISTS}/columns`, { values: { site: there.site, list: there.list }, body: column, how: { mayRepeat: true } })
+  const { value } = await sent(parts, 'POST', `${LISTS}/columns`, { values: { site: there.site, list: there.list }, body: column })
   return shownColumn(value as unknown as Column)
 }
 
@@ -206,8 +205,7 @@ const changeColumn: AppFunction = async (parts) => {
 }
 const putColumnBack: AppFunction = async (parts) => {
   const { before, ...rest } = parts.input
-  if (typeof before !== 'object' || before === null || Array.isArray(before)) throw new BadInput('"before" is what "change-list-column" has given.')
-  return changeColumn({ ...parts, input: { ...rest, ...before } })
+  return changeColumn({ ...parts, input: { ...rest, ...(before as JsonObject) } })
 }
 
 /** Only when nothing stands in it: the bin of SharePoint holds no columns, so what stood there would be lost for good. */
@@ -241,7 +239,6 @@ const makeList: AppFunction = async (parts) => {
   const site = await siteAt(parts, input.site)
   const name = titleIn(input.name)
   const asked = (Array.isArray(input.columns) ? input.columns : []) as unknown as Asked[]
-  if (asked.length > MOST_COLUMNS) throw new BadInput(`A list takes at most ${MOST_COLUMNS} columns here.`)
   notTwice(asked.map((one) => titleIn(one.name)))
   const title = asked.find((one) => titleIn(one.name).toLowerCase() === 'title')
   if (title) throw new BadInput('Every list has a column "Title" already. Leave it out.')
@@ -252,11 +249,12 @@ const makeList: AppFunction = async (parts) => {
   if (there !== undefined && (known === null || !(await isOurs(parts, there.createdBy)))) throw new BadInput(`${nameOfSite(site)} has a list "${name}" already.`)
   if (there !== undefined) {
     const has = new Set((await columnsOf(parts, { site: site.id, list: there.id })).map((one) => one.name.toLowerCase()))
-    for (const column of columns.filter((one) => !has.has(String(one.name).toLowerCase()))) await sent(parts, 'POST', `${LISTS}/columns`, { values: { site: site.id, list: there.id }, body: column, how: { mayRepeat: true } })
+    for (const column of columns.filter((one) => !has.has(String(one.name).toLowerCase()))) await sent(parts, 'POST', `${LISTS}/columns`, { values: { site: site.id, list: there.id }, body: column })
     return shownList(parts, site.id, nameOfSite(site), there)
   }
   if (known === null) await writeDown({ begun: true })
-  const { status, value } = await sent(parts, 'POST', '/sites/{site}/lists', { values: { site: site.id }, body: { displayName: name, ...(isText(input.about) && { description: input.about }), columns, list: { template: 'genericList' } }, how: { mayRepeat: true, takes: [409] } })
+  // once in one try: when it was made and Graph answers with a failure of its own, the second one would hear that the name is taken. The next try finds the list
+  const { status, value } = await sent(parts, 'POST', '/sites/{site}/lists', { values: { site: site.id }, body: { displayName: name, ...(isText(input.about) && { description: input.about }), columns, list: { template: 'genericList' } }, how: { takes: [409] } })
   if (status === 409) throw new BadInput(`${nameOfSite(site)} has a list "${name}" already, or one with this address.`)
   return shownList(parts, site.id, nameOfSite(site), value as unknown as List)
 }
@@ -300,8 +298,7 @@ async function noFilesIn(parts: Asks, place: string, list: string): Promise<void
 }
 const putListBack: AppFunction = async (parts) => {
   const { before, list } = parts.input
-  if (typeof before !== 'object' || before === null || Array.isArray(before)) throw new BadInput('"before" is what "change-list" has given.')
-  return changeList({ ...parts, input: { list: list!, ...before } })
+  return changeList({ ...parts, input: { list: list!, ...(before as JsonObject) } })
 }
 
 /** Into the bin of the site, with everything in it. `bring-back-file` takes it out again. */

@@ -10,6 +10,7 @@ import { dirname } from 'node:path'
 import { accountLoginProblem } from './install-page.ts'
 import { LargeFiles } from './large-files.ts'
 import { PersonTokens, type UserToken } from './person-tokens.ts'
+import { SecurityAlerts } from './alerts.ts'
 import { Rulesets } from './rulesets.ts'
 import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
@@ -53,13 +54,17 @@ export interface Pull {
   comments: PullComment[]
   reviews: PullReview[]
   reviewComments: ReviewComment[]
+  /** PRQ-4: who was asked to look at it and has not answered yet; a team is `team/<slug>`. */
+  asked?: string[]
+  /** PRQ-5: how many approvals the rules of its base branch ask for before a merge. */
+  needs?: number
 }
 
 /** DBR-3.2: an issue; its number is one of the repository's pull requests' too. */
 export interface Issue { repo: string; number: number; id: number; title: string; body: string; author: string; labels?: string[]; createdAt: string }
 
 export interface PullComment { id: number; author: string; body: string; createdAt: string }
-export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string; commitId?: string }
+export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED'; body: string; submittedAt: string; commitId?: string; dismissal?: { by: string; message: string } }
 export interface ReviewComment {
   id: number
   author: string
@@ -126,6 +131,8 @@ export class FakeState {
   readonly people: PersonTokens
   /** PRQ-6: the rules of branches and tags (rulesets.ts). */
   readonly rulesets = new Rulesets()
+  /** SCN-3: what GitHub itself found, and the results of pipelines. */
+  readonly alerts = new SecurityAlerts(() => this.now())
   /** PRQ-6: the objects of Git LFS (large-files.ts). */
   readonly largeFiles = new LargeFiles()
   readonly pulls: Pull[] = []
@@ -141,6 +148,8 @@ export class FakeState {
   readonly collaboratorRoles = new Map<string, Map<string, string>>()
   /** SCP-9: accounts whose members may not create repositories, in lower case (`POST /_dev/accounts/:login/repository-creation`). */
   readonly creationRefused = new Set<string>()
+  /** PRQ-9: repositories, in lower case, whose branch protection names who may dismiss a review, and the App is not among them (`POST /_dev/repos/:owner/:repo/dismissals`). */
+  readonly dismissalsRefused = new Set<string>()
   private nextId = 1
   private readonly nextNumber = new Map<string, number>()
 

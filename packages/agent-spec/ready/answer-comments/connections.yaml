@@ -1,0 +1,26 @@
+# Names only. With which account each system is called stands in the settings of the Runtime. What one of them does not answer is missing on the page, and the rest is there.
+connections:
+  x:
+    kind: app
+    app: x
+    title: X
+    description: Who names us there, and our answers.
+    access: itself
+  youtube:
+    kind: app
+    app: youtube
+    title: YouTube
+    description: The comments under our videos, and our answers.
+    access: itself
+  instagram:
+    kind: app
+    app: instagram
+    title: Instagram
+    description: The comments under our pictures, our answers, and how many messages wait.
+    access: itself
+  instantly:
+    kind: app
+    app: instantly
+    title: Instantly
+    description: How the campaigns go. It only reads there.
+    access: itself

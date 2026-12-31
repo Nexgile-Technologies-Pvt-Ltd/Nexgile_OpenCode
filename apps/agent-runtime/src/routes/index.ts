@@ -8,6 +8,7 @@ import { alertRoutes } from './alerts.ts'
 import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
+import { changesOverviewRoutes } from './changes-overview.ts'
 import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
 import { calculationRoutes } from './calculations.ts'
@@ -17,7 +18,10 @@ import { channelRoutes } from './channels.ts'
 import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionCheckRoutes } from './connection-checks.ts'
+import { connectionProofRoutes } from './connection-proofs.ts'
+import { connectionTableRoutes } from './connection-tables.ts'
 import { connectionTryRoutes } from './connection-tries.ts'
+import { connectionChoiceRoutes } from './connection-choices.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -25,7 +29,9 @@ import { conversationRoutes } from './conversations.ts'
 import { sheetRoutes } from './sheets.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
+import { readyCodeRoutes } from './ready-code.ts'
 import { filePageRoutes } from './file-pages.ts'
+import { pageReadingRoutes } from './page-reading.ts'
 import { fileVersionRoutes } from './file-versions.ts'
 import { areaFileRoutes } from './area-files.ts'
 import { fileLinkRoutes } from './file-links.ts'
@@ -41,18 +47,25 @@ import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { knowledgeGraphRoutes } from './knowledge-graph.ts'
 import { knowledgeIndexRoutes } from './knowledge-index.ts'
 import { knowledgeFactRoutes } from './knowledge-facts.ts'
+import { wholeFactRoutes } from './knowledge-facts-whole.ts'
 import { knowledgeGroupRoutes } from './knowledge-groups.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
+import { knowledgeScanRoutes } from './knowledge-scans.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { libraryRoutes } from './libraries.ts'
 import { memoryRoutes } from './memory.ts'
 import { memoryEntryRoutes } from './memory-entries.ts'
+import { memoryActivityRoutes } from './memory-activity.ts'
+import { memoryHealthRoutes } from './memory-health.ts'
+import { memoryOldKindsRoutes } from './memory-old-kinds.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
+import { modelMakerRoutes } from './model-makers.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
+import { noticeRoutes } from './notices.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { mailDesignRoutes } from './mail-designs.ts'
 import { outsideRoutes } from './outside.ts'
@@ -69,6 +82,8 @@ import { secretRoutes } from './secrets.ts'
 import { repeatRunRoutes } from './repeat-runs.ts'
 import { triesRoutes } from './tries.ts'
 import { runQuestionRoutes } from './run-questions.ts'
+import { ruleFindRoutes } from './rule-finds.ts'
+import { ruleMeasureRoutes } from './rule-measures.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
@@ -76,6 +91,7 @@ import { runWorkbenchRoutes } from './run-workbenches.ts'
 import { runPlanRoutes } from './run-plans.ts'
 import { runRoutes } from './runs.ts'
 import { eventAddressRoutes } from './event-addresses.ts'
+import { scheduleCallRoutes } from './schedule-calls.ts'
 import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
@@ -84,6 +100,7 @@ import { helpDoorRoutes } from './help-doors.ts'
 import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
+import { personRequestRoutes } from './person-requests.ts'
 import { studioRoutes } from './studio.ts'
 import { studioPageRoutes } from './studio-page.ts'
 import { telemetryRoutes } from './telemetry.ts'
@@ -91,6 +108,7 @@ import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
 import { timeRoutes } from './times.ts'
 import { toursRoutes } from './tours.ts'
+import { grpcRoutes } from './grpc.ts'
 import { guardRoutes } from './guard.ts'
 import { usageRoutes } from './usage.ts'
 import { usePlannedRoutes } from './use-planned.ts'
@@ -104,9 +122,12 @@ export const ROUTES: readonly Route[] = [
   ...signInRoutes,
   ...meRoutes,
   ...connectionRoutes,
+  ...connectionChoiceRoutes,
   ...secretRoutes,
   ...connectionTryRoutes,
   ...connectionCheckRoutes,
+  ...connectionProofRoutes,
+  ...connectionTableRoutes,
   ...mcpServerRoutes,
   ...otherAgentRoutes,
   ...askedRoutes,
@@ -131,7 +152,7 @@ export const ROUTES: readonly Route[] = [
   ...caseTestRoutes,
   ...caseSetRoutes,
   ...releaseRoutes,
-  ...runTroubleRoutes,
+  ...ruleFindRoutes, ...ruleMeasureRoutes, ...runTroubleRoutes,
   ...runComputerRoutes,
   ...runWorkbenchRoutes,
   ...runPlanRoutes,
@@ -143,18 +164,25 @@ export const ROUTES: readonly Route[] = [
   ...recoveryRoutes,
   ...organizationRulesRoutes,
   ...evidenceRoutes,
+  ...personRequestRoutes,
   ...studioPageRoutes,
   ...studioRoutes,
   ...sourceRoutes,
   ...pageRoutes,
   ...knowledgeBaseRoutes,
+  ...knowledgeScanRoutes,
   ...knowledgeIndexRoutes,
   ...knowledgeGraphRoutes,
   ...knowledgeGroupRoutes,
   ...knowledgeQuestionRoutes,
   ...knowledgeFactRoutes,
+  ...wholeFactRoutes,
   ...knowledgeSourceRoutes,
+  ...noticeRoutes,
   ...memoryRoutes,
+  ...memoryActivityRoutes,
+  ...memoryHealthRoutes,
+  ...memoryOldKindsRoutes,
   ...memoryEntryRoutes,
   ...memoryProposalRoutes,
   ...memoryServiceRoutes,
@@ -162,18 +190,21 @@ export const ROUTES: readonly Route[] = [
   ...boxRoutes,
   ...calculationRoutes,
   ...areaSettingRoutes,
+  ...changesOverviewRoutes,
   ...newPartRoutes,
   ...modelRoutes,
   ...modelConnectionRoutes,
+  ...modelMakerRoutes,
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
-  ...scheduleRoutes,
+  ...scheduleRoutes, ...scheduleCallRoutes,
   ...areaFileRoutes,
   ...eventAddressRoutes,
   ...fileRoutes,
   ...fileLinkRoutes,
   ...filePageRoutes,
+  ...pageReadingRoutes,
   ...fileVersionRoutes,
   ...conversationRoutes,
   ...sheetRoutes,
@@ -192,7 +223,9 @@ export const ROUTES: readonly Route[] = [
   ...mailDesignRoutes,
   ...programRoutes,
   ...libraryRoutes,
+  ...grpcRoutes(() => ROUTES),
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,
+  ...readyCodeRoutes,
 ]

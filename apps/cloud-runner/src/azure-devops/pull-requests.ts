@@ -3,26 +3,39 @@
  * (`host-pull-requests.ts`), through the runner's client (`client.ts`):
  *
  * - read with their statuses, their branch policies and their comments, and shown as `map.ts` says;
+ * - PRQ-8: the jobs of the builds that the policies and statuses name, or without one of the builds of the newest commit. That
+ *   needs "Build (Read)", and the failed tests "Test Management (Read)": without them the card names the build alone;
  * - merged in the first way that the target branch's policy "Limit merge types" allows; policies are never bypassed.
  */
 import { azureWebUrl } from '@nexgile/shared/threads/azure-devops'
+import type { LogReader } from '@nexgile/shared/threads/check-logs'
+import type { FailedTest, HostJob, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import { jobsOfChecks, runOfAddress } from '@nexgile/shared/threads/host-jobs'
+import { checkFailed, type PrCheck } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadMergeMethod } from '@nexgile/shared/threads/types'
-import { Kept, type PullRequestHost } from '../host-pull-requests.ts'
-import { HostRequestError } from '../host-rest.ts'
+import { FAILED_FRESH_MS, Kept, type PullRequestHost } from '../host-pull-requests.ts'
+import { HostRequestError, type HostStreamed } from '../host-rest.ts'
 import { AzureApiError, type AzureDevOpsClient, type AzurePolicy, type AzurePr, type AzureRepoRef, type AzureRepository } from './client.ts'
-import { inlineCommentsOf, methodOf, prViewOf, strategiesOf, strategyOf, watchedOf, type AzurePrFacts } from './map.ts'
+import { checksOf, inlineCommentsOf, methodOf, prViewOf, strategiesOf, strategyOf, watchedOf, type AzurePrFacts } from './map.ts'
 
 export const REPOSITORY_FRESH_MS = 10 * 60_000
 
 /** What the card says when the connection may not open or complete pull requests (`TF401027`). */
 export const AZURE_CONTRIBUTE_MISSING = 'The connection may not open or merge pull requests (it needs the permission "Contribute to pull requests").'
 
+/** The rights that reading a build needs, as Azure DevOps names them for a token. */
+export const AZURE_BUILD_RIGHT = 'the permission "View builds" (a personal token: the scope "Build (Read)")'
+
+const buildsOf = (checks: readonly PrCheck[]): number[] => [...new Set(checks.flatMap(c => runOfAddress(c.detailsUrl ?? c.targetUrl) ?? []))].map(Number)
+
 export class AzurePullRequests implements PullRequestHost<AzureRepoRef, AzurePrFacts> {
   readonly name = 'azure_devops'
   private readonly repositories: Kept<AzureRepository>
   private readonly viewers: Kept<{ id: string; login: string }>
+  private readonly failedJobs: Kept<RequestJobs>
 
   constructor(readonly client: AzureDevOpsClient, now: () => number = Date.now) {
+    this.failedJobs = new Kept(FAILED_FRESH_MS, now)
     this.repositories = new Kept(REPOSITORY_FRESH_MS, now)
     this.viewers = new Kept(REPOSITORY_FRESH_MS, now)
   }
@@ -41,7 +54,50 @@ export class AzurePullRequests implements PullRequestHost<AzureRepoRef, AzurePrF
 
   private async facts(r: AzureRepoRef, pr: AzurePr): Promise<AzurePrFacts> {
     const [repository, viewer, statuses, policies, comments] = await Promise.all([this.repository(r), this.viewer(r).catch(() => null), this.client.statuses(r, pr.number), this.policies(r, pr.number), this.client.comments(r, pr.number)])
-    return { pr, url: `${azureWebUrl(r.webBase, r)}/pullrequest/${pr.number}`, statuses, policies, comments, visibility: repository.visibility, viewer }
+    const facts: AzurePrFacts = { pr, url: `${azureWebUrl(r.webBase, r)}/pullrequest/${pr.number}`, statuses, policies, comments, visibility: repository.visibility, viewer }
+    const failing = buildsOf(checksOf(facts).filter(checkFailed))
+    if (failing.length === 0) return facts
+    return { ...facts, failed: await this.failedJobs.get(`${r.webBase} ${failing.join()} ${pr.headSha}`, () => this.jobsOf(r, failing, checksOf(facts))) }
+  }
+
+  private async jobsOf(r: AzureRepoRef, builds: readonly number[], checks: readonly PrCheck[]): Promise<RequestJobs> {
+    // what no build of Azure Pipelines stands behind: the status of another program
+    const others = jobsOfChecks(checks.filter(c => runOfAddress(c.detailsUrl ?? c.targetUrl) === null))
+    try {
+      return { jobs: [...(await Promise.all(builds.map(b => this.client.jobs(r, b)))).flat(), ...others] }
+    } catch (error) {
+      const lacks = this.lacks(error)
+      if (!lacks) throw error
+      return { jobs: jobsOfChecks(checks), lacks }
+    }
+  }
+
+  async jobs(r: AzureRepoRef, facts: AzurePrFacts): Promise<RequestJobs> {
+    const checks = checksOf(facts)
+    let builds = buildsOf(checks)
+    if (builds.length === 0 && facts.pr.headSha) {
+      try {
+        builds = await this.client.buildsOfCommit(r, (await this.repository(r)).id, facts.pr.sourceBranch, facts.pr.headSha)
+      } catch (error) {
+        const lacks = this.lacks(error)
+        if (!lacks) throw error
+        return { jobs: jobsOfChecks(checks), lacks }
+      }
+    }
+    return this.jobsOf(r, builds, checks)
+  }
+
+  log(r: AzureRepoRef, job: HostJob, open: () => LogReader): Promise<HostStreamed<LogReader>> {
+    return this.client.log(r, Number(job.at?.run), Number(job.at?.step), open)
+  }
+
+  async failedTests(r: AzureRepoRef, job: HostJob): Promise<FailedTest[]> {
+    return job.at ? this.client.failedTests(r, Number(job.at.run), job.name) : []
+  }
+
+  /** Azure DevOps answers 401 or its sign-in page for a token without the permission, and 403 for an account without it. */
+  lacks(error: unknown): string | null {
+    return error instanceof AzureApiError && (error.code === 'sign_in' || error.status === 403) ? AZURE_BUILD_RIGHT : null
   }
 
   /** Azure DevOps' words come without their number. */

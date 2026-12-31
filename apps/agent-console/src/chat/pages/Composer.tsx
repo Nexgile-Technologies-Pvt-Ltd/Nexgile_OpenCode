@@ -38,8 +38,12 @@ export interface ComposerProps<Taken> {
   draft: string
   /** A text that the person has chosen for the field. */
   wanted?: { text: string } | null
+  /** A file that the person has chosen beside the field, for the next message. */
+  given?: { file: File } | null
   /** The person has come here to write. */
   isFirst?: boolean
+  /** False: something else on the page is missing before a message can go, and the page says what. */
+  isReady?(): boolean
   /** Null: it was taken, and only the conversation says so. */
   onTaken(taken: Taken | null): void
   /** Looks what holds now. */
@@ -60,7 +64,7 @@ export function moveDraft(from: string, to: string): void {
 }
 export const hasDraft = (place: string): boolean => (drafts.get(place) ?? '').trim() !== ''
 
-export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, isFirst = false, onTaken, onFailed, children }: ComposerProps<Taken>) {
+export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, given = null, isFirst = false, isReady, onTaken, onFailed, children }: ComposerProps<Taken>) {
   const { t } = useTexts()
   const { voice } = useConsole()
   const id = useId()
@@ -119,6 +123,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     if (isComing) return voice.say(t('chat.files.wait'))
     const ready = own.flatMap((file) => (file.state === 'ready' && file.id !== null ? [{ key: file.key, id: file.id }] : []))
     if (words === '' && ready.length === 0) return field.current?.focus()
+    if (isReady && !isReady()) return
     const files = ready.map((file) => file.id)
     if (sent.current?.text !== words || sent.current.files.join() !== files.join()) sent.current = { text: words, files, key: crypto.randomUUID(), behind: newest?.number ?? 0 }
     isBusy.current = true
@@ -151,6 +156,13 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     setNote(hasFolder ? t('sending.note.folder') : fitting.length < chosen.length ? t('sending.note.tooMany', { count: MOST_FILES }) : null)
     setKeys([...keys, ...fitting.map((file) => desk.files.add(file, limits))])
   }
+  const hasTaken = useRef<{ file: File } | null>(null)
+  useEffect(() => {
+    if (!given || !desk || hasTaken.current === given) return
+    hasTaken.current = given
+    take([given.file])
+    field.current?.focus()
+  }, [given, desk])
   const remove = (key: string): void => {
     desk?.files.remove(key)
     setKeys(keys.filter((one) => one !== key))

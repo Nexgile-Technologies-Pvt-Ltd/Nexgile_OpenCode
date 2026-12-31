@@ -1,6 +1,6 @@
 /** One agent step of a workflow (RTM-4): a model with exactly its tools, its limits and an answer in the right shape. */
 
-export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions, type BudgetLimits, memoryProblem, personalReadsOf, toolNames } from './from-package.ts'
+export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions, type BudgetLimits, memoryProblem, personalReadsOf, rulesOfPage, toolNames } from './from-package.ts'
 export type { AnswerReader, LiveEvent } from './live-answer.ts'
 export { type Budgets, type BudgetState, type CallUse, fits, type SharedBudget, type Taken, together } from './budget.ts'
 export { type CaseFiles, type FileOfCase, type InputFile, MOST_FILES, type PicturesOfFile } from './input-files.ts'
@@ -9,7 +9,7 @@ export type { StepHelper } from './helper-step.ts'
 export type { AsksOther, OtherAnswer, OtherAsked, OtherHelper } from './other-helper.ts'
 export { besideOf, textOfInput, type TextToFit, type TopicsByMeaning } from './fitting-step.ts'
 export { asMoney, moneyToBillionths, outOfTime, type LimitCode, type StepLimits, type StepUse } from './limits.ts'
-export type { RulesInUse, RuleStanding, RunTime, StepRule } from './own-tools.ts'
+export type { RulesInUse, RuleStanding, RunTime, StepRule, VariantStanding } from './own-tools.ts'
 export type { StepSkill } from './skills.ts'
 export { type KnowledgeEntry, type SourceText, type WithheldEntry, type WrittenName } from './prompt.ts'
 export { TO_REPAIR, type ToRepair } from './model-step.ts'

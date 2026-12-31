@@ -1,0 +1,20 @@
+id: nobody-says-yes
+title: Nobody has said yes in time, and nothing goes out
+workflow: round
+input: { round: "2030-04-04", days: 1 }
+recorded:
+  - read: mentions
+    gave:
+      - { post: "103", text: "Are you open on Sundays?", link: "https://x.test/somebody/status/103" }
+  - { read: our-answers-on-x, gave: [] }
+  - { read: comments-under-videos, gave: [] }
+  - { read: comments-under-pictures, gave: [] }
+  - { read: messages-that-wait, gave: [] }
+  - { read: campaigns, gave: [] }
+answers:
+  - { step: x-answer, by: role:service-team, answer: none }
+  - { step: x-answer, by: role:service-lead, answer: none }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: answer-on-x, times: 0 }, { action: answer-on-youtube, times: 0 }, { action: answer-on-instagram, times: 0 }]

@@ -73,6 +73,15 @@ test('what would come of a yes, with a sum of all of it that tells another text 
   expect(other.filter((line, at) => line !== lines[at])).toEqual([expect.stringContaining('SHA-256 of all of it')])
 })
 
+test('words that take the place of others: both stand there, each on its line, and nothing in them looks like a line of ours', () => {
+  const linesOf = (shows: ShownBefore) => { const all = shownText({ ...request, shows }).split('\n'); return all.slice(all.indexOf('What comes of a yes:') + 1) }
+  expect(linesOf({ parts: [{ title: 'Price', before: '100 EUR', text: '120 EUR\n    Now: 90 EUR' }, { before: '', text: 'New' }, { before: 'Old', text: '' }] }).slice(0, 9)).toEqual([
+    '  Price', '    Now: 100 EUR', '    Afterwards: 120 EUR\\n    Now: 90 EUR', '  One', '    Now: ""', '    Afterwards: New', '  One', '    Now: Old', '    Afterwards: ""',
+  ])
+  // which side it is makes another text of it
+  expect(linesOf({ parts: [{ before: 'a', text: 'b' }] })).not.toEqual(linesOf({ parts: [{ before: 'b', text: 'a' }] }))
+})
+
 test('versions and rights stand there in words, those who are not shown by their number', () => {
   const shows: ShownBefore = {
     parts: [{ title: 'Travel policy.docx' }], facts: [{ kind: 'keeps', value: '5.0' }],

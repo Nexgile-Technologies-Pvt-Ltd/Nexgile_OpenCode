@@ -11,7 +11,7 @@ import { createHash, generateKeyPairSync, randomBytes, randomUUID, type KeyObjec
 import { BadCommand, formOf, onlyFields, PEOPLE, personOf, type Answer, type AppCall, type Around, type Command, type Input, type Person, type Refusal } from '../core.ts'
 import { agreedAs, backTo, clientOf, escapeHtml, Grants, html, isLoopback, jwkOf, jwtOf, keys, readJwt, signedBy, type Grant } from '../oauth.ts'
 import { accountIn, accountOf, DEV_GOOGLE, inCompany, SERVICE, type Account } from './accounts.ts'
-import { scopeNamed } from './scopes.ts'
+import { ALL_SCOPES, scopeNamed } from './scopes.ts'
 
 export const ACCOUNTS_HOST = 'accounts.google.com'
 export const TOKEN_HOST = 'oauth2.googleapis.com'
@@ -43,6 +43,8 @@ export interface Identity {
   end(token: string | null): void
   /** Whether the person is still in the company. */
   isThere(account: Account): boolean
+  /** The access of a person, for a test that runs for them, as if they had agreed to everything that the administrator allows. */
+  account(person: Person): Record<string, unknown>
   refuse(error: string, text: string, status?: number): Answer
   readonly commands: Record<string, Command>
   state(): unknown
@@ -296,6 +298,7 @@ export function createIdentity(around: Around, whenGone: (account: Account) => v
     look,
     end: text => grants.end(text),
     isThere: account => !gone.has(account.mail),
+    account: person => given(grants.grant({ clientId: DEV_GOOGLE.client.clientId, person, scopes: ALL_SCOPES.filter(name => !forbidden.has(name)), audience: person.email, proof: 'secret' }), true).body as Record<string, unknown>,
     async handle(call) {
       try {
         if (call.host === ACCOUNTS_HOST) {

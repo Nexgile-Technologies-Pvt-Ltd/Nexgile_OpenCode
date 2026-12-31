@@ -13,6 +13,7 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { chooseForMember } from '../support/member-row.ts'
 import { closeMessages } from '../support/notices.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -226,9 +227,9 @@ test('who may only edit sees how many locked cases pass, and nothing of them rea
     const { request } = await signedInRequestContext(email)
     const params = { orgId: org.id, projectId: project.id }
     await expect(platformClient(request).call('studio.tests.files', { params, query: { part: 'locked' } })).rejects.toMatchObject({ status: 403 })
-    await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { locked: 'true' } })).resolves.toEqual({ cases: [], more: false, found: null })
+    await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { locked: 'true' } })).resolves.toEqual({ cases: [], choices: null, more: false, found: null })
     // A search says the same as for an amount that is nowhere (#1663)
-    for (const search of ['4711.17', '4711.18']) await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { search } })).resolves.toEqual({ cases: [], more: false, found: { ready: 0, open: 0, leftOut: 0, locked: null } })
+    for (const search of ['4711.17', '4711.18']) await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { search } })).resolves.toEqual({ cases: [], choices: null, more: false, found: { ready: 0, open: 0, leftOut: 0, locked: null } })
     await request.dispose()
   }
 })
@@ -283,7 +284,8 @@ test('whoever answers for a set leaves: it is in the list of what they looked af
   await expect(line).toContainText('Adam Admin answers its questions.')
 
   await page.goto(`/o/${org.slug}/settings/members`)
-  await page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`).getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Adam Admin' }) }).click()
+  const adam = page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`)
+  await chooseForMember(adam, 'remove', adam.getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Adam Admin' }) }))
   const remove = page.locator('[data-settings-dialog="remove-member"]')
   const sets = remove.locator('[data-handover-group="studio_test_set"]')
   await expect(sets).toContainText('1 set of settled cases in Studio')
@@ -291,7 +293,7 @@ test('whoever answers for a set leaves: it is in the list of what they looked af
   await expect(sets.locator('[data-handover-thing]')).toHaveText([/Refund a customer Refunds of 2027/])
   await shot(page, 'what-they-looked-after')
   await remove.locator('[data-pass-on-submit]').click()
-  await expect(page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`)).toHaveCount(0)
+  await expect(adam).toHaveCount(0)
 
   // It was left as it is. The form proposes whoever opens it, and not the one who has gone
   await page.goto(testsPath(org, project))

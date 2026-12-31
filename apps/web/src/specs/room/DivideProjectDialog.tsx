@@ -3,20 +3,26 @@
  * project of their own. It is made as **Copy project** makes one (`specs.projects.copy` with `features`), so the old project has
  * everything still; then the parts can be deleted here, many at once, by those who may delete features. Whoever closes the dialog in
  * between has both, and loses nothing; whoever opens the new project first finds the question again when they come back (`kept-division.ts`).
+ *
+ * #2408: when the copy stopped in the middle, nothing can be deleted here. Its home copies the rest; this dialog looks how far it is, and
+ * offers to delete here once the parts are there.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ROOM_LIMITS, type SpecProjectDetail } from '@nexgile/platform-client'
+import { ROOM_LIMITS, type ProjectCopy, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { nameProps } from '../../shell/display'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { CopyProjectFields, CopyResult } from '../components/CopyProjectDialog'
 import { ListSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectCopy } from '../components/use-project-copy'
+import { COPY_LOOKS_MS } from '../home/UnfinishedCopy'
+import { browser, keepAsking } from '../hooks/use-comes-back'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectPath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -51,7 +57,7 @@ export function DivideProjectDialog(props: DivideProjectDialogProps) {
     if (made.ids.length > 0) keepDivision(project.id, made)
     setDivision(made)
   }
-  return division ? <Divided {...props} division={division} onClose={close} /> : <DivideForm {...props} onDivided={divided} />
+  return division ? <Divided {...props} division={division} onCopy={copy => divided({ ...division, copy })} onClose={close} /> : <DivideForm {...props} onDivided={divided} />
 }
 
 function DivideForm({ org, project, client, of, onClose, onDivided }: DivideProjectDialogProps & { onDivided(division: Division): void }) {
@@ -165,16 +171,28 @@ export function BranchChoice({ branches, chosen, error, busy, onChoose }: { bran
 }
 
 /** The new project is there; what went into it can be deleted here now. */
-function Divided({ org, project, client, division, onClose, onChanged }: DivideProjectDialogProps & { division: Division }) {
+function Divided({ org, project, client, division, onCopy, onClose, onChanged }: DivideProjectDialogProps & { division: Division; onCopy(copy: ProjectCopy): void }) {
   const { t } = useTranslation()
   const { key, copy, ids, withDesigns } = division
   const outcome = copyOutcome(copy)
   const isWhole = copy.done.includes('features') && (!withDesigns || copy.done.includes('design'))
+  const look = useRef(async () => {})
+  look.current = async () => {
+    const now = await client.call('specs.projects.copyRecord', { params: { orgId: org.orgId, projectId: copy.projectId } })
+    if (now.updatedAt !== copy.updatedAt || now.status !== copy.status) onCopy(now)
+  }
+  useEffect(() => {
+    if (isWhole) return
+    void look.current().catch(() => {})
+    return keepAsking(() => look.current(), browser(), COPY_LOOKS_MS)
+  }, [isWhole])
   const mayDelete = projectAllows(project, 'spec.delete') && isWhole && ids.length > 0
   const [deleted, setDeleted] = useState(0)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const isGone = deleted >= ids.length
+  // the one design of a feature goes with it, also when the person did not have it copied
+  const loseDesigns = useSetFlag('specs.full_depth', org.orgId) && !withDesigns
   const main = useRef<HTMLButtonElement>(null)
   useEffect(() => main.current?.focus(), [isGone])
   const remove = async () => {
@@ -213,11 +231,12 @@ function Divided({ org, project, client, division, onClose, onChanged }: DivideP
         </>
       }
     >
-      {outcome.status === 'failed' || outcome.skipped > 0 ? <CopyResult copy={copy} projectKey={key} /> : null}
+      {outcome.status !== 'done' || outcome.skipped + outcome.stayed > 0 ? <CopyResult copy={copy} projectKey={key} /> : null}
       {isWhole && !isGone && (
         <div className="flex flex-col gap-2 text-label-sm" data-divided="ready">
           <p>{t('specs.room.divided.ready', { count: copiedOf(copy, 'features'), number: formatNumber(copiedOf(copy, 'features')), key })}</p>
           <p className="text-foreground/80">{t(mayDelete ? 'specs.room.divided.deleteText' : 'specs.room.divided.mayNot')}</p>
+          {mayDelete && loseDesigns && <p data-divided-designs="">{t('specs.room.divided.designsGo', { key })}</p>}
         </div>
       )}
       {(busy || (deleted > 0 && !isGone)) && <p role="status" className="text-label-sm" data-divided-deleted={deleted}>{t('specs.room.divided.deleted', { done: formatNumber(deleted), all: formatNumber(ids.length) })}</p>}

@@ -54,6 +54,7 @@ export async function* chatImpl(
   this._isProcessing = true;
   this.agentRunActive = false;
   this.abortReason = undefined;
+  this.onPromptHeard = options?.onPromptHeard;
   this.turnAbort = new AbortController();
   this.eventQueue.reset();
   this.adapter.startTurn();
@@ -85,6 +86,8 @@ export async function* chatImpl(
   // session level restored when the turn ends (Pi applies thinking per subprocess session).
   let turnThinkingOverride: ThinkingLevel | undefined;
   try {
+    // Beside the start of the subprocess: the prompt says how the folder's repository stands
+    const git = compactMatch ? undefined : this.promptBuilder.askGit();
     // Ensure subprocess is spawned and ready
     try {
       await this.ensureSubprocess();
@@ -202,11 +205,10 @@ export async function* chatImpl(
     // re-stamp doesn't invalidate the prompt cache. buildVolatileContextParts
     // consumes the one-shot mode-change signal, so it is called exactly once.
     const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, this._sessionId);
-    const stableParts = this.promptBuilder.buildStableContextParts();
-    const volatileParts = this.promptBuilder.buildVolatileContextParts(
-      { plansFolderPath },
-      sourceContext
-    );
+    const { stableParts, volatileParts } = this.promptBuilder.withGit(await git, () => ({
+      stableParts: this.promptBuilder.buildStableContextParts(),
+      volatileParts: this.promptBuilder.buildVolatileContextParts({ plansFolderPath }, sourceContext),
+    }));
 
     // Process attachments
     const attachmentParts: string[] = [];
@@ -345,6 +347,7 @@ export async function* chatImpl(
   } finally {
     this._isProcessing = false;
     this.agentRunActive = false;
+    this.onPromptHeard = undefined;
     if (turnThinkingOverride) {
       try {
         this.send({ type: 'set_thinking_level', level: this._thinkingLevel });

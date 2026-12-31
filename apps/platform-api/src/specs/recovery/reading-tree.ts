@@ -148,6 +148,19 @@ export interface WrittenTree extends PlacedTree, Pick<TreeAnswer, 'questions' | 
   read: RecoveryTreeRead[]
 }
 
+/**
+ * WLK-2: the files of Knowledge that are about another product, as the agent of the tree saw it. A file of which one thing stands beside code in a feature,
+ * or on a page of the project, is about this one, whatever it says of the rest.
+ */
+export function filesOfOthers(tree: TreeAnswer, product: Pick<ReadProduct, 'found'>): Map<string, { name: string; why: string }> {
+  const filesOf = new Map(product.found.map((f) => [f.id, f.sources.flatMap((s) => (s.kind === 'knowledge' ? [s.id] : []))]))
+  const isCode = new Set(product.found.flatMap((f) => (f.code ? [f.id] : [])))
+  const own = new Set(tree.features.flatMap((f) => (f.page !== null || f.from.some((id) => isCode.has(id)) ? f.from.flatMap((id) => filesOf.get(id) ?? []) : [])))
+  const out = new Map<string, { name: string; why: string }>()
+  for (const o of tree.otherProduct ?? []) for (const id of o.from) for (const file of filesOf.get(id) ?? []) if (!own.has(file) && !out.has(file)) out.set(file, { name: o.name, why: o.why })
+  return out
+}
+
 /** The tree as it is written. `before`: what the plan wrote down of the reading; `pages`: the pages that the project has now. */
 export function writtenTree(tree: TreeAnswer, product: ReadProduct, before: { read: readonly RecoveryTreeRead[]; leftOut: readonly PlacedLeftOut[] }, pages: readonly KnownPage[]): WrittenTree & { pageOf: Map<string, string> } {
   // a page that is gone meanwhile is a feature like any other, and one that is new is in the tree as well
@@ -164,7 +177,10 @@ export function writtenTree(tree: TreeAnswer, product: ReadProduct, before: { re
   const known = new Set([...product.found, ...things].map((x) => x.id))
   const isThere = (id: string | null) => id === null || known.has(id)
   const placed = placeFiles({ ...finished, features: features.map((f) => (f.differs.every((d) => isThere(d.a) && isThere(d.b)) ? f : { ...f, differs: f.differs.filter((d) => isThere(d.a) && isThere(d.b)) })) }, [...product.found, ...things], product.repositories, leftOut)
+  const others = filesOfOthers(tree, product)
   const read = before.read.map((r): RecoveryTreeRead => {
+    const other = r.kind === 'knowledge' && r.id !== null ? others.get(r.id) : undefined
+    if (other) return { ...r, otherProduct: { ...other, isUsed: false } }
     const why = r.kind === 'repository' && r.id !== null ? product.gone.get(r.id) : undefined
     return why === undefined ? r : { ...r, files: 0, read: 0, why: why === 'no_access' ? 'no_access' : 'failed' }
   })

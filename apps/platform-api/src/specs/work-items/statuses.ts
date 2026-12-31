@@ -30,6 +30,7 @@ import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { findLiveProject } from '../authz.ts'
 import { uuidArray } from './rules.ts'
 import type { WorkItemActor, WorkItemsContext } from './service.ts'
+import { ofToday } from '../past-work/today.ts'
 
 export interface StatusRow {
   id: string
@@ -83,7 +84,7 @@ export async function listStatuses(tx: OrgTx, projectId: string, rows?: readonly
   const custom = rows ?? (await customStatuses(tx, projectId))
   if (custom.length === 0) {
     const counts = await tx.named('specs.work_item_statuses.count_builtin')<{ status: WorkItemStatus; n: number }>`
-      select status, count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} group by status`
+      select status, count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')} group by status`
     const by = new Map(counts.map((r) => [r.status, r.n]))
     return {
       projectId,
@@ -93,7 +94,7 @@ export async function listStatuses(tx: OrgTx, projectId: string, rows?: readonly
     }
   }
   const counts = await tx.named('specs.work_item_statuses.count')<{ statusId: string | null; n: number }>`
-    select status_id as "statusId", count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} group by status_id`
+    select status_id as "statusId", count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')} group by status_id`
   const by = new Map(counts.map((r) => [r.statusId, r.n]))
   return {
     projectId,
@@ -155,7 +156,7 @@ export async function replaceStatuses(tx: OrgTx, c: WorkItemsContext, actor: Wor
 
   const at = new Date(c.now())
   const moved = removed.length === 0 ? 0 : ((await tx.named('specs.work_item_statuses.moved')<{ n: number }>`
-    select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and status_id = any(${uuidArray(removed.map((s) => s.id))}::uuid[])`)[0]?.n ?? 0)
+    select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and status_id = any(${uuidArray(removed.map((s) => s.id))}::uuid[]) and ${ofToday(tx, 'work_items')}`)[0]?.n ?? 0)
   // names and the default are unique: clear them first (the deleted ones too), then write the new ones
   if (current.length > 0) {
     await tx.named('specs.work_item_statuses.clear')`
@@ -208,7 +209,7 @@ export async function resetStatuses(tx: OrgTx, c: WorkItemsContext, actor: WorkI
   const current = await customStatuses(tx, projectId)
   if (current.length === 0) return listStatuses(tx, projectId, current)
   const [{ n }] = (await tx.named('specs.work_item_statuses.reset_items')<{ n: number }>`
-    select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and status_id is not null`) as [{ n: number }]
+    select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and status_id is not null and ${ofToday(tx, 'work_items')}`) as [{ n: number }]
   await tx.named('specs.work_item_statuses.reset')`delete from spec_work_item_statuses where org_id = ${tx.orgId} and project_id = ${projectId}`
   await recordSpecsEvent(tx, c, {
     projectId,

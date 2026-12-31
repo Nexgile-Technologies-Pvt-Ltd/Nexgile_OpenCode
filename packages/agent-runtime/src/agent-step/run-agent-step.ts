@@ -61,7 +61,7 @@ import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, typ
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
-import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
+import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
 import type { AskModel } from '../claims/index.ts'
 import type { TalkSheets } from '../sheets/types.ts'
@@ -139,6 +139,8 @@ interface Offered {
   opensFiles?: true
   /** Its calls work in the folder of the programs, or write versions of a file, so they run one after the other. */
   inOrder?: true
+  /** It says by itself what of its input does not fit, and people can look at what came. */
+  looksItself?: true
   /** It puts something beside the chat, or gives what stands there. */
   beside?: 'shows' | 'reads'
   /** It is a tool of its memory. */
@@ -358,7 +360,7 @@ class AgentStep {
       this.offer(offered)
     }
     if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
-    const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0) ? this.offerWriting(agent.writes) : undefined
+    const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0 || (agent.writes.data ?? []).length > 0) ? this.offerWriting(agent.writes) : undefined
     const beside = agent.sheets && chat?.sheets ? this.offerSheets(chat.sheets, agent.sheets) : undefined
     const skillTool = this.freeName(SKILL_TOOLS.read, '-text')
     const programs = programInput(agent.skills)
@@ -1195,7 +1197,7 @@ class AgentStep {
     }
   }
 
-  private offerWriting({ kinds, templates }: StepWrites): WritingTools {
+  private offerWriting({ kinds, templates, data = [] }: StepWrites): WritingTools {
     const writes = kinds.length === 0 ? null : this.freeName('write-file', '-of-case')
     if (writes !== null) this.offer(this.writingTool(writes, writeTool(kinds), 'write-file', WRITES_FILE, (input) => ownFile(kinds, input)))
     const fills = templates.map((template) => {
@@ -1203,7 +1205,13 @@ class AgentStep {
       this.offer(this.writingTool(name, fillTool(template), template.id, template.id, (input) => filledFile(template, input)))
       return { name, template: template.id }
     })
-    return { writes, fills }
+    const gives = data.map((one) => {
+      const name = this.freeName(`write-${one.id}`, '-as-file')
+      const called = `${one.id}.${one.as}`
+      this.offer({ ...this.writingTool(name, dataTool(one), called, called, (input) => dataFile(one, input)), looksItself: true })
+      return { name, data: one.id }
+    })
+    return { writes, fills, gives }
   }
 
   private writingTool(name: string, tool: Pick<Offered, 'description' | 'input'>, id: string, title: string, wantedOf: (input: JsonObject) => Wanted): Omit<Offered, 'check'> {
@@ -1271,7 +1279,7 @@ class AgentStep {
     const { key: step, scope, packageName, agent } = this.request
     const use = does === 'recall' ? recall : remember
     return {
-      ref: null, name, ...memoryTools(of)[does], remembers: does,
+      ref: null, name, ...memoryTools(of, memory.kindsFor({ scope, package: packageName, agent: agent.id }))[does], remembers: does,
       call: (key, input, observationIds) => this.told(key, { kind: 'memory', id: does }, name, () => use({ ctx, memory, record, scope, actor: this.actor, step, key, package: packageName, agent: agent.id, of, input, observationIds })),
     }
   }
@@ -1331,7 +1339,7 @@ class AgentStep {
     if (this.isOver()) return { block: true, reason: 'The step is over.' }
     const known = this.tools.get(call.name)
     if (!known) return { block: true, reason: this.missingTool(call.name) }
-    const errors = schemaErrors(known.check, call.arguments)
+    const errors = known.looksItself ? (isGroup(call.arguments) ? [] : ['It has to be an object with fields.']) : schemaErrors(known.check, call.arguments)
     if (known.helper && errors.length === 0) {
       const fit = fitData(known.helper.takes, call.arguments as JsonObject)
       if (!fit.ok) errors.push(...fit.problems.map(({ path, message }) => `${path.join('.')}: ${message}`))
@@ -1883,6 +1891,7 @@ function chatAnswer({ sources: written }: ChatAnswer, text: string, { output, sh
 const WRITES_FILE = 'Write a file'
 const MAKES_PICTURE = 'Have a picture made'
 const NOTHING_TO_WRITE: WritingTools = { writes: null, fills: [] }
+const isGroup = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 /** `claim` for `claim.docx`. */
 const stemOf = ({ id }: StepTemplate): string => id.slice(0, id.lastIndexOf('.'))
 const NO_BOX = 'No program was run: there is no sealed box on this server. Go on without it. Say which numbers you could not calculate, and do not guess them.'

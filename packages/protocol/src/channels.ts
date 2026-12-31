@@ -745,6 +745,9 @@ export const RPC_CHANNELS = {
     /** Agent reactions (config.json `agentReactions`): the agent reacts to the person's messages with an emoji */
     GET_AGENT_REACTIONS: 'input:getAgentReactions',
     SET_AGENT_REACTIONS: 'input:setAgentReactions',
+    /** Hints for a first message that leaves out something important (EVR-6, config.json `promptHints`) */
+    GET_PROMPT_HINTS: 'input:getPromptHints',
+    SET_PROMPT_HINTS: 'input:setPromptHints',
     /** Voice input: the connections that can transcribe, and one recording to text. */
     GET_VOICE_ENGINES: 'input:getVoiceEngines',
     TRANSCRIBE_VOICE: 'input:transcribeVoice',
@@ -897,6 +900,8 @@ export const RPC_CHANNELS = {
     SUGGEST: 'chatContext:suggest',
     /** Which files the agent ignore files exclude (`#current`, `#code`, Cmd/Ctrl+L editor content) */
     CHECK_FILES: 'chatContext:checkFiles',
+    /** The names of a project's files, functions and packages, for dictation (EVR-3) */
+    NAMES: 'chatContext:names',
   },
   /**
    * The hosted code index of a cloud workspace (SAG-07: protocol/code-index.ts), answered only by a cloud runner and
@@ -930,6 +935,16 @@ export const RPC_CHANNELS = {
     UNUSED: 'codeGraph:unused',
     // (workspaceId, CodeJobsRequest) → CodeJobsAnswer
     JOBS: 'codeGraph:jobs',
+  },
+  /**
+   * SCN-2: what a repository holds before an agent searches it for weaknesses (@nexgile/shared/security-scan/survey), answered only by a cloud runner and
+   * called only by platform-api's specs-agent service.
+   */
+  security: {
+    // (workspaceId, SurveyRequest) → SurveyAnswer
+    SURVEY_REPOSITORY: 'security:surveyRepository',
+    // (workspaceId, ReadCodeRequest) → ReadCodeAnswer
+    READ_CODE: 'security:readCode',
   },
   /**
    * The repositories a project's agent opens on demand (RPO-5.1: protocol/code-reading.ts), answered only by a cloud
@@ -983,22 +998,66 @@ export const RPC_CHANNELS = {
     MERGED: 'codeHistory:merged',
   },
   /**
-   * The workspace's machine stands still while its volume is copied for a thread (MCH-1: protocol/machine.ts), answered only
-   * by a cloud runner and called only by platform-api's thread-machines service.
+   * The workspace's machine stands still while its volume is copied for a thread, and says how much of it is in use
+   * (MCH-1: protocol/machine.ts). Answered only by a cloud runner and called only by platform-api's thread-machines service.
    */
   machine: {
     // (MachineHoldRequest) → MachineHoldAnswer
     HOLD: 'machine:hold',
     // ({ id }) → MachineReleaseAnswer
     RELEASE: 'machine:release',
+    // (MachineLoadRequest) → MachineLoad
+    LOAD: 'machine:load',
+    // MCH-2: (MachineThreadCall) → the answer of the thread's machine to its workspace
+    THREAD: 'machine:thread',
+    // MCH-2: (MachineHomeCall) → the answer of the workspace to the machine of one of its threads
+    HOME: 'machine:home',
   },
   /**
-   * SHW-1: which app of the workspace answers on a port, and whose it is, before platform-api makes a preview address for
-   * it; answered only by a cloud runner and called only by platform-api's previews service.
+   * The apps behind preview addresses (SHW-1, SHW-2); answered only by a cloud runner and called only by platform-api's
+   * previews service. The arguments and answers are in platform-client/internal preview-calls.ts.
    */
   previews: {
-    // (PreviewDescribeArgs) → PreviewDescribeResult (platform-client/internal preview-calls.ts)
+    // (PreviewDescribeArgs) → PreviewDescribeResult: which app answers on a port, and whose it is
     DESCRIBE: 'previews:describe',
+    // () → PreviewAppsResult: every app that answers now
+    APPS: 'previews:apps',
+    // (PreviewStartArgs) → PreviewStartResult: starts an app again as it was started before, or says how far it is
+    START: 'previews:start',
+    // (PreviewCommentArgs) → PreviewCommentResult: what a visitor wrote, for the app's chat
+    COMMENT: 'previews:comment',
+    // (PreviewLinkArgs) → PreviewLinkResult: the address in the text of the thread's pull request
+    LINK: 'previews:link',
+  },
+  /**
+   * The editor in the browser (SHW-6), one for each person; answered only by a cloud runner and called only by platform-api's web-editor service.
+   * The arguments and answers are in platform-client/internal web-editor-calls.ts.
+   */
+  webEditor: {
+    // (WebEditorOpenArgs) → WebEditorOpenResult: starts a person's editor, or opens a file in the one that runs
+    OPEN: 'webEditor:open',
+    // (WebEditorPersonArgs) → WebEditorStatus: how a person's editor is
+    STATE: 'webEditor:state',
+    // (WebEditorPersonArgs) → WebEditorStatus: ends it
+    CLOSE: 'webEditor:close',
+  },
+  /**
+   * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
+   * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
+   */
+  chatMoves: {
+    // (ChatMovesPrepareArgs) → ChatMovesPrepareResult: which commits of the chat's folders the workspace has
+    PREPARE: 'chatMoves:prepare',
+    // (ChatMovesTakeArgs) → ChatMovesTakeResult: makes the chat, once for each move
+    TAKE: 'chatMoves:take',
+    // (ChatMovesDropArgs) → ChatMovesDropResult: takes away what a move that did not end has made
+    DROP: 'chatMoves:drop',
+    // (ChatMovesLookArgs) → ChatMovesLookResult: what a chat of the workspace is, for a computer that wants it
+    LOOK: 'chatMoves:look',
+    // (ChatMovesGiveArgs) → ChatMovesGiveResult: makes the file of a chat and stores it; answers at once how far that is
+    GIVE: 'chatMoves:give',
+    // (ChatMovesGoneArgs) → ChatMovesGoneResult: the chat is on the person's computer, and the one here says so
+    GONE: 'chatMoves:gone',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
@@ -1123,6 +1182,16 @@ export const RPC_CHANNELS = {
     INPUT: 'screen:input',
     STATE_CHANGED: 'screen:state-changed',
     FRAME: 'screen:frame',
+  },
+  /** Docker and the system packages of a cloud workspace (MCH-5): the runner serves these; the desktop has none */
+  containers: {
+    STATE: 'containers:state',
+    SET_ON: 'containers:set-on',
+    RESET: 'containers:reset',
+    ADD_PACKAGES: 'containers:add-packages',
+    REMOVE_PACKAGES: 'containers:remove-packages',
+    RESET_PACKAGES: 'containers:reset-packages',
+    STATE_CHANGED: 'containers:state-changed',
   },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
@@ -1253,6 +1322,14 @@ export const RPC_CHANNELS = {
     /** AUT-1: what came in from outside starts runs of tasks (workspaceId, TaskStart[]) → { results: TaskStartResult[] }; the platform alone calls it. */
     START_TASKS: 'automations:startTasks',
     CHANGED: 'automations:changed',
+    /** AUT-5: what a task may use at most, and what it used (workspaceId, taskId) → TaskLimitsView | null */
+    GET_LIMITS: 'automations:getLimits',
+    /** AUT-5: (workspaceId, taskId, TaskLimits, the ones the person saw) → TaskLimitsView */
+    SET_LIMITS: 'automations:setLimits',
+    /** AUT-5: "Raise for today" (workspaceId, taskId, RaisedLimits | null) → TaskLimitsView; null ends it */
+    RAISE_LIMITS: 'automations:raiseLimits',
+    /** AUT-5: what a task used, or whether it is full, changed (workspaceId, taskId) */
+    LIMITS_CHANGED: 'automations:limitsChanged',
   },
   hooks: {
     LIST: 'hooks:list',
@@ -1372,6 +1449,9 @@ export const RPC_CHANNELS = {
     GET_THREAD_STEP: 'threads:getThreadStep',
     SEND_TO_THREAD: 'threads:sendToThread',
     SET_THREAD_PROFILE: 'threads:setThreadProfile',
+    /** MCH-2: where a thread that did not start will work, and what became of a note that one on a machine of its own wrote for the memory. */
+    SET_THREAD_MACHINE: 'threads:setThreadMachine',
+    ANSWER_MEMORY_NOTE: 'threads:answerMemoryNote',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',
@@ -1379,6 +1459,10 @@ export const RPC_CHANNELS = {
     PR_ACTION: 'threads:prAction',
     /** THR-16: a PR card's switch: Tell the thread about failing checks and review comments, or Merge when ready. */
     SET_PR_SWITCH: 'threads:setPrSwitch',
+    /** PRQ-8: the lines around the failure of a job that a PR card names. */
+    GET_PR_JOB_LOG: 'threads:getPrJobLog',
+    /** PRQ-11: what a pull request says, and whether it follows the team's template. */
+    GET_PR_TEXT: 'threads:getPrText',
     /** THR-20: Copy wake link of a project's scheduled task. */
     GET_WAKE_LINK: 'threads:getWakeLink',
     /** THR-10: the person's Approve or Deny for a thread at its budget. */
@@ -1428,6 +1512,10 @@ export const RPC_CHANNELS = {
     /** DOR-1: a thread that somebody starts from outside the app, and a later message for it (platform-api's cowork-doors service). */
     START_OUTSIDE_THREAD: 'threads:startOutsideThread',
     SEND_TO_OUTSIDE_THREAD: 'threads:sendToOutsideThread',
+    /** DOR-2: its chat in pages, or the files that it changed. */
+    READ_OUTSIDE_THREAD: 'threads:readOutsideThread',
+    /** DOR-4: the answer to what it asks to approve, from a chat program (platform-api's cowork-chat service). */
+    ANSWER_OUTSIDE_ASK: 'threads:answerOutsideAsk',
   },
   pages: {
     GET: 'pages:get',
@@ -1610,6 +1698,48 @@ export const RPC_CHANNELS = {
     GET_GATEWAY_TOKEN: 'cloudAccount:getGatewayToken',
   },
   /**
+   * A chat of this computer goes on in a cloud workspace (CLI-5: shared `chat-moves/to-cloud.ts`). Local only: the folder,
+   * its Git and the cloud account are on this computer.
+   */
+  chatToCloud: {
+    /** () → MoveOverview: whether it is offered, and the moves that are under way */
+    GET_OVERVIEW: 'chatToCloud:getOverview',
+    /** (workspaceId, sessionId) → MoveLook | { problem }: what goes along, without sending anything */
+    LOOK: 'chatToCloud:look',
+    /** (workspaceId, sessionId) → MoveTargets: the workspaces it can go to */
+    GET_TARGETS: 'chatToCloud:getTargets',
+    /** (MoveRequest) → MoveUnderWay */
+    SEND: 'chatToCloud:send',
+    /** (id) → MoveUnderWay | null: tries again where it stopped */
+    GO_ON: 'chatToCloud:goOn',
+    /** (id) → MoveUnderWay | null: null when nothing of it is left; otherwise the chat is there already */
+    STOP: 'chatToCloud:stop',
+    /** Push: the overview */
+    CHANGED: 'chatToCloud:changed',
+  },
+  /**
+   * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
+   * workspace: the folders, their Git and the cloud account are on this computer.
+   */
+  chatToComputer: {
+    /** () → ToComputerOverview: the organisations that offer it, and the chats that are on their way */
+    GET_OVERVIEW: 'chatToComputer:getOverview',
+    /** (CloudChat) → ToComputerAnswer: what would come and where it can go on, without bringing anything */
+    LOOK: 'chatToComputer:look',
+    /** (CloudChat, folder) → FolderAnswer: what another folder of this computer is to it */
+    FOLDER: 'chatToComputer:folder',
+    /** (BringRequest) → ComingChat */
+    BRING: 'chatToComputer:bring',
+    /** (id) → ComingChat | null: tries again where it stopped */
+    GO_ON: 'chatToComputer:goOn',
+    /** (id) → ComingChat | null: the agent does not end its step first, it stops now */
+    STOP_STEP: 'chatToComputer:stopStep',
+    /** (id) → ComingChat | null: null when nothing of it is left; otherwise the chat is here already */
+    STOP: 'chatToComputer:stop',
+    /** Push: the overview */
+    CHANGED: 'chatToComputer:changed',
+  },
+  /**
    * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's
    * `nexgile-specs` source, and runs of them on this computer. Local only: the web app has its own work item pages.
    */
@@ -1697,6 +1827,9 @@ const MODEL_ANSWER_TIMEOUT_MS = 130_000
 /** How long a request may wait for a worktree of a large repository. */
 const WORKTREE_TIMEOUT_MS = 390_000
 
+/** What a workspace and the machine of a thread ask each other (MCH-2): longer than the longest wait that the platform lets them name. */
+const THREAD_LINE_TIMEOUT_MS = 6 * 60_000
+
 /**
  * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS) and
  * the server's handler timeout: network git commands and commit hooks run up to their own
@@ -1704,6 +1837,9 @@ const WORKTREE_TIMEOUT_MS = 390_000
  * the person ({@link USER_DIALOG_TIMEOUT_MS}).
  */
 export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
+  // MCH-2: whoever asks says how long they wait for the answer
+  [RPC_CHANNELS.machine.THREAD]: THREAD_LINE_TIMEOUT_MS,
+  [RPC_CHANNELS.machine.HOME]: THREAD_LINE_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.OPEN_FOLDER]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.SAVE_TEXT_FILE]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.SAVE_PDF_FILE]: USER_DIALOG_TIMEOUT_MS,

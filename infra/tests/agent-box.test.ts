@@ -19,7 +19,14 @@ import { createServer, type Server } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { readPackage } from '../../packages/agent-spec/src/files/index.ts'
-import type { JsonObject } from '../../packages/agent-runtime/src/contracts/index.ts'
+import { beginWith, type CodeJudge, judgeOf, seenByProgram } from '../../packages/agent-spec/src/judges/index.ts'
+import type { JudgeCode, ScriptLanguage } from '../../packages/agent-spec/src/schema/index.ts'
+import { KeptRecord, PlayedStops } from '../../packages/agent-runtime/src/agent-step/__tests__/support.ts'
+import { CodeDesk, judgeInBox, type JudgedByProgram } from '../../packages/agent-runtime/src/code/index.ts'
+import { madeInvoices, PLANTED } from '../../packages/agent-runtime/src/code/testing/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../packages/agent-runtime/src/content-checks/index.ts'
+import type { AskedBoxes, Json, JsonObject } from '../../packages/agent-runtime/src/contracts/index.ts'
+import type { Store } from '../../packages/agent-runtime/src/store/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../packages/agent-runtime/src/testing/index.ts'
 import { type BoxFile, BoxKeeper, type BoxMaker, DockerBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
 import type { OpenBox } from '../../packages/agent-runtime/src/box/maker.ts'
@@ -499,6 +506,78 @@ print(len(sums))`
         times.sort((a, b) => a - b)
         console.log(`${way}, ${language}: half of them in ${Math.round(times[9]!)} ms, 19 of 20 in ${Math.round(times[18]!)} ms`)
         expect(times[18]!).toBeLessThan(1_000)
+      }
+    }, 90_000)
+  })
+}
+
+/** EVA-5 (#2190): the judges of a package that are programs, in the boxes of a customer. */
+for (const way of ['container', 'gvisor'] as const) {
+  describe.skipIf(!ENABLED || (way === 'gvisor' && !hasGvisor))(`judges that are programs, ${way}`, () => {
+    let keeper: BoxKeeper
+    let desk: CodeDesk
+    const isReady = async (): Promise<void> => {
+      const end = performance.now() + 60_000
+      while (keeper.state.way === null && performance.now() < end) await Bun.sleep(50)
+      expect(keeper.state.why).toBeNull()
+    }
+    beforeAll(async () => {
+      const limits = { seconds: 60, memory: 512 * 1024 ** 2, processes: 64, disk: 100 * 1024 ** 2, output: 1024 ** 2, files: 20 }
+      keeper = new BoxKeeper({ maker: dockerBoxes(way), clock: { now: () => new Date() }, limits, most: 4, warm: 2, waitMs: 60_000, log: { info: () => {}, warn: () => {} }, againMs: 500 })
+      keeper.start()
+      await isReady()
+      desk = new CodeDesk({
+        store: { inArea: async () => ({ isOn: true }) } as unknown as Store, clock: { now: () => new Date() }, record: new KeptRecord(), stops: new PlayedStops(),
+        content: createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => DEFAULT_CONTENT_POLICY }), boxes: { run: (...args: Parameters<BoxKeeper['run']>) => keeper.run(...args), state: async () => keeper.state } as AskedBoxes, isHere: () => true,
+      })
+    }, 90_000)
+    afterAll(() => keeper?.stop(), 30_000)
+
+    const howOf = (language: ScriptLanguage, more: Partial<JudgeCode> = {}) => judgeOf({ id: 'sums', title: 'Sums are right', code: { language, script: 'sums', ...more }, sees: [] }) as CodeJudge
+    const judge = (program: string, output: Json, how = howOf('python')): Promise<JudgedByProgram> => judgeInBox(
+      desk, { how, program, seen: seenByProgram([], { output, known: null, input: {}, instructions: '', sources: [], work: {} }) },
+      { scope: { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'sha256-made-up' }, workflowId: 'bills', key: 'judge:sums' }, new AbortController().signal,
+    )
+    const saidOf = (one: JudgedByProgram) => (one.kind === 'mark' ? { mark: one.mark.result, reason: one.mark.reason } : one.message)
+    const PROGRAM = (...lines: string[]) => `def judge(seen):\n${lines.map((line) => `    ${line}\n`).join('')}`
+    const { programs, values } = beginWith('sums')
+    const made = madeInvoices()
+
+    test.each(['python', 'javascript'] as const)('sums: of a hundred invoices each of the twenty that are wrong, and none of the others, in %s', async (language) => {
+      const said = await Promise.all(made.map(({ invoice }) => judge(programs[language], invoice as unknown as Json, howOf(language, { values }))))
+      expect(said.filter(({ kind }) => kind === 'none')).toEqual([])
+      const found = said.map((one) => one.kind === 'mark' && one.mark.result === 0)
+      expect(found).toEqual(made.map(({ planted }) => planted !== null))
+      expect(found.filter(Boolean)).toHaveLength(PLANTED)
+    }, 100_000)
+
+    test('one that never ends, prints 100 MB, wants a network or takes all of the memory is not judged, says why, and holds up none of the others', async () => {
+      const bad = { limits: { seconds: 2 } }
+      const [good, endless, endlessToo, loud, line, network, memory] = await Promise.all([
+        Promise.all(Array.from({ length: 10 }, () => judge(PROGRAM('return {"mark": "right", "reason": "fine"}'), {}))),
+        judge(PROGRAM('while True: pass'), {}, howOf('python', bad)), judge('export function judge() { for (;;) {} }\n', {}, howOf('javascript', bad)),
+        judge(PROGRAM('for _ in range(100): print("x" * 1_000_000)', 'return {"mark": "right"}'), {}), judge(PROGRAM('print("x" * 100_000_000)', 'return {"mark": "right"}'), {}),
+        judge(PROGRAM('import urllib.request', 'urllib.request.urlopen("http://169.254.169.254/", timeout=2)', 'return {"mark": "right"}'), {}), judge(PROGRAM('return {"mark": len(bytearray(900_000_000))}'), {}),
+      ])
+      expect(good.map(saidOf)).toEqual(Array(10).fill({ mark: 1, reason: 'fine' }))
+      expect([endless, endlessToo, loud, line, network, memory].map(saidOf)).toEqual([
+        'The program was broken off: it took longer than 2 seconds.', 'The program was broken off: it took longer than 2 seconds.',
+        'The program was broken off: it printed more than 1024 KB.', expect.stringMatching(/^The program was broken off: it (?:printed more than 1024 KB|needed more than 256 MB of memory)\.$/),
+        'The program has a mistake in line 3: it wants a network, and the box has none.', 'The program was broken off: it needed more than 256 MB of memory.',
+      ])
+    }, 60_000)
+
+    test('with a ready box, 19 of 20 judgements take less than 300 ms', async () => {
+      for (const language of ['python', 'javascript'] as const) {
+        const times: number[] = []
+        for (const { invoice } of made.slice(0, 40)) {
+          const began = performance.now()
+          expect((await judge(programs[language], invoice as unknown as Json, howOf(language, { values }))).kind).toBe('mark')
+          times.push(performance.now() - began)
+        }
+        times.sort((a, b) => a - b)
+        console.log(`a judge, ${way}, ${language}: half of them in ${Math.round(times[19]!)} ms, 19 of 20 in ${Math.round(times[37]!)} ms`)
+        expect(times[37]!).toBeLessThan(300)
       }
     }, 90_000)
   })

@@ -7,11 +7,12 @@ import { listOf } from '../together.ts'
 
 type SignIn = keyof AppDescription['sign_in']
 const SIGN_IN: Record<SignIn, TextKey> = {
+  none: 'connections.facts.signIn.none',
   consent: 'connections.facts.signIn.person', key: 'connections.facts.signIn.key', channel: 'connections.facts.signIn.key', program: 'connections.facts.signIn.program', certificate: 'connections.facts.signIn.program',
   service_account: 'connections.facts.signIn.program',
 }
 /** Of what a person decides, the order in which it matters. */
-const FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts'] as const
+const FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team'] as const
 
 /** The keys of the texts, each once: how one signs in, and why something waits for a person. */
 export function factsOf({ sign_in: signIn, actions }: Pick<AppDescription, 'sign_in' | 'actions'>): { signIn: TextKey[]; first: Array<(typeof FIRST)[number]> } {

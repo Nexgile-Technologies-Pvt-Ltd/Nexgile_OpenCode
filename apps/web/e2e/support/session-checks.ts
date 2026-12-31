@@ -30,6 +30,12 @@ export function en(key: string, values: Record<string, string | number> = {}): s
  */
 export const CONNECTION_LOST = `(?:Connection lost|${en('workbench.fileError.connection').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`
 
+/**
+ * The shared app's log of its read of a new chat that a close cut off (App.tsx's session_created handler). Chromium's
+ * text goes on with the error's stack, one line per frame; Firefox's names only the error's class.
+ */
+export const CUT_OFF_CHAT_READ = new RegExp(`^Failed to handle session_created event: Error(: ${CONNECTION_LOST})?(\\n|$)`)
+
 export interface UnsafeApiCall {
   method: string
   url: string

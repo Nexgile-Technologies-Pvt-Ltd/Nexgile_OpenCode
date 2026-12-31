@@ -33,8 +33,8 @@ export function coworkRunnerHandlers(deps: AppDeps): { 'runner.specsAccess': Han
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const now = new Date(deps.now())
         const userId = body.userId.toLowerCase()
-        const specs = await specsOfWorkspace(deps, { orgId: p.orgId, workspaceId: p.workspaceId, userId }, now)
-        const given = specs.state === 'on' && body.call ? await issueCoworkToken(deps.db, { userId, orgId: p.orgId, workspaceId: p.workspaceId, now }) : null
+        const specs = await specsOfWorkspace(deps, { orgId: p.orgId, workspaceId: p.homeWorkspaceId, userId }, now)
+        const given = specs.state === 'on' && body.call ? await issueCoworkToken(deps.db, { userId, orgId: p.orgId, workspaceId: p.homeWorkspaceId, now }) : null
         ctx.log.info('Specs of a workspace asked for', {
           event: 'cowork.specs_access',
           org_id: p.orgId,

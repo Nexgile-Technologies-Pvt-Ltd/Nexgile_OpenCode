@@ -55,6 +55,15 @@ function itemView(o: Partial<FeedbackItemViewProps> & { item?: FeedbackItem } = 
   return render(<FeedbackItemView orgSlug="acme" projectKey="NEX" item={item(1)} themes={[theme(1)]} canTriage now={NOW} onStatus={noop} onTheme={noop} onDuplicate={noop} onRemoveLink={noop} {...o} />)
 }
 
+test('NXT-1: what the team answered stands with the message, as text only; without an answer nothing of it', () => {
+  expect(itemView()).not.toContain('data-feedback-reply')
+  const html = itemView({ canTriage: false, item: item(1, { replies: [{ id: item(1).id, text: 'You have 30 days.\n<b>Really</b>', byName: 'Eddie Editor', at: item(1).createdAt }, { id: item(2).id, text: 'And no longer.', byName: null, at: item(1).createdAt }] }) })
+  expect(html.match(/data-feedback-reply="/g)).toHaveLength(2)
+  expect(html).toContain('You have 30 days.\n&lt;b&gt;Really&lt;/b&gt;')
+  expect(html).toContain('Eddie Editor answered')
+  expect(html.indexOf('You have 30 days.')).toBeLessThan(html.indexOf('And no longer.'))
+})
+
 const suggest = (o: Partial<SuggestState> = {}): SuggestState => ({ job: job(1, { status: 'succeeded' }), proposals: [], busy: false, deciding: new Set(), problem: null, ...o })
 
 test('SHL-2: Received is a filter, and what the address asks for is chosen in it, to be taken away again', () => {

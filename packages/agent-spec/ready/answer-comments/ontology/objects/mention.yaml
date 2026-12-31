@@ -1,0 +1,12 @@
+id: mention
+title: Mention on X
+description: A post in which somebody names us.
+key: [post]
+fields:
+  post: { type: string, title: Its number }
+  link: { type: string, title: Its address }
+  text: { type: string, title: Text }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-in-public.md, place: Who gets an answer, quote: "Whoever asks, thanks or complains gets an answer from us." }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

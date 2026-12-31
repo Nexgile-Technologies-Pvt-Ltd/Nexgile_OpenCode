@@ -74,9 +74,9 @@ export function roleRequestHandlers(deps: AppDeps): {
       rateLimit: DECIDES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
-        const { userId } = await store.accept(tx, actor, role, params.requestId)
+        const { userId } = await store.accept(tx, actor, orgScope(ctx).standing, params.requestId)
         await notifyRoleGiven(deps.notifier, tx, { requestId: params.requestId, userId, role: 'editor', acceptedBy: actor.userId })
         return undefined
       },

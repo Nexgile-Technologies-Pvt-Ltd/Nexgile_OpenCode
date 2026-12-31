@@ -267,6 +267,7 @@ export interface HttpMetrics {
   flagEvaluations: Counter
   /** Failed reads of the stored flag rules; the last values stay in use (OPS-16). */
   flagRefreshFailures: Counter
+  unhandledRejections: Counter
   /** Reads that found a kill switch's rules changed, by flag; each instance counts its own (OPS-16's alert). */
   flagKillSwitchChanges: Counter
   /** Decryptions of organisation data (secrets, workspace keys, encryptForOrg values), by outcome (PLT-09). */
@@ -275,6 +276,8 @@ export interface HttpMetrics {
   keysRotationLastSuccess: Gauge
   /** GitHub webhook deliveries, by event and outcome: on receipt `accepted`, `duplicate`, `requeued`, `signature_invalid`, `bad_request`; when the job ends `done`, `ignored`, `failed`, `dead` (PLT-05). */
   githubWebhooks: Counter
+  /** Calls to sources with a person's own sign-in (CTL-7), by what came of them. */
+  personSourceCalls: Counter
   /** Calls to GitHub's API, by endpoint id and status (`error` for no answer) (PLT-05). */
   githubApiRequests: Counter
   /** `x-ratelimit-remaining` of GitHub's last answer, by installation (GitHub's id; `app` for App JWT calls) (PLT-05). */
@@ -306,6 +309,10 @@ export interface HttpMetrics {
   lineOldestWait: Gauge
   /** How long each request waited until it had its workspace, by kind of work. */
   lineWaited: Histogram
+  /** Copies of a workspace's disk for its threads (MCH-1), by outcome: `ready`, `retried` or `failed`. */
+  threadCopies: Counter
+  /** How long a workspace stood still for each of them. */
+  threadCopyHeld: Histogram
   /** Runner provider calls that threw, by method (PLT-07). */
   runnerProviderErrors: Counter
   /** `register` calls by outcome: `ok` or the refusal reason (PLT-15). */
@@ -363,6 +370,11 @@ export interface HttpMetrics {
   pullRequestReviews: Counter
   pullRequestReviewSeconds: Histogram
   pullRequestReviewFindings: Counter
+  /** PRQ-9: approvals by a rule. */
+  pullRequestApprovals: Counter
+  /** SCN-2: searches of whole repositories whose work ended or stands still, and what became of what the agents claimed. */
+  codeSearches: Counter
+  codeSearchClaims: Counter
   /** SAG-05: feedback items stored (by source), public form posts refused (by reason), and the public form's answer time. */
   feedbackItems: Counter
   feedbackFormRejected: Counter
@@ -393,6 +405,7 @@ export interface HttpMetrics {
   handoffBudgetRefusals: Counter
   coworkThreads: Counter
   coworkThreadStartSeconds: Histogram
+  coworkThreadCalls: Counter
   coworkThreadEvents: Counter
   /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
   specsCommentsCreated: Counter
@@ -507,6 +520,10 @@ export interface HttpMetrics {
   trackerChanges: Counter
   trackerSends: Counter
   trackerWebhooks: Counter
+  ticketAgentNews: Counter
+  ticketAgentComments: Counter
+  coworkChatEvents: Counter
+  coworkChatMessages: Counter
   knowledgeMails: Counter
   knowledgeThreads: Counter
   trackerWebhookChecks: Counter
@@ -563,8 +580,8 @@ export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2
 export const AUTOMATION_SCHEDULER_LAG_BUCKETS = [1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
 export const HANDOFF_START_BUCKETS = [0.5, 1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
-/** AUT-1: from a message to its run: at once in a workspace that is up, a minute or two to wake one, up to a day where it cannot run. */
-export const TASK_START_BUCKETS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 900, 3600, 21_600, 86_400] as const
+/** AUT-1: from a message to its run: at once in a workspace that is up, a minute or two to wake one. What waited longer than an hour, where no workspace can run, is above the last one. */
+export const TASK_START_BUCKETS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 900, 3600] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 /** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
 export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -617,9 +634,11 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     authzDecisions: registry.counter('authz_decisions_total', 'Decisions of authorize(), by action and whether it allowed it.', ['action', 'allowed']),
     flagEvaluations: registry.counter('flags_evaluations_total', 'Feature flag evaluations, by flag key and result (on or off).', ['key', 'result']),
     flagRefreshFailures: registry.counter('flags_refresh_failures_total', 'Reads of the stored feature flag rules that failed (the last values stay in use).'),
+    unhandledRejections: registry.counter('unhandled_rejections_total', 'Promises that failed while nobody waited for them (logged with their stack; the service keeps serving).'),
     flagKillSwitchChanges: registry.counter('flags_kill_switch_changes_total', 'Reads that found a kill switch changed, by flag (each instance counts its own).', ['flag']),
     secretsDecrypt: registry.counter('secrets_decrypt_total', 'Decryptions of organisation secrets and keys, by outcome (success or failure).', ['outcome']),
     keysRotationLastSuccess: registry.gauge('keys_rotation_last_success_timestamp', 'When the newest signing key was created (kind signing), in seconds since the epoch.', ['kind']),
+    personSourceCalls: registry.counter('person_source_calls_total', "Calls to sources with a person's own sign-in, by what came of them (CTL-7).", ['outcome']),
     githubWebhooks: registry.counter('github_webhooks_total', 'GitHub webhook deliveries, by event and outcome.', ['event', 'outcome']),
     githubApiRequests: registry.counter('github_api_requests_total', "Calls to GitHub's API, by endpoint id and status.", ['endpoint', 'status']),
     githubRateLimitRemaining: registry.gauge('github_rate_limit_remaining', "GitHub's x-ratelimit-remaining after the last call, by installation.", ['installation']),
@@ -637,6 +656,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     lineWaiting: registry.gauge('runners_line_waiting', 'Requests of every organisation that wait in line for a workspace.'),
     lineOldestWait: registry.gauge('runners_line_oldest_wait_seconds', 'How long the oldest request has waited in line for a workspace; 0 while nobody waits.'),
     lineWaited: registry.histogram('runners_line_wait_seconds', 'How long a request waited until it had its workspace, by kind of work.', ['kind'], [1, 5, 15, 60, 120, 300, 600, 900, 1800, 3600]),
+    threadCopies: registry.counter('runner_thread_copies_total', "Copies of a workspace's disk for the machines of its threads, by outcome (ready, retried or failed).", ['outcome']),
+    threadCopyHeld: registry.histogram('runner_thread_copy_hold_seconds', "How long a workspace's programs stood still while its disk was copied.", [], [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10]),
     runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
     runnerRegister: registry.counter('runner_register_total', 'Runner register calls, by outcome (ok or the refusal reason).', ['outcome']),
     runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),
@@ -674,6 +695,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     pullRequestReviews: registry.counter('pull_request_reviews_total', 'Automatic reviews of pull requests that ended, by status (completed, failed, canceled, skipped) and reason (PRQ-1).', ['status', 'reason']),
     pullRequestReviewSeconds: registry.histogram('pull_request_review_seconds', 'Seconds from the event of a pull request to the end of its automatic review (PRQ-1).', [], DRIFT_CHECK_BUCKETS),
     pullRequestReviewFindings: registry.counter('pull_request_review_findings_total', 'Findings of automatic reviews, by severity (must, should, note) of those that were written, and dropped for those that the second look did not confirm (PRQ-1).', ['severity']),
+    pullRequestApprovals: registry.counter('pull_request_approvals_total', 'Approvals of pull requests by a rule, by end (approved, refused, withdrawn) and why (PRQ-9).', ['end', 'why']),
+    codeSearches: registry.counter('code_searches_total', 'Searches of whole repositories whose work ended or stands still, by search, scope (all, changed), status (completed, stopped, failed) and reason (SCN-2).', ['search', 'scope', 'status', 'reason']),
+    codeSearchClaims: registry.counter('code_search_claims_total', 'What agents claimed in searches of whole repositories, by end: holds, disproved, or not_in_code for lines that are not there (SCN-2).', ['end']),
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
     feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),
@@ -701,6 +725,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     handoffBudgetRefusals: registry.counter('handoff_budget_refusals_total', 'Cloud run requests and threads from outside refused at a limit (person_rate, active_runs, daily_budget, waiting_runs; HND-02, DOR-1).', ['limit']),
     coworkThreads: registry.counter('cowork_threads_total', 'Threads started from outside the app that ended, by door (api, mcp, slack, teams, comment, cli), outcome (finished, failed, stopped) and error code (none for one that finished; DOR-1).', ['door', 'outcome', 'error_code']),
     coworkThreadStartSeconds: registry.histogram('cowork_thread_start_seconds', 'Seconds from the call of a door to the thread working on its runner (DOR-1).', [], HANDOFF_START_BUCKETS),
+    coworkThreadCalls: registry.counter('cowork_thread_calls_total', "Changes of threads from outside sent to the address of their caller, by result (taken, again, given_up; DOR-2).", ['result']),
     coworkThreadEvents: registry.counter('cowork_thread_events_total', 'Changes of threads from outside (outside_thread.changed events), by result (applied, older, not_followed, stopped_here, unknown_thread, wrong_workspace; DOR-1).', ['result']),
     specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
     specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),
@@ -792,6 +817,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeMails: registry.counter('knowledge_mails_total', 'Emails sent to the addresses of projects, by what became of them (stored, known, or why it was refused; SRC-13).', ['result']),
     knowledgeThreads: registry.counter('knowledge_thread_messages_total', 'Messages of the action Save to Specs in a chat, by what became of them (asked for the project, saved, or why not; SRC-13).', ['result']),
     trackerWebhooks: registry.counter('tracker_webhooks_total', 'Messages of Jira webhooks, by what became of them (heard, ignored, dropped, refused, not_json; JSY-2.1).', ['result']),
+    ticketAgentNews: registry.counter('ticket_agent_news_total', 'What webhooks said of tickets that an agent may have to hear of, by what became of it (started, went_on, told, stopped, refused, own, …; DOR-7).', ['result']),
+    ticketAgentComments: registry.counter('ticket_agent_comments_total', 'Comments that agents write into tickets, by kind (status, question, report, refusal) and result (written, changed, refused, gone; DOR-7).', ['kind', 'result']),
+    coworkChatEvents: registry.counter('cowork_chat_events_total', 'What chat programs said of messages and buttons, by kind of program and what became of it (started, passed_on, answered, known, not_linked, …; DOR-4).', ['kind', 'result']),
+    coworkChatMessages: registry.counter('cowork_chat_messages_total', 'Messages of the bot in chat programs, by kind of program and result (written, changed, put_off, refused, given_up, …; DOR-4).', ['kind', 'result']),
     trackerWebhookChecks: registry.counter('tracker_webhook_checks_total', 'Looks at the Jira webhooks that Nexgile made, by result (there, made_again, turned_off, not_allowed, failed; JSY-2.1).', ['result']),
     figmaReads: registry.counter('figma_reads_total', 'Times a file in Figma was asked for, by what came of it (read, unchanged, waiting: Figma asked for time, closed: the account does not see it, failed; DSI-5).', ['result']),
     figmaFrames: registry.counter('figma_frames_total', 'Frames read from Figma, by what became of them (same, changed, gone, too_large; DSI-5).', ['result']),

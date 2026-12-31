@@ -194,19 +194,19 @@ export const REQUIREMENT_CASES: readonly RequirementCase[] = [
     texts: {
       en: {
         name: 'Two people at once',
-        question: 'What happens when two people change the same thing at the same moment?',
+        question: 'What happens when two people change the same thing at the same moment, or one decides on what the other has just changed?',
         example: 'IF somebody else approved the invoice in the meantime THEN THE system SHALL show the name of that person',
         notNeeded: 'Nothing is changed, or only one person can ever reach it.',
       },
       de: {
         name: 'Zwei zur selben Zeit',
-        question: 'Was passiert, wenn zwei Personen im selben Augenblick dasselbe ändern?',
+        question: 'Was passiert, wenn zwei Personen im selben Augenblick dasselbe ändern oder eine über etwas entscheidet, das die andere eben geändert hat?',
         example: 'FALLS inzwischen jemand anderes die Rechnung freigegeben hat, MUSS das System den Namen dieser Person zeigen',
         notNeeded: 'Es wird nichts geändert, oder nur eine Person kommt je daran.',
       },
       fr: {
         name: 'Deux personnes en même temps',
-        question: 'Que se passe-t-il quand deux personnes modifient la même chose au même moment ?',
+        question: 'Que se passe-t-il quand deux personnes modifient la même chose au même moment, ou que l’une décide de ce que l’autre vient de modifier ?',
         example: 'SI quelqu’un d’autre a approuvé la facture entre-temps, ALORS le système DOIT afficher le nom de cette personne',
         notNeeded: 'Rien n’est modifié, ou une seule personne peut y accéder.',
       },
@@ -557,7 +557,8 @@ export function caseApplies(id: string, requirement: RequirementWords): boolean 
     case 'outside_fails':
       return speaksOf('outside');
     case 'dates_languages':
-      return speaksOf('date');
+      // the WHEN that a criterion begins with says what sets it off, not a time
+      return speaksOf('date', core) || (requirement.criteria ?? []).some((c) => speaksOf('date', folded(c).toLowerCase().replace(/^(?:while\b.*?)?\bwhen /, '')));
   }
 }
 

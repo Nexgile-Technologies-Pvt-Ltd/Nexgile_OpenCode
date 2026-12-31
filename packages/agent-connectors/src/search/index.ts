@@ -83,8 +83,12 @@ interface Entry extends Omit<Found, 'score'> {
 interface Fit { best: number[]; said: number }
 
 const NONE: ReadonlySet<string> = new Set()
-/** Less than the name of a system in the text is worth. */
-const OF_THE_COMPANY = 0.3
+/** Less than the name of a system in the text is worth (0.5), and enough that one more system in the catalogue, with other words for the same work, does not come before it. */
+const OF_THE_COMPANY = 0.45
+/** A word that hardly anything has is worth no more than this, or "old" in "delete the old document" would decide, and not the document. */
+const AT_MOST = 3
+/** What a line that is said in full adds. */
+const IN_FULL = 0.25
 
 export class CatalogueSearch {
   private readonly entries: Entry[]
@@ -117,9 +121,10 @@ export class CatalogueSearch {
 
   /**
    * The best ones first. Without a text, nothing: the page shows its groups then. `connected`: the systems that are there already. Many systems have
-   * tickets and customers, and then those of the company come first, unless the text names another one.
+   * tickets and customers, and then those of the company come first, unless the text names another one. `inOne`: the page of one system asks. "sprint"
+   * is a word of Jira itself, and each of its actions would be one about sprints, so what the system says of itself counts only when no action says it.
    */
-  find(text: string, { kinds, group, most = 20, connected = NONE }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'> } = {}): Found[] {
+  find(text: string, { kinds, group, most = 20, connected = NONE, inOne = false }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'>; inOne?: boolean } = {}): Found[] {
     const asked = [...new Set([...wordsIn(text), ...wholeVerb(text)])]
     const wanted = meantBy(text.trim())
     if (asked.length === 0) return []
@@ -128,26 +133,27 @@ export class CatalogueSearch {
     const worth = near.map((like) => this.worthOf(like))
     const whole = worth.reduce((sum, one) => sum + one, 0)
     let system: { own: readonly Line[]; fit: Fit } | null = null
-    return this.entries
+    const found = this.entries
       .filter((entry) => (!kinds || kinds.includes(entry.kind)) && (!group || entry.group === group))
       .map(({ app, id, kind, changes, name, own, lines }): Found => {
-        if (system?.own !== own) system = { own, fit: fitOf(own, near) }
+        if (system?.own !== own) system = { own, fit: fitOf(inOne ? [] : own, near) }
         const [of, here] = [system.fit, fitOf(lines, near)]
         const score = worth.reduce((sum, one, i) => sum + one * Math.max(of.best[i]!, here.best[i]!), 0)
         // whoever writes the name of a system means that one
         const isNamed = name.words.length > 0 && name.words.every((there) => near.some((like) => like[there]! >= 0.7))
-        return { app, id, kind, score: score / whole + 0.35 * Math.max(of.said, here.said) + (isNamed ? 0.5 : 0) + wanted({ kind, changes }) }
+        return { app, id, kind, score: score / whole + IN_FULL * Math.max(of.said, here.said) + (isNamed ? 0.5 : 0) + wanted({ kind, changes }) }
       })
       .filter(({ score }) => score > 0.25)
       .map((found) => (connected.has(found.app) ? { ...found, score: found.score + OF_THE_COMPANY } : found))
       .sort((a, b) => b.score - a.score || (a.app < b.app ? -1 : a.app > b.app ? 1 : 0) || ((a.id ?? '') < (b.id ?? '') ? -1 : 1))
       .slice(0, most)
+    return inOne && found.every(({ kind }) => kind === 'app') ? this.find(text, { kinds, group, most, connected }) : found
   }
 
   private worthOf(like: Float64Array): number {
     let count = 0
     for (let there = 0; there < like.length; there++) if (like[there]! >= 0.6) count += this.common[there]!
-    return Math.log(1 + this.entries.length / (1 + count)) + 0.1
+    return Math.min(AT_MOST, Math.log(1 + this.entries.length / (1 + count)) + 0.1)
   }
 }
 
@@ -177,7 +183,7 @@ function meantBy(text: string): (one: Pick<Entry, 'kind' | 'changes'>) => number
   if (AS_IT_HAPPENS.test(text)) return ({ kind }) => (kind === 'start' ? 0.35 : 0)
   const isLong = text.split(/\s+/).length >= SAYS_ENOUGH
   if (A_QUESTION.test(text) || text.endsWith('?')) return ({ kind, changes }) => (kind === 'start' ? -0.1 : changes === false ? 0.15 : 0)
-  return ({ kind, changes }) => (!isLong ? 0 : kind === 'start' ? -0.15 : changes === false ? -0.08 : 0)
+  return ({ kind, changes }) => (!isLong ? 0 : kind === 'start' ? -0.25 : changes === false ? -0.08 : 0)
 }
 
 const both = ({ en, de }: { en: readonly string[]; de: readonly string[] }): string[] => [...en, ...de]

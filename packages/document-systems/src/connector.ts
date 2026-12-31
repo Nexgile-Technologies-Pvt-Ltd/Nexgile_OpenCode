@@ -145,11 +145,21 @@ export interface SourceVersion {
  */
 export type WentAway = 'archived' | 'deleted' | 'out_of_scope' | 'no_access'
 
+/** KNW-7: a short question to a source whose listing always has everything in it, or a lot. What was deleted, and who may read what, it may not see: the next listing does. */
+export interface ShortQuestion {
+  /** Where things are now. It may hold a token, so it is stored encrypted. Null: nobody can tell this here. */
+  mark(opts: CallOptions): Promise<string | null>
+  /** Whether something was changed since. True also when the mark is no good any more. */
+  isNewer(mark: string, opts: CallOptions): Promise<boolean>
+}
+
 /** One job's view of a source: its settings and credential were read once. */
 export interface SourceReader {
   /** The page at `marker`; null: the first page of everything that is there. */
   changes(marker: string | null, opts: ListOptions): Promise<SourcePage>
   read(item: SourceItem, opts: CallOptions): Promise<SourceFile>
+  /** KNW-7: whether something was changed, for one or two requests. Absent: `changes` with the marker of the last listing says so, and costs no more. */
+  short?: ShortQuestion
   /**
    * TRC-3: why an original that the listing does not name any more, or names as gone, went away; null: the source does not
    * say. `not_found` is an answer here, never an error. Absent: this source cannot tell.

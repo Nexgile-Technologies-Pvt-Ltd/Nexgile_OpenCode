@@ -51,6 +51,8 @@ export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   // the first press was cut off, and the server may still be at it
   idempotency_in_progress: 'specs.project.errors.stillWorking',
   repository_connected: 'specs.project.errors.repositoryConnected',
+  // #2408: two people at the same moment, or the copy still goes on
+  copy_running: 'specs.project.errors.copyRunning',
   // RPO-5.1: a sixth repository chosen to be kept open
   five_kept_open: 'specs.project.errors.fiveKeptOpen',
   // SPJ-2: restore of a project that is not archived (restored in another tab, or by someone else)

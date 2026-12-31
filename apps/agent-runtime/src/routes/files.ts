@@ -4,11 +4,12 @@ import { type FileGiver, type FileRow, listChatAgents, loadFile } from '@nexgile
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
-import type { Caller } from '../http/caller.ts'
+import { type Caller, isProgramKey } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { type Found, GivenFile, givenFile, savedAs, viewOfFile } from '../inbox/given-file.ts'
+import { readableFile } from '../inbox/readable-file.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -47,7 +48,7 @@ const opensToThem = ({ settings, store }: Runtime, area: string, roles: Readonly
 export async function giverOf(runtime: Runtime, caller: Caller, area: string): Promise<FileGiver> {
   const roles = rolesOf(caller, area)
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
-  const may = MAY_START.some((role) => roles.has(role)) || (caller.kind === 'person' && (await opensToThem(runtime, area, roles)))
+  const may = isProgramKey(caller) || MAY_START.some((role) => roles.has(role)) || (caller.kind === 'person' && (await opensToThem(runtime, area, roles)))
   // somebody with a role of a package alone does not hear what else there is in the area
   if (!may && !seesAllRuns(caller, area)) throw new HttpError('not_found', 'There is no start and no agent here that is open to you.')
   if (!may) throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
@@ -74,7 +75,7 @@ export const fileRoutes = [
     id: 'files.begin',
     method: 'POST',
     path: FILES,
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files'] },
     feature: 'files',
     summary: 'Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to or with which an agent talks.',
     query: z.object({
@@ -102,7 +103,7 @@ export const fileRoutes = [
     id: 'files.go_on',
     method: 'PATCH',
     path: `${FILES}/:file`,
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files'] },
     feature: 'files',
     summary: 'Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found.',
     params: FilePath,
@@ -116,7 +117,7 @@ export const fileRoutes = [
     id: 'files.drop',
     method: 'DELETE',
     path: `${FILES}/:file`,
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files'] },
     feature: 'files',
     summary: 'Deletes a file that the caller has handed in and that no run has begun with.',
     params: FilePath,
@@ -131,22 +132,28 @@ export const fileRoutes = [
     id: 'files.get',
     method: 'GET',
     path: `${FILES}/:file`,
-    who: { kind: 'any_role' },
-    summary: 'What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in.',
+    who: { kind: 'any_role', programKey: ['files', 'start'] },
+    summary: 'What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in. Of a knowledge base, for whoever may read the document that is made of it.',
     params: FilePath,
-    answer: GivenFile,
+    answer: GivenFile.extend({
+      /** A document of a knowledge base is made of it: in which version it is opened there. Null: it is no file of a base. */
+      base: z.object({ id: z.string(), title: z.string(), document: z.object({ name: z.string(), title: z.string(), version: z.int(), /** Whether that version is the one that answers. */ isNow: z.boolean() }) }).nullable(),
+    }),
     async handle(ctx) {
-      const { runtime, area } = ctx
-      const found = await fileOf(ctx, ctx.params.file)
+      const { runtime, area, caller } = ctx
+      const found = await readableFile(runtime, area, caller, ctx.params.file)
+      if (!found) throw new HttpError('not_found', 'This does not exist here, or it is not for you.')
+      const of = found.kind === 'start' ? found.ofBase : undefined
       // whoever asks for a file that waits brings somebody to look into it, also after a stop of the program
-      return viewOfFile(runtime, area, found.kind === 'start' ? { kind: 'start', file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
+      const view = await viewOfFile(runtime, area, found.kind === 'start' ? { kind: 'start', file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
+      return { ...view, base: of ? { id: of.base, title: of.title, document: { name: of.name, title: of.document, version: of.version, isNow: of.isNow } } : null }
     },
   }),
   route({
     id: 'files.content',
     method: 'GET',
     path: `${FILES}/:file/content`,
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files', 'start'] },
     summary: 'The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses.',
     params: FilePath,
     answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },

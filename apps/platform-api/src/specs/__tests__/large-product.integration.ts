@@ -18,6 +18,7 @@ import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { FeatureRecheck, LatestFeatureRecheck, PROJECT_COPY_PARTS, ROUTES, type SpecDocumentFile } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
+import { setFullDepth } from '../../../test/helpers/full-depth.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import { LARGE_PRODUCT_PAGES, LARGE_PRODUCT_SEARCH_MS, LARGE_PRODUCT_SEARCHES, largeProductPath } from '../../../test/helpers/large-product-pages.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
@@ -104,8 +105,11 @@ async function timed<T>(name: string, seconds: number, work: () => Promise<T>): 
 }
 
 const get = (path: string) => w.call(P.editor, 'GET', path)
+/** With `specs.full_depth` the pages of features are read by more of what a page asks for. */
+const fullDepth = (on: boolean) => setFullDepth(w, on, A)
 
-test('what its pages read, and the search, stay quick', async () => {
+for (const on of [false, true]) test(`what its pages read, and the search, stay quick, with specs.full_depth ${on ? 'on' : 'off'}`, async () => {
+  await fullDepth(on)
   const slow: string[] = []
   const measure = async (name: string, budget: number, call: (i: number) => string) => {
     const ms = await p95(20, async (i) => {
@@ -130,8 +134,9 @@ test('what its pages read, and the search, stay quick', async () => {
 /** Of an answer while PostgreSQL knows nothing of the rows. */
 const JUST_WRITTEN_MS = 2_000
 
-for (const known of LATE_STATISTICS) {
-  test(`right after an import, when PostgreSQL knows ${known === 'none' ? 'nothing of the tables' : 'the tables as empty'}, no page waits`, async () => {
+for (const on of [false, true]) for (const known of LATE_STATISTICS) {
+  test(`right after an import, when PostgreSQL knows ${known === 'none' ? 'nothing of the tables' : 'the tables as empty'}, no page waits, with specs.full_depth ${on ? 'on' : 'off'}`, async () => {
+    await fullDepth(on)
     const tables = ['feature_rules', 'requirement_sources', 'requirement_source_code', 'spec_documents', 'spec_document_versions', 'spec_document_links', 'spec_document_mentions', 'spec_design_components', 'spec_feature_links', 'specs', 'spec_comment_threads', 'spec_comments', 'work_items']
     await lateStatistics(w.t.admin, known, tables)
     try {
@@ -143,6 +148,8 @@ for (const known of LATE_STATISTICS) {
           const res = await get(largeProductPath(ROUTES[id as keyof typeof ROUTES].path, A, projectId, product.featureIds[37]!))
           const ms = Math.round(performance.now() - from)
           if (res.status !== 200 || ms > Math.max(JUST_WRITTEN_MS, budget)) slow.push(`${page}, ${id}: ${res.status} after ${ms} ms`)
+          // a number that takes too long is left out, and the page comes without it
+          if (id === 'specs.projects.home' && JSON.stringify(res.body.stages).includes('failed')) slow.push(`${page}, ${id}: ${JSON.stringify(res.body.stages)}`)
         }
       }
       expect(slow).toEqual([])
@@ -152,6 +159,31 @@ for (const known of LATE_STATISTICS) {
     }
   })
 }
+
+test('what a line of automations costs in a month is there at once, also where people write all day', async () => {
+  await fullDepth(true)
+  // three weeks of work: each document changed three times, and rows about other things, whose ids are none of a document
+  await w.t.admin`
+    insert into spec_activity (org_id, project_id, actor_user_id, source, verb, object_type, object_id, document_id, at)
+    select ${A}, ${projectId}, ${P.editor.userId}, 'person', 'specs.document.changed', 'spec_document', d.id::text, d.id, ${new Date(w.clock.now)}::timestamptz - make_interval(days => n * 7)
+    from spec_documents d cross join generate_series(1, 3) n where d.org_id = ${A} and d.project_id = ${projectId}`
+  await w.t.admin`
+    insert into spec_activity (org_id, project_id, actor_user_id, source, verb, object_type, object_id, at)
+    select ${A}, ${projectId}, ${P.editor.userId}, 'person', 'specs.label.created', 'label', 'label ' || n, ${new Date(w.clock.now)}::timestamptz from generate_series(1, 500) n`
+  await w.t.admin`update spec_projects set created_at = ${new Date(w.clock.now - 60 * 86_400_000)} where id = ${projectId}`
+  // PostgreSQL has not counted any of it yet
+  const tables = ['spec_activity', 'spec_documents']
+  await lateStatistics(w.t.admin, 'of an empty table', tables)
+  try {
+    const { body } = await timed('the automations page after 6,900 edits', 2, () => get(of('/automations/overview')))
+    const { cost } = body.lines.find((l: { month?: { cost: { basis: string; runs: number } } }) => l.month?.cost.basis === 'pace').month
+    // three runs in 28 days for each feature and for the requirements and the design of the 100 changes; none for a document that the automation does not read
+    expect(cost.runs).toBe(Math.round(((3 * (FEATURES + 2 * 100)) / 28) * 30))
+  } finally {
+    for (const table of tables) await w.t.admin`alter table ${w.t.admin(table)} reset (autovacuum_enabled)`
+    await w.t.admin`analyze`
+  }
+})
 
 /** Runs the waiting jobs of a kind, as the worker does. */
 async function runJobs(kind: string): Promise<void> {

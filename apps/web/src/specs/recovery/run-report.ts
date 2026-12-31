@@ -22,6 +22,7 @@ const REFUSAL_KEYS = {
   report_line_gone: 'specs.recovery.report.refused.gone',
   report_line_elsewhere: 'specs.recovery.report.refused.elsewhere',
   report_line_closed: 'specs.recovery.report.refused.closed',
+  report_line_alone: 'specs.recovery.report.refused.changed',
   report_weighed: 'specs.recovery.report.refused.weighed',
   report_nothing_to_change: 'specs.recovery.report.refused.nothingToChange',
   report_changing: 'specs.recovery.report.refused.changing',
@@ -183,10 +184,19 @@ export interface LinesOfGroup {
   asked: RecoveryReportLine[]
   decided: RecoveryReportLine[]
 }
+/** Without those that ask the same as another one: they are shown there. */
+export const standing = (lines: readonly RecoveryReportLine[]): RecoveryReportLine[] => lines.filter((l) => l.sameAs === null)
+/** The others that ask the same as this one. */
+export const othersOf = (lines: readonly RecoveryReportLine[], line: RecoveryReportLine): RecoveryReportLine[] => lines.filter((l) => l.sameAs === line.id)
+
 export function linesOf(lines: readonly RecoveryReportLine[], group: RecoveryReportGroup): LinesOfGroup {
-  const own = lines.filter((l) => l.group === group)
+  const own = standing(lines).filter((l) => l.group === group)
   return { open: own.filter((l) => l.state === 'open'), asked: own.filter((l) => l.state === 'asked'), decided: own.filter((l) => l.state === 'decided') }
 }
+
+/** What this person was asked and nobody answered yet: it needs them, so it is not folded with what others were asked. */
+export const askedOf = (lines: readonly RecoveryReportLine[], userId: string | null): RecoveryReportLine[] =>
+  userId === null ? [] : standing(lines).filter((l) => l.state === 'asked' && l.asked?.person.id === userId)
 
 /** Lines that a group shows before somebody asks for more: whoever comes sees the most costly ones of both groups at once. */
 export const SHOWN_AT_FIRST = 5
@@ -203,11 +213,15 @@ export function aboutOf(lines: readonly RecoveryReportLine[]): string[] {
   return [...times].sort(([, a], [, b]) => b - a).slice(0, 3).map(([name]) => name)
 }
 
+/** Whether a line is decided in the report: nowhere else, or in the text of a page that nobody accepted yet. */
+export const isDecidedHere = (line: Pick<RecoveryReportLine, 'does'>): boolean => line.does === 'decide' || line.does === 'waiting'
+
 /** The next line that waits for a decision, in the order of the page; the first one again after the last. */
 export function nextOpen(report: RecoveryReport, id: string): RecoveryReportLine | null {
-  const waits = (l: RecoveryReportLine) => l.id !== id && l.state === 'open' && l.does === 'decide'
-  const inOrder = (['differs', 'nobody'] as const).flatMap((g) => report.lines.filter((l) => l.group === g))
-  const from = Math.max(0, inOrder.findIndex((l) => l.id === id))
+  const own = lineOf(report, id)?.sameAs ?? id
+  const waits = (l: RecoveryReportLine) => l.id !== own && l.state === 'open' && isDecidedHere(l)
+  const inOrder = (['differs', 'nobody'] as const).flatMap((g) => standing(report.lines).filter((l) => l.group === g))
+  const from = Math.max(0, inOrder.findIndex((l) => l.id === own))
   return inOrder.slice(from).find(waits) ?? inOrder.find(waits) ?? null
 }
 
@@ -220,25 +234,35 @@ export interface Answer {
   /** What it means in the words of who says it; null: it says it all itself. */
   says: string | null
   isRecommended?: boolean
+  /** The page says it with the decision: no agent has to write anything. */
+  isInPage?: boolean
 }
 
 const K = 'specs.recovery.report'
 /** What holds when nobody has to write it: the document's words, the code's, or an answer of the agent; then words of one's own, and nothing to decide. */
 export function answersOf(line: RecoveryReportLine, t: T): Answer[] {
   const said = (...who: string[]) => line.sides.find((s) => who.includes(s.who) && s.says !== null)?.says ?? null
-  const [paper, code] = [said('file', 'ticket', 'page'), said('code')]
   const isPaper = line.kind === 'only_on_paper'
-  return [
-    ...line.options.map((o) => ({ id: `option:${o.id}`, choice: 'other' as const, optionId: o.id, label: o.label, says: null, isRecommended: o.isRecommended })),
+  // of a flag the agent offers what its page can say; without that, what each side says
+  const [paper, code] = line.does === 'waiting' ? [null, null] : [said('file', 'ticket', 'page'), said('code')]
+  const options = line.options.map((o): Answer => {
+    const says = o.text === undefined ? null : o.text.is === 'keeps' ? t(`${K}.answer.keeps`) : t(`${K}.answer.writes`, { line: o.text.line })
+    return { id: `option:${o.id}`, choice: 'other', optionId: o.id, label: o.label, says, isRecommended: o.isRecommended, ...(o.text ? { isInPage: true } : {}) }
+  })
+  const offered = [
+    ...options,
     ...(isPaper || paper !== null ? [{ id: 'paper', choice: 'paper' as const, label: t(`${K}.answer.${isPaper ? 'shouldDo' : 'paper'}`), says: isPaper ? null : paper }] : []),
     ...(isPaper || code !== null ? [{ id: 'code', choice: 'code' as const, label: t(`${K}.answer.${isPaper ? 'outOfDate' : 'code'}`), says: isPaper ? null : code }] : []),
-    { id: 'other', choice: 'other', label: t(`${K}.answer.${line.options.length + (paper === null ? 0 : 1) + (code === null ? 0 : 1) + (isPaper ? 1 : 0) > 0 ? 'other' : 'words'}`), says: null },
-    { id: 'nothing', choice: 'nothing', label: t(`${K}.answer.nothing`), says: null },
+  ]
+  return [
+    ...offered,
+    { id: 'other', choice: 'other', label: t(`${K}.answer.${offered.length > 0 ? 'other' : 'words'}`), says: null },
+    { id: 'nothing', choice: 'nothing', label: t(`${K}.answer.nothing`), says: null, isInPage: true },
   ]
 }
 
 /** Where what a side says stands: the file at its words, the ticket, the code at the Git host. Null: nowhere that opens. */
-export function sideHref(side: RecoveryReportLine['sides'][number], place: { orgSlug: string; projectKey: string }): { href: string; isOutside: boolean } | null {
+export function sideHref(side: Pick<RecoveryReportLine['sides'][number], 'file' | 'url'>, place: { orgSlug: string; projectKey: string }): { href: string; isOutside: boolean } | null {
   if (side.file) return { href: knowledgeFilePath(place.orgSlug, place.projectKey, side.file.id, { version: side.file.version, passage: side.file.passage }), isOutside: false }
   return side.url && /^https?:\/\//i.test(side.url) ? { href: side.url, isOutside: true } : null
 }
@@ -267,7 +291,7 @@ export function moved(open: readonly RecoveryReportLine[], line: RecoveryReportL
 }
 
 /** Those that can be asked, each with whom: who may know it, or whom the person chose. */
-export const askable = (lines: readonly RecoveryReportLine[]): RecoveryReportLine[] => lines.filter((l) => l.group === 'nobody' && l.state === 'open' && l.does === 'decide')
+export const askable = (lines: readonly RecoveryReportLine[]): RecoveryReportLine[] => standing(lines).filter((l) => l.group === 'nobody' && l.state === 'open' && isDecidedHere(l))
 
 // ---- words ----
 
@@ -275,9 +299,9 @@ export const askable = (lines: readonly RecoveryReportLine[]): RecoveryReportLin
 export const sayOf = (t: T): ReportSay => ({ t, number: formatNumber, money })
 
 /** The first sentences: what the run left, why it ended early, and how much needs a person. */
-export function headline(report: RecoveryReport, t: T): string {
+export function headline(report: RecoveryReport, t: T, userId: string | null = null): string {
   const { written, early, counts, product } = report
-  const [pages, open] = [written.features + written.designs, counts.differs.open + counts.nobody.open]
+  const [pages, open] = [written.features + written.designs + written.products, counts.differs.open + counts.nobody.open + askedOf(report.lines, userId).length]
   const what = t(pages === 0 ? `${K}.title.nothing` : early ? `${K}.title.${early}` : report.state === 'paused' ? `${K}.title.paused` : `${K}.title.done`, { product })
   const needs = t(open === 0 ? `${K}.title.free` : report.allowed.includes('decide') ? `${K}.title.needs` : `${K}.title.open`, { count: open, formatted: formatNumber(open) })
   return `${what} ${needs}`

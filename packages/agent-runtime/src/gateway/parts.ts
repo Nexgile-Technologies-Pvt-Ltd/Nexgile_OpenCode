@@ -2,8 +2,9 @@
  * What the gateway asks the other parts of the Runtime. Most of it are the shared interfaces of `../contracts`. What stands
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
+import type { RunConnections } from '../connection-choices/choose.ts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
 import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
@@ -14,6 +15,7 @@ import type { ReleaseIndex } from '../search/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { HeardCall } from './systems.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -29,12 +31,16 @@ export interface RunFacts {
   isTry: boolean
   /** Somebody talks with an agent, in this run or in one above it, and waits for the answer. */
   isTalk: boolean
+  /** A schedule calls a web address by itself. */
+  isCall: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
   /** It has its end. What it asked for may still be on its way. */
   isOver: boolean
   /** Headers from its start, for the connections whose settings take them. */
   passOn: Readonly<Record<string, string>> | null
+  /** The connection of the area with which it works, where several stand under one name (`../connection-choices`). It never changes during a run. */
+  connections: RunConnections | null
   /** The database came back from a backup, so an action may be done already. `isOpened`: an operator has let actions leave again. */
   afterRestore: { id: string; isOpened: boolean } | null
 }
@@ -64,11 +70,11 @@ export interface GatewayFacts {
   /** Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. */
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>>
   /** The connections that an agent or a workflow may use now, and those that anybody else in its package may use. */
-  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }>
+  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }, chosen: RunFacts['connections']): Promise<{ own: Accounts; others: Accounts }>
   /** Whether the settings of the area mark this connection of it as one for tests. */
   isForTests(areaId: string, connection: string): Promise<boolean>
   /** Those of the entries that must not be used any more, with the state that they have now in the area. */
-  notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
+  notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[], chosen?: RunFacts['connections']): Promise<Array<{ entry: string; state: string; reason: string | null }>>
   /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */
   digestsOf(scope: ActionRequest['scope'], ids: readonly string[]): Promise<Array<string | null>>
   /** Those of the observations that are reads of documents. `seenBy` as in `ActionRequest`, `namesPerson` as in `Observations.compare`. */
@@ -270,6 +276,8 @@ export interface GatewayParts {
   repairs?: Repairs
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
+  /** What came back from the calls that schedules make by themselves. Without it, nobody writes it down. */
+  calls?: { write(scope: RunScope, heard: HeardCall): Promise<void> }
   /** Without it, no file leaves. */
   filesToSend?: FilesToSend
   /** Not there: no system gets a link. */
@@ -278,7 +286,7 @@ export interface GatewayParts {
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */
   documents?: ReleaseIndex
-  /** The tables in the CSV and Excel files that people add to a conversation. Without it, no question goes over one of them. */
+  /** The tables in the CSV, Excel and JSON files that people add to a conversation. Without it, no question goes over one of them. */
   caseFiles?: ReadsGivenTables
   /** Without them, what cannot be told after a restore is refused. */
   operators?: Operators

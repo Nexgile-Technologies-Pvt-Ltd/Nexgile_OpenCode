@@ -51,6 +51,12 @@ describe('on the page of a feature', () => {
     expect(buttons(html)).toEqual(['Let the agent write it', 'Write it myself'])
     expect(html).not.toContain('data-feature-design-link')
   })
+  test('DGN-5: with a place for it, the person writes there: a way to it in place of the window', () => {
+    const html = render(view(designOf({ state: 'none', place: { name: 'saved-basket-2', hasText: false } })))
+    expect(buttons(html)).toEqual(['Let the agent write it'])
+    expect(html).toMatch(/<a href="\/o\/acme\/specs\/SHOP\/design\/saved-basket-2"[^>]*data-feature-design-write-myself=""[^>]*>Write it myself<\/a>/)
+    expect(render(view(designOf({ state: 'none', place: { name: 'saved-basket-2', hasText: true } }), { mayCreate: false }))).not.toContain('Write it myself')
+  })
   test('with one: the way to it, its state in words, and nothing to press while nothing is to be done', () => {
     for (const state of FEATURE_DESIGN_STATES) {
       if (state === 'none') continue
@@ -104,6 +110,13 @@ describe('on the page of the design', () => {
     // not by itself when the spec was finished: said before anybody presses
     expect(notUpdated(behind, null, en)).toContain('AI')
     expect(notUpdated({ behind: [notIn('Basket')] }, null, en)).toBeNull()
+  })
+  test('DGN: where features stand on the map, both pages lead to the parts that this one lives on', () => {
+    const design = designOf()
+    for (const on of ['feature', 'design'] as const) {
+      expect(render(view(design, { on, isOnMap: true }))).toMatch(new RegExp(`<a href="/o/acme/specs/SHOP/design\\?feature=${design.featureId}"[^>]*>Where it lives on the map</a>`))
+      expect(render(view(design, { on }))).not.toContain('on the map')
+    }
   })
   test('names are text, whatever is in them', () => {
     const html = render(view({ ...behind, featureTitle: EVIL, behind: [notIn(EVIL)], behindCount: 1 }, { on: 'design' }))

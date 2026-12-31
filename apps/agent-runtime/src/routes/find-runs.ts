@@ -11,6 +11,7 @@ import {
   USUAL_CARDS,
 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { choicesNow, titlesOfChoice } from '../area-settings/connection-choices.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Name, Time } from '../http/fields.ts'
@@ -252,7 +253,7 @@ export const findRunRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/choices',
     who: { kind: 'any_role' },
-    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages and tags of the runs of a time that the caller may see.',
+    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages, rules for texts and tags of the runs of a time that the caller may see.',
     query: z.object({ last: FINDER.last, from: FINDER.from, to: FINDER.to }),
     answer: z.object({
       packages: z.array(
@@ -270,11 +271,15 @@ export const findRunRoutes = [
       startedBy: z.array(z.enum(STARTS)),
       models: z.array(z.string()),
       errors: z.array(z.string()),
+      /** The connections that starts have chosen, as `choice` of the filter takes them with their package. `name`: as the package calls it. A title is null when the area has none for it any more. */
+      choices: z.array(z.object({ package: z.string(), name: z.string(), nameTitle: z.string().nullable(), key: z.string(), title: z.string().nullable() })),
       /** Empty when no run counts for one. `-`: runs without one. A title is null when the settings of the area have none for it. */
       costCentres: z.array(z.object({ id: z.string(), title: z.string().nullable() })),
       /** The chat programs over which people have written to agents, such as `slack`, and the languages in which they wrote, such as `de`. */
       channels: z.array(z.string()),
       languages: z.array(z.string()),
+      /** The rules for texts that found something in these runs, as `rule` of the filter takes them: `value/iban`, `rule/promises-return`. Empty for whoever has only a role that a package names. */
+      rules: z.array(z.string()),
       /** Of all runs of the area, whatever the time is. Empty for whoever has only a role that a package names. */
       tags: z.array(z.string()),
     }),
@@ -288,6 +293,7 @@ export const findRunRoutes = [
         const people = [...new Set([...found.startedBy.flatMap(({ kind, id }) => (kind === 'person' ? [id] : [])), ...found.forPeople])]
         const centres = found.costCentres.filter((id) => id !== null)
         const titles = new Map(runtime.areaSettings.of(area, 'usage').costCentres.map(({ id, title }) => [id, title ?? null]))
+        const choices = choicesNow(runtime.settings, runtime.areaSettings)(area)
         const keys = found.startedBy.flatMap(({ kind, id }) => (kind === 'api' ? [id] : []))
         const names = await namesOfIds(tx, { people, keys })
         const byName = <T extends { id: string; title?: string | null; name?: string | null }>(list: T[]): T[] => list.sort((a, b) => (a.title ?? a.name ?? a.id).localeCompare(b.title ?? b.name ?? b.id, 'en') || (a.id < b.id ? -1 : 1))
@@ -305,8 +311,9 @@ export const findRunRoutes = [
           who: byName([...people.map((id) => ({ id: `person:${id}`, kind: 'person' as const, name: names.people[id] ?? null })), ...keys.map((id) => ({ id: `api:${id}`, kind: 'api' as const, name: names.keys[id] ?? null }))]),
           startedBy: STARTS.filter((kind) => found.startedBy.some((one) => one.kind === kind) || (kind === 'workflow' && found.hasInner)),
           models: found.models.toSorted(), errors: found.errors.toSorted(), channels: found.channels, languages: found.languages,
+          choices: found.choices.map(({ package: name, connection, key }) => ({ package: name, name: connection, key, ...titlesOfChoice(choices, { package: name, connection, key }) })),
           costCentres: centres.length === 0 ? [] : [...byName(centres.map((id) => ({ id, title: titles.get(id) ?? null }))), ...(found.costCentres.includes(null) ? [{ id: NO_CENTRE, title: null }] : [])],
-          tags: seesAllRuns(caller, area) ? found.tags : [],
+          rules: seesAllRuns(caller, area) ? found.rules : [], tags: seesAllRuns(caller, area) ? found.tags : [],
         }
       }, 'runs.choices')
     },

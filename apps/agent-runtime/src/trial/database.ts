@@ -6,7 +6,7 @@
  */
 import { SQL } from 'bun'
 import { existsSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const PORT = 5432
@@ -101,6 +101,18 @@ export interface ServerOf {
   signal?: AbortSignal
 }
 
+const LAST_ENDS_MS = 30_000
+
+/** Where a machine is only a program, as on a developer's computer, its PostgreSQL goes on when somebody kills it, and the next one cannot begin. In a container both end at once, and the number in the file is then the one
+ * of any program: only one that was started with this very folder is ended. */
+async function endLast(data: string): Promise<void> {
+  const pid = Number((await readFile(join(data, 'postmaster.pid'), 'utf8').catch(() => '')).split('\n')[0])
+  const isLast = async (): Promise<boolean> => (await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')).split('\0').includes(data)
+  if (!(pid > 1) || !(await isLast())) return
+  process.kill(pid, 'SIGINT')
+  for (const until = performance.now() + LAST_ENDS_MS; performance.now() < until && (await isLast()); ) await Bun.sleep(50)
+}
+
 /** Starts the PostgreSQL of this machine in `folder`, and makes its cluster the first time. `bin`: where its programs are. `tuning`: what it takes of a larger machine. `onTrouble`: hears of what ends it or refuses to
  * let somebody in, by its code alone. What PostgreSQL says about it can hold values of a table, so it is written nowhere then. */
 export async function startServer({ folder, bin, password, port = PORT, admin = 'trial_admin', tuning = {}, onTrouble, cluster = 'pg', answersMs = ANSWERS_MS, signal }: ServerOf): Promise<Server> {
@@ -118,6 +130,7 @@ export async function startServer({ folder, bin, password, port = PORT, admin = 
     if (failed) throw new Error(`initdb ended with ${failed}`)
     await rename(made, data)
   }
+  await endLast(data)
   // only one machine ever has this volume, so a file of the last one says nothing about a program here
   await rm(join(data, 'postmaster.pid'), { force: true })
   // a statement that fails is not written to the log: one of them sets a password

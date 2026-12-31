@@ -6,8 +6,9 @@
  * - A registered page the role may not see (a direct URL): who can open it (`notAllowedKey`), never the page.
  * - A page another issue builds and has not registered yet (`PENDING_PAGES`, for example `usage` for WEB-18): WEB-01's
  *   placeholder naming that issue.
+ * - A page of a feature that is off by default (`flag`) while it is off: that it is turned off for now (`FlagGate`).
  * - Anything else: the not-found page.
- * - Whoever came from a page of a project has the way back to it above the page (`WayBack.tsx`).
+ * - The return link sits below the scrolling sidebar, or below the mobile page picker (`WayBack.tsx`).
  * - The page of a step of the setup that was handed to them (docs/cloud/setup.md): that page (`HandedStep.tsx`), for
  *   somebody who is no member without the navigation, because nothing else of the settings is theirs.
  */
@@ -15,15 +16,16 @@ import { Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type L
 import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
-  Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
-  Globe, KeyRound, ListChecks, LockKeyhole, Mail, PackageOpen, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
+  Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
+  Globe, KeyRound, ListChecks, LockKeyhole, Mail, MessagesSquare, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import PlaceholderPage from '../shell/PlaceholderPage'
 import { nameProps } from '../shell/display'
-import { useFlag, useSetFlag } from '../shell/flags'
+import { FlagGate } from '../shell/FlagGate'
+import { useFlag, useSetFlag, useSetFlags } from '../shell/flags'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
@@ -41,11 +43,11 @@ import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
 const pageIcons: Record<string, LucideIcon> = {
-  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes,
+  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
-  'new-parts': PackageOpen, 'mail-designs': Mail,
+  'chat-programs': MessagesSquare, 'new-parts': PackageOpen, 'mail-designs': Mail,
 }
 
 function PageIcon({ id }: { id: string }) {
@@ -79,14 +81,17 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const usesAi = useFlag('cloud.ai', org.orgId)
   const hasStudio = useSetFlag('studio.enabled', org.orgId)
   const groupsOn = useGroupsOn(org.orgId)
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap))), [org, usesAi, hasStudio, groupsOn])
+  const isSetOn = useSetFlags(org.orgId)
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => page.under === undefined && (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap)) && (page.flag === undefined || isSetOn(page.flag))), [org, usesAi, hasStudio, groupsOn, isSetOn])
   const groups = useMemo(() => settingsGroups(pages), [pages])
   const id = useId()
   const def = orgSettingsRegistry.page(pageId)
+  /** The page that the navigation marks: this one, or the one that it is opened from. */
+  const navId = def?.under ?? pageId
   const activeLink = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     activeLink.current?.scrollIntoView({ block: 'nearest' })
-  }, [pageId, pages])
+  }, [navId, pages])
   // WEB-12: the page's name in the tab's title (a page the role may not see is named too; an unknown one is the
   // not-found page, which sets its own)
   useShellTitle(def ? 'web.titles.settings' : null, def ? { page: t(def.titleKey) } : undefined)
@@ -104,7 +109,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <UsesNoAiPage text={t('web.noAi.page')} />
   } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
-    content = <Page />
+    content = def.flag ? <FlagGate flag={def.flag} offByDefault><Page /></FlagGate> : <Page />
   } else if (def) {
     content = <NotAllowedPage def={def} />
   } else if (Object.hasOwn(PENDING_PAGES, pageId)) {
@@ -122,14 +127,14 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     )
   }
 
-  const go = (id: string) => navigateShell(settingsPath(org.slug, id))
+  const go = (id: string) => navigateShell(settingsPath(org.slug, id), { byLink: true })
   // ADR 0014: a personal space is not an organisation, and its settings do not say it is (`SpaceWording`)
   const navLabel = t('web.settings.navLabel')
   const name = spaceName(org, t)
 
   return (
-    <div className="flex min-h-full flex-col md:h-full md:flex-row md:overflow-hidden" data-org-settings="">
-      <aside className="hidden w-60 shrink-0 overflow-y-auto overscroll-y-contain border-r border-border bg-navigator px-3 py-5 md:block">
+    <div className="flex min-h-full flex-col md:grid md:h-full md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto] md:overflow-hidden" data-org-settings="">
+      <aside className="hidden min-h-0 overflow-y-auto overscroll-y-contain border-r border-border bg-navigator px-3 py-5 md:block">
         <nav aria-label={navLabel} className="flex flex-col gap-4">
           <div className="flex items-center gap-3 px-2">
             <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-solid text-label-lg font-semibold uppercase text-on-accent">
@@ -147,16 +152,16 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
                 {group.pages.map(page => (
                   <li key={page.id}>
                     <a
-                      ref={page.id === pageId ? activeLink : undefined}
+                      ref={page.id === navId ? activeLink : undefined}
                       href={settingsPath(org.slug, page.id)}
-                      aria-current={page.id === pageId ? 'page' : undefined}
+                      aria-current={page.id === pageId ? 'page' : page.id === navId ? 'true' : undefined}
                       data-settings-nav={page.id}
                       onClick={(event) => {
                         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
                         event.preventDefault()
                         go(page.id)
                       }}
-                      className={`flex items-center gap-3 rounded-md px-3 py-1.5 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === pageId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
+                      className={`flex items-center gap-3 rounded-md px-3 py-1.5 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === navId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
                     >
                       <PageIcon id={page.id} />
                       {t(page.titleKey)}
@@ -173,11 +178,11 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
         <label htmlFor="settings-page-picker" className="text-label-sm font-medium">{t('web.settings.pickerLabel')}</label>
         <select
           id="settings-page-picker"
-          value={pages.some(page => page.id === pageId) ? pageId : ''}
+          value={pages.some(page => page.id === navId) ? navId : ''}
           onChange={event => go(event.target.value)}
           className="h-10 min-w-0 flex-1 rounded-md border border-border bg-raised px-2 text-label-sm"
         >
-          {!pages.some(page => page.id === pageId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
+          {!pages.some(page => page.id === navId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {groups.map(group => (
             <optgroup key={group.id} label={t(group.titleKey)}>
               {group.pages.map(page => <option key={page.id} value={page.id}>{t(page.titleKey)}</option>)}
@@ -185,9 +190,9 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           ))}
         </select>
       </nav>
+      <WayBack orgSlug={org.slug} />
       {/* Start each page at the top while preserving the sidebar's scroll position. */}
-      <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:overflow-y-auto md:overscroll-y-contain">
-        <WayBack orgSlug={org.slug} />
+      <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:col-start-2 md:row-span-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
         <ScrollDialogBodyContext.Provider value={true}>
           <Suspense fallback={loading}>{content}</Suspense>
         </ScrollDialogBodyContext.Provider>

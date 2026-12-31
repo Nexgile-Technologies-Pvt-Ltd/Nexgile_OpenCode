@@ -10,6 +10,7 @@ import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../../test/helpers/skills-read.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { agentChatEnvOf, configureAgentChat } from '../../agent-chat/env.ts'
@@ -119,7 +120,7 @@ export async function agentWorld(p: PrivateWorld): Promise<AgentWorld> {
       await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, created_at) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5, ${at})`
       const issued = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId: project.id, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: at, turn: { chatId, messageId } })
       // as if the prompt had carried the project's writing rules, so that no write waits for reading them
-      await w.t.admin`update spec_agent_chat_messages set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${project.id} and d.kind = 'skill' and d.deleted_at is null) where id = ${messageId}`
+      await readRulesOf(w.t, messageId)
       return { chatId, messageId, token: issued.accessToken }
     },
     async program(who) {

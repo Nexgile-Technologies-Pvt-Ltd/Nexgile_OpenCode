@@ -25,13 +25,18 @@
  * away nothing is asked of it and nothing counts as an error: one that runs goes on running, one that starts ends `failed` with `machine_away` after the
  * start timeout, one that stops waits, and one that is deleted is deleted, with what is left there written down. Once the machine was removed, what should
  * run ends `failed` with `machine_removed`, and what should stop or go does so at once. The metrics and alerts of our own runners leave these out.
+ *
+ * The machine of a thread (MCH-1, threads/) is a workspace to this file, with four differences: its disk is made from a copy of
+ * its workspace's, which `provisioning` waits for; it has the image that its workspace would get; a provider that has no room is
+ * asked again for half an hour instead of two minutes, and says so meanwhile; and its disk goes with it, not days later.
  */
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import type { WorkspaceFailureReason } from '@nexgile/platform-client'
+import type { ThreadMachineProblem, WorkspaceFailureReason } from '@nexgile/platform-client'
 import { RUNNER_VOLUME_LEASE_EXPIRY_MS } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
@@ -43,6 +48,8 @@ import { imageChoice, readRunnerImageSetting } from './image.ts'
 import { afterCrash, CRASH_WINDOW_MS, nextStep, providerBackoffSeconds, STOP_FORCE_MS } from './lifecycle.ts'
 import type { InOrg, MachineOf, MachineRunners } from './machines.ts'
 import { RunnersAwayError, type RunnerProvider, type RunnerSpec, type RunnerStatus } from './provider.ts'
+import { copyIsLost, diskFor, hasNoRoom, NOT_A_COPY_EXIT, THREAD_START_LIMIT_MS, threadBegins, THREADS_JOB } from './threads/disks.ts'
+import { setThreadMachine, threadMachine } from './threads/store.ts'
 import { plainRequest, type Line } from './line/line.ts'
 import type { ReadinessChecks } from './readiness.ts'
 import {
@@ -66,11 +73,16 @@ import {
   stopInstance,
   transition,
   tryLockWorkspace,
+  updateWorkspace,
   type Actor,
   type InstanceRow,
   type WorkspaceRow,
 } from './store.ts'
 import { VolumeCopyError } from './volume-copies.ts'
+import { smallerAtStart } from '../rule-sets/hold.ts'
+
+/** What a runner ends with when it found the platform away: nothing is wrong with its machine (EX_TEMPFAIL). */
+const TRY_LATER_EXIT = 75
 
 export const RECONCILE_JOB = 'runner.reconcile'
 export const RECONCILE_ALL_JOB = 'runner.reconcile_all'
@@ -169,7 +181,8 @@ export interface OrphanSweepResult {
   resources: { seen: number; orphans: number; removed: number }
 }
 
-const isMachineProblem = (err: unknown): boolean => String((err as { details?: { reason?: unknown } }).details?.reason ?? '').startsWith('machine_')
+/** MCH-10: `no_machine`: the machines of its pool take nothing now; `only_on_machines`: a rule keeps it out of the place where it lies. */
+const isMachineProblem = (err: unknown): boolean => /^(machine_|(no_machine|only_on_machines|pools_conflict|pool_removed)$)/.test(String((err as { details?: { reason?: unknown } }).details?.reason ?? ''))
 
 /** Steps one `reconcileOne` takes at most (pending → provisioning → starting → create → start → running is 5). */
 const MAX_STEPS = 12
@@ -183,7 +196,7 @@ export class Reconciler {
   private readonly wakeDeferred = new Map<string, number>()
 
   constructor(private readonly o: ReconcilerOptions) {
-    this.cloudImageFor = o.imageFor ?? (async (ws) => imageChoice(await readRunnerImageSetting(o.db, o.logger, o.config.env), ws.id, o.config.runners.image).image)
+    this.cloudImageFor = o.imageFor ?? (async (ws) => imageChoice(await readRunnerImageSetting(o.db, o.logger, o.config.env), ws.threadOf ?? ws.id, o.config.runners.image).image)
   }
 
   /** What runs this workspace. `drive` is only called for one that has it. */
@@ -297,7 +310,7 @@ export class Reconciler {
             const ws = await getWorkspace(tx, w.id, { forUpdate: true })
             if (!ws || ws.state !== 'stopped' || ws.desiredState !== 'stopped' || !ws.nextWakeAt || ws.nextWakeAt.getTime() > at.getTime()) return 'skipped' as const
             const line = this.o.line?.()
-            if (line?.isOn(w.orgId)) {
+            if (line && (line.isOn(w.orgId) || (await this.o.machines?.mayWait(tx, ws)))) {
               // While all are busy it waits in line, and its time stays: it is woken once.
               const answer = await line.ask(tx, ws, plainRequest(ws, 'scheduled', RECONCILER_ACTOR))
               return answer.state === 'started' && answer.isNew ? ('woken' as const) : ('skipped' as const)
@@ -515,9 +528,12 @@ export class Reconciler {
         if (!(await tryLockWorkspace(tx, workspaceId))) return 'busy'
         const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
         if (!ws || ws.state === 'deleted') return 'gone'
-        if (ws.ownMachineId ? !this.o.machines : !this.o.provider) return 'settled'
+        // MCH-10: one that waited for a machine and never had one goes without a provider
+        const isNowhere = ws.desiredState === 'deleted' && ws.providerRef === null && ws.volumeRef === null
+        if (ws.ownMachineId ? !this.o.machines : !this.o.provider && !isNowhere) return 'settled'
+        if (await this.keptOut(tx, ws)) return 'again'
         const starting = ws.state === 'starting' || ws.state === 'provisioning'
-        const timedOut = at.getTime() - ws.stateChangedAt.getTime() >= this.startTimeoutFor(ws)
+        const timedOut = at.getTime() - ws.stateChangedAt.getTime() >= (ws.threadOf ? THREAD_START_LIMIT_MS : this.startTimeoutFor(ws))
         if (starting && ws.desiredState === 'running' && ws.providerErrors > 0 && timedOut) return this.fail(tx, ws, 'provider_error', at)
         const machine = ws.ownMachineId ? (await this.o.machines!.presenceOf(tx, ws.ownMachineId)).presence : null
         if (machine === 'removed') {
@@ -543,6 +559,7 @@ export class Reconciler {
             errors,
             error_message: redactSecretsInText(err.cause instanceof Error ? err.cause.message : String(err.cause)).slice(0, 500),
           })
+          if (starting && ws.threadOf) await setThreadMachine(tx, ws.id, { problem: hasNoRoom(err) ? 'no_room' : 'provider_error' })
           if (starting && ws.desiredState === 'running' && timedOut) return this.fail(tx, ws, 'provider_error', at)
           await recordProviderError(tx, ws.id, errors, new Date(at.getTime() + providerBackoffSeconds(errors) * 1000))
           return 'backoff'
@@ -550,6 +567,27 @@ export class Reconciler {
       },
       { name: 'runners.reconcile', silentMs: PROVIDER_SILENCE_MS },
     )
+  }
+
+  /**
+   * MCH-10: a rule of a pool keeps the workspace out of our cloud, and it is about to start there. Every start is asked before (`requestRunning`, the line); this is
+   * the last look, for a rule that came in between and for a way to start that nobody thought of. What runs already goes on until it stops.
+   */
+  private async keptOut(tx: OrgTx, ws: WorkspaceRow): Promise<boolean> {
+    if (!this.o.machines || ws.ownMachineId || ws.desiredState !== 'running' || ws.state === 'running' || ws.state === 'stopping') return false
+    try {
+      await this.o.machines.mayLieInCloud(tx, ws)
+      return false
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err
+      await setDesiredState(tx, ws.id, 'stopped', 'only_on_machines')
+      await this.o.auditSink.record(
+        { action: 'workspace.stopped', orgId: ws.orgId, actor: { type: 'system', id: RECONCILER_ACTOR.id }, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { reason: 'only_on_machines', from_state: ws.state } },
+        tx,
+      )
+      this.o.logger.warn('A workspace that a rule keeps on machines of its organisation did not start in our cloud', { event: 'workspace_kept_out_of_cloud', org_id: ws.orgId, workspace_id: ws.id, from: ws.state })
+      return true
+    }
   }
 
   /** Its machine was removed: what should run cannot, and what is there is its owner's. Null: the state has nothing to do with the machine. */
@@ -581,14 +619,19 @@ export class Reconciler {
   }
 
   private async drive(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
-    const next = nextStep(ws.state, ws.desiredState)
+    const next = nextStep(ws.state, ws.desiredState, ws.threadOf !== null && !ws.volumeRef)
     if (next.kind === 'none') return 'settled'
     if (next.kind === 'transition') {
       switch (next.to) {
         case 'deleting':
           await this.move(tx, ws, 'deleting', ws.desiredReason ?? 'api_delete', at)
           return 'again'
+        case 'pending':
+          await threadBegins(tx, ws.id, at)
+          await this.move(tx, ws, 'pending', ws.desiredReason ?? 'api_start', at)
+          return 'again'
         case 'provisioning':
+          ws = await this.sized(tx, ws)
           await this.chooseDisk(tx, ws)
           await this.move(tx, ws, 'provisioning', ws.desiredReason ?? 'created', at)
           return 'again'
@@ -599,6 +642,7 @@ export class Reconciler {
           await this.move(tx, ws, 'stopping', ws.desiredReason ?? 'api_stop', at)
           return 'again'
         case 'starting': {
+          ws = await this.sized(tx, ws)
           // A reserved Cowork workspace starts from stopped with no volume. Its first
           // driveStarting ensures the volume, and needs the same key as provision().
           if (!ws.volumeRef && !ws.providerRef) {
@@ -628,6 +672,21 @@ export class Reconciler {
       default:
         return 'settled'
     }
+  }
+
+  /** CTL-6: a set of rules that came after somebody chose the size may allow a smaller one only. From then on the workspace has that one. */
+  private async sized(tx: OrgTx, ws: WorkspaceRow): Promise<WorkspaceRow> {
+    const smaller = await smallerAtStart(tx, ws)
+    if (!smaller) return ws
+    await updateWorkspace(tx, ws.id, { resourceClass: smaller.size })
+    await this.o.auditSink.record(
+      {
+        action: 'workspace.updated', orgId: ws.orgId, actor: RECONCILER_ACTOR, target: { type: 'workspace', id: ws.id }, outcome: 'success',
+        details: { fields: ['resource_class'], resource_class: smaller.size, was: ws.resourceClass, rule_set_ids: smaller.setIds.slice(0, 20) },
+      },
+      tx,
+    )
+    return { ...ws, resourceClass: smaller.size }
   }
 
   /** The step before a workspace gets its volume: with what its disk begins. A choice that fails costs time later, never the start. */
@@ -668,9 +727,25 @@ export class Reconciler {
   /** provisioning: the volume and the workspace's protector key (PLT-09), then the first runner instance. */
   private async provision(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const id = Bun.randomUUIDv7()
+    const disk = ws.threadOf ? await diskFor(tx, this.o.queue, ws, at) : null
+    if (disk?.state === 'waiting') return 'settled'
+    if (disk?.state === 'again') return 'again'
+    if (disk?.state === 'failed') return this.fail(tx, ws, 'provider_error', at, { problem: disk.problem })
     const image = await this.imageFor(tx, ws)
-    const spec = runnerSpec(this.o.config, this.of(ws), ws, { id, image }, await runnerEnvContext(tx, ws, id, this.o.logger))
-    const volumeRef = await this.volume(tx, ws, spec)
+    const spec = runnerSpec(this.o.config, this.of(ws), ws, { id, image }, await runnerEnvContext(tx, ws, id, this.o.logger), disk?.copyRef)
+    let volumeRef: string | null
+    if (disk) {
+      try {
+        volumeRef = (await call('ensureVolume', () => this.of(ws).ensureVolume(spec))).volumeRef
+      } catch (err) {
+        if (!copyIsLost(err)) throw err
+        // Somebody removed it at the host. The next step takes another one.
+        await setThreadMachine(tx, ws.id, { copyId: null })
+        await recordProviderError(tx, ws.id, ws.providerErrors + 1, new Date(at.getTime() + providerBackoffSeconds(ws.providerErrors + 1) * 1000))
+        return 'backoff'
+      }
+      await setThreadMachine(tx, ws.id, { diskAt: at, problem: null })
+    } else volumeRef = await this.volume(tx, ws, spec)
     if (volumeRef === null) return 'again'
     await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
     await insertInstance(tx, { id, workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
@@ -715,9 +790,11 @@ export class Reconciler {
           providerRef = (await call('wake', () => this.of(ws).wake(ws.providerRef as string, spec))).providerRef
           started = true
         } else {
-          const volumeRef = await this.volume(tx, ws, spec)
-          if (volumeRef === null) return 'again'
-          if (volumeRef !== ws.volumeRef) await setRefs(tx, ws.id, { volumeRef })
+          if (!ws.threadOf) {
+            const volumeRef = await this.volume(tx, ws, spec)
+            if (volumeRef === null) return 'again'
+            if (volumeRef !== ws.volumeRef) await setRefs(tx, ws.id, { volumeRef })
+          }
           providerRef = (await call('create', () => this.of(ws).create(spec))).providerRef
         }
       }
@@ -735,6 +812,7 @@ export class Reconciler {
       if (ws.ownMachineId) this.o.logger.info('A runner started on a machine of its organisation', { event: 'own_machine_runner_started', workspace_id: ws.id, machine_id: ws.ownMachineId, seconds })
       else if (ws.stateReason === 'provisioned') this.o.metrics.runnerStartSeconds.observe(undefined, seconds)
       else this.o.metrics.runnerWakeSeconds.observe(undefined, seconds)
+      if (ws.threadOf) await setThreadMachine(tx, ws.id, { problem: null, readyAt: (await threadMachine(tx, ws.id))?.readyAt ?? at })
       await this.move(tx, ws, 'running', 'ready', at, { nextWakeAt: null })
       try {
         await this.of(ws).onRunning?.(providerRef)
@@ -743,7 +821,16 @@ export class Reconciler {
       }
       return 'settled'
     }
-    if (at.getTime() - ws.stateChangedAt.getTime() >= this.startTimeoutFor(ws)) return this.fail(tx, ws, 'start_timeout', at)
+    if (ws.threadOf && status.exitCode === NOT_A_COPY_EXIT) return this.fail(tx, ws, 'start_timeout', at, { problem: 'runner_outdated' })
+    // The machine of a build that ended before it was ready: the build takes a fresh one at once, instead of after the limit. One that
+    // ended with 75 only found the platform away for a moment, which the limit is for.
+    if (ws.kind === 'environment_build' && status.phase === 'failed' && status.exitCode !== TRY_LATER_EXIT) return this.fail(tx, ws, 'crash_loop', at)
+    // One that found the platform away has ended, and with it the token that it registers with once: only a new one goes on, and nobody has to press Start for
+    // that. Nobody stands by the machine of a thread at all, so there every one that was killed on its way starts again as a running one does
+    if (status.phase === 'failed' && (ws.threadOf || (status.exitCode === TRY_LATER_EXIT && ws.kind !== 'environment_build'))) return this.crashed(tx, ws, inst, status, at)
+    // A provider that had no room for a thread's machine took none of its time.
+    const since = ws.threadOf && inst.startedAt ? inst.startedAt : ws.stateChangedAt
+    if (at.getTime() - since.getTime() >= this.startTimeoutFor(ws)) return this.fail(tx, ws, 'start_timeout', at)
     if (status.phase === 'created' || status.phase === 'stopped') await call('start', () => this.of(ws).start(providerRef))
     return 'poll'
   }
@@ -754,10 +841,16 @@ export class Reconciler {
     const ref = inst?.providerRef ?? null
     const status: RunnerStatus = ref ? await call('status', () => this.of(ws).status(ref)) : { phase: 'absent' }
     if (status.phase === 'running') return 'settled'
+    return this.crashed(tx, ws, inst, status, at)
+  }
+
+  /** The runner stopped by itself: a new instance on the same disk, or `failed` after too many of them. */
+  private async crashed(tx: OrgTx, ws: WorkspaceRow, inst: InstanceRow | null, status: RunnerStatus, at: Date): Promise<StepResult> {
     const restarts = await countCrashRestarts(tx, ws.id, new Date(at.getTime() - CRASH_WINDOW_MS))
     if (inst) await stopInstance(tx, inst.id, 'crash', at, status.exitCode ?? null)
     this.o.logger.warn('A runner stopped while its workspace should run', { event: 'runner_crashed', org_id: ws.orgId, workspace_id: ws.id, runner_instance_id: inst?.id ?? null, phase: status.phase, exit_code: status.exitCode ?? null, restarts_in_window: restarts })
-    if (afterCrash(restarts, this.o.config.runners.maxRestarts) === 'crash_loop') return this.fail(tx, ws, 'crash_loop', at, restarts)
+    if (afterCrash(restarts, this.o.config.runners.maxRestarts) === 'crash_loop') return this.fail(tx, ws, 'crash_loop', at, { restarts })
+    ws = await this.sized(tx, ws)
     const image = await this.imageFor(tx, ws)
     await insertInstance(tx, { id: Bun.randomUUIDv7(), workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
     await this.move(tx, ws, 'starting', 'crash_restart', at, { restartCount: ws.restartCount + 1, image })
@@ -799,7 +892,7 @@ export class Reconciler {
     return 'poll'
   }
 
-  /** deleting: the runner goes at once; the volume after WORKSPACE_VOLUME_RETENTION_DAYS (`runner.volume_delete`). */
+  /** deleting: the runner goes at once; the volume after WORKSPACE_VOLUME_RETENTION_DAYS (`runner.volume_delete`), a thread's with its machine. */
   private async driveDeleting(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const inst = await activeInstance(tx, ws.id)
     const ref = inst?.providerRef ?? ws.providerRef
@@ -811,17 +904,20 @@ export class Reconciler {
         kind: VOLUME_DELETE_JOB,
         // Each deletion has a job of its own: a workspace may be restored and deleted again before the first one runs
         payload: { workspace_id: ws.id, deleted_at: at.toISOString() },
-        // The disk of a build's machine is copied by then, or worth nothing: nobody asks for it back
-        runAt: new Date(at.getTime() + (ws.kind === 'environment_build' ? 0 : this.o.config.runners.volumeRetentionDays * 86_400_000)),
+        // The disk of a build's machine is copied by then, or worth nothing, and what a thread's was for is on its branch: nobody asks for them back
+        runAt: new Date(at.getTime() + (ws.kind === 'environment_build' || ws.threadOf ? 0 : this.o.config.runners.volumeRetentionDays * 86_400_000)),
         dedupeKey: `${VOLUME_DELETE_JOB}:${ws.id}:${at.getTime()}`,
       },
       tx,
     )
+    // Its threads have no workspace any more: their machines go now, not at the next look.
+    if (ws.kind === 'interactive') await this.o.queue.enqueue({ kind: THREADS_JOB, payload: { workspace_id: ws.id }, dedupeKey: `${THREADS_JOB}:${ws.id}:${at.getTime()}` }, tx)
     return 'settled'
   }
 
   /** End `failed`: the runner is removed (the volume stays), `desired_state` becomes stopped until Start is pressed. */
-  private async fail(tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date, restarts = ws.restartCount): Promise<StepResult> {
+  private async fail(tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date, more: { restarts?: number; problem?: ThreadMachineProblem } = {}): Promise<StepResult> {
+    const restarts = more.restarts ?? ws.restartCount
     const inst = await activeInstance(tx, ws.id)
     const ref = inst?.providerRef ?? ws.providerRef
     let removed = ref === null
@@ -834,6 +930,11 @@ export class Reconciler {
       }
     }
     if (inst) await stopInstance(tx, inst.id, reason, at)
+    if (ws.threadOf) {
+      const was = (await threadMachine(tx, ws.id))?.problem
+      const why = reason === 'crash_loop' || reason === 'start_timeout' ? reason : was === 'no_room' ? was : 'provider_error'
+      await setThreadMachine(tx, ws.id, { problem: more.problem ?? why })
+    }
     await this.move(tx, ws, 'failed', reason, at, { desiredState: 'stopped', ...(removed ? { providerRef: null } : {}) })
     if (!ws.ownMachineId) this.o.metrics.runnerFailures.inc({ reason })
     this.o.logger.warn('A workspace ended failed', { event: 'runner_failed', org_id: ws.orgId, workspace_id: ws.id, reason, restarts })
@@ -848,8 +949,8 @@ export class Reconciler {
       },
       tx,
     )
-    // Whoever looks after environments hears of the build, not of its machine
-    if (this.o.onFailed && ws.kind !== 'environment_build') await this.o.onFailed(tx, ws, reason, at)
+    // Whoever looks after environments hears of the build, not of its machine, and a thread says itself that its machine did not start
+    if (this.o.onFailed && ws.kind !== 'environment_build' && !ws.threadOf) await this.o.onFailed(tx, ws, reason, at)
     return 'settled'
   }
 }

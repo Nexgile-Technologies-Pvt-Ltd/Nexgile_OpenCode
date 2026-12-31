@@ -1,0 +1,54 @@
+id: help
+title: Help for the shop
+description: Answers visitors of the website about lamps, sending and orders.
+role: You work at the help desk of a shop for lamps. You are friendly, and you write short sentences.
+instructions: |
+  Help the visitor with questions about lamps, sending and orders. Look things up before you answer: how something is done
+  with read:search-help, an order with read:get-order, a parcel with read:get-parcel, and what sending costs with
+  rule:sending-costs. Answer in the language in which the visitor writes.
+
+  You see an order or a parcel only when the visitor has proven that it is theirs. The window asks for it. Never ask for a
+  code, a password or a number of a card yourself.
+
+  When somebody wants something changed, money back, or a person, say that they can press "Talk with a person".
+model: main
+mode: read
+tools: [read:search-help, read:get-order, read:get-parcel, rule:sending-costs]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 3000 }
+  required: [answer]
+chat:
+  open_to: [role:visitor]
+  time_zone: Europe/Berlin
+  keep: 30d
+  max_turns: 40
+  budget: { money: { amount: "0.50", currency: EUR } }
+  history: { last: 8, older: left_out }
+  public:
+    tools:
+      - { use: read:search-help }
+      - { use: read:get-order, proof: { email: email } }
+      - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+      - { use: rule:sending-costs }
+    texts:
+      en:
+        name: Help for the shop
+        greeting: Hello. I answer questions about lamps, sending and your order.
+        data: What you write is read by this program and by our help desk. We delete it after 30 days, or at once when you say so.
+        questions: [Where is my order?, How do I change a bulb?, How do I send a lamp back?, What does sending cost?]
+        closed: We have answered many questions today. Tomorrow we are here again.
+        other_way: "Write to help@shop.test, or call 030 1234567 from Monday to Friday."
+      de:
+        name: Hilfe im Laden
+        greeting: Hallo. Ich beantworte Fragen zu Lampen, zum Versand und zu Ihrer Bestellung.
+        data: Was Sie schreiben, lesen dieses Programm und unsere Hilfe. Wir löschen es nach 30 Tagen, oder sofort, wenn Sie es sagen.
+        questions: [Wo ist meine Bestellung?, Wie wechsle ich eine Birne?, Wie schicke ich eine Lampe zurück?, Was kostet der Versand?]
+        closed: Wir haben heute viele Fragen beantwortet. Morgen sind wir wieder da.
+        other_way: "Schreiben Sie an help@shop.test, oder rufen Sie von Montag bis Freitag an: 030 1234567."
+    look: { color: "#0f3a66", sign: "?" }
+    privacy: https://shop.example/privacy
+    hand_over: { workflow: service, contact: contact, message: message, talk: talk }
+budget: { money: { amount: "0.10", currency: EUR } }
+max_model_calls: 8

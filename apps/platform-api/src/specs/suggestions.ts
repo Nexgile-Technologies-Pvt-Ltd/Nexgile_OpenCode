@@ -119,6 +119,7 @@ import {
 import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
 import { applySuggestionSteps, type SuggestionStepsRefusal } from '@nexgile/spec-editor/suggestion-steps'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
+import { misplacedRequirements } from '@nexgile/spec-model/feature-rule-ids'
 import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
@@ -509,7 +510,13 @@ function notApplied(env: SuggestionsEnv, documentId: string, ids: readonly strin
 }
 
 /** RUL-1: a look at the text without a new suggestion and with it accepted, in the change that writes its marks: throwing refuses it. */
-export type AcceptedTextCheck = (before: string, after: string) => void
+export type AcceptedTextCheck = ((before: string, after: string) => void) & {
+  /**
+   * DPH-4: a feature's page that an agent writes in parts waits as several suggestions, and the heading that a new requirement stands under may be in an
+   * earlier one. When the requirement has no place without them, both texts are read with everything that waits accepted.
+   */
+  withWaiting?: true
+}
 
 type PlacedSource = { anchor: SourceAnchor; checked: CheckedSource }
 /** What the change that wrote a new suggestion's marks found. */
@@ -517,16 +524,24 @@ type WrittenMarks = { anchor: SpecAnchor; s: SuggestionInDoc; sources: PlacedSou
 
 /** TRC-1: where a new suggestion's sources stand, read in the change that writes its marks. RUL-1: and the check of its text. */
 function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string, check?: AcceptedTextCheck): PlacedSource[] {
-  const named = sources !== undefined && sources.items.length > 0
+  const named = sources !== undefined && (sources.items.length > 0 || sources.unnamed !== undefined)
   if (!named && !check) return []
-  let text = ''
-  try {
-    text = textWithAccepted(doc, adapter, kind, [id])
-  } catch (err) {
-    // text that cannot be accepted has no places
-    if (!(err instanceof SpecSerializeError)) throw err
+  const accepted = (ids: readonly string[]): string => {
+    try {
+      return textWithAccepted(doc, adapter, kind, ids)
+    } catch (err) {
+      // text that cannot be accepted has no places
+      if (!(err instanceof SpecSerializeError)) throw err
+      return ''
+    }
   }
-  const before = adapter.toMarkdown(doc, kind)
+  let text = accepted([id])
+  let before = adapter.toMarkdown(doc, kind)
+  if (check?.withWaiting && kind === 'feature' && misplacedRequirements(before, text).length > 0) {
+    const waiting = [...suggestionsIn(adapter.read(doc, kind)).keys()].filter((other) => other !== id)
+    const [so, then] = waiting.length > 0 ? [accepted(waiting), accepted([...waiting, id])] : ['', '']
+    if (then !== '' && misplacedRequirements(so, then).length === 0) [before, text] = [so, then]
+  }
   check?.(before, text)
   return named ? placeSources(sources, before, text, kind) : []
 }
@@ -2260,6 +2275,51 @@ export async function withdrawOwn(env: SuggestionsEnv, actor: SuggestionActor, o
     withdrawn.push(id)
   }
   return { withdrawn }
+}
+
+/** Which of these suggestions have their marks in the document at this moment. */
+export async function marked(env: SuggestionsEnv, orgId: string, documentId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const there = await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => [...suggestionsIn(adapter.read(doc, kind)).keys()])
+  return new Set(ids.filter((id) => there?.includes(id)))
+}
+
+/**
+ * BIG-3: the undoing of a decision whose server stopped after the document had changed and before the records said so: accepted suggestions whose marks are there
+ * again. They wait again, as `undoDecisions` leaves them.
+ */
+export async function waitAgain(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, ids: readonly string[]): Promise<void> {
+  const back = [...(await marked(env, orgId, documentId, ids))]
+  if (back.length === 0) return
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.suggestions.wait_again')<{ id: string; specId: string | null }>`
+        update spec_suggestions set status = 'pending', undo = null, accepted_text = null, decided_by = null, decided_at = null, decision_note = null, updated_at = ${new Date(env.now())}
+        where org_id = ${tx.orgId} and document_id = ${documentId} and id = any(${uuidArray(back)}::uuid[]) and status = 'accepted' and decided_by = ${actor.userId}
+        returning id, (select d.spec_id from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId}) as "specId"`
+      for (const { id, specId } of rows) {
+        const row = (await readRow(tx, id))!
+        await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.reopened', row, specId }), ...eventActor(actor), meta: actor.meta })
+      }
+    },
+    { userId: actor.userId, name: 'specs.suggestions.wait_again' },
+  )
+}
+
+/**
+ * BIG-3: takes marks out of a document that no record knows, for the server stopped after it had written them and before it wrote the record.
+ * `isOwn` says which of them the caller meant to make; those of a person who types at this moment are registered a little later, and stay.
+ */
+export async function dropUnrecorded(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, isOwn: (s: Pick<SuggestionInDoc, 'inserted' | 'deleted'>) => boolean): Promise<string[]> {
+  const found = (await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => [...suggestionsIn(adapter.read(doc, kind)).values()].filter(isOwn).map((s) => s.id))) ?? []
+  if (found.length === 0) return []
+  const known = await env.db.withOrg(orgId, (tx) => tx.named('specs.suggestions.recorded')<{ id: string }>`select id from spec_suggestions where org_id = ${tx.orgId} and id = any(${uuidArray(found)}::uuid[])`, { userId: actor.userId, name: 'specs.suggestions.recorded' })
+  const gone = found.filter((id) => !known.some((k) => k.id === id))
+  if (gone.length > 0)
+    await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: gone[0]! }, ({ doc, adapter, kind }) => {
+      adapter.edit(doc, kind, (tr) => { for (const id of gone) decideMarks(tr, id, 'reject') }, 'suggestions')
+    })
+  return gone
 }
 
 // ── after each new revision ─────────────────────────────────────────────────

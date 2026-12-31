@@ -6,10 +6,13 @@
  * so a program that reads while they are written finds the image's as they always were.
  */
 import { closeSync, constants, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { RunnerSystem, RunnerSystems } from '@nexgile/platform-client/internal'
 import { BRIDGE_SCRIPT_SOURCE } from '@nexgile/shared/sandbox/bridge-script'
+import { DOCKER_PORTS_SOCKET, SANDBOX_DOCKER_PORTS_ENV } from '@nexgile/shared/sandbox/settings'
 import { SYSTEMS_OVERLAYS, systemsFiles, type SystemsBridge, type SystemsList } from '@nexgile/shared/sandbox/systems'
+import { describeSystemTree, SANDBOX_APART_ENV, SYSTEM_READY_FILE, systemTreeArgs } from '@nexgile/shared/sandbox/system-tree'
 import { certificatesOf, JAVA_STORE_PASSWORD, javaTrustStore } from './trust-store.ts'
 
 /** The port of the bridge in front of the Claude CLI's proxy, and that proxy's (it is the CLI's own choice). */
@@ -65,11 +68,17 @@ export interface SystemsFolderOptions {
   folder: string
   /** The image's own files; for tests. */
   image?: { bundle: string; hosts: string }
-  /** What the runner's process trusts besides (`NODE_EXTRA_CA_CERTS`): programs in the sandbox go on to trust it. */
+  /** The runner's own `NODE_EXTRA_CA_CERTS`, which each provider sets for the platform's certificate: programs in the sandbox go on to trust that file. */
   extraCertificates?: string | undefined
   /** The program that runs the bridge, and bubblewrap itself. */
   runtime: string
   bwrap?: string
+  /** The folder of the open ports of containers (MCH-5, containers/folder.ts). */
+  dockerPorts?: string | undefined
+  /** The workspace's own system folders (MCH-5, system/). */
+  system?: string | undefined
+  /** The devices of the workspace's graphics card (MCH-10, graphics.ts). */
+  card?: readonly string[] | undefined
 }
 
 export class SystemsFolder {
@@ -84,6 +93,8 @@ export class SystemsFolder {
   prepare(): void {
     rmSync(this.o.folder, { recursive: true, force: true })
     mkdirSync(this.o.folder, { recursive: true, mode: 0o700 })
+    mkdirSync(this.files.shared, { recursive: true, mode: 0o755 })
+    this.replace(this.files.bridgeScript, BRIDGE_SCRIPT_SOURCE)
     // from the start: a chat keeps the bubblewrap that it found when it began, and a system may be opened later
     this.wrapper()
   }
@@ -102,8 +113,6 @@ export class SystemsFolder {
 
   private shared(list: RunnerSystems): void {
     const image = this.o.image ?? SYSTEMS_OVERLAYS
-    mkdirSync(this.files.shared, { recursive: true, mode: 0o755 })
-    if (!existsSync(this.files.bridgeScript)) this.replace(this.files.bridgeScript, BRIDGE_SCRIPT_SOURCE)
     const extra = this.o.extraCertificates ? readOr(this.o.extraCertificates, '') : ''
     const relays = list.authorities.map((pem) => `${pem.trim()}\n`).join('')
     if (relays !== this.authorities && (relays || this.authorities)) {
@@ -120,6 +129,7 @@ export class SystemsFolder {
     const bridge: SystemsBridge = {
       listeners: direct.flatMap((s) => s.hosts.flatMap((host) => (addresses.has(host) ? [{ address: addresses.get(host)!, port: s.port, host, kind: s.kind }] : []))),
       env: relays ? this.variables() : {},
+      inherited: this.o.extraCertificates ? { NODE_EXTRA_CA_CERTS: this.o.extraCertificates } : {},
       java: relays ? `-Djavax.net.ssl.trustStore=${this.files.java} -Djavax.net.ssl.trustStorePassword=${JAVA_STORE_PASSWORD}` : '',
     }
     this.replace(this.files.bridge, JSON.stringify(bridge))
@@ -135,27 +145,55 @@ export class SystemsFolder {
   }
 
   /**
-   * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, and our
-   * bridge in front of the CLI's own proxy. Without systems, or for a sandbox that keeps the network, it is bubblewrap and nothing else.
+   * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, our bridge
+   * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5), and its graphics card (MCH-10).
+   * While there is none of them it is bubblewrap and nothing else. A session that is kept apart gets the systems alone.
    */
   private wrapper(): void {
     const q = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
     const { shared, list, bridge, bridgeScript, bundle, hosts } = this.files
+    const ports = this.o.dockerPorts ?? ''
+    const devices = (this.o.card ?? []).flatMap((path) => ['--dev-bind-try', path, path])
+    const tree = this.o.system ? describeSystemTree(this.o.system) : null
     mkdirSync(this.files.bin, { recursive: true, mode: 0o755 })
     this.replace(this.files.bwrap, `#!/bin/bash
 real=${q(this.o.bwrap ?? '/usr/bin/bwrap')}
-[ -f ${q(list)} ] || exec "$real" "$@"
+systems= ports= system= card=
+[ -f ${q(list)} ] && systems=1
+if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
+  [ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1
+  [ -f ${q(join(tree?.folder ?? '/', SYSTEM_READY_FILE))} ] && system=1
+  card=${devices.length > 0 ? 1 : ''}
+fi
+[ -n "$systems$ports$system$card" ] || exec "$real" "$@"
 options=()
 net=
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
   [ "$1" = --unshare-net ] && net=1
+  if [ -n "$system" ] && [ "$1 \${2:-} \${3:-}" = '--ro-bind / /' ]; then
+    options+=(--ro-bind / / ${tree ? systemTreeArgs(tree).map(q).join(' ') : ''})
+    system=
+    shift 3
+    continue
+  fi
+  if [ -n "$card" ] && [ "$1 \${2:-}" = '--dev /dev' ]; then
+    options+=(--dev /dev ${devices.map(q).join(' ')})
+    card=
+    shift 2
+    continue
+  fi
   options+=("$1")
   shift
 done
+[ -n "$systems$ports" ] || exec "$real" "\${options[@]}" "$@"
 [ -n "$net" ] && [ $# -gt 1 ] || exec "$real" "\${options[@]}" "$@"
 shift
-options+=(--ro-bind ${q(shared)} ${q(shared)} --ro-bind ${q(hosts)} "$(readlink -f ${SYSTEMS_OVERLAYS.hosts})" --setenv NEXGILE_SANDBOX_SYSTEMS_BRIDGE ${q(bridge)})
-[ -f ${q(bundle)} ] && options+=(--ro-bind ${q(bundle)} "$(readlink -f ${SYSTEMS_OVERLAYS.bundle})")
+options+=(--ro-bind ${q(shared)} ${q(shared)})
+if [ -n "$systems" ]; then
+  options+=(--ro-bind ${q(hosts)} "$(readlink -f ${SYSTEMS_OVERLAYS.hosts})" --setenv NEXGILE_SANDBOX_SYSTEMS_BRIDGE ${q(bridge)})
+  [ -f ${q(bundle)} ] && options+=(--ro-bind ${q(bundle)} "$(readlink -f ${SYSTEMS_OVERLAYS.bundle})")
+fi
+[ -n "$ports" ] && options+=(--ro-bind ${q(ports)} ${q(ports)} --setenv ${SANDBOX_DOCKER_PORTS_ENV} ${q(ports)})
 exec "$real" "\${options[@]}" -- ${q(this.o.runtime)} ${q(bridgeScript)} ${CLAUDE_PROXY_PORT} ${FRONT_PORT} "$@"
 `, 0o755)
   }

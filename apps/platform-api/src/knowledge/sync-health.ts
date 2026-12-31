@@ -3,6 +3,7 @@
  * one is.
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import { memberMay } from '../authz/own-roles.ts'
 import type { NotificationPayload } from '../notifications/catalogue.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Lifecycle } from '../lifecycle.ts'
@@ -30,7 +31,7 @@ export async function tellFailing(tx: OrgTx, notifier: Notifier, sourceId: strin
   const payload = await placeOf(tx, sourceId)
   if (!payload) return
   const people = await tx.named('knowledge.sync.owners')<{ user_id: string }>`
-    select user_id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`
+    select m.user_id from memberships m where m.org_id = ${tx.orgId} and ${memberMay(tx, 'knowledge.connect')} order by m.user_id`
   await notifier.notify(tx, { type: 'specs.knowledge_source.failing', orgId: tx.orgId, recipients: people.map((p) => p.user_id), payload, dedupeKey: `knowledge-source-failing:${runId}` })
 }
 

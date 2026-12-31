@@ -2,13 +2,16 @@
 import { type ReactNode, useId } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { Check } from '../../ui/Check.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { dateIn } from '../../ui/time.ts'
-import { type DraftWay, isKept, MOST_WAYS, newSecret, newWay } from '../form.ts'
-import { type AlertsOfArea, type By, type Kind, roleTitle, RUNTIME_ROLES, whyWords } from '../words.ts'
+import { type DraftWay, isKept, MOST_WAYS, newWay } from '../form.ts'
+import { newSecret, whyWords } from '../shared.ts'
+import type { AlertsOfArea, By, Kind } from '../words.ts'
+import { WhoFields } from './WhoFields.tsx'
 
 /** What came of a test, by the key of the way. */
 export type Tested = ReadonlyMap<number, { by: By; ok: boolean; status: number | null; code: string | null }>
@@ -94,13 +97,6 @@ interface FieldsOfWay {
   change(next: Partial<DraftWay>, field?: string): void
 }
 
-export const Check = ({ label, isOn, set }: { label: string; isOn: boolean; set(isOn: boolean): void }) => (
-  <label className="flex min-h-7 items-start gap-2 text-label pointer-coarse:min-h-11">
-    <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={isOn} onChange={({ target }) => set(target.checked)} />
-    <span className="min-w-0 wrap-anywhere">{label}</span>
-  </label>
-)
-
 function EmailFields({ kind, way, roles, wrong, change }: FieldsOfWay & { kind: Kind; roles: AlertsOfArea['roles'] }) {
   const { t } = useTexts()
   const at = `way.${way.key}`
@@ -109,42 +105,6 @@ function EmailFields({ kind, way, roles, wrong, change }: FieldsOfWay & { kind: 
       {OWNED.has(kind) || way.owner ? <Check label={t(kind === 'ends_soon' ? 'alerts.form.who.owner.ends' : 'alerts.form.who.owner')} isOn={way.owner} set={(owner) => change({ owner }, 'who')} /> : null}
       {kind === 'approval_waits' && <Check label={t('alerts.form.who.group')} isOn={way.group} set={(group) => change({ group }, 'who')} />}
     </WhoFields>
-  )
-}
-
-interface WhoFieldsProps {
-  /** What the names of its two fields begin with. */
-  field: string
-  /** Those of the area, and how many people have each. */
-  roles: AlertsOfArea['roles']
-  chosen: { roles: readonly string[]; people: string }
-  wrong: { who?: ReactNode; people?: ReactNode }
-  change(next: { roles: string[] } | { people: string }, field: 'who' | 'people'): void
-  /** Above the roles. */
-  children?: ReactNode
-}
-
-/** Whom an email goes to: everybody with one of these roles, and these addresses. */
-export function WhoFields({ field, roles, chosen, wrong, change, children }: WhoFieldsProps) {
-  const texts = useTexts()
-  const { t } = texts
-  const people = new Map(roles.map((one) => [one.role, one.people]))
-  const names = [...new Set([...RUNTIME_ROLES, ...roles.map(({ role }) => role).toSorted(), ...chosen.roles])]
-  const turn = (role: string, isOn: boolean): void => change({ roles: names.filter((one) => (one === role ? isOn : chosen.roles.includes(one))) }, 'who')
-  return (
-    <>
-      <Choices field={`${field}.who`} label={t('alerts.form.who')} error={wrong.who ?? null}>
-        <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-          {children}
-          {names.map((role) => (
-            <Check key={role} label={t('alerts.form.who.role', { role: roleTitle(texts, role), count: people.get(role) ?? 0 })} isOn={chosen.roles.includes(role)} set={(isOn) => turn(role, isOn)} />
-          ))}
-        </div>
-      </Choices>
-      <Field field={`${field}.people`} label={t('alerts.form.people')} hint={t('alerts.form.people.hint')} error={wrong.people ?? null}>
-        {(shared) => <textarea {...shared} rows={2} maxLength={13_000} spellCheck={false} autoCapitalize="none" value={chosen.people} onChange={(event) => change({ people: event.target.value }, 'people')} />}
-      </Field>
-    </>
   )
 }
 

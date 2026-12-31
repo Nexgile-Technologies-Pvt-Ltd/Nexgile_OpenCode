@@ -9,10 +9,12 @@ import { signsIn } from '../content-checks/signs.ts'
 import { startOfDay } from '../ledger/index.ts'
 import { spelled } from '../ledger/key.ts'
 import {
-  addMemoryProposal, type AreaTx, findMemoryEntryOfCall, holdMemory, isRunMarked, listMemoryEntries, type MemoryEntryRow, memoryProposalsOf, NO_ORIGIN, readMemoryProposals, restsOnPerson,
+  addMemoryProposal, type AreaTx, findMemoryEntryOfCall, holdMemory, isRunMarked, listMemoryEntries, type MemoryEntryRow, type MemoryEntryVersion, type MemoryOwner, memoryProposalsOf, NO_ORIGIN, readMemoryProposals, restsOnPerson,
 } from '../store/index.ts'
+import { callsOf, type MemoryDid, noteCalls } from './calls.ts'
 import { speakAgainst, whyNotTheSame } from './facts.ts'
-import { type AgentMemoryOptions, entryOf, hasObjected, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, newMemoryId, type OwnerFinder, writeEntry } from './memory.ts'
+import { mayHave } from './kinds.ts'
+import { type AgentMemoryOptions, entryOf, hasObjected, kindOf, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, newMemoryId, ofAgent, type OwnerFinder, writeEntry } from './memory.ts'
 
 /** So long a proposal waits for an answer. */
 export const PROPOSAL_WAITS_MS = 30 * 86_400_000
@@ -35,11 +37,16 @@ export interface KnownBefore {
   entries: MemoryEntry[]
   /** What waits for an answer. */
   waiting: Array<{ id: string; text: string }>
+  /** What an entry of this agent can be. Without it: in this area entries have no kinds. */
+  kinds?: readonly string[]
 }
 
 /** A fact with its sentence, as a program has found it in the case. */
 export interface FoundFact {
+  /** Which of the things that the package wants to keep it is. */
   kind: string
+  /** Which of the kinds of the area it is, as the model says. */
+  sort?: string | null
   text: string
   sentence: string
   place: string
@@ -73,6 +80,16 @@ export type ProposedAs =
 
 const numberOf = ({ number, version }: { number: number; version: number }): string => `${number}.${version}`
 
+/** For the list of what was done. */
+function whatBecame(one: ProposedAs, memory: string | null): Array<{ did: MemoryDid; why?: string; entry?: MemoryEntryVersion }> {
+  if (one.as === 'try') return []
+  if (one.as === 'left_out') return [{ did: 'refused', why: one.why }]
+  if (one.as === 'waits') return [{ did: 'waits' }]
+  if (one.as === 'waited') return [{ did: 'known' }]
+  const [number, version] = one.entry.split('.').map(Number) as [number, number]
+  return [{ did: one.as, ...(memory !== null && { entry: { memory, number, version } }) }]
+}
+
 export class Proposals {
   private readonly sealer: Sealer
 
@@ -88,9 +105,11 @@ export class Proposals {
     return store.inArea(scope.areaId, async (tx): Promise<KnownBefore> => {
       const without = await whyNothing(tx, place, seen)
       const memory = without === null ? await holdMemory(tx, await this.owners.ownerOf(tx, place, subject), null) : null
-      if (!memory) return { without, entries: [], waiting: [] }
-      const now = clock.now()
-      return { without, entries: (await listMemoryEntries(tx, memory.id, now)).map(entryOf), waiting: (await readMemoryProposals(tx, memory.id, now)).waiting }
+      const kinds = this.owners.kindsFor(place) ?? []
+      const known = { ...(kinds.length > 0 && { kinds }) }
+      if (!memory) return { without, entries: [], waiting: [], ...known }
+      const [now, rules] = [clock.now(), this.options.rulesOf?.(scope.areaId) ?? null]
+      return { without, ...known, entries: (await listMemoryEntries(tx, memory.id, now)).filter(({ kind }) => rules === null || mayHave(rules, kind, place)).map(entryOf), waiting: (await readMemoryProposals(tx, memory.id, now)).waiting }
     }, 'memory.known_before')
   }
 
@@ -100,8 +119,7 @@ export class Proposals {
     const { areaId, runId, caseId } = place.scope
     const refusals = await Promise.all(facts.map((fact) => this.whyNot(place, fact)))
     const subject = await this.owners.subjectOf(place)
-    const kept = await store.inArea(areaId, async (tx): Promise<{ memory: string | null; done: ProposedAs[] }> => {
-      const owner = await this.owners.ownerOf(tx, place, subject)
+    const propose = async (tx: AreaTx, owner: MemoryOwner): Promise<{ memory: string | null; done: ProposedAs[] }> => {
       const without = await whyNothing(tx, place, seen)
       if (without !== null) return { memory: null, done: facts.map(() => ({ as: 'left_out', why: without })) }
       if (owner.tryCase !== null) return { memory: null, done: facts.map((_, at) => (refusals[at] ? { as: 'left_out', why: refusals[at] } : { as: 'try' })) }
@@ -119,9 +137,16 @@ export class Proposals {
         if (id !== undefined) done.push({ as: 'waits', proposal: id, against: fact.against === null ? null : String(fact.against) })
         else if (written) done.push({ as: 'kept', entry: numberOf(written) })
         else if (refusals[at]) done.push({ as: 'left_out', why: refusals[at] })
-        else done.push(await this.keep(tx, memory, { fact, keepMs, timeZone, now, rows, waiting, refused, by: { runId, caseId, requestKey: keyOf(at) } }))
+        else done.push(await this.keep(tx, memory, { fact, keepMs, timeZone, now, rows, waiting, refused, what: kindOf(this.options.rulesOf?.(areaId) ?? null, fact.text, fact.sort ?? null, place), by: { runId, caseId, requestKey: keyOf(at) } }))
       }
       return { memory, done }
+    }
+    const kept = await store.inArea(areaId, async (tx) => {
+      const owner = await this.owners.ownerOf(tx, place, subject)
+      const proposed = await propose(tx, owner)
+      const { memory } = proposed
+      if (owner.tryCase === null) await noteCalls(this.options, tx, callsOf(proposed.done.flatMap((one) => whatBecame(one, memory)), { ...ofAgent(place, requestKey), memory }))
+      return proposed
     }, 'memory.propose')
     if (kept.done.some(({ as }) => as === 'kept')) this.options.onWritten?.(areaId)
     return kept
@@ -130,7 +155,7 @@ export class Proposals {
   /** `rows` and `waiting` get what is written here, so that the next fact is compared with it too. */
   private async keep(
     tx: AreaTx, memory: string,
-    { fact, keepMs, timeZone, now, rows, waiting, refused, by }: { fact: FoundFact; keepMs: number; timeZone: string; now: Date; rows: MemoryEntryRow[]; waiting: Array<{ id: string; text: string }>; refused: ReadonlySet<string>; by: { runId: string; caseId: string; requestKey: string } },
+    { fact, keepMs, timeZone, now, rows, waiting, refused, what, by }: { fact: FoundFact; what: { kind?: string; isByRule?: boolean }; keepMs: number; timeZone: string; now: Date; rows: MemoryEntryRow[]; waiting: Array<{ id: string; text: string }>; refused: ReadonlySet<string>; by: { runId: string; caseId: string; requestKey: string } },
   ): Promise<ProposedAs> {
     const { text, sentence } = fact
     const overAt = fact.until === null ? null : dayAfter(fact.until, timeZone)
@@ -144,14 +169,14 @@ export class Proposals {
     if (rows.length >= MOST_ENTRIES && !against) return { as: 'left_out', why: 'full' }
     const entry = { text, at: now, until: earlier(new Date(now.getTime() + keepMs), overAt) }
     if (!fact.asks && !against) {
-      const place = await writeEntry(tx, memory, { ...entry, by: { runId: by.runId, requestKey: by.requestKey } }, null)
-      rows.unshift({ ...entry, ...place, ...NO_ORIGIN, person: null, reason: null, runId: by.runId, agreedBy: null })
+      const place = await writeEntry(tx, memory, { ...entry, ...what, by: { runId: by.runId, requestKey: by.requestKey } }, null)
+      rows.unshift({ ...entry, ...place, ...NO_ORIGIN, kind: what.kind ?? null, person: null, reason: null, runId: by.runId, agreedBy: null })
       return { as: 'kept', entry: numberOf(place) }
     }
     if (waiting.length >= MOST_WAITING) return { as: 'left_out', why: 'too_many' }
     const id = `proposal-${Bun.randomUUIDv7()}`
     await addMemoryProposal(tx, memory, {
-      id, ...by, kind: fact.kind, text, sentence, place: fact.place, said: said[0]!, keepMs, overAt, against: against && { number: against.number, version: against.version }, at: now, expiresAt: earlier(new Date(now.getTime() + PROPOSAL_WAITS_MS), overAt),
+      id, ...by, kind: fact.kind, entryKind: what.kind ?? null, isByRule: what.isByRule ?? false, text, sentence, place: fact.place, said: said[0]!, keepMs, overAt, against: against && { number: against.number, version: against.version }, at: now, expiresAt: earlier(new Date(now.getTime() + PROPOSAL_WAITS_MS), overAt),
     })
     waiting.push({ id, text })
     return { as: 'waits', proposal: id, against: against && numberOf(against) }

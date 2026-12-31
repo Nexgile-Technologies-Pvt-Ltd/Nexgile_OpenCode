@@ -284,6 +284,23 @@ describe('the same difference', () => {
     expect(is([design('#saved-basket', '30 days'), code(KEEP)], [requirement(), code(KEEP)])).toBe('other');
   });
 
+  test('two documents that differ, and the code that says a third thing: one question', () => {
+    const texts = [requirement('AC-002.2', '14 days'), design('#saved-basket', '30 days')];
+    const all = [...texts, code(KEEP)];
+    expect(likeness(texts, all)).toEqual({ is: 'more', shared: 2 });
+    expect(likeness(all, texts)).toEqual({ is: 'fewer', shared: 2 });
+    // the code agrees with one of them, or nobody said its value
+    expect(is([...texts, code('const KEEP_DAYS = 30', { value: '30 days' })], texts)).toBe('more');
+    expect(is([...texts, code(KEEP, { value: null })], texts)).toBe('more');
+    // a third passage beside them
+    expect(is([...texts, requirement('AC-007.1', '14 days'), code(KEEP)], texts)).toBe('more');
+    // one of the two is not there, says something else by now, or nobody knows what they say
+    expect(is([texts[0]!, code(KEEP)], texts)).toBe('other');
+    expect(is([texts[0]!, design('#saved-basket', '14 days'), code(KEEP)], texts)).toBe('other');
+    expect(is([requirement('AC-002.2', null), design('#saved-basket', null), code(KEEP)], [requirement('AC-002.2', null), design('#saved-basket', null)])).toBe('other');
+    expect(is([texts[0]!], all)).toBe('other');
+  });
+
   test('another file or another name may be the same, when the old one is gone', () => {
     const renamed = likeness(known, [requirement(), code(KEEP, { path: 'jobs/remove-baskets.ts' })]);
     expect(renamed).toMatchObject({ is: 'moved', was: { path: 'jobs/clear-baskets.ts' } });

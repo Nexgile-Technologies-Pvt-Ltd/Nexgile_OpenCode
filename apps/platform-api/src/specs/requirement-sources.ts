@@ -60,6 +60,7 @@ import {
   type OpenPointKind,
   type KnowledgeOriginalPlace,
   type OpenPointState,
+  type PicturePart,
   type RequirementSource,
   type RequirementSourceCode,
   type RequirementSourceComment,
@@ -95,6 +96,7 @@ import {
   type QuoteProblem,
   type SourceAnchor,
 } from '@nexgile/spec-model'
+import { parseFeatureRules, ruleKey, statementsOf } from '@nexgile/spec-model/feature-rules'
 import { RULE_REASON_MAX_CHARS } from '@nexgile/spec-model/rule-certainty'
 import * as Y from 'yjs'
 import { memberIdOf, scopesOf } from '../authz/authorize.ts'
@@ -212,6 +214,9 @@ export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = 
   config_row_not_found: 'The table has no row with these values, or several: name the values of the columns that tell its rows apart.',
   config_column_not_found: 'The table has no such column, or it was left out when the table was imported.',
   config_value_differs: 'The table has another value there: read the row again and take the value it has.',
+  line_not_found: 'This chat has no line of this number: name one of your lists, L4.',
+  line_struck: 'The person struck this line: write nothing of it.',
+  line_not_agreed: 'The person has not answered these lists: write only from lines that they agreed to, or name the file and its words.',
   ticket_not_found: 'No such ticket is copied into this project, or the copy has no comment of this number.',
   ticket_words_not_found: 'The ticket or the comment does not say these words: copy a sentence of it word for word, and name the comment it stands in.',
 }
@@ -267,7 +272,15 @@ export interface CheckedSource {
   shared?: UsedRequirement
   /** TRC-5: who wrote the words of a statement, and when, in the comment `refId`; RUL-5: in an interview. */
   said?: { by: string | null; at: Date }
+  /** DPH-8: of a picture, the part of it that the place comes from. */
+  part?: StoredPart
 }
+
+/** DPH-8: a part of a picture as its source stores it. `same`: what tells the picture from every other (its bytes, or a frame's address); nobody is shown it. */
+export type StoredPart = PicturePart & { same: string }
+
+/** What tells the parts of one picture apart. */
+const partIdentity = (p: StoredPart): string => sha256Hex(JSON.stringify([p.same, p.page, p.picture, p.kind, p.name, p.says]))
 
 const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null, cell: null }
 
@@ -280,6 +293,9 @@ const cellOr = (found: Awaited<ReturnType<typeof chosenCell>>) => {
 
 /** DSI-5: a frame in Figma as a source stores it: `refId` is its row here. */
 const frameSource = (frame: CheckedFrame): CheckedSource => ({ ...EMPTY, kind: 'frame', refId: frame.id, url: frame.url, label: frame.label })
+
+/** DPH-8: a part of a picture as a source stores it: the file, attached file or frame it is in, without words of a file. */
+export const partSource = (of: Partial<CheckedSource> & { kind: 'knowledge' | 'attachment' | 'frame'; part: StoredPart }): CheckedSource => ({ ...EMPTY, ...of, ...(of.label ? { label: cutChars(oneLine(of.label), L.labelChars) } : {}) })
 
 /** RUL-1: lines of code as a source stores them. */
 export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kind: 'code', label: codeLabel(code), code })
@@ -350,6 +366,7 @@ export const writtenSource = ({ name, headings, quote, by, at }: { name: string 
 export class QuotedFiles {
   private readonly texts = new Map<string, Promise<{ version: number; passages: readonly QuotePassage[]; find: ReturnType<typeof quoteIndex>['find'] } | null>>()
   private readonly files = new Map<string, ReadableKnowledgeFile | null>()
+  private readonly attachments = new Map<string, Promise<AttachedFile | null>>()
 
   constructor(
     private readonly tx: OrgTx,
@@ -381,6 +398,35 @@ export class QuotedFiles {
     }
     return text
   }
+
+  /** A file that the reader attached to one of their chats in the project, and its words; null when there is none. */
+  async attached(id: string): Promise<AttachedFile | null> {
+    let file = this.attachments.get(id)
+    if (!file) {
+      file = this.tx.named('specs.sources.attachment')<Omit<AttachedFile, 'find'> & { text: string | null }>`
+        select a.id, a.chat_id as "chatId", a.name, a.content_type as "contentType", a.sha256, a.width, a.height, a.text
+        from spec_agent_chat_attachments a join spec_agent_chats c on c.id = a.chat_id and c.org_id = a.org_id
+        where a.org_id = ${this.tx.orgId} and a.id = ${id} and a.user_id = ${this.reader.userId} and a.status = 'ready' and c.project_id = ${this.projectId}`.then(([row]) => {
+        if (!row) return null
+        const { text, ...facts } = row
+        return { ...facts, find: text ? quoteIndex(attachmentPassages(text)).find : null }
+      })
+      this.attachments.set(id, file)
+    }
+    return file
+  }
+}
+
+/** A file attached to a chat. `find`: looks for words in its text; null for one without any, a picture above all. */
+export interface AttachedFile {
+  id: string
+  chatId: string
+  name: string
+  contentType: string
+  sha256: string
+  width: number | null
+  height: number | null
+  find: ReturnType<typeof quoteIndex>['find'] | null
 }
 
 /** An attachment's text as pieces under its headings. */
@@ -407,13 +453,10 @@ export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, project
       return { ...EMPTY, kind: 'knowledge', fileId: file.id, fileVersion: text.version, headingPath: headingsOf(found.headingPath), quote: cutChars(found.exact, L.quoteChars) }
     }
     case 'attachment': {
-      const rows = await tx.named('specs.sources.attachment')<{ name: string; text: string | null }>`
-        select a.name, a.text from spec_agent_chat_attachments a join spec_agent_chats c on c.id = a.chat_id and c.org_id = a.org_id
-        where a.org_id = ${tx.orgId} and a.id = ${target.attachmentId} and a.user_id = ${reader.userId} and a.status = 'ready' and c.project_id = ${projectId}`
-      const file = rows[0]
+      const file = await files.attached(target.attachmentId)
       if (!file) throw new SourceRefused('not_found')
-      if (!file.text) throw new SourceRefused('no_text')
-      const found = foundOr(quoteIndex(attachmentPassages(file.text)).find(target.quote, target.section))
+      if (!file.find) throw new SourceRefused('no_text')
+      const found = foundOr(file.find(target.quote, target.section))
       return { ...EMPTY, kind: 'attachment', refId: target.attachmentId, label: cutChars(file.name, L.labelChars), headingPath: headingsOf(found.headingPath), quote: cutChars(found.exact, L.quoteChars) }
     }
     case 'web': {
@@ -476,12 +519,16 @@ export interface NamedSource {
   comment?: number | undefined
   /** REG-4: in place of a file, the open point (`OP-12`) that the text goes on with: an assumption nobody confirmed. */
   point?: string | undefined
+  /** WHL-4: the text says what was decided at `point`, also where that is not what somebody assumed there. Otherwise it goes on with the assumption, which holds nothing once it was wrong. */
+  decided?: boolean | undefined
   /** DBR-2: in place of a file, one cell of a configuration table, with the value that was read there. */
   cell?: CellByName | undefined
-  /** WHL-7: in place of a file, what people wrote of the project itself: `description`, `answers` (of the reader in Get started), or a product page (`page:problem`). */
+  /** WHL-7: in place of a file, what people wrote of the project itself: `description`, `answers` (of the reader to questions of the agent, and in Get started), or a product page (`page:problem`). */
   written?: string | undefined
   section?: string | undefined
   quote?: string | undefined
+  /** DPH-8: in place of all that, a line that the agent took from a picture or notes in a chat of this person (`L4`). */
+  taken?: TakenLineRef | undefined
 }
 
 /** One that was refused: which (its place in the list), and why. */
@@ -496,11 +543,19 @@ export class SourcesRefused extends ApiError {
   }
 }
 
+/** DPH-8: a line of the lists in a chat's answers. */
+export interface TakenLineRef {
+  chatId: string
+  line: string
+}
+/** Such a line as a source (`specs/taken/store.ts`, `takenLinesOf`). */
+export type LineSource = (ref: TakenLineRef, files: QuotedFiles) => Promise<CheckedSource>
+
 /**
  * Checks the files and the words of named sources with the reader's rights (`checkSourceTarget`): what each came to, or
  * why it was refused. The places are found when the text is written (`placeSources`).
  */
-export async function checkNamedSources(tx: OrgTx, reader: SourceReader, projectId: string, named: readonly NamedSource[]): Promise<{ checked: Array<CheckedSource | null>; refused: RefusedSource[] }> {
+export async function checkNamedSources(tx: OrgTx, reader: SourceReader, projectId: string, named: readonly NamedSource[], line?: LineSource): Promise<{ checked: Array<CheckedSource | null>; refused: RefusedSource[] }> {
   const files = new QuotedFiles(tx, reader, projectId)
   const written = new QuotedWritten(tx, reader, projectId)
   const checked: Array<CheckedSource | null> = []
@@ -508,8 +563,14 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
   await files.know(named.flatMap(({ fileId }) => (fileId && UUID.test(fileId.trim()) ? [fileId.trim().toLowerCase()] : [])))
   for (const [index, source] of named.entries()) {
     try {
+      if (source.taken !== undefined) {
+        // only the agent of a chat has lines
+        if (!line) throw new SourceRefused('line_not_found')
+        checked.push(await line(source.taken, files))
+        continue
+      }
       if (source.point !== undefined) {
-        checked.push(await checkNamedPoint(tx, projectId, source.point))
+        checked.push(await checkNamedPoint(tx, projectId, source.point, source.decided))
         continue
       }
       if (source.cell !== undefined) {
@@ -553,10 +614,10 @@ class QuotedWritten {
 
   async check(key: string, quote: string, section?: string): Promise<CheckedSource> {
     if (!fullDepthOf(this.tx.orgId) || !(await hasProjectRole(this.tx, this.reader, this.projectId))) throw new SourceRefused('not_found')
-    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId })
+    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId }, undefined, { cards: true })
     const written = (await this.texts).find((w) => w.key === key)
     if (!written) throw new SourceRefused('not_found')
-    const passages = written.said ? written.said.map(({ text }) => ({ headingPath: [], text })) : attachmentPassages(written.text)
+    const passages = written.said ? written.said.map(({ text, question }) => ({ headingPath: question ? [question] : [], text })) : attachmentPassages(written.text)
     const found = foundOr(quoteIndex(passages).find(quote, section))
     const said = written.said?.[found.passage]
     const name = said ? null : written.source.kind === 'description' ? DESCRIPTION_NAME[(await projectWritingStandard(this.tx, this.projectId)).language] : written.source.title
@@ -564,12 +625,12 @@ class QuotedWritten {
   }
 }
 
-/** An open point as a source: itself while it is not settled, what holds once it is. One that was wrong or dismissed holds nothing. */
-export async function checkNamedPoint(tx: OrgTx, projectId: string, key: string): Promise<CheckedSource> {
+/** An open point as a source: itself while it is not settled, what holds once it is. One that was dismissed holds nothing, and one that was wrong only for a text that says what was decided instead (`isDecided`). */
+export async function checkNamedPoint(tx: OrgTx, projectId: string, key: string, isDecided = false): Promise<CheckedSource> {
   const number = OPEN_POINT_KEY_PATTERN.test(key.trim()) ? Number(key.trim().slice('OP-'.length)) : 0
   const [point] = await tx.named('specs.sources.named_point')<{ id: string; state: OpenPointState; decision: string | null }>`
     select id, state, decision from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${number}`
-  if (!point || point.state === 'wrong' || point.state === 'dismissed') throw new SourceRefused('not_found')
+  if (!point || point.state === 'dismissed' || (point.state === 'wrong' && !(isDecided && point.decision))) throw new SourceRefused('not_found')
   const as = { ...EMPTY, refId: point.id, label: openPointKey(number) }
   return point.state === 'open' || point.state === 'proposed' ? { ...as, kind: 'open_point' } : { ...as, kind: 'statement', quote: cutChars(oneLine(point.decision ?? ''), L.quoteChars) }
 }
@@ -579,6 +640,8 @@ export interface SuggestedSources {
   items: ReadonlyArray<{ anchor: string; anchorText?: string | undefined; checked: CheckedSource }>
   /** A place that is not in the text refuses the whole suggestion (`SourcesRefused`); otherwise that source is left out. */
   strict: boolean
+  /** DPH-4: what stands beside each rule that the suggestion adds to a feature's page and that none of them names (`NO_SOURCE_NAMED`). */
+  unnamed?: string
 }
 
 /**
@@ -600,7 +663,22 @@ export function placeSources(sources: SuggestedSources, before: string, after: s
     else refused.push({ index, problem: 'anchor_not_found' })
   }
   if (sources.strict && refused.length > 0) throw new SourcesRefused(refused)
-  return out
+  if (sources.unnamed === undefined) return out
+  const checked = conclusionSource(sources.unnamed)
+  return [...out, ...addedRules(before, after, places, new Set(out.map(({ anchor }) => anchor.id))).map((anchor) => ({ anchor, checked }))]
+}
+
+/** DPH-4: the rules of a feature's page that `after` has and `before` did not, by their number and by their words, without those in `named`. */
+function addedRules(before: string, after: string, places: readonly SourceAnchor[], named: ReadonlySet<string>): SourceAnchor[] {
+  const was = parseFeatureRules(before)
+  const [ids, words] = [new Set(was.flatMap((r) => r.ref ?? [])), new Set(was.map((r) => ruleKey(r.text)))]
+  return rulesWithoutSource(after, places, named).filter((a) => !ids.has(a.id) && !words.has(ruleKey(a.whole ?? a.text)))
+}
+
+/** DPH-4: the places of the rules of a feature's page that say what holds and have none of the sources in `named`. */
+export function rulesWithoutSource(markdown: string, places: readonly SourceAnchor[], named: ReadonlySet<string>): SourceAnchor[] {
+  const lines = new Set(statementsOf(parseFeatureRules(markdown)).map((r) => r.line + 1))
+  return places.filter((a) => a.kind !== 'heading' && lines.has(a.line) && !named.has(a.id))
 }
 
 /** Checked sources whose places were found in the whole text an agent wrote. */
@@ -662,6 +740,8 @@ export interface SourceRow {
   /** TRC-5: of a statement taken from a comment. */
   saidAt: Date | null
   saidByName: string | null
+  /** DPH-8: the part of a picture. */
+  part?: StoredPart | null
 }
 
 export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
@@ -669,7 +749,7 @@ export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
   r.file_id as "fileId", r.file_version as "fileVersion", r.missing_file_id as "missingFileId", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote,
   r.origin, r.suggestion_id as "suggestionId", r.text_changed as "textChanged", r.source, r.source_ref as "sourceRef", r.created_by as "createdBy", u.display_name as "createdByName",
   r.created_at as "createdAt", r.activated_at as "activatedAt", r.removed_at as "removedAt",
-  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", r.passage_removed_at as "passageRemovedAt", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName", r.said_at as "saidAt", (select v.display_name from users v where v.id = r.said_by) as "saidByName"`
+  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", r.passage_removed_at as "passageRemovedAt", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName", r.said_at as "saidAt", (select v.display_name from users v where v.id = r.said_by) as "saidByName", r.part`
 
 export interface NewSource {
   /** Its id, when that says where it came from (an import); otherwise a new one. */
@@ -711,8 +791,8 @@ export async function insertSources(
       : // whether each is still there: who names it was checked before (SRC-6)
         (await tx.readFilesAs('platform', () => tx.named('specs.sources.lock_files')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) and status <> 'deleted' order by id for key share`)).map((f) => f.id),
   )
-  const have = await tx.named('specs.sources.keys')<{ anchor: string; suggestionId: string | null; active: boolean; kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null; sha: string | null; wording: string | null }>`
-    select anchor, suggestion_id as "suggestionId", activated_at is not null as active, kind, coalesce(file_id, missing_file_id) as "fileId", file_version as "fileVersion", ref_id as "refId", url, quote_sha256 as sha, wording_key as wording
+  const have = await tx.named('specs.sources.keys')<{ anchor: string; suggestionId: string | null; active: boolean; kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null; sha: string | null; wording: string | null; part: StoredPart | null }>`
+    select anchor, suggestion_id as "suggestionId", activated_at is not null as active, kind, coalesce(file_id, missing_file_id) as "fileId", file_version as "fileVersion", ref_id as "refId", url, quote_sha256 as sha, wording_key as wording, part
     from requirement_sources where org_id = ${tx.orgId} and document_id = ${doc.id} and removed_at is null`
   let total = have.length
   const perAnchor = new Map<string, number>()
@@ -728,7 +808,7 @@ export async function insertSources(
     // a source that waits with another suggestion may be named again: that suggestion may be rejected
     if (h.active || sources.some((s) => s.suggestionId && s.suggestionId === h.suggestionId)) {
       // one from before the words were kept with it is of any words
-      for (const w of h.wording === null ? new Set([null, ...wordings]) : [h.wording]) keys.add(keyOf(h.anchor, h, h.sha, w))
+      for (const w of h.wording === null ? new Set([null, ...wordings]) : [h.wording]) keys.add(keyOf(h.anchor, h, h.part ? partIdentity(h.part) : h.sha, w))
     }
   }
   const out: InsertedSource[] = []
@@ -742,7 +822,7 @@ export async function insertSources(
       continue
     }
     const sha = c.code ? codeIdentity(c.code) : c.cell ? cellIdentity(c.cell) : c.shared ? usedIdentity(c.shared) : c.quote === null ? null : sha256Hex(c.quote)
-    const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, sha, wordings[i]!)
+    const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, c.part ? partIdentity(c.part) : sha, wordings[i]!)
     if (keys.has(key)) {
       out.push({ problem: 'already_there' })
       continue
@@ -755,10 +835,10 @@ export async function insertSources(
     const ref = actor.source === 'person' || !actor.sourceDetails ? null : actor.sourceDetails
     await tx.named('specs.sources.insert')`
       insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, missing_file_id, ref_id, url, label, heading_path,
-                                       quote, quote_sha256, wording_key, origin, suggestion_id, source, source_ref, created_by, created_at, activated_at, said_by, said_at)
+                                       quote, quote_sha256, wording_key, origin, suggestion_id, source, source_ref, created_by, created_at, activated_at, said_by, said_at, part)
       values (${id}, ${tx.orgId}, ${doc.projectId}, ${doc.id}, ${s.anchor.id}, ${s.anchor.text}, ${c.kind}, ${c.fileId}, ${c.fileVersion}, ${s.missingFileId ?? null}, ${c.refId}, ${c.url}, ${c.label},
               ${textArray(c.headingPath)}::text[], ${c.quote}, ${sha}, ${wordings[i]!}, ${s.origin ?? 'named'}, ${s.suggestionId}, ${actor.source}, ${ref as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now},
-              ${proposed(s) ? null : now}, ${c.said?.by ?? null}::uuid, ${c.said?.at ?? null})`
+              ${proposed(s) ? null : now}, ${c.said?.by ?? null}::uuid, ${c.said?.at ?? null}, ${c.part ? JSON.stringify(c.part) : null}::text::jsonb)`
     if (c.code) await insertCode(tx, id, doc.projectId, c.code, now)
     if (c.code?.state === 'unchecked') unchecked = true
     if (c.kind === 'frame' && c.refId) await insertSourceFrame(tx, id, doc.projectId, c.refId, now)
@@ -837,6 +917,8 @@ export function commentWords(body: string): string | null {
   if (!line) return null
   return Array.from(line).length > COMMENT_CHARS ? `${cutChars(line, COMMENT_CHARS - 1)}…` : line
 }
+
+const shownPart = ({ same: _same, ...part }: StoredPart): PicturePart => part
 
 const atSource = (away: ReadonlyMap<string, KnowledgeOriginalPlace>, r: Pick<SourceRow, 'fileId' | 'fileVersion'>): Pick<RequirementSource, 'atSource'> => {
   const place = r.fileId && r.fileVersion !== null ? away.get(versionKey({ fileId: r.fileId, version: r.fileVersion })) : undefined
@@ -962,6 +1044,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       configRow: null,
       change: null,
       withdrawn: null,
+      ...(r.part ? { part: shownPart(r.part) } : {}),
       ...(r.saidAt ? { said: { byName: r.saidByName?.slice(0, 200) ?? null, at: r.saidAt.toISOString() } } : {}),
       confirmed: r.confirmedAt && !at ? { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName?.slice(0, 200) ?? null, note: r.confirmNote } : null,
       ...over,

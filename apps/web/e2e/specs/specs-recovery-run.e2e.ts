@@ -22,7 +22,7 @@ import { signInAs } from '../support/people.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, testBefore as test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EVA = 'editor@acme.test'
 const MAX = 'member@acme.test'

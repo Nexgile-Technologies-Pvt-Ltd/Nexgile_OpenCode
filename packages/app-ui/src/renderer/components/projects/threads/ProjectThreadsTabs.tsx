@@ -38,16 +38,18 @@ import { ProjectChatMessage } from './ProjectChatMessage'
 import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons } from './ThreadPrControls'
 import { threadPrAction } from './thread-pr-action'
-import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
+import { ThreadOutside } from './ThreadOutside'
 import { FolderAnswerLine, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
 import { AppClosedBanner, resumeHeld, RunningElsewhereBanner, ThreadResumeLine } from './ThreadLifecycle'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
-import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
+import { ThreadMachineLine, ThreadMemoryLine } from './ThreadOwnMachine'
+import { ReportPictures, ReportPreviewLine, ThreadAppLine } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { useFollowNewest } from './follow-newest'
@@ -142,8 +144,8 @@ export function ThreadStateBadge({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
   const state = threadState(thread)
   return (
-    <Info_Badge color={THREAD_STATE_COLORS[state]} dot data-thread-state={state} data-stop-reason={thread.stopped?.reason}>
-      {t(threadStateLabelKey(thread))}
+    <Info_Badge color={thread.machine?.line && state === 'queued' ? 'warning' : THREAD_STATE_COLORS[state]} dot data-thread-state={state} data-stop-reason={thread.stopped?.reason}>
+      {t(threadStateLabelKey(thread), threadStateLabelValues(thread))}
     </Info_Badge>
   )
 }
@@ -224,6 +226,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
     setWorkingSince(state.coordinatorWorking ? Date.now() - (workingMs.current ?? 0) : undefined)
   }, [state.coordinatorWorking])
 
+  const newestReports = new Set(new Map(chat.flatMap(entry => (entry.kind === 'thread_report' ? [[entry.threadId, entry.id]] : []))).values())
+
   // Reply to a message: the person's own or the coordinator's. Reply puts it above the box; a
   // reply's quote brings the original back into view and rings it for a moment.
   const replyKey = projectReplyKey(state.projectId)
@@ -274,7 +278,6 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>
             </div>
           ) : (
-            <ThreadAppsProvider workspaceId={workspaceId} projectSlug={projectSlug} available={state.appsAvailable === true}>
             <ol
               className={cn(
                 'space-y-3',
@@ -303,10 +306,10 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
                   retryable={entry.id === retryId}
                   onRetry={() => void retry()}
                   held={resumeHeld(state)}
+                  isNewestReport={newestReports.has(entry.id)}
                 />
               ))}
             </ol>
-            </ThreadAppsProvider>
           )}
           {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
           {state.coordinatorSilent && (
@@ -371,6 +374,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           replyKey={replyKey}
           browserDockId={project && projectBrowserDockId(workspaceId, project.config.id)}
           coordinatorSessionId={state.coordinatorSessionId}
+          isFirst={!chat.some(entry => entry.kind === 'user_message')}
         />
       </div>
     </div>
@@ -395,10 +399,12 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, onCompare, startedFor, retryable, onRetry, held }: {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, onCompare, startedFor, retryable, onRetry, held, isNewestReport }: {
   entry: ProjectChatEntry
   /** THR-23: the project is paused or runs in another window: nothing resumes from here. */
   held: boolean
+  /** SHW-2: the newest report of its thread, which says where its app can be seen. */
+  isNewestReport: boolean
   /** THR-17: Compare side by side. */
   onCompare: (threadIds: readonly string[]) => void
   /** THR-09: how many threads were started for each of the person's messages. */
@@ -481,6 +487,13 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             {thread && <ChevronRight className="size-4 text-tertiary transition-transform duration-micro group-hover:translate-x-0.5" aria-hidden="true" />}
           </div>
         </div>
+        {/* MCH-2: the machine that it has for itself, and what it wants to remember. */}
+        {thread && (thread.machine || thread.wantsToRemember?.length) && (
+          <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
+            <ThreadMachineLine thread={thread} />
+            <ThreadMemoryLine thread={thread} onOpen={() => onOpen(thread.id)} />
+          </div>
+        )}
         {thread && <ThreadSetupLine thread={thread} onAction={(action) => onAction(action, thread.id)} />}
         {/* THR-14: Run / "App running on port N" with Stop, when the project has a run command. */}
         {thread && <ThreadAppLine thread={thread} />}
@@ -488,6 +501,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         {thread && (
           <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
             <ThreadStartedLine thread={thread} />
+            {/* DOR-1: who started it from outside the app, the words that came, and the way back. */}
+            <ThreadOutside thread={thread} />
             <ThreadWaitsLine thread={thread} threads={[...threads.values()]} ways />
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-22: what it asks to approve, with Approve, Allow for this thread and Deny. */}
@@ -521,7 +536,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
     case 'pr_card':
       return <PrCard entry={entry} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} onAction={(action) => onPrAction(action, entry.threadId)} />
     case 'thread_report':
-      return <ThreadReportItem entry={entry} workspaceId={workspaceId} projectSlug={projectSlug} />
+      return <ThreadReportItem entry={entry} thread={isNewestReport ? thread : undefined} workspaceId={workspaceId} projectSlug={projectSlug} />
 
     case 'event':
       if (entry.event === 'pr_watch') return <PrWatchLine entry={entry} thread={thread} />
@@ -686,8 +701,10 @@ const APP_CHECK_LABEL_KEYS: Record<ThreadAppCheck['kind'], string> = {
   not_verified: 'threads.report.appCheck.notVerified',
 }
 
-function ThreadReportItem({ entry, workspaceId, projectSlug }: {
+function ThreadReportItem({ entry, thread, workspaceId, projectSlug }: {
   entry: Extract<ProjectChatEntry, { kind: 'thread_report' }>
+  /** On the thread's newest report. */
+  thread?: ThreadRecord
   workspaceId: string
   projectSlug: string
 }) {
@@ -783,6 +800,8 @@ function ThreadReportItem({ entry, workspaceId, projectSlug }: {
               <span className="tabular-nums">{met}/{lines.length}</span>
             </div>
           )}
+        {/* SHW-2: where others see its app. */}
+        <ReportPreviewLine thread={thread} />
         {/* THR-14: its screenshots and the recordings of the journeys its reruns passed. */}
         <ReportPictures report={report} threadId={entry.threadId} workspaceId={workspaceId} projectSlug={projectSlug} />
       </div>

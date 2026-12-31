@@ -5,7 +5,7 @@
 import { createJobQueue, type OrgTx } from '@nexgile/db'
 import { STUDIO_HOSTED_LIMITS as L, type STUDIO_HOSTED_WATCH_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../../authz/authorize.ts'
-import { roleAllows } from '../../../authz/policy.ts'
+import { memberAllows } from '../../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -36,7 +36,7 @@ export function hostedWatchHandlers(deps: AppDeps): Handlers<typeof STUDIO_HOSTE
       encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
     }
   }
-  const look = (ctx: RequestContext, env: WatchServiceEnv, tx: OrgTx = orgScope(ctx).tx) => lookAtWatch(env, tx, roleAllows(ctx.org!.role, 'studio.runtime.manage'))
+  const look = (ctx: RequestContext, env: WatchServiceEnv, tx: OrgTx = orgScope(ctx).tx) => lookAtWatch(env, tx, memberAllows(ctx.org!.standing, 'studio.runtime.manage'))
   return {
     'studio.hosted.state': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx) => look(ctx, envOf()) },
     'studio.hosted.breaks': {

@@ -6,10 +6,10 @@
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { DECIMAL_PATTERN, TIME_PATTERN } from './patterns.ts'
 import { textProblem } from './text.ts'
 
-/** Up to 18 digits before and 6 after the point, as the expression language calculates them. */
-export const DECIMAL_PATTERN = /^-?(0|[1-9][0-9]{0,17})(\.[0-9]{1,6})?$/
+export { DECIMAL_PATTERN, TIME_PATTERN } from './patterns.ts'
 
 /** A number as the text that should have been written: 0.1 becomes "0.10". Null when it cannot be said. */
 export function decimalSuggestion(value: number): string | null {
@@ -122,7 +122,6 @@ export const DateSchema = z
   })
   .meta({ format: 'date' })
 
-export const TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]{1,9})?)?$/
 const ZONE_PATTERN = /(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/
 
 /** What is wrong with a time of day, or null. */

@@ -1,9 +1,10 @@
-/** `areas/<area>/programs`: how other programs follow runs, and which addresses are called. `programs/<id>`: one of them. `programs/calls`: what was sent (docs/agents/programs.md). `programs/guard`: guardrails as a service (docs/agents/checks-for-programs.md). */
+/** `areas/<area>/programs`: how other programs follow runs, and which addresses are called. `programs/<id>`: one of them. `programs/calls`: what was sent (docs/agents/programs.md). `programs/grpc`: the same calls as REST in another form (docs/agents/grpc.md). `programs/guard`: guardrails as a service (docs/agents/checks-for-programs.md). */
 import { Guard, GuardCard, mayMakePolicies } from '../guard/pages/Guard.tsx'
 import { GuardCalls } from '../guard/pages/GuardCalls.tsx'
 import { NewPolicy, OnePolicy } from '../guard/pages/OnePolicy.tsx'
 import { Calls } from '../programs/pages/Calls.tsx'
 import { Follow } from '../programs/pages/Follow.tsx'
+import { Grpc, GrpcCard } from '../programs/pages/Grpc.tsx'
 import { HookCard } from '../programs/pages/Hooks.tsx'
 import { Libraries, LibraryVersions } from '../programs/pages/Libraries.tsx'
 import { OneHook } from '../programs/pages/OneHook.tsx'
@@ -20,6 +21,7 @@ export function Programs({ area, me, rest: [id, sub, ...more] }: ConsolePageProp
   if (id === 'guard' && mayGuard(area)) return <GuardPart key={area.id} area={area} me={me} sub={sub} rest={more} />
   if (isAlone) return <GuardAlone area={area} />
   if (id === undefined) return <All area={area} />
+  if (id === 'grpc') return <Grpc key={area.id} area={area} />
   return id === 'calls' ? <Calls key={area.id} area={area} /> : <OneHook key={`${area.id}/${id}`} area={area} id={id} />
 }
 
@@ -48,14 +50,17 @@ function All({ area }: { area: AreaOfMe }) {
   const { data: hooks } = known
   // it changes with the Runtime alone. The page waits for it, so that nothing moves under somebody's hand when it comes
   const { data: found = null, error, isLost } = useAnswer('libraries.get', { params: { area: area.id } }, { every: 3_600_000 })
+  const grpc = useAnswer('grpc.look', { params: { area: area.id } }, { every: 3_600_000 })
+  const isThere = (found !== null || error !== null || isLost) && (grpc.data !== undefined || grpc.error !== null || grpc.isLost)
   return (
-    <Page title={t('programs.title')} known={found !== null || error !== null || isLost ? known : { ...known, data: undefined }}>
+    <Page title={t('programs.title')} known={isThere ? known : { ...known, data: undefined }}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('programs.what')}</p>
       {hooks && (
         <div className="grid max-w-7xl items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,6fr)]">
           <div className="grid min-w-0 gap-6">
             <Libraries area={area} found={found} />
             <Follow area={area.id} />
+            {grpc.data?.on && <GrpcCard area={area} on={grpc.data.on} />}
           </div>
           <div className="grid min-w-0 gap-6">
             {mayGuard(area) && <GuardCard area={area} />}

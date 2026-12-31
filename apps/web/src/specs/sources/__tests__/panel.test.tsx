@@ -195,6 +195,12 @@ describe('a source in the list', () => {
     expect(none.match(/data-source="/g)).toHaveLength(2)
     expect(view(sources, { onOnlyToCheck: noop, versionName: 'v1' })).not.toContain('data-sources-to-check')
   })
+  test('DPH-4: a rule for which no source was named says so in the reader\'s language', () => {
+    const markup = view([source({ kind: 'conclusion', name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, quote: 'Der Agent hat keine Quelle dafür genannt.' })])
+    expect(markup).toContain('The agent named no source for it.')
+    expect(markup).not.toContain('Quelle')
+  })
+
   test('a file that was deleted, or that is not in this project, has no download', () => {
     const deleted = view([source({ fileState: 'deleted' })])
     expect(textOf(deleted)).toContain('The file was deleted.')

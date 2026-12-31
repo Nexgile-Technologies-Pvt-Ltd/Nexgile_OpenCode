@@ -4,7 +4,7 @@ import { subscribeInputSettings } from '@/lib/input-settings'
 
 export function useInputSettings(): InputSettings {
   const [settings, setSettings] = useState<InputSettings>({
-    autoCapitalisation: false, spellCheck: false, sendMessageKey: 'enter',
+    autoCapitalisation: false, spellCheck: false, sendMessageKey: 'enter', promptHints: false,
   })
   useEffect(() => {
     if (window.electronAPI) return subscribeInputSettings(window.electronAPI, setSettings)

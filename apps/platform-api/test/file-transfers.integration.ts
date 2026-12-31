@@ -795,6 +795,34 @@ describe('runner credentials of another workspace', () => {
   })
 })
 
+describe('the machine of a thread (MCH-2)', () => {
+  test('brings and fetches files for the people of its workspace, and for nobody else', async () => {
+    const { viewer, owner, admin } = ctx.members.A
+    const machine = await runningWorkspace()
+    await w.t.admin`update workspaces set kind = 'thread', thread_of = ${ws.id} where id = ${machine.id}`
+    await w.t.admin`insert into thread_machines (workspace_id, org_id, parent_id, thread_id, created_at) values (${machine.id}, ${A()}, ${ws.id}, 'thr_1', ${new Date(w.clock.now)})`
+    const body = bytes(700, 77)
+    const created = await rc('POST', 'file-transfers', machine.session, { direction: 'download', fileName: SECRET_NAME, sizeBytes: body.length, requestedBy: viewer.userId })
+    expect(created.status).toBe(201)
+    const { id } = RunnerTransferCreateResponse.parse(created.body)
+    expect((await sendPart(machine.session, id, 1, body)).status).toBe(200)
+    expect((await rc('POST', `file-transfers/${id}/complete`, machine.session, { sha256: sha(body) })).status).toBe(200)
+    // The page of the workspace finds it there
+    const { body: seen } = await getTransfer(viewer, ws, id)
+    const link = await app.call(viewer, 'GET', `/api/v1/orgs/${A()}/objects/${seen.objectId}/download-url`)
+    expect(sha(new Uint8Array(await (await app.fetch(link.body.url)).arrayBuffer()))).toBe(sha(body))
+    expect((await getTransfer(viewer, machine, id)).status).toBe(404)
+    // Not on the list of the workspace
+    expect((await rc('POST', 'file-transfers', machine.session, { direction: 'download', fileName: 'x', sizeBytes: 1, requestedBy: admin.userId })).status).toBe(403)
+
+    const up = await storedUpload(owner, ws)
+    const got = await rcRaw('GET', `file-transfers/${up.transferId}/content`, machine.session)
+    expect([got.status, sha(new Uint8Array(await got.arrayBuffer()))]).toEqual([200, sha(up.body)])
+    expect((await rc('POST', `file-transfers/${up.transferId}/claimed`, machine.session, { workspacePath: '/data/workspace/x', sha256: sha(up.body) })).status).toBe(200)
+    expect((await auditRows('workspace.file_uploaded', ws.id)).some((a) => a.details.transfer_id === up.transferId)).toBe(true)
+  })
+})
+
 describe('file_transfers.sweep', () => {
   test('unfinished transfers past their day expire; rows go after 30 days and with a deleted workspace', async () => {
     const sweepWs = await runningWorkspace()

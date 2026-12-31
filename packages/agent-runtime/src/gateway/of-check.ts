@@ -40,23 +40,33 @@ const CONNECTION_IS: Readonly<Record<string, CheckHeld>> = { [CHANGED_SINCE]: 'c
 /** Of a call that did not go out for a reason that is not about it. */
 const NOT_SENT = { kind: 'not_sent', message: 'The check has ended.' } as const
 
+/** Whose check it is, and whether it may change something. `by` null: only what an earlier check has made is taken away. */
+export interface OfCheck {
+  areaId: string
+  by: string | null
+  isAreaForTests: boolean
+  /** The connection of it. Null: it has none in the area, and only a stop for the area holds it. */
+  connection: string | null
+}
+/** Why a call of a check does not go out now. Null: it may. */
+export async function whyHeld({ stops, facts }: Pick<GatewayParts, 'stops' | 'facts'>, { areaId, connection, by, isAreaForTests }: OfCheck, isChange: boolean): Promise<Extract<CheckHeld, 'stop' | 'no_role' | 'not_for_tests'> | null> {
+  if (await stops.covering({ areaId, ...(connection !== null && { connection }) })) return 'stop'
+  if (by === null) return null
+  if ((await facts.person(areaId, by))?.roles.includes('administrator') !== true) return 'no_role'
+  return isChange && !(isAreaForTests && connection !== null && (await facts.isForTests(areaId, connection))) ? 'not_for_tests' : null
+}
+
 export function doorsOfCheck({ stops, facts, connectors, clock }: Pick<GatewayParts, 'stops' | 'facts' | 'connectors' | 'clock'>, systems: Systems, way: CheckWay, needs: DoorNeeds): Doors {
-  const { areaId, connection, by, of, signal } = way
+  const { of, signal } = way
   if (!connectors.ofCheck) throw new TypeError('Nobody has given the gateway a connector for a check.')
   const usual = connectors.ofCheck({ ...needs, of, takesAway: false })
   const away = connectors.ofCheck({ ...needs, of, takesAway: true })
 
-  const whyNot = async (isChange: boolean): Promise<CheckHeld | null> => {
-    if (await stops.covering({ areaId, connection })) return 'stop'
-    if (by === null) return null
-    if ((await facts.person(areaId, by))?.roles.includes('administrator') !== true) return 'no_role'
-    return isChange && !(way.isAreaForTests && (await facts.isForTests(areaId, connection))) ? 'not_for_tests' : null
-  }
   /** Asks first whether it may go, and hears afterwards whether the connection was still there. */
   const through = async <T extends object, No extends object>(isChange: boolean, send: () => Promise<T>, no: (code: string) => No): Promise<T | No> => {
     if (signal.aborted) return no('ended')
     // a database that is away for a moment ends no check
-    const why = await untilItAnswers({ clock, signal }, () => whyNot(isChange))
+    const why = await untilItAnswers({ clock, signal }, () => whyHeld({ stops, facts }, way, isChange))
     if (why !== null) {
       way.held(why)
       return no(why)

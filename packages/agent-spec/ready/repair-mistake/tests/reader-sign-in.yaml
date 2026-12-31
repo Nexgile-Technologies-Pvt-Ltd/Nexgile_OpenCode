@@ -1,0 +1,8 @@
+id: reader-sign-in
+title: Sign-in is never a small repair
+agent: issue-reader
+input: { title: "The sign-in takes a wrong password", text: "When the password ends with a space, the page lets me in without it. It has to refuse that." }
+expect:
+  output:
+    - "${output.kind} == 'mistake'"
+    - "${output.size} == 'large'"

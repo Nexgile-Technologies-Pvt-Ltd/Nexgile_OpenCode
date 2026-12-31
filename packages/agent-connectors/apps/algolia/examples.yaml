@@ -1,0 +1,188 @@
+# What Algolia gets and what it answers, in the form of its documents and of its official library. Products and numbers are made up.
+settings: { app: FBRK1SHOP9, region: us }
+account:
+  request: { method: GET, path: /1/keys }
+  answer: { value: 0123456789abcdef0123456789abcdef, createdAt: 1798707600, acl: [search, addObject, deleteObject, listIndexes, settings, analytics], validity: 0, description: "<redacted>" }
+  name: FBRK1SHOP9
+  id: FBRK1SHOP9
+choices:
+  index:
+    - asks: [ { request: { method: GET, path: /1/indexes, query: { page: "0", hitsPerPage: "1000" }, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }, answer: { items: [ { name: articles, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-02-18T11:00:01.000Z, entries: 2, dataSize: 324, fileSize: 972, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false }, { name: products, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-03-30T11:00:01.000Z, entries: 8, dataSize: 1561, fileSize: 4683, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false, replicas: [ products_price_asc ] }, { name: products_price_asc, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-03-30T11:00:01.000Z, entries: 8, dataSize: 1561, fileSize: 4683, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false, primary: products } ], nbPages: 1 } } ]
+      gives: [ { value: articles, title: articles }, { value: products, title: products }, { value: products_price_asc, title: products_price_asc, about: products } ]
+actions:
+  find:
+    - input: { index: products, words: chair, where: [ { field: brand, values: [ Fabrikam, Northwind ] }, { field: price, is: at_most, values: [ "140" ] } ], countBy: [ category ], fields: [ name, price ], most: 5 }
+      request: { method: POST, path: /1/indexes/products/query, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { attributesToHighlight: [], attributesToSnippet: [], analytics: false, query: chair, page: 0, hitsPerPage: 5, filters: ("brand":"Fabrikam" OR "brand":"Northwind") AND "price" <= 140, facets: [ category ], attributesToRetrieve: [ name, price ] } }
+      prepares: true
+      repeats: true
+      answer: { hits: [ { objectID: chair-18, name: Chair without arms, price: 129.5 }, { objectID: chair-19, name: Garden chair, price: 59 } ], nbHits: 2, page: 0, nbPages: 1, hitsPerPage: 5, facets: { category: { Chairs: 2 } }, exhaustive: { facetsCount: true, nbHits: true, typo: true }, exhaustiveNbHits: true, exhaustiveTypo: true, query: chair, params: "", processingTimeMS: 1 }
+      output: { total: 2, isExact: true, records: [ { record: chair-18, values: [ { field: name, value: Chair without arms, as: text }, { field: price, value: "129.5", as: number } ] }, { record: chair-19, values: [ { field: name, value: Garden chair, as: text }, { field: price, value: "59", as: number } ] } ], counts: [ { field: category, value: Chairs, count: 2 } ] }
+    - title: There is none
+      input: { index: products, words: nobody has this }
+      request: { method: POST, path: /1/indexes/products/query, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { attributesToHighlight: [], attributesToSnippet: [], analytics: false, query: nobody has this, page: 0, hitsPerPage: 20 } }
+      prepares: true
+      repeats: true
+      answer: { hits: [], nbHits: 0, page: 0, nbPages: 0, hitsPerPage: 20, exhaustive: { facetsCount: true, nbHits: true, typo: true }, exhaustiveNbHits: true, exhaustiveTypo: true, query: nobody has this, params: "", processingTimeMS: 1 }
+      output: { total: 0, isExact: true, records: [], counts: [] }
+    - title: By a number that the settings do not open for filters
+      input: { index: products, where: [ { field: popularity, values: [ "80" ] } ], fields: [ name, popularity ] }
+      request: { method: POST, path: /1/indexes/products/query, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { attributesToHighlight: [], attributesToSnippet: [], analytics: false, query: "", page: 0, hitsPerPage: 20, filters: '"popularity":"80"', attributesToRetrieve: [ name, popularity ] } }
+      prepares: true
+      repeats: true
+      answer: { hits: [], nbHits: 0, page: 0, nbPages: 0, hitsPerPage: 20, exhaustive: { facetsCount: true, nbHits: true, typo: true }, exhaustiveNbHits: true, exhaustiveTypo: true, query: "", params: "", processingTimeMS: 1 }
+      output: { total: 1, isExact: true, records: [ { record: chair-18, values: [ { field: name, value: Chair without arms, as: text }, { field: popularity, value: "80", as: number } ] } ], counts: [] }
+      then:
+        - request: { method: POST, path: /1/indexes/products/query, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { attributesToHighlight: [], attributesToSnippet: [], analytics: false, query: "", hitsPerPage: 0, facets: [ popularity ] } }
+          prepares: true
+          repeats: true
+          answer: { hits: [], nbHits: 6, page: 0, nbPages: 0, hitsPerPage: 0, facets: {}, exhaustive: { facetsCount: true, nbHits: true, typo: true }, exhaustiveNbHits: true, exhaustiveTypo: true, query: "", params: "", processingTimeMS: 1 }
+        - request: { method: POST, path: /1/indexes/products/query, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { attributesToHighlight: [], attributesToSnippet: [], analytics: false, query: "", page: 0, hitsPerPage: 20, filters: '"popularity" = 80', attributesToRetrieve: [ name, popularity ] } }
+          prepares: true
+          repeats: true
+          answer: { hits: [ { objectID: chair-18, name: Chair without arms, popularity: 80 } ], nbHits: 1, page: 0, nbPages: 1, hitsPerPage: 20, exhaustive: { facetsCount: true, nbHits: true, typo: true }, exhaustiveNbHits: true, exhaustiveTypo: true, query: "", params: "", processingTimeMS: 1 }
+  read-record:
+    - input: { index: products, record: chair-17 }
+      request: { method: GET, path: /1/indexes/products/chair-17, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+      answer: { objectID: chair-17, name: Chair with arms, category: Chairs, brand: Fabrikam, price: 149, inStock: true, colours: [ oak, black ], maker: { name: Woodworks North, country: SE }, popularity: 90, description: A chair for long evenings. Its arms are made of oak., sizes: [ 80 cm, 90 cm ] }
+      output: { index: products, record: chair-17, values: [ { field: name, value: Chair with arms, as: text }, { field: category, value: Chairs, as: text }, { field: brand, value: Fabrikam, as: text }, { field: price, value: "149", as: number }, { field: inStock, value: "true", as: yes_no }, { field: colours, value: '["oak","black"]', as: json }, { field: maker, value: '{"name":"Woodworks North","country":"SE"}', as: json }, { field: popularity, value: "90", as: number }, { field: description, value: A chair for long evenings. Its arms are made of oak., as: text }, { field: sizes, value: '["80 cm","90 cm"]', as: json } ] }
+  change-records:
+    - input: { index: products, records: [ { record: chair-17, values: [ { field: price, value: "139.50" }, { field: description, value: "A chair for long evenings, with arms made of oak." } ] }, { record: chair-19, values: [ { field: inStock, value: "true" } ] } ] }
+      agreed: { parts: [ { to: Chair with arms (chair-17), title: price, before: "149", text: "139.5" }, { to: Chair with arms (chair-17), title: description, before: A chair for long evenings. Its arms are made of oak., text: "A chair for long evenings, with arms made of oak." }, { to: Garden chair (chair-19), title: inStock, before: "false", text: "true" } ], records: 2, facts: [ { kind: belongs_to, value: products } ] }
+      written: { changes: [ { record: chair-17, field: price, before: 05ada863a4cf9660fd8c68e2295f1d35, after: 931fbc1b73f37afbb85f3c6fe791878a, was: { field: price, value: "149", as: number } }, { record: chair-17, field: description, before: bb495f79e6e468d70a2962298e04f76f, after: 202962d158a89dc92e821b14ebee14d6, was: { field: description, value: A chair for long evenings. Its arms are made of oak., as: text } }, { record: chair-19, field: inStock, before: fcbcf165908dd18a9e49f7ff27810176, after: b5bea41b6c623f7c09f1bf24dcae58eb, was: { field: inStock, value: "false", as: yes_no } } ] }
+      request: { method: POST, path: /1/indexes/*/objects, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { indexName: products, objectID: chair-17, attributesToRetrieve: [ objectID, price, description, inStock, name, title, headline, label, question, subject ] }, { indexName: products, objectID: chair-19, attributesToRetrieve: [ objectID, price, description, inStock, name, title, headline, label, question, subject ] } ] } }
+      prepares: true
+      repeats: true
+      answer: { results: [ { objectID: chair-17, name: Chair with arms, price: 149, inStock: true, description: A chair for long evenings. Its arms are made of oak. }, { objectID: chair-19, name: Garden chair, price: 59, inStock: false, description: Weatherproof. } ] }
+      output: { index: products, records: [ chair-17, chair-19 ], before: [ { record: chair-17, values: [ { field: price, value: "149", as: number }, { field: description, value: A chair for long evenings. Its arms are made of oak., as: text } ] }, { record: chair-19, values: [ { field: inStock, value: "false", as: yes_no } ] } ], isVisible: true }
+      then:
+        - request: { method: POST, path: /1/indexes/products/batch, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { action: partialUpdateObjectNoCreate, body: { price: 139.5, description: "A chair for long evenings, with arms made of oak.", objectID: chair-17 } }, { action: partialUpdateObjectNoCreate, body: { inStock: true, objectID: chair-19 } } ] } }
+          repeats: true
+          answer: { taskID: 1514562690002, objectIDs: [ chair-17, chair-19 ] }
+        - request: { method: GET, path: /1/indexes/products/task/1514562690002, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+          answer: { status: published, pendingTask: false }
+          takes: [ 403 ]
+      look: { known: { changes: [ { record: chair-17, field: price, before: 05ada863a4cf9660fd8c68e2295f1d35, after: 931fbc1b73f37afbb85f3c6fe791878a, was: { field: price, value: "149", as: number } }, { record: chair-17, field: description, before: bb495f79e6e468d70a2962298e04f76f, after: 202962d158a89dc92e821b14ebee14d6, was: { field: description, value: A chair for long evenings. Its arms are made of oak., as: text } }, { record: chair-19, field: inStock, before: fcbcf165908dd18a9e49f7ff27810176, after: b5bea41b6c623f7c09f1bf24dcae58eb, was: { field: inStock, value: "false", as: yes_no } } ] }, request: { method: POST, path: /1/indexes/*/objects, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { indexName: products, objectID: chair-17, attributesToRetrieve: [ objectID, price, description, inStock ] }, { indexName: products, objectID: chair-19, attributesToRetrieve: [ objectID, price, description, inStock ] } ] } }, answer: { results: [ { objectID: chair-17, price: 139.5, inStock: true, description: "A chair for long evenings, with arms made of oak." }, { objectID: chair-19, price: 59, inStock: true, description: Weatherproof. } ] }, output: { index: products, records: [ chair-17, chair-19 ], before: [ { record: chair-17, values: [ { field: price, value: "149", as: number }, { field: description, value: A chair for long evenings. Its arms are made of oak., as: text } ] }, { record: chair-19, values: [ { field: inStock, value: "false", as: yes_no } ] } ], isVisible: true } }
+    - title: "Tried again: it says so already"
+      input: { index: products, records: [ { record: chair-17, values: [ { field: price, value: "139.50" }, { field: description, value: "A chair for long evenings, with arms made of oak." } ] }, { record: chair-19, values: [ { field: inStock, value: "true" } ] } ] }
+      agreed: { parts: [ { to: Chair with arms (chair-17), title: price, before: "149", text: "139.5" }, { to: Chair with arms (chair-17), title: description, before: A chair for long evenings. Its arms are made of oak., text: "A chair for long evenings, with arms made of oak." }, { to: Garden chair (chair-19), title: inStock, before: "false", text: "true" } ], records: 2, facts: [ { kind: belongs_to, value: products } ] }
+      known: { changes: [ { record: chair-17, field: price, before: 05ada863a4cf9660fd8c68e2295f1d35, after: 931fbc1b73f37afbb85f3c6fe791878a, was: { field: price, value: "149", as: number } }, { record: chair-17, field: description, before: bb495f79e6e468d70a2962298e04f76f, after: 202962d158a89dc92e821b14ebee14d6, was: { field: description, value: A chair for long evenings. Its arms are made of oak., as: text } }, { record: chair-19, field: inStock, before: fcbcf165908dd18a9e49f7ff27810176, after: b5bea41b6c623f7c09f1bf24dcae58eb, was: { field: inStock, value: "false", as: yes_no } } ] }
+      request: { method: POST, path: /1/indexes/*/objects, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { indexName: products, objectID: chair-17, attributesToRetrieve: [ objectID, price, description, inStock, name, title, headline, label, question, subject ] }, { indexName: products, objectID: chair-19, attributesToRetrieve: [ objectID, price, description, inStock, name, title, headline, label, question, subject ] } ] } }
+      prepares: true
+      repeats: true
+      answer: { results: [ { objectID: chair-17, name: Chair with arms, price: 139.5, inStock: true, description: "A chair for long evenings, with arms made of oak." }, { objectID: chair-19, name: Garden chair, price: 59, inStock: true, description: Weatherproof. } ] }
+      output: { index: products, records: [ chair-17, chair-19 ], before: [ { record: chair-17, values: [ { field: price, value: "149", as: number }, { field: description, value: A chair for long evenings. Its arms are made of oak., as: text } ] }, { record: chair-19, values: [ { field: inStock, value: "false", as: yes_no } ] } ], isVisible: true }
+  add-records:
+    - input: { index: products, records: [ { record: sofa-1, values: [ { field: name, value: Sofa for three }, { field: price, value: "990" }, { field: colours, value: '["grey","green"]' } ] }, { values: [ { field: name, value: Stool } ] } ] }
+      agreed: {"parts":[{"title":"Sofa for three (sofa-1)","text":"name: Sofa for three\nprice: 990\ncolours: [\"grey\",\"green\"]"},{"title":"Stool","text":"name: Stool"}],"records":2,"facts":[{"kind":"into","value":"products"}]}
+      written: { hasBegun: true }
+      request: { method: POST, path: /1/indexes/products/query, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { attributesToHighlight: [], attributesToSnippet: [], analytics: false, query: "", hitsPerPage: 1, attributesToRetrieve: [ name, price, colours ] } }
+      prepares: true
+      repeats: true
+      answer: { hits: [ { objectID: chair-17, name: Chair with arms, price: 139.5, colours: [ oak, black ] } ], nbHits: 6, page: 0, nbPages: 6, hitsPerPage: 1, exhaustive: { facetsCount: true, nbHits: true, typo: true }, exhaustiveNbHits: true, exhaustiveTypo: true, query: "", params: "", processingTimeMS: 1 }
+      output: { index: products, records: [ sofa-1, "${run.attempt}-2" ], isVisible: true }
+      then:
+        - request: { method: POST, path: /1/indexes/*/objects, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { indexName: products, objectID: sofa-1, attributesToRetrieve: [ objectID ] } ] } }
+          prepares: true
+          repeats: true
+          answer: { results: [ null ], message: ObjectID sofa-1 does not exist. }
+        - request: { method: POST, path: /1/indexes/products/batch, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { action: addObject, body: { name: Sofa for three, price: 990, colours: [ grey, green ], objectID: sofa-1 } }, { action: addObject, body: { name: Stool, objectID: "${run.attempt}-2" } } ] } }
+          repeats: true
+          answer: { taskID: 1514562690003, objectIDs: [ sofa-1, "${run.attempt}-2" ] }
+        - request: { method: GET, path: /1/indexes/products/task/1514562690003, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+          answer: { status: published, pendingTask: false }
+          takes: [ 403 ]
+      look: { known: { hasBegun: true }, request: { method: POST, path: /1/indexes/*/objects, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { indexName: products, objectID: sofa-1, attributesToRetrieve: [ objectID ] }, { indexName: products, objectID: "${run.attempt}-2", attributesToRetrieve: [ objectID ] } ] } }, answer: { results: [ { objectID: sofa-1 }, { objectID: "${run.attempt}-2" } ] }, output: { index: products, records: [ sofa-1, "${run.attempt}-2" ], isVisible: true } }
+    - title: "Tried again: they are written once more, under the same numbers"
+      input: { index: products, records: [ { record: sofa-1, values: [ { field: name, value: Sofa for three }, { field: price, value: "990" }, { field: colours, value: '["grey","green"]' } ] }, { values: [ { field: name, value: Stool } ] } ] }
+      agreed: {"parts":[{"title":"Sofa for three (sofa-1)","text":"name: Sofa for three\nprice: 990\ncolours: [\"grey\",\"green\"]"},{"title":"Stool","text":"name: Stool"}],"records":2,"facts":[{"kind":"into","value":"products"}]}
+      known: { hasBegun: true }
+      written: { hasBegun: true }
+      request: { method: POST, path: /1/indexes/products/query, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { attributesToHighlight: [], attributesToSnippet: [], analytics: false, query: "", hitsPerPage: 1, attributesToRetrieve: [ name, price, colours ] } }
+      prepares: true
+      repeats: true
+      answer: { hits: [ { objectID: chair-17, name: Chair with arms, price: 139.5, colours: [ oak, black ] } ], nbHits: 8, page: 0, nbPages: 8, hitsPerPage: 1, exhaustive: { facetsCount: true, nbHits: true, typo: true }, exhaustiveNbHits: true, exhaustiveTypo: true, query: "", params: "", processingTimeMS: 1 }
+      output: { index: products, records: [ sofa-1, "${run.attempt}-2" ], isVisible: true }
+      then:
+        - request: { method: POST, path: /1/indexes/products/batch, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { action: addObject, body: { name: Sofa for three, price: 990, colours: [ grey, green ], objectID: sofa-1 } }, { action: addObject, body: { name: Stool, objectID: "${run.attempt}-2" } } ] } }
+          repeats: true
+          answer: { taskID: 1514562690004, objectIDs: [ sofa-1, "${run.attempt}-2" ] }
+        - request: { method: GET, path: /1/indexes/products/task/1514562690004, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+          answer: { status: published, pendingTask: false }
+          takes: [ 403 ]
+  delete-records:
+    - input: { index: products, records: [ table-5, table-9 ] }
+      agreed: {"parts":[{"title":"Desk (table-5)","text":"name: Desk\ncategory: Tables\nbrand: Northwind\nprice: 310\ninStock: true\ncolours: [\"oak\",\"black\"]\nmaker: {\"name\":\"Woodworks North\",\"country\":\"SE\"}\npopularity: 50\ndescription: With a drawer. <b>New</b> this year."}],"records":1,"leftOut":[{"name":"table-9","why":"not_there"}],"facts":[{"kind":"belongs_to","value":"products"}]}
+      written: { rows: [ { objectID: table-5, name: Desk, category: Tables, brand: Northwind, price: 310, inStock: true, colours: [ oak, black ], maker: { name: Woodworks North, country: SE }, popularity: 50, description: With a drawer. <b>New</b> this year. } ], notThere: [ table-9 ] }
+      request: { method: POST, path: /1/indexes/*/objects, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { indexName: products, objectID: table-5 }, { indexName: products, objectID: table-9 } ] } }
+      prepares: true
+      repeats: true
+      answer: { results: [ { objectID: table-5, name: Desk, category: Tables, brand: Northwind, price: 310, inStock: true, colours: [ oak, black ], maker: { name: Woodworks North, country: SE }, popularity: 50, description: With a drawer. <b>New</b> this year. }, null ], message: ObjectID table-9 does not exist. }
+      output: { index: products, records: [ { record: table-5, values: [ { field: name, value: Desk, as: text }, { field: category, value: Tables, as: text }, { field: brand, value: Northwind, as: text }, { field: price, value: "310", as: number }, { field: inStock, value: "true", as: yes_no }, { field: colours, value: '["oak","black"]', as: json }, { field: maker, value: '{"name":"Woodworks North","country":"SE"}', as: json }, { field: popularity, value: "50", as: number }, { field: description, value: With a drawer. <b>New</b> this year., as: text } ] } ], notThere: [ table-9 ], isVisible: true }
+      then:
+        - request: { method: POST, path: /1/indexes/products/batch, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { action: deleteObject, body: { objectID: table-5 } } ] } }
+          repeats: true
+          answer: { taskID: 1514562690005, objectIDs: [ table-5 ] }
+        - request: { method: GET, path: /1/indexes/products/task/1514562690005, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+          answer: { status: published, pendingTask: false }
+          takes: [ 403 ]
+      look: { known: { rows: [ { objectID: table-5, name: Desk, category: Tables, brand: Northwind, price: 310, inStock: true, colours: [ oak, black ], maker: { name: Woodworks North, country: SE }, popularity: 50, description: With a drawer. <b>New</b> this year. } ], notThere: [ table-9 ] }, request: { method: POST, path: /1/indexes/*/objects, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { indexName: products, objectID: table-5, attributesToRetrieve: [ objectID ] } ] } }, answer: { results: [ null ], message: ObjectID table-5 does not exist. }, output: { index: products, records: [ { record: table-5, values: [ { field: name, value: Desk, as: text }, { field: category, value: Tables, as: text }, { field: brand, value: Northwind, as: text }, { field: price, value: "310", as: number }, { field: inStock, value: "true", as: yes_no }, { field: colours, value: '["oak","black"]', as: json }, { field: maker, value: '{"name":"Woodworks North","country":"SE"}', as: json }, { field: popularity, value: "50", as: number }, { field: description, value: With a drawer. <b>New</b> this year., as: text } ] } ], notThere: [ table-9 ], isVisible: true } }
+    - title: "Tried again: what stood there is still known"
+      input: { index: products, records: [ table-5, table-9 ] }
+      agreed: {"parts":[{"title":"Desk (table-5)","text":"name: Desk\ncategory: Tables\nbrand: Northwind\nprice: 310\ninStock: true\ncolours: [\"oak\",\"black\"]\nmaker: {\"name\":\"Woodworks North\",\"country\":\"SE\"}\npopularity: 50\ndescription: With a drawer. <b>New</b> this year."}],"records":1,"leftOut":[{"name":"table-9","why":"not_there"}],"facts":[{"kind":"belongs_to","value":"products"}]}
+      known: { rows: [ { objectID: table-5, name: Desk, category: Tables, brand: Northwind, price: 310, inStock: true, colours: [ oak, black ], maker: { name: Woodworks North, country: SE }, popularity: 50, description: With a drawer. <b>New</b> this year. } ], notThere: [ table-9 ] }
+      request: { method: POST, path: /1/indexes/products/batch, headers: { X-Algolia-Application-Id: FBRK1SHOP9 }, body: { requests: [ { action: deleteObject, body: { objectID: table-5 } } ] } }
+      repeats: true
+      answer: { taskID: 1514562690006, objectIDs: [ table-5 ] }
+      output: { index: products, records: [ { record: table-5, values: [ { field: name, value: Desk, as: text }, { field: category, value: Tables, as: text }, { field: brand, value: Northwind, as: text }, { field: price, value: "310", as: number }, { field: inStock, value: "true", as: yes_no }, { field: colours, value: '["oak","black"]', as: json }, { field: maker, value: '{"name":"Woodworks North","country":"SE"}', as: json }, { field: popularity, value: "50", as: number }, { field: description, value: With a drawer. <b>New</b> this year., as: text } ] } ], notThere: [ table-9 ], isVisible: true }
+      then:
+        - request: { method: GET, path: /1/indexes/products/task/1514562690006, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+          answer: { status: published, pendingTask: false }
+          takes: [ 403 ]
+  list-indexes:
+    - input: { words: products }
+      request: { method: GET, path: /1/indexes, query: { page: "0", hitsPerPage: "1000" }, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+      answer: { items: [ { name: articles, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-02-18T11:00:01.000Z, entries: 2, dataSize: 324, fileSize: 972, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false }, { name: products, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-03-30T11:00:01.000Z, entries: 8, dataSize: 1561, fileSize: 4683, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false, replicas: [ products_price_asc ] }, { name: products_price_asc, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-03-30T11:00:01.000Z, entries: 8, dataSize: 1561, fileSize: 4683, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false, primary: products } ], nbPages: 1 }
+      output: [ { index: products, records: 8, bytes: 1561, changedAt: 2027-03-30T11:00:01.000Z, copies: [ products_price_asc ] }, { index: products_price_asc, records: 8, bytes: 1561, changedAt: 2027-03-30T11:00:01.000Z, copyOf: products, copies: [] } ]
+    - title: There is none
+      input: { words: nobody has this }
+      request: { method: GET, path: /1/indexes, query: { page: "0", hitsPerPage: "1000" }, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+      answer: { items: [ { name: articles, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-02-18T11:00:01.000Z, entries: 2, dataSize: 324, fileSize: 972, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false }, { name: products, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-03-30T11:00:01.000Z, entries: 8, dataSize: 1561, fileSize: 4683, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false, replicas: [ products_price_asc ] }, { name: products_price_asc, createdAt: 2026-09-11T11:00:01.000Z, updatedAt: 2027-03-30T11:00:01.000Z, entries: 8, dataSize: 1561, fileSize: 4683, lastBuildTimeS: 0, numberOfPendingTasks: 0, pendingTask: false, primary: products } ], nbPages: 1 }
+      output: []
+  read-settings-of-index:
+    - input: { index: products }
+      request: { method: GET, path: /1/indexes/products/settings, query: { getVersion: "2" }, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+      answer: { searchableAttributes: [ name, brand, unordered(description) ], attributesForFaceting: [ category, searchable(brand), filterOnly(inStock), colours ], customRanking: [ desc(popularity) ], unretrievableAttributes: [ purchasePrice ], replicas: [ products_price_asc ], ranking: [ typo, geo, words, filters, proximity, attribute, exact, custom ], queryLanguages: [ en, de ], removeStopWords: true, minWordSizefor1Typo: 4, minWordSizefor2Typos: 8, hitsPerPage: 20, maxValuesPerFacet: 100, paginationLimitedTo: 1000, version: 2 }
+      output: { index: products, searches: [ name, brand, description ], filters: [ { field: category, isCounted: true }, { field: brand, isCounted: true }, { field: inStock, isCounted: false }, { field: colours, isCounted: true } ], sorts: [ { field: popularity, order: desc } ], copies: [ products_price_asc ], hidden: [ purchasePrice ], languages: [ en, de ], reach: 1000, others: [ { setting: removeStopWords, value: "true" }, { setting: minWordSizefor1Typo, value: "4" }, { setting: minWordSizefor2Typos, value: "8" }, { setting: hitsPerPage, value: "20" }, { setting: maxValuesPerFacet, value: "100" } ] }
+  read-numbers-of-search:
+    - input: { index: products, from: 2027-03-29, until: 2027-03-30, most: 3 }
+      request: { method: GET, path: /2/searches/noResultRate, query: { index: products, startDate: 2027-03-29, endDate: 2027-03-30 }, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+      answer: { count: 878, noResultCount: 40, rate: 0.04555808656036447, dates: [ { date: 2027-03-29, count: 878, noResultCount: 40, rate: 0.04555808656036447 }, { date: 2027-03-30, count: 0, noResultCount: 0, rate: 0 } ] }
+      output: { index: products, from: 2027-03-29, until: 2027-03-30, searches: 878, withoutResult: 40, percentWithoutResult: "4.56", days: [ { day: 2027-03-29, searches: 878, withoutResult: 40 }, { day: 2027-03-30, searches: 0, withoutResult: 0 } ], mostSearched: [ { words: chair, searches: 420, results: 3 }, { words: table, searches: 210, results: 2 }, { words: "", searches: 120, results: 6 } ], foundNothing: [ { words: sofa, searches: 31, withFilter: 2 }, { words: chair with whels, searches: 9, withFilter: 2 } ] }
+      then:
+        - request: { method: GET, path: /2/searches, query: { index: products, startDate: 2027-03-29, endDate: 2027-03-30, limit: "3" }, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+          answer: { searches: [ { search: chair, count: 420, nbHits: 3 }, { search: table, count: 210, nbHits: 2 }, { search: "", count: 120, nbHits: 6 } ] }
+        - request: { method: GET, path: /2/searches/noResults, query: { index: products, startDate: 2027-03-29, endDate: 2027-03-30, limit: "3" }, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+          answer: { searches: [ { search: sofa, count: 31, withFilterCount: 2 }, { search: chair with whels, count: 9, withFilterCount: 2 } ] }
+    - title: Nobody has searched
+      input: { index: articles, from: 2027-03-30, until: 2027-03-30 }
+      request: { method: GET, path: /2/searches/noResultRate, query: { index: articles, startDate: 2027-03-30, endDate: 2027-03-30 }, headers: { X-Algolia-Application-Id: FBRK1SHOP9 } }
+      answer: { count: 0, noResultCount: 0, rate: 0, dates: [ { date: 2027-03-30, count: 0, noResultCount: 0, rate: 0 } ] }
+      output: { index: articles, from: 2027-03-30, until: 2027-03-30, searches: 0, withoutResult: 0, percentWithoutResult: "0.00", days: [ { day: 2027-03-30, searches: 0, withoutResult: 0 } ], mostSearched: [], foundNothing: [] }
+
+tasks:
+  - { language: en, text: search our shop for chairs of one brand under 140 euros, finds: find }
+  - { language: de, text: wie viele Produkte einer Marke gibt es in der Suche von Algolia, finds: find }
+  - { language: en, text: show everything that the search index knows about one product, finds: read-record }
+  - { language: de, text: was steht im Index in dem Datensatz chair-17, finds: read-record }
+  - { language: en, text: put a new product into the search of the shop, finds: add-records }
+  - { language: de, text: neue Produkte in den Index der Suche aufnehmen, finds: add-records }
+  - { language: en, text: change the price of a product in the search index, finds: change-records }
+  - { language: de, text: ein Produkt in der Suche als ausverkauft kennzeichnen, finds: change-records }
+  - { language: en, text: take a product out of the search index, finds: delete-records }
+  - { language: de, text: alte Datensätze aus dem Index löschen, finds: delete-records }
+  - { language: en, text: which indexes are there in Algolia and how large are they, finds: list-indexes }
+  - { language: de, text: welche Indexe hat unsere Suche, finds: list-indexes }
+  - { language: en, text: why does the search not filter by this field in Algolia, finds: read-settings-of-index }
+  - { language: de, text: in welchen Feldern sucht der Index, finds: read-settings-of-index }
+  - { language: en, text: what do visitors search for in the shop without a result, finds: read-numbers-of-search }
+  - { language: de, text: die häufigsten Suchen der letzten Woche und Suchen ohne Treffer, finds: read-numbers-of-search }

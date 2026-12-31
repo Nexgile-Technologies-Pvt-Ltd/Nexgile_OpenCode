@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, DatabaseZap, Folder, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
 import { createIdempotencyKey, type CoworkModels } from '@nexgile/platform-client'
 import { FreeFormInput } from '@/components/app-shell/input/FreeFormInput'
+import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { NewChatEmptyState } from '@/components/app-shell/chat-display/TranscriptStates'
 import { NewChatSuggestions } from '@/components/app-shell/chat-display/NewChatSuggestions'
@@ -12,6 +13,8 @@ import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
 import { platform } from '../../shell/platform'
 import { navigateShell, workspaceVisibility } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
+import { useSetFlag } from '../../shell/flags'
+import { orgDictation } from '../../dictation/host'
 import { settingsPath } from '../../settings/registry'
 import { workspacePath, usagePath } from './agents-model'
 import { addFiles } from './chat-files'
@@ -31,6 +34,7 @@ import { NoModelNote, useMissingModel } from './NoModelNote'
 import { DirectChatHeader } from './DirectChatHeader'
 import type { Props } from './DirectChatMenu'
 import type ConnectHere from './ConnectHere'
+import { UseSign } from '../../budgets/OwnUse'
 import './home-chat.css'
 
 const suggestions = pickNewChatSuggestions([])
@@ -49,6 +53,8 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   const input = useRef<RichTextInputHandle>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const hasHints = useSetFlag('cloud.prompt_hints', orgId)
+  const dictation = useMemo(() => orgDictation(orgId), [orgId])
   const thread = book.current()
   const last = thread?.turns.at(-1)
   const busy = !!pending
@@ -184,10 +190,11 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
     </button>
     {draft.text.trim() && !busy && !repository && <button type="button" className="direct-action shrink-0"
       aria-label={t('cloud.cowork.direct.run')} title={t('cloud.cowork.direct.run')}
-      onClick={() => run(draft, offer?.question === draft.text ? offer : undefined)}>
+      onClick={() => run({ ...draft, text: withoutEmptyFormLines(draft.text) }, offer?.question === draft.text ? offer : undefined)}>
       <Terminal /><span className="hidden sm:inline">{t('cloud.cowork.direct.run')}</span>
     </button>}
     <div className="flex-1" />
+    <UseSign orgId={orgId} slug={slug} works={['chat']} isWorking={busy} />
     <button type="button" className="direct-action shrink-0 !text-accent" disabled={busy} aria-expanded={panel === 'mode'}
       onClick={() => toggle('mode')}><ShieldCheck />{t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.auto')}</button>
     {!repository && <button type="button" className="direct-action max-w-[46%]" disabled={busy} onClick={() => toggle('model')}
@@ -197,7 +204,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   </>
 
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col" data-direct-chat="" onKeyDown={event => {
+    <section className="flex h-full min-h-0 min-w-0 flex-col [@media(max-height:32rem)]:overflow-y-auto" data-direct-chat="" onKeyDown={event => {
       if (event.key === 'Escape' && panel) { setPanel(null); input.current?.focus() }
     }}>
       <DirectChatHeader slug={slug} thread={thread} model={model} repository={repository?.fullName}
@@ -263,7 +270,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           {panel === 'repository' ? <>
             <div className="chat-where" data-chat-code="">
               <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={next => book.chooseRepository(next)} mayConnect={mayConnect} />
-              <ChatSetForYou orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
+              <ChatSetForYou orgId={orgId} orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
                 if (next.limitUsd !== settings.limitUsd) keepLimit(next.limitUsd)
                 setSettings(next)
               }} />
@@ -279,7 +286,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
                 className="rounded-lg px-3 py-2 text-start text-label hover:bg-fill-hover aria-pressed:bg-accent-tint aria-pressed:text-accent"
                 onClick={() => { book.chooseModel(id); setPanel(null); input.current?.focus() }}>{id}</button>)}
               {!models?.models.length && <p className="px-2 text-label-sm text-secondary">{t(inWorkspace ? 'cloud.cowork.direct.workspaceNote' : models ? 'cloud.cowork.direct.noModel' : 'cloud.cowork.direct.modelFallback')}</p>}
-              {mayConnect && <ShellLink href={settingsPath(slug, 'ai')} className="px-3 py-2 text-label-sm text-accent">{t('cloud.cowork.direct.settingsAI')}</ShellLink>}
+              {mayConnect && <ShellLink href={settingsPath(slug, 'ai')} className="flex items-center px-3 py-2 text-label-sm text-accent pointer-coarse:min-h-11">{t('cloud.cowork.direct.settingsAI')}</ShellLink>}
             </div>}
         </section>}
         {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}
@@ -316,7 +323,10 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
             if (pending?.line) leaveLineQuietly(orgId, pending.line)
             book.stop()
           }}
-          hostComposer={{ toolbar, onFile: file => {
+          hostComposer={{ toolbar, dictation, promptHints: {
+            isOn: hasHints, files: draft.files.length,
+            code: repository ? undefined : { kind: 'repository', choose: () => setPanel('repository') },
+          }, onFile: file => {
             const current = book.snapshot().draft
             const result = addFiles(current.files, [file])
             setFileError(result.problem ? t(result.problem.key, result.problem.values) : '')

@@ -55,12 +55,12 @@ function PartOfComparison({ part }: { part: Part }) {
           kind === 'same' ? (
             text
           ) : kind === 'removed' ? (
-            <del key={at} className="bg-destructive-tint">
+            <del key={at} className="bg-destructive-tint px-0.5">
               <span className="sr-only">{t('written.compare.went')} </span>
               {text}
             </del>
           ) : (
-            <ins key={at} className="bg-success-tint font-semibold">
+            <ins key={at} className="bg-success-tint px-0.5 font-semibold">
               <span className="sr-only">{t('written.compare.came')} </span>
               {text}
             </ins>

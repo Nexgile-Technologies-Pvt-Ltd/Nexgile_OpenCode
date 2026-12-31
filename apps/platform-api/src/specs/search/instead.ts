@@ -66,9 +66,10 @@ function nearest(typed: string, words: ReadonlyMap<string, { word: string; count
 
 /**
  * The query with each mistyped word as a title has it, its filters and other words as they were; null when no word is mistyped,
- * or when one is that is near no title's.
+ * or when one is that is near no title's. `keepsUnknown`: such a word stays as it was typed, for a search that also finds words that no
+ * title has and looks whether the query finds something before it names it.
  */
-export function corrected(q: string, words: ReadonlyMap<string, { word: string; count: number }>): string | null {
+export function corrected(q: string, words: ReadonlyMap<string, { word: string; count: number }>, { keepsUnknown = false } = {}): string | null {
   let isUnknown = false
   let isChanged = false
   const out = q.replace(/\S+/gu, (part) => {
@@ -85,7 +86,7 @@ export function corrected(q: string, words: ReadonlyMap<string, { word: string; 
       return meant ?? word
     })
   })
-  return isChanged && !isUnknown ? out : null
+  return isChanged && (keepsUnknown || !isUnknown) ? out : null
 }
 
 /** The titles of these projects that this person sees; the skills that every project has say nothing about theirs. */

@@ -10,10 +10,10 @@
  *
  * Pure: it runs in a browser, in Node.js and in Bun, so the page, the server of Studio and the Runtime decide in the same way.
  */
-export { type ModelInTests, modelsInTests, type NumbersOfModel, type WorkedAs } from './by-model.ts'
+export { type ModelInTests, modelsInTests, type NumbersOfModel, testsOfAgent, type WorkedAs } from './by-model.ts'
 export { checkReport, endedOf, type ModelHere, type OtherModel, otherModels, passedWithReserve, REPORT_REFUSALS, withDecisions, type Reason, type ReportAnswer, type ReportQuestion, type ReportRefusal } from './check.ts'
 export { comparedWithOneAgent, decide, dollars, type PartResults, percent, seconds } from './decide.ts'
-export { rolesAtWork, testSetDigest, toolDigests, type SetCase } from './digests.ts'
+export { casesOf, numbersOutside, rolesAtWork, steady, testSetDigest, toolDigests, type SetCase } from './digests.ts'
 export { checkLevels, comparedLevels, levelsPartOf, type LevelsAnswer, type LevelsCompared, type LevelsHere, type LevelsRefusal } from './levels.ts'
 export { explainReport } from './explain.ts'
 export { comparedGroupsOf, type ComparedInTest, fairnessOf } from './groups.ts'
@@ -22,5 +22,6 @@ export { changesOf, numbersOf, outcomesOf, type OutcomeChanges, type ReportNumbe
 export { makeReport, withException, type LevelsInput, type PartInput, type ReportInput, type TestedRun } from './make.ts'
 export {
   ExceptionSchema, GateRulesSchema, mainPart, readReport, REPORT_FORMAT, ReportSchema, RULES, START_RULES, WITHOUT_EXCEPTION, writeReport,
-  type Decision, type GateException, type GateRules, type LevelsPart, type OneAgentPart, type ReportAlike, type ReportCase, type ReportCompared, type ReportJudged, type ReportPart, type ReportRun, type ReportValues, type Rule, type RuleResult, type TestReportFile,
+  type Decision, type GateException, type GateRules, type LevelsPart, type OneAgentPart, type ReportAlike, type ReportCase, type ReportCompared, type ReportInVariant, type ReportJudged, type ReportPart, type ReportRun, type ReportValues, type Rule, type RuleResult, type TestReportFile,
 } from './report.ts'
+export { variantsOf, type WrongVariant } from './variants.ts'

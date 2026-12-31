@@ -43,6 +43,7 @@ import { checkKept } from './kept.ts'
 import { Keeping } from './keeping.ts'
 import { checkMemory } from './memory.ts'
 import { checkOwnTables } from './own-tables.ts'
+import { checkPublicAgents } from './public-agents.ts'
 import { checkPrompts } from './prompts.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkSigns } from './signs.ts'
@@ -157,6 +158,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   keeping.check()
   checkPrompts(known, add)
   checkChats(known, add)
+  checkPublicAgents(known, add)
   checkWishes(known, add)
   checkTalks(known, add)
   checkOutside(known, add)

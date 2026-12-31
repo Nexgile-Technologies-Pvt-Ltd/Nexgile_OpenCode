@@ -19,6 +19,11 @@
  * itself are not. `ssoEnforcementOff` (the kill switch
  * PLATFORM_SSO_ENFORCEMENT_OFF=1) skips it.
  *
+ * Before that, the addresses from which the organisation is reached (CTL-4, docs/cloud/allowed-addresses.md): whoever comes from another one is
+ * refused: `address_refused` (403, with their own address and whom to ask, and nothing of the list). It is asked for guests and for somebody
+ * with a step of the setup too, and never of who is nobody of the organisation: they get their 404. Who comes from where is beside the
+ * principal (modules/address-lists/came-from.ts); one that nobody said it of is refused where a list is on.
+ *
  * Then, in a person's personal space (ADR 0014, `organizations.personal`), the actions of
  * `PERSONAL_SPACE_BLOCKED_ACTIONS` are refused to everyone, its owner included: `personal_space` (403 `forbidden`,
  * `details.reason: 'personal_space'`). It has one member and goes with their account, so nobody is invited, removed
@@ -41,7 +46,8 @@
  *
  * A member whom an administrator lets approve in Studio (`memberships.studio_approver`) has the actions of
  * `STUDIO_APPROVER_ACTIONS` with any role, and an auditor (`memberships.auditor`) those of `AUDITOR_ACTIONS` (`memberAllows`,
- * policy.ts).
+ * policy.ts). The roles that an organisation puts together itself (CTL-3, own-roles.ts) add the actions of their rights in the same way, for a
+ * service token too.
  *
  * What is about a project of Studio (`studio_project`) is asked twice: the role as above, and then the person's right on the
  * project (studio-project.ts), which only takes away. A project that is shut to them is answered as one that is not there.
@@ -49,32 +55,35 @@
  * A role on a part of a project (SGN-7, docs/adr/0027-project-areas.md) counts only on the routes of `area-routes.ts`:
  * the resolver of a project's object gives it there (`OrgTx.areasOf`) and answers 404 anywhere else.
  */
-import { sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
-import { PERSONAL_SPACE_BLOCKED_ACTIONS, studioRightAllows, type OrgRole, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { ownRolesOn, sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
+import { type AddressRefusedDetails, isOwner, type OrgRole, PERSONAL_SPACE_BLOCKED_ACTIONS, type SetupHandoverStepName, studioRightAllows } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
+import type { AddressLists } from '../modules/address-lists/address-lists.ts'
 import { isOwnClient } from '../modules/oauth/own-clients.ts'
 import type { Action } from './actions.ts'
 import { guestProjects, guestStay, type GuestStay } from './guest.ts'
 import { heldStep, type HeldStep } from './handover.ts'
-import { memberAllows, POLICY } from './policy.ts'
+import { memberAllows, POLICY, type Standing } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 import { NO_PROJECT_RIGHT, STUDIO_PROJECT, studioProjectGrant, type StudioProjectGrant } from './studio-project.ts'
 
-export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required' | 'personal_space' | 'project_right'
+export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required' | 'address_refused' | 'personal_space' | 'project_right'
 
 export type Decision = Allowed | Denied
 
 export interface Allowed {
   allow: true
-  role: OrgRole
-  /** The member approves in Studio, whatever their role (`memberAllows`). */
-  studioApprover?: true
+  /** Who they are in the organisation, with what counts besides the built-in role (CTL-3): what else they may do is asked of this. A Viewer for a guest and for somebody with a step of the setup. */
+  standing: Standing
   /** What they may do in the project of Studio that this is about (ORG-1). */
   studioProject?: StudioProjectGrant
   /** An owner let in without the organisation's enforced identity provider (PLT-18 break-glass). */
   breakGlass?: BreakGlass
 }
+
+/** Whoever is let in without a role in the organisation. */
+const LOOKS: Standing = { role: 'viewer' }
 
 export interface Denied {
   allow: false
@@ -83,6 +92,10 @@ export interface Denied {
   status: 403 | 404
   /** `sso_required`: where the person signs in through the organisation's provider (a path of this service). */
   signInUrl?: string
+  /** `address_refused`: what the caller is told. */
+  address?: AddressRefusedDetails
+  /** The audit log has the same refusal from less than an hour ago. */
+  isRepeat?: true
 }
 
 /** What a break-glass use is recorded with: the enforced provider, and the session or token that bypassed it. */
@@ -95,6 +108,8 @@ export interface BreakGlass {
 export interface DecideOptions {
   /** PLATFORM_SSO_ENFORCEMENT_OFF=1: no organisation's single sign-on enforcement applies. */
   ssoEnforcementOff?: boolean
+  /** The addresses from which organisations are reached (CTL-4). */
+  addresses?: Pick<AddressLists, 'refuses'>
 }
 
 export interface ResourceRef {
@@ -173,7 +188,7 @@ export function fileReaderOf(principal: Principal): FileReader {
 export interface Caller {
   /** The member; for a service token its creator, who is named as the author of what it writes. */
   userId: string
-  serviceRole?: OrgRole
+  serviceRole?: OrgRole | Standing
 }
 
 /** The caller a principal is, or null for one that is nobody of an organisation. */
@@ -182,7 +197,7 @@ export function callerOf(principal: Principal): Caller | null {
   if (!userId) return null
   if (principal.kind !== 'api_token' || principal.tokenKind !== 'service') return { userId }
   // a service token without a role can do nothing (`decide()` refuses it before any resolver)
-  return principal.serviceRole ? { userId, serviceRole: principal.serviceRole } : null
+  return principal.serviceRole ? { userId, serviceRole: principal.serviceRights?.length ? { role: principal.serviceRole, rights: principal.serviceRights } : principal.serviceRole } : null
 }
 
 /** A service token acts with its own role in the organisation, never as the person who made it (PLT-14). */
@@ -210,7 +225,7 @@ const PERSONAL_SPACE_BLOCKED: ReadonlySet<string> = new Set(PERSONAL_SPACE_BLOCK
 
 /**
  * The error a denial is answered with: 404, 403 `org_suspended` for a suspended organisation (OPS-13), 403
- * `sso_required` with `details.signInUrl` (PLT-18), 403 `forbidden` with `details.reason: 'personal_space'` for what
+ * `sso_required` with `details.signInUrl` (PLT-18), 403 `address_refused` with `AddressRefusedDetails` (CTL-4), 403 `forbidden` with `details.reason: 'personal_space'` for what
  * a personal space cannot do (ADR 0014), 403 with `project_right` for what the person's right on a project of Studio does not
  * allow (ORG-1), else 403.
  */
@@ -218,6 +233,7 @@ export function deniedError(decision: Denied, forbiddenMessage?: string): ApiErr
   if (decision.status === 404) return new ApiError('not_found')
   if (decision.reason === 'suspended') return new ApiError('org_suspended')
   if (decision.reason === 'sso_required') return new ApiError('sso_required', undefined, { details: { signInUrl: decision.signInUrl ?? '/sign-in' } })
+  if (decision.reason === 'address_refused') return new ApiError('address_refused', undefined, { details: { ...decision.address } })
   if (decision.reason === 'personal_space') return new ApiError('forbidden', 'A personal space is yours alone: it has no other members, and it stays with your account.', { details: { reason: 'personal_space' } })
   if (decision.reason === 'project_right') return new ApiError('forbidden', NO_PROJECT_RIGHT, { details: { reason: 'project_right' } })
   return new ApiError('forbidden', forbiddenMessage)
@@ -262,6 +278,14 @@ async function inVerifiedDomain(tx: OrgTx, userId: string): Promise<boolean> {
   return inDomain?.found === true
 }
 
+/** CTL-4: the refusal of a caller whom the organisation knows, and who comes from an address that is not one of its own. */
+async function refusedAddress(tx: OrgTx, principal: Principal, { addresses }: DecideOptions, role?: OrgRole): Promise<Denied | null> {
+  const refused = await addresses?.refuses(tx, principal, role !== undefined && isOwner(role))
+  if (!refused) return null
+  const { isRepeat, ...refusal } = refused
+  return { allow: false, reason: 'address_refused', status: 403, address: { ...refusal, wayBack: principal.kind === 'user' && role !== undefined && isOwner(role) }, ...(isRepeat && { isRepeat }) }
+}
+
 /** The decision for `action` on `target`, read in `tx` (a transaction of `target.orgId`). */
 export async function decide(
   tx: OrgTx,
@@ -279,6 +303,8 @@ export async function decide(
   let personal = false
   let studioApprover = false
   let auditor = false
+  // CTL-3: of the organisation's own roles
+  let rights: readonly string[] | undefined
   // OPS-07: `org.restore` is the one action on a deleted organisation (its handler checks hardDeleteAfter); for every
   // other action a deleted organisation is not found.
   const deletedToo = action === 'org.restore'
@@ -290,11 +316,14 @@ export async function decide(
     role = org[0] && principal.kind === 'api_token' && principal.serviceRole ? principal.serviceRole : undefined
     suspended = org[0]?.suspended === true
     personal = org[0]?.personal === true
+    if (principal.kind === 'api_token' && principal.serviceRights?.length) rights = principal.serviceRights
+    const elsewhere = role && !suspended ? await refusedAddress(tx, principal, options) : null
+    if (elsewhere) return elsewhere
   } else {
     // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
     // `sso_provider_id`: the organisation's active provider when it is enforced (PLT-18; at most one is active).
-    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; auditor: boolean; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
-      select m.role, m.studio_approver, m.auditor, o.suspended_at is not null as suspended, o.personal, o.slug,
+    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; auditor: boolean; rights: string[] | null; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
+      select m.role, m.studio_approver, m.auditor, case when ${ownRolesOn(target.orgId)}::boolean then own_rights(m.org_id, m.user_id) end as rights, o.suspended_at is not null as suspended, o.personal, o.slug,
         (select p.id from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as sso_provider_id
       from memberships m join organizations o on o.id = m.org_id
       where m.org_id = ${target.orgId} and m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now()) and (o.deleted_at is null or ${deletedToo})`
@@ -303,11 +332,14 @@ export async function decide(
     personal = rows[0]?.personal === true
     studioApprover = rows[0]?.studio_approver === true
     auditor = rows[0]?.auditor === true
+    if (rows[0]?.rights) rights = rows[0].rights
+    const elsewhere = role && !suspended ? await refusedAddress(tx, principal, options, role) : null
+    if (elsewhere) return elsewhere
     const providerId = rows[0]?.sso_provider_id
     const subject = ssoSubject(principal)
     if (role && !suspended && providerId && subject && subject.identityProviderId !== providerId && !options.ssoEnforcementOff) {
       if (await inVerifiedDomain(tx, userId)) {
-        if (role !== 'owner') return { allow: false, reason: 'sso_required', status: 403, signInUrl: ssoSignInUrl(rows[0]?.slug ?? '') }
+        if (!isOwner(role)) return { allow: false, reason: 'sso_required', status: 403, signInUrl: ssoSignInUrl(rows[0]?.slug ?? '') }
         breakGlass = { providerId, principalKey: subject.principalKey }
       }
     }
@@ -317,19 +349,20 @@ export async function decide(
   if (suspended) return SUSPENDED
   // ADR 0014: a personal space has one member and goes with their account, so these are refused to its owner too.
   if (personal && PERSONAL_SPACE_BLOCKED.has(action)) return PERSONAL_SPACE
-  const allowed = (r: OrgRole): Allowed => ({ allow: true, role: r, ...(studioApprover && { studioApprover }), ...(breakGlass && { breakGlass }) })
+  const standing: Standing = { role, ...(studioApprover && { studioApprover }), ...(auditor && { auditor }), ...(rights && { rights }) }
+  const allowed: Allowed = { allow: true, standing, ...(breakGlass && { breakGlass }) }
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.
   if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
   // OPN-1: what happens in Studio counts as somebody's (who may not approve it, who sees the project), and a service token is nobody
   if (isServiceToken(principal) && action.startsWith('studio.')) return denied('scope', 403)
   const resource = target.resource
-  if (memberAllows({ role, studioApprover, auditor }, action)) {
-    if (resource?.type !== STUDIO_PROJECT) return allowed(role)
+  if (memberAllows(standing, action)) {
+    if (resource?.type !== STUDIO_PROJECT) return allowed
     // ORG-1: the role allows it in the organisation; the project can allow less
-    const grant = resource.orgId === target.orgId ? await studioProjectGrant(tx, resource.id, isServiceToken(principal) ? null : userId, role) : null
+    const grant = resource.orgId === target.orgId ? await studioProjectGrant(tx, resource.id, isServiceToken(principal) ? null : userId, standing) : null
     if (!grant) return denied('resource', 404)
-    return studioRightAllows(grant, action) ? { ...allowed(role), studioProject: grant } : denied('project_right', 403)
+    return studioRightAllows(grant, action) ? { ...allowed, studioProject: grant } : denied('project_right', 403)
   }
   if (resource?.type === STUDIO_PROJECT) return denied('role', 403)
   if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)
@@ -339,16 +372,17 @@ export async function decide(
   if (!resolver) return denied('resource', 403)
   const granted = await resolver.resolve(tx, principal, resource)
   if (granted === null) return denied('resource', 404)
-  return granted.has(action) ? allowed(role) : denied('resource', 403)
+  return granted.has(action) ? allowed : denied('resource', 403)
 }
 
 /** What an organisation route's handler gets from the binder: the organisation, the caller's role, the transaction. */
 export interface OrgScope {
   orgId: string
-  /** The caller's organisation role; `viewer`, the lowest, for a guest, who has none (see `guest`). */
-  role: OrgRole
-  /** The member approves in Studio, whatever their role (`memberAllows`). */
-  studioApprover?: true
+  /**
+   * Who the caller is in the organisation: their built-in role with their extra rights and own roles (CTL-3); a Viewer, the lowest, for a guest, who has none
+   * (see `guest`), and for somebody with a step of the setup. What they may do is asked with `memberAllows(standing, action)`, never of the name of a role.
+   */
+  standing: Standing
   /** What the caller may do in the project of Studio of the route (ORG-1): set on every route below one. */
   studioProject?: StudioProjectGrant
   /** Set for a guest of the organisation (SGN-2): only on a route whose `authz` says `guests: true`. */
@@ -414,12 +448,16 @@ export interface DbAuthorizerOptions {
   onDecision?(action: Action, decision: Decision): void
   /** PLATFORM_SSO_ENFORCEMENT_OFF=1 (`config.sso.enforcementOff`): no single sign-on enforcement. */
   ssoEnforcementOff?: boolean
+  /** The addresses from which organisations are reached (CTL-4). */
+  addresses?: Pick<AddressLists, 'refuses'>
   /** Whether guests are let in at all (OPS-16's `specs.guests`); on without it (tests). */
   guestsOn?(orgId: string, userId: string): boolean
   /** Whether guests have roles on whole projects (OPS-16's `specs.project_guests`); on without it (tests). */
   projectGuestsOn?(orgId: string, userId: string): boolean
   /** Called for each guest let in, before the answer leaves: the audit row of what they read (specs/guests/visits.ts). */
   onGuest?(visit: GuestVisit): Promise<void>
+  /** Called for each member let in, however they came (SEE-5): it waits for nothing (modules/orgs/people/days.ts). */
+  onMember?(principal: Principal, orgId: string, userId: string): void
 }
 
 /**
@@ -431,7 +469,7 @@ export async function decideGuest(tx: OrgTx, userId: string, action: Action, tar
   if (tx.orgId !== target.orgId) throw new Error(`decideGuest(${action}): the transaction is for another organisation`)
   const stay = await guestStay(tx, userId)
   if (!stay) return { decision: NOT_MEMBER, stay }
-  const allow: Decision = { allow: true, role: 'viewer' }
+  const allow: Decision = { allow: true, standing: LOOKS }
   const resource = target.resource
   if (!resource) return { decision: allow, stay }
   if (resource.orgId !== target.orgId) return { decision: denied('resource', 404), stay }
@@ -454,7 +492,7 @@ export async function decideProjectGuest(tx: OrgTx, principal: Principal, action
   const stay: GuestStay = { guestId: first.guestId, emailDomain: first.emailDomain }
   const scopes = scopesOf(principal)
   if (scopes && !scopesCover(scopes, action)) return { decision: denied('scope', 403), stay }
-  const allow: Decision = { allow: true, role: 'viewer' }
+  const allow: Decision = { allow: true, standing: LOOKS }
   const resource = target.resource
   if (!resource) return { decision: allow, stay }
   if (resource.orgId !== target.orgId) return { decision: denied('resource', 404), stay }
@@ -478,8 +516,11 @@ export async function decideHandover(tx: OrgTx, principal: Principal, steps: rea
   if (enforced && subject && subject.identityProviderId !== enforced.id && !options.ssoEnforcementOff && (await inVerifiedDomain(tx, principal.userId))) {
     return { decision: { allow: false, reason: 'sso_required', status: 403, signInUrl: ssoSignInUrl(enforced.slug) }, held: null }
   }
-  return { decision: { allow: true, role: 'viewer' }, held }
+  return { decision: { allow: true, standing: LOOKS }, held }
 }
+
+/** What somebody hears who holds a step of the setup and is refused. */
+const saysWhy = (decision: Decision): boolean => !decision.allow && (decision.reason === 'sso_required' || decision.reason === 'address_refused')
 
 /** Whether a step of the setup is asked about after this refusal. */
 const mayHoldStep = (decision: Denied): boolean => decision.reason === 'not_member' || decision.reason === 'role'
@@ -487,7 +528,9 @@ const mayHoldStep = (decision: Denied): boolean => decision.reason === 'not_memb
 /** The authorizer of the service: memberships and organisations in PostgreSQL. */
 export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authorizer {
   const grants = options.grants ?? defaultResourceGrants
-  const decideOptions: DecideOptions = { ssoEnforcementOff: options.ssoEnforcementOff === true }
+  const decideOptions: DecideOptions = { ssoEnforcementOff: options.ssoEnforcementOff === true, ...(options.addresses && { addresses: options.addresses }) }
+  /** Somebody who is let in without a membership comes from an address of the organisation too. */
+  const fromHere = async (tx: OrgTx, principal: Principal, decision: Decision): Promise<Decision> => (decision.allow ? ((await refusedAddress(tx, principal, decideOptions)) ?? decision) : decision)
   const projectGuestsOn = (orgId: string, userId: string) => options.guestsOn?.(orgId, userId) !== false && options.projectGuestsOn?.(orgId, userId) !== false
   const seen = (action: Action, decision: Decision): Decision => {
     options.onDecision?.(action, decision)
@@ -512,13 +555,14 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
         async (tx) => {
           const decision = await decide(tx, principal, action, target, grants, decideOptions)
           if (!decision.allow && opts?.handover && mayHoldStep(decision)) {
-            const theirs = await decideHandover(tx, principal, opts.handover, decideOptions)
-            if (theirs.decision.allow && theirs.held) {
-              seen(action, theirs.decision)
-              return run(tx, { orgId: target.orgId, role: theirs.decision.role, handover: theirs.held, tx })
+            const { held, decision: asked } = await decideHandover(tx, principal, opts.handover, decideOptions)
+            const theirs = await fromHere(tx, principal, asked)
+            if (theirs.allow && held) {
+              seen(action, theirs)
+              return run(tx, { orgId: target.orgId, standing: theirs.standing, handover: held, tx })
             }
-            if (!theirs.decision.allow && theirs.decision.reason === 'sso_required') {
-              refusal = seen(action, theirs.decision) as Denied
+            if (saysWhy(theirs)) {
+              refusal = seen(action, theirs) as Denied
               return undefined
             }
           }
@@ -527,7 +571,8 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
             refusal = decision
             return undefined
           }
-          return run(tx, { orgId: target.orgId, role: decision.role, tx, ...(decision.studioApprover && { studioApprover: true }), ...(decision.studioProject && { studioProject: decision.studioProject }), ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
+          options.onMember?.(principal, target.orgId, userId)
+          return run(tx, { orgId: target.orgId, standing: decision.standing, tx, ...(decision.studioProject && { studioProject: decision.studioProject }), ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
         { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: isServiceToken(principal), areas: opts?.areas === true },
       )
@@ -537,9 +582,10 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
         const theirs = await db.withOrg(
           target.orgId,
           async (tx) => {
-            const { decision, stay } = await decideProjectGuest(tx, principal, action, target, grants)
+            const { decision: asked, stay } = await decideProjectGuest(tx, principal, action, target, grants)
+            const decision = await fromHere(tx, principal, asked)
             decided = decision
-            return decision.allow && stay ? run(tx, { orgId: target.orgId, role: decision.role, projectGuest: stay, tx }) : undefined
+            return decision.allow && stay ? run(tx, { orgId: target.orgId, standing: decision.standing, projectGuest: stay, tx }) : undefined
           },
           { userId, files: 'nobody', name: opts.name ?? `authz.${action}`, areas: true },
         )
@@ -553,7 +599,8 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
       if (!guests || (refusal as Denied).reason !== 'not_member' || principal.kind !== 'user' || options.guestsOn?.(target.orgId, userId) === false) return { allowed: false, decision: refusal }
       const visits: GuestVisit[] = []
       const asGuest = async (tx: OrgTx) => {
-        const { decision, stay } = await decideGuest(tx, userId, action, target, grants)
+        const { decision: asked, stay } = await decideGuest(tx, userId, action, target, grants)
+        const decision = await fromHere(tx, principal, asked)
         if (!decision.allow || !stay) {
           refusal = seen(action, decision) as Denied
           return undefined
@@ -561,7 +608,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
         refusal = null
         seen(action, decision)
         visits.push({ ...stay, orgId: target.orgId, userId, resource: target.resource ? { type: target.resource.type, id: target.resource.id } : null })
-        return fn({ orgId: target.orgId, role: decision.role, guest: stay, tx })
+        return fn({ orgId: target.orgId, standing: decision.standing, guest: stay, tx })
       }
       const name = opts?.name ?? `authz.${action}`
       const guestValue = guests === 'read' ? await db.withGuest(target.orgId, userId, asGuest, { name }) : await db.withOrg(target.orgId, asGuest, { userId, files: 'nobody', name })
@@ -577,13 +624,14 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
     async check(tx, principal, action, target, opts) {
       const decision = await decide(tx, principal, action, target, grants, decideOptions)
       if (!decision.allow && opts?.handover && mayHoldStep(decision)) {
-        const theirs = await decideHandover(tx, principal, opts.handover, decideOptions)
-        if (theirs.decision.allow || theirs.decision.reason === 'sso_required') return seen(action, theirs.decision)
+        const theirs = await fromHere(tx, principal, (await decideHandover(tx, principal, opts.handover, decideOptions)).decision)
+        if (theirs.allow || saysWhy(theirs)) return seen(action, theirs)
       }
       const userId = memberIdOf(principal)
+      if (decision.allow && userId) options.onMember?.(principal, target.orgId, userId)
       // SGN-10: on a transaction made for people with less than a membership (a tool of the MCP server), a guest of a project
       if (decision.allow || decision.reason !== 'not_member' || !userId || tx.areasOf !== userId || !projectGuestsOn(target.orgId, userId)) return seen(action, decision)
-      return seen(action, (await decideProjectGuest(tx, principal, action, target, grants)).decision)
+      return seen(action, await fromHere(tx, principal, (await decideProjectGuest(tx, principal, action, target, grants)).decision))
     },
   }
 }

@@ -62,6 +62,8 @@ export {
   setPromptSuggestionsEnabled,
   getAgentReactionsEnabled,
   setAgentReactionsEnabled,
+  getPromptHintsEnabled,
+  setPromptHintsEnabled,
   getKeepAwakeWhileRunning,
   setKeepAwakeWhileRunning,
   getCrashReportingConsent,

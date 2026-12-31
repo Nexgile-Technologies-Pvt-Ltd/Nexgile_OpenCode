@@ -15,13 +15,17 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
+import type { HeldRules } from '../rule-sets/join.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
+import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 import { SandboxSystems } from './systems.ts';
+import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
 
 export interface SandboxStatus {
   /** The user's setting. */
@@ -76,6 +80,8 @@ export interface WrapSpawnExtra {
   readable?: string[];
   /** RUN-21: `blocked` takes the network away whatever the settings say; nothing here can widen it. */
   network?: 'blocked';
+  /** SHW-6: folders that this command sees, and writes, in place of others. Both exist. With bubblewrap only. */
+  mounts?: readonly { source: string; target: string }[];
 }
 
 /** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
@@ -87,6 +93,8 @@ export function inboundFolderName(id: string): string {
 
 export interface SessionSandboxOptions {
   sessionId: string;
+  /** CTL-6: the rules that say which hosts are reached, asked at each connection; false: none, for the runner's own Git. Default: those of the chat `sessionId`. */
+  rulesOf?: (() => HeldRules) | false;
   /** The session's folder (writable inside the sandbox). */
   sessionPath?: string;
   /** The workspace folder (readable inside the sandbox even though the config folder is hidden). Leave it out for a session that is kept from the workspace's others. */
@@ -126,6 +134,23 @@ export interface SessionSandboxOptions {
    * which must not see the others' programs either.
    */
   screen?: () => string | null;
+  /**
+   * The folder of the workspace's Docker (MCH-5), or null for commands that get none. As with the screen: read on every
+   * command, default `NEXGILE_SANDBOX_DOCKER`, and none for a session without `workspaceRootPath`, since a container may
+   * have any folder of the workspace.
+   */
+  docker?: () => string | null;
+  /**
+   * The folder of the workspace's own system folders (MCH-5, `system-tree.ts`), or null for commands that get the image's. As
+   * with the screen: read on every command, default `NEXGILE_SANDBOX_SYSTEM`, and none for a session without
+   * `workspaceRootPath`, since every command of the workspace may install something there.
+   */
+  system?: () => string | null;
+  /**
+   * The devices of the workspace's graphics card (MCH-10, `graphics.ts`). As with the screen: read on every command, default
+   * `NEXGILE_SANDBOX_CARD`, and none for a session without `workspaceRootPath`.
+   */
+  card?: () => readonly string[];
   /**
    * Whose Git access the commands get where sessions have one of their own (PRQ-6, `session-git.ts`). Read on every command; null:
    * the one that all share. Default: the session's.
@@ -399,6 +424,22 @@ export class SessionSandbox {
     return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
+  /** The folder of Docker. Its socket comes and goes, and a command that runs sees it come. */
+  private dockerFolder(): string | null {
+    const dir = this.options.docker ? this.options.docker() : this.options.workspaceRootPath ? process.env[SANDBOX_DOCKER_ENV] : null;
+    return dir && existsSync(dir) ? resolve(dir) : null;
+  }
+
+  /** The workspace's own system folders, once the runner has them ready. */
+  private systemTree(): SystemTree | null {
+    return systemTree(this.options.system ? this.options.system() : this.options.workspaceRootPath ? process.env[SANDBOX_SYSTEM_ENV] : null);
+  }
+
+  /** The devices of the workspace's graphics card. */
+  private card(): readonly string[] {
+    return this.options.card ? this.options.card() : this.options.workspaceRootPath ? cardDevices(process.env[SANDBOX_CARD_ENV]) : [];
+  }
+
   /** Every path to hide that exists, except those kept visible. */
   private hiddenPaths(keep: readonly string[]): string[] {
     const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
@@ -443,6 +484,8 @@ export class SessionSandbox {
    */
   private egressAllowed(host: string, port: number): boolean {
     const settings = this.settings();
+    // CTL-6: the rules of the chat narrow whatever the settings say
+    if (this.options.rulesOf !== false && !hostAllowedByRules(this.options.rulesOf ? this.options.rulesOf() : rulesOfSession(this.options.sessionId), host, port)) return false;
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;
     return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
@@ -509,6 +552,11 @@ export class SessionSandbox {
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const screen = this.screenSocketDir();
     if (screen) readable.push(screen);
+    const docker = this.dockerFolder();
+    if (docker) readable.push(docker);
+    const system = backend.kind === 'bwrap' ? this.systemTree() : null;
+    const card = backend.kind === 'bwrap' ? this.card() : [];
+    if (card.length > 0 && existsSync(CARD_FOLDER)) readable.push(CARD_FOLDER);
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
@@ -560,10 +608,16 @@ export class SessionSandbox {
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
       ...(systems ? { systems } : {}),
+      ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
+      ...(system ? { system } : {}),
+      ...(card.length > 0 ? { devices: card } : {}),
+      ...(extra.mounts?.length ? { mounts: extra.mounts } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;
+    if (card.length > 0) plan.env = { ...cardCommandEnv(), ...plan.env };
     if (screen && existsSync(join(screen, 'X0'))) plan.env = { ...screenCommandEnv(process.env.HOME), ...plan.env };
+    if (docker && existsSync(join(docker, DOCKER_SOCKET_NAME))) plan.env = { ...dockerCommandEnv(process.env.HOME), ...plan.env };
     const ownGit = this.ownGit();
     if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
@@ -608,6 +662,8 @@ export class SessionSandbox {
       readable.push(bind.path);
       if (bind.writable) writable.push(bind.path);
     }
+    const docker = this.dockerFolder();
+    if (docker) readable.push(docker);
     const git = this.cloudGitPaths(resolve(cwd));
     writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(resolve(cwd)));

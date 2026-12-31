@@ -30,6 +30,8 @@
  * SGN-9: above the list, what nobody looks after since somebody left, with **Pass on** for the project's Owners and
  * Admins (`handover/LeftBehind.tsx`), while there is something.
  *
+ * #2408: at the top, that the project was made as a copy and is not whole, with **Copy the rest** (`home/UnfinishedCopy.tsx`).
+ *
  * RPL-4: in its place, once Get started asked about the areas of a product that is partly built, partly new, **Next
  * steps for each area** (`home/AreaSteps.tsx`), for people who may suggest.
  */
@@ -41,7 +43,7 @@ import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import NotFoundPage from '../../shell/NotFoundPage'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault, useSetFlag } from '../../shell/flags'
 import { PageHomeContext } from '../../shell/page-home'
 import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -61,7 +63,7 @@ import { useChangedSettings } from '../hooks/use-changed-settings'
 import { browser, keepAsking, REOPENS_MS } from '../hooks/use-comes-back'
 import { useSpecsNotices } from '../hooks/use-notices'
 import { RightsHold, useOwnRights } from '../hooks/use-own-rights'
-import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
+import { isOnlySums, type SpecsClient, useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject } from '../hooks/useSpecsProject'
 import { agentDrawerSnapshot, questionContext } from '../agent/chat/drawer-state'
 import { openForQuestion } from '../agent/setup-wanted'
 import { useMayAsk } from '../agent/may-ask'
@@ -71,7 +73,7 @@ import { chatStoreFor } from '../agent/chat/store'
 import { HomeOffers } from '../automations/OfferCards'
 import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleAsKnown } from '../areas/model'
-import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
+import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, PART_PAGES_IN_DEPTH, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
@@ -84,8 +86,10 @@ import { readRecent } from '../home/recent'
 import { useAgentsAtWork, useClock } from '../home/use-agents-at-work'
 import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
 import { WaitsForYou } from '../home/WaitsForYou'
+import { WholeProductBlock } from '../home/WholeProductBlock'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
+import { UnfinishedCopy } from '../home/UnfinishedCopy'
 import { addressOfNewKey, projectPath, searchPath, specsHomePath } from '../paths'
 import { toldApart } from '../people-order'
 import { projectAllows, seesLess } from '../permissions'
@@ -98,7 +102,7 @@ import { placeOfEntry } from '../versions/timeline-model'
 /** How often an open project home reads its lists again when no event came (and on focus). */
 export const PROJECT_REFRESH_MS = 60_000
 
-function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   // SGN-7: with a role on a part of the project: its specs, what waits for the person, the agent and the activity, and not what is about all of it
@@ -143,8 +147,11 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     openDrawer: from => openForQuestion(from ? { from } : {}),
     context: () => questionContext(agentDrawerSnapshot()),
   }), [org.orgId, project.id])
+  const isTogether = useSetFlag('specs.full_depth', org.orgId)
+  const together = useRef(isTogether)
+  together.current = isTogether
   const [activity, activityList] = usePagedList<SpecActivityEntry>(`activity:${org.orgId}:${project.id}`, cursor =>
-    client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 20, ...(cursor ? { cursor } : {}) } }),
+    client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: cursor && together.current ? 100 : 20, ...(cursor ? { cursor } : {}) } }),
   )
   const [members] = usePagedList<ReturnType<typeof peopleAsKnown>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
     const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
@@ -158,7 +165,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     left.refresh()
     void refreshGetStarted()
   }
-  useProjectEvents(org.orgId, project.id, refreshAll)
+  useProjectEvents(org.orgId, project.id, refreshAll, undefined, false, isOnlySums)
   usePeriodicRefresh(refreshAll, PROJECT_REFRESH_MS)
 
   const lookup = useMemo<ActivityLookup>(() => {
@@ -178,10 +185,18 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const locale = i18n.language || 'en'
   const mayAsk = useMayAsk(org, project.id)
   const usesAi = useFlag('cloud.ai', org.orgId)
+  const lacksPages = usesAi && !part && home.status === 'ready' && home.home.lacksWholeProduct === true
+  const isPlanned = runUnderWay(getStarted) !== null
+  // WHL-6: with code it stands in the place of Get started, which would begin the same with other words. WHL-7: with documents alone the product may
+  // be one that nobody built yet: Get started asks first what they leave open, and to read them as they are is the second way
+  const asksFirst = lacksPages && !home.home.checklist.some(c => c.step === 'repository' && c.done) && getStarted?.offer === true && !areasShown(areas)
+  // while the home is on its way nobody knows which of the two stands there: a button that changes its words under the hand helps nobody
+  const holdsBack = (lacksPages && !asksFirst) || (hasDepth && home.status === 'loading')
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
       {project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
+      <UnfinishedCopy client={client} org={org} project={project} className={SPECS_PANEL} reload={controls.reload} onCopied={refreshAll} />
       <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} depth={depth} />
       <HomeOffers client={client} org={org} project={project} />
       <div className="@container">
@@ -214,12 +229,14 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
           </div>
         </div>
       </div>
-      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && (
+      {lacksPages && !asksFirst && <WholeProductBlock place={place} />}
+      {(!areasShown(areas) || isPlanned) && (!holdsBack || isPlanned) && (
         <GetStartedBlock
           view={getStarted}
           onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
         />
       )}
+      {asksFirst && <WholeProductBlock place={place} isSecond />}
       <AreaSteps
         areas={areas}
         place={place}
@@ -259,6 +276,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         lookup={lookup}
         now={serverNow()}
         placeOf={(entry) => placeOfEntry(entry, thingAt)}
+        together={isTogether}
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />
@@ -290,7 +308,7 @@ export function ProjectLoading({ orgSlug, projectKey, problem, onRetry, comesBac
         <nav aria-label={t('specs.project.breadcrumb')}>
           <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent"><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.project.home.title')}</ShellLink>
         </nav>
-        <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
+        <div className="w-full min-w-0 empty:hidden sm:w-80"><SpecsSearchBar embedded /></div>
       </div>
       {problem ? <SpecsProblemNotice problem={problem} onRetry={onRetry} comesBack={comesBack} /> : <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />}
     </div>
@@ -330,7 +348,8 @@ export function WithProject({ projectKey, client = platform, render }: { project
     if (projectId && knownStandard(projectId)) void loadStandard(org.orgId, projectId, client)
   })
   // Guests and people with access to part of the project can only open certain pages.
-  const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : PART_PAGES) : null
+  const inDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
+  const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : inDepth === 'off' ? PART_PAGES : PART_PAGES_IN_DEPTH) : null
   const denied = page !== null && pages !== null && !pages.has(page)
   const id = `${org.orgId}:${projectKey}`
   /** The project whose page was open here before it was gone. */
@@ -401,5 +420,5 @@ export function WithProject({ projectKey, client = platform, render }: { project
 }
 
 export default function ProjectHomePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectHome key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+  return <WithProject projectKey={projectKey} client={client} render={(org, project, controls) => <ProjectHome key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} controls={controls} />} />
 }

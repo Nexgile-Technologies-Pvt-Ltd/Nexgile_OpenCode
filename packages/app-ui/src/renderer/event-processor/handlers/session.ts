@@ -30,6 +30,7 @@ import type {
   HookConfirmEvent,
   SkillProposalEvent,
   GitAccountEvent,
+  SourceSignInEvent,
   SkillCommandsRanEvent,
   StatusEvent,
   RetryEvent,
@@ -337,6 +338,7 @@ export function handleInfo(
     content: event.message,
     timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     infoLevel: event.level,
+    ...(event.budgetEnd ? { budgetEnd: event.budgetEnd } : {}),
   }
 
   return {
@@ -1098,7 +1100,7 @@ export function handleCredentialRequest(
  */
 export function handleHookConfirm(
   state: SessionState,
-  event: HookConfirmEvent | SkillProposalEvent | GitAccountEvent | SkillCommandsRanEvent
+  event: HookConfirmEvent | SkillProposalEvent | GitAccountEvent | SourceSignInEvent | SkillCommandsRanEvent
 ): ProcessResult {
   const { session, streaming } = state
   const index = session.messages.findIndex(m => m.id === event.message.id)
@@ -1108,6 +1110,14 @@ export function handleHookConfirm(
   const messages = session.messages.slice()
   messages[index] = { ...messages[index]!, ...event.message }
   return { state: { session: { ...session, messages }, streaming }, effects: [] }
+}
+
+/** Like the cards above. When the turn has ended, the card moves below what the agent said after it: it has a later time then. */
+export function handleSourceSignIn(state: SessionState, event: SourceSignInEvent): ProcessResult {
+  const { session, streaming } = state
+  const before = session.messages.find(m => m.id === event.message.id)
+  if (!before || before.timestamp === event.message.timestamp) return handleHookConfirm(state, event)
+  return { state: { session: { ...session, messages: [...session.messages.filter(m => m !== before), event.message] }, streaming }, effects: [] }
 }
 
 /**

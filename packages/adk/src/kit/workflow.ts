@@ -23,7 +23,7 @@ import { BROWSER_FIELDS, COMPUTER_FIELDS, computerFields, type ComputerWork, typ
 import { WORKBENCH_CHECKS_FIELDS, WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_REPOSITORY_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchSpec, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
 import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
-import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
+import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileOfData, type FileWithPlaces, type WrittenFile } from './written-files.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'openTo', 'budget', 'onFailure', 'safeAgain', 'decidesAbout'] as const
 export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input', 'tryAgain'] as const
@@ -58,7 +58,7 @@ export const STEP_FIELDS = {
   checks: WORKBENCH_CHECKS_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
-  formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
+  formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types', 'reading'],
 } as const
 
 /** When a run fails, it is tried again as a whole. Nothing is done twice: when that is not sure, a person is asked. */
@@ -130,7 +130,7 @@ export type FormFieldSpec =
   | { id: string; label: string; kind: 'number'; help?: string; required?: boolean; min?: DecimalText; max?: DecimalText }
   | { id: string; label: string; kind: 'date'; help?: string; required?: boolean; min?: Day; max?: Day }
   | { id: string; label: string; kind: 'text'; help?: string; required?: boolean; maxLength?: number }
-  | { id: string; label: string; kind: 'file'; help?: string; required?: boolean; maxBytes?: number; types?: readonly string[] }
+  | { id: string; label: string; kind: 'file'; help?: string; required?: boolean; maxBytes?: number; types?: readonly string[]; reading?: 'text' | 'everything' | 'itself' }
 
 /** A step that was written down. Others use its result, and name it in `after`. */
 export interface Step<Output = UnknownExpr> {
@@ -390,15 +390,22 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   script<SI extends Shape, SO extends FieldSpec>(id: string, script: Ref<ScriptEntry<SI, SO>>, ...rest: {} extends With<SI> ? [input?: With<SI>, options?: ScriptOptions<I>] : [input: With<SI>, options?: ScriptOptions<I>]): Step<ExprOf<SO>>
   /**
-   * Writes a list as a table: a file of Excel, or CSV. Each entry is one row.
+   * Writes a value as JSON for another program, in the shape that it expects. A value that does not fit is not written, and the message names each place.
+   *
+   * @example
+   * w.writeFile('data', { name: 'Refund', value: { id: facts.output.invoiceId, amount: facts.output.amount }, shape: { id: 'text', amount: 'decimal' } })
+   */
+  writeFile(id: string, what: FileOfData & WritingOptions<I>): Step<WrittenFile>
+  /**
+   * Writes a list as a table: a file of Excel, CSV, or a page of HTML. Each entry is one row.
    *
    * @example
    * w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })
    */
   writeFile<Item extends FieldSpec>(id: string, what: FileFromRows<Item> & WritingOptions<I>): Step<WrittenFile>
   /**
-   * Writes a file of Word, Excel or PowerPoint, a PDF, or a text: from a template of the package, or from Markdown. A program fills in the
-   * values, and no model does. A file that is written again under the same name in the same case is its next version.
+   * Writes a file of Word, Excel or PowerPoint, a page of HTML, a file of XML, a PDF, or a text: from a template of the package, from Markdown, or from
+   * blocks such as headings, figures, tables and pictures. A program fills in the values, and no model does. A file that is written again under the same name in the same case is its next version.
    *
    * @example
    * const letter = w.writeFile('letter', { name: `Refund ${facts.output.invoiceId}`, template: refundLetter, with: { invoice: facts.output.invoiceId, amount: facts.output.amount }, as: 'pdf', language: 'en' })
@@ -530,7 +537,7 @@ export interface StepBuilder<I extends Shape = Shape> {
    * @example
    * w.workflow('refund-it', refund, { letterId: w.input.letterId, letter: w.input.letter })
    */
-  workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I>): Step
+  workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I> & ChosenConnections): Step
   /**
    * Does a workflow of another package as one step: `otherWorkflow()` says which one, and what this package expects of it. It runs with its
    * own rights, limits and approvals, and only its result comes back.
@@ -540,7 +547,7 @@ export interface StepBuilder<I extends Shape = Shape> {
    * // what this package expects back, and nothing else
    * w.end('pays-first', { when: check.output.onAccount.is(false) })
    */
-  workflow<WI extends Shape, WO extends Shape>(id: string, workflow: OtherWorkflow<WI, WO>, input: With<WI>, options?: StepOptions<I>): Step<ObjectExpr<WO>>
+  workflow<WI extends Shape, WO extends Shape>(id: string, workflow: OtherWorkflow<WI, WO>, input: With<WI>, options?: StepOptions<I> & ChosenConnections): Step<ObjectExpr<WO>>
   /**
    * The case ends here. `result` says how, in one word.
    *
@@ -548,6 +555,15 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.end('risky', { when: score.output.score.above(80), state: 'failed', message: `The refund for ${facts.output.invoiceId} needs a person.` })
    */
   end(result: string, options?: { id?: string; title?: string; description?: string; after?: readonly (Step<unknown> | string)[]; when?: Condition; state?: 'done' | 'failed'; message?: string | AnyExpr }): void
+}
+
+/** For a step that starts another workflow. */
+export interface ChosenConnections {
+  /**
+   * Which of several connections of the area it works with, where the area has more than one under a name of the package: `{ supplier: 'south' }`.
+   * Left out: those of this run, and for a workflow of another package the usual ones.
+   */
+  connections?: Readonly<Record<string, string>>
 }
 
 export interface WorkflowSpec<I extends Shape> {
@@ -813,13 +829,14 @@ class Builder {
   action(id: string, ref: Ref<ActionEntry>, input: unknown, options?: WorkOptions) {
     return this.target('action', id, ref, input, options, (entry: ActionEntry) => this.out(id, entry.output ? objectOf(entry.output) : { type: 'object', properties: {} }, `the action "${entry.id}"`))
   }
-  workflow(id: string, ref: Ref<WorkflowEntry> | OtherWorkflow, input: unknown, options?: StepOptions) {
+  workflow(id: string, ref: Ref<WorkflowEntry> | OtherWorkflow, input: unknown, given: StepOptions & ChosenConnections = {}) {
+    const { connections, ...options } = given
     if (isOther(ref)) {
       if (ref.kind !== 'workflow') throw new DescriptionError(`The step "${id}" starts a workflow, and "${ref.id}" of "${ref.package}" is an agent. An agent of another package is a helper: team: { helpers: [otherAgent('${ref.package}', …)] }.`)
       const { output = { type: 'object', properties: {} } } = writtenOther(ref).expects as { output?: unknown }
-      return this.add(id, 'workflow', options, () => said({ ...writtenOther(ref), with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, output, `the workflow "${ref.id}" of "${ref.package}"`), FAILING)
+      return this.add(id, 'workflow', options, () => said({ ...writtenOther(ref), connections, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, output, `the workflow "${ref.id}" of "${ref.package}"`), FAILING)
     }
-    return this.target('workflow', id, ref, input, options, (entry: WorkflowEntry) => this.out(id, undefined, `the workflow "${entry.id}"`))
+    return this.target('workflow', id, ref, input, options, (entry: WorkflowEntry) => this.out(id, undefined, `the workflow "${entry.id}"`), [], () => ({ connections }))
   }
 
   ask(id: string, question: Record<string, unknown> & StepOptions) {

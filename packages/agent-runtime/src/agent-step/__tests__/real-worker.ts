@@ -21,7 +21,7 @@ import { attemptEvents, Gateway, StoredFacts, StoredRulesInUse } from '../../gat
 import { PostgresLedger } from '../../ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings } from '../../models/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
-import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
+import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
 import { createPictureModels, type PictureModels } from '../../pictures/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { StoredStops } from '../../stops/index.ts'
@@ -126,6 +126,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   const clockwork = new InboxClockwork(people, { mail: null })
   const pkg = examplePackage()
   // each stop cuts off the calls of all runs that are at work here, and such a call counts with the most that it can have cost
+  if (settings.writesFiles) pkg.agents['letter-reader']!.max_tool_calls = 11
   pkg.agents['letter-reader']!.budget = { money: { amount: '100.00', currency: 'EUR' } }
   // nobody is named here, and the real finder would begin anew in each process
   const nobody = { find: async (texts: readonly string[]) => texts.map(() => []) } as unknown as MeaningFinder
@@ -149,12 +150,15 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   const desk = new CodeDesk({ store, clock, record, content, stops: new StoredStops({ store, record, clock }), boxes, isHere: () => true })
   const files = new Files({ store, keys: KEYS, clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => console.error(error) })
   if (settings.calculates) pkg.agents['letter-reader']!.calculate = { seconds: 20 }
-  if (settings.writesFiles) pkg.agents['letter-reader']!.write_files = { kinds: ['md', 'pdf'] }
+  if (settings.writesFiles) pkg.agents['letter-reader']!.write_files = {
+    kinds: ['md', 'pdf', 'html'],
+    data: [{ id: 'turnover', name: 'Turnover', shape: { type: 'object', properties: { month: { type: 'string', format: 'date' }, total: { type: 'string', format: 'decimal' } }, required: ['month', 'total'] } }],
+  }
   if (settings.draws !== undefined) pkg.agents['letter-reader']!.write_files = { kinds: ['picture'] }
   const pictureModels = createPictureModels({
     settings: () => reading.settings, secrets: localSecrets({ KEY: PICTURE_KEY }), network: { fetch: (input, init) => fetch(input, init), secrets: [] }, clock, stops, isOn: () => true, tell: async () => {},
   })
-  const writtenFiles = new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => true, office: null, printer: printsItsDigest })
+  const writtenFiles = new StoredWrittenFiles({ store, keys: KEYS, clock, files, given: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), isOn: () => true, office: null, printer: printsItsDigest })
   const services = { writtenFiles, calculations: new StoredCalculations({ desk, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }), models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
   const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
 

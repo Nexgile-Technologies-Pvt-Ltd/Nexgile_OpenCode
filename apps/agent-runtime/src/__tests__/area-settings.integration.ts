@@ -351,6 +351,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   channels: { key: 'telegram', value: { agents: ['help-desk.clerk'] } },
   checks: { value: { prices: { away: 'ask' } } },
   confirmWithinDays: { value: 7 },
+  connectionChoices: { key: 'letters_shop', value: { title: 'Shop', usual: 'north', choices: { north: { title: 'North', connection: 'shop-north' }, south: { connection: 'shop-south', for: { roles: ['administrator'] } } } } },
   connections: { key: 'shop', value: { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' } },
   content: { value: { places: { to_model: { email: 'hide' } } } },
   doorRequestsPerMinute: { value: 30 },
@@ -363,7 +364,10 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   modelFacts: { key: 'large', value: { connection: 'house', model: 'large', prices: { input: '1.00', output: '2.00' } } },
   models: { key: 'judge', value: { connection: 'house', model: 'small' } },
   observationDays: { value: 30 },
+  callMakers: { value: ['finance-lead'] },
   pageOwners: { value: ['finance-lead'] },
+  pageReading: { value: { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' } },
+  pageServices: { key: 'azure-document-intelligence', value: { address: 'https://pages.cognitiveservices.azure.com', key: { vault: 'agents/pages#key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true } },
   parts: { key: 'outside_index', value: true },
   reports: { key: 'each-monday', value: { what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } } },
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
@@ -389,17 +393,21 @@ describe('each setting of a page', () => {
         .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
         .concat('checks:\n  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }\n'), ALL_PARTS)
     await activate(w.program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')
+    // what can be chosen from has to be there before
+    for (const name of ['shop-north', 'shop-south']) await agreed(w, await set(w.program, w.ada, `connections.${name}`, { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' }))
   })
+  /** Whatever asks for a second administrator gets one. */
+  async function agreed({ program, max }: typeof w, { status, body }: { status: number; body: any }): Promise<void> {
+    expect([status, body.error]).toEqual([200, undefined])
+    if (body.state !== 'waits') return
+    const { proposals } = (await call(program, max, 'GET', `${FINANCE}/proposals`)).body
+    expect((await call(program, max, 'POST', `${FINANCE}/proposals/${body.proposal}/approve`, { digest: proposals.find((one: { id: string }) => one.id === body.proposal).digest })).status).toBe(200)
+  }
 
   test.each(Object.entries(SAMPLES))('%s: is changed, stands in the list and in the record with who and why, and goes back', async (id, { key, value }) => {
-    const { program, ada, max } = w
+    const { program, ada } = w
     const name = key ? `${id}.${key}` : id
-    const agree = async ({ status, body }: { status: number; body: any }) => {
-      expect([status, body.error]).toEqual([200, undefined])
-      if (body.state !== 'waits') return
-      const { proposals } = (await call(program, max, 'GET', `${FINANCE}/proposals`)).body
-      expect((await call(program, max, 'POST', `${FINANCE}/proposals/${body.proposal}/approve`, { digest: proposals.find((one: { id: string }) => one.id === body.proposal).digest })).status).toBe(200)
-    }
+    const agree = (answer: { status: number; body: any }): Promise<void> => agreed(w, answer)
     const before = (await list(program, ada))[name]
     await agree(await set(program, ada, name, value, `Set ${name}`))
     const now = (await list(program, ada))[name]

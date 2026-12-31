@@ -1,20 +1,21 @@
 /** Access keys: how a program calls this API. A key is shown once and kept as a hash, has one role in one area, and ends. */
 import { randomBytes } from 'node:crypto'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { addAccessKey, freeEndedClients, getConnection, hashOfClient, isKeyThere, type KeyRole, listAccessKeys, revokeAccessKey, ROLES, sha256 } from '@nexgile/agent-runtime/store'
+import { addAccessKey, freeEndedClients, getConnection, hashOfClient, isKeyThere, type KeyRole, listAccessKeys, PROGRAM_MAY, type ProgramGrant, revokeAccessKey, ROLES, sha256 } from '@nexgile/agent-runtime/store'
 import { GUARD_ID, GUARD_LIMITS } from '@nexgile/agent-runtime/guard'
 import { z } from 'zod'
 import { choicesForKeys } from '../agents/for-keys.ts'
 import { hasFeature } from '../features.ts'
-import { keyStartOf } from '../http/caller.ts'
+import { keyStartOf, type PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Name, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { checkGrant, letAsk } from '../ready-code/grant.ts'
 import { personOf } from './people.ts'
 
 const PAGE = 500
 /** An approval is the decision of a person, so no program has this role. */
-const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent', 'caller', 'costs', 'memory', 'guard'] satisfies KeyRole[]
+const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent', 'caller', 'costs', 'memory', 'guard', 'program'] satisfies KeyRole[]
 
 /** What the key of an action worker may offer. Its functions get the secrets that the settings give them, so somebody has to name them. */
 const Worker = z.object({ connection: z.string().min(1).max(63), functions: z.array(z.string().min(1).max(200).regex(/^\P{Cc}*$/u, 'has signs in it that nobody can see')).min(1).max(200) })
@@ -30,12 +31,15 @@ const Memory = z.object({ read: Kinds, write: Kinds })
 /** What a program may ask with that only asks for checks (GRD-6): the policies by name, or null for each one of the area, also those of later. And how often in a minute. */
 const Guard = z.object({ policies: z.array(z.string().regex(GUARD_ID, 'is not the name of a policy such as "shop"')).min(1).max(GUARD_LIMITS.policies).nullable(), perMinute: z.int().min(1).max(GUARD_LIMITS.requestsPerMinute).nullable() })
 
+/** What the key of one example may do (TLK-3): these things with one workflow or one agent, and nothing else. `answer` and `talk`, and `tool` with an agent, are in the name of the person who makes it. */
+const Program = z.object({ package: PartId, kind: z.enum(['workflow', 'agent']), name: PartId, may: z.array(z.enum(PROGRAM_MAY)).min(1).max(PROGRAM_MAY.length) })
+
 const Key = z.object({
   id: Id,
   name: z.string(),
   /** The first characters of the key, to know it again. Empty: it comes with a token and no key. */
   start: z.string(),
-  role: z.enum([...ROLES, 'worker', 'agent', 'caller', 'costs', 'memory', 'guard']),
+  role: z.enum([...ROLES, 'worker', 'agent', 'caller', 'costs', 'memory', 'guard', 'program']),
   /** Only for the role `worker`. */
   worker: Worker.nullable(),
   /** Only for the role `agent`. */
@@ -44,6 +48,8 @@ const Key = z.object({
   memory: z.object({ read: z.array(z.string()), write: z.array(z.string()), /** One of these kinds of owners is about people who sign in here. */ people: z.boolean() }).nullable(),
   /** Only for the role `guard`. */
   guard: Guard.nullable(),
+  /** Only for the role `program`. */
+  program: Program.nullable(),
   /** Only for the role `caller`: the name that the sign-in service of the company has for the program, which then comes with a token and no key. */
   clientId: z.string().nullable(),
   createdBy: Id,
@@ -113,7 +119,7 @@ export const accessKeyRoutes = [
     method: 'POST',
     path: '/api/v1/areas/:area/access-keys',
     who: { kind: 'roles', roles: ['administrator'], people: true },
-    summary: 'Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else.',
+    summary: 'Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. A key of the role `program` does what one example needs, with one workflow or one agent, and does nothing else (docs/agents/ready-code.md); its rights `answer` and `talk`, and `tool` with an agent, are used in the name of the person who makes it.',
     body: z
       .strictObject({
         name: Name,
@@ -122,11 +128,12 @@ export const accessKeyRoutes = [
         agent: z.strictObject(Agent.shape).optional(),
         memory: z.strictObject(Memory.shape).optional(),
         guard: z.strictObject(Guard.shape).optional(),
+        program: z.strictObject(Program.shape).optional(),
         /** Of the role `caller`: a program that the sign-in service of the company knows under this name. It comes with a token of that service, and gets no key. */
         client: z.strictObject({ id: z.string().regex(/^[\x21-\x7e]{1,300}$/, 'is not the number or the name of a program at a sign-in service') }).optional(),
         endsAt: z.iso.datetime({ offset: true }),
       })
-      .superRefine(({ role, worker, agent, memory, guard, client }, ctx) => {
+      .superRefine(({ role, worker, agent, memory, guard, program, client }, ctx) => {
         if (role !== 'caller' && client) ctx.addIssue({ code: 'custom', path: ['client'], message: 'belongs to the role caller' })
         if (role === 'worker' && !worker) ctx.addIssue({ code: 'custom', path: ['worker'], message: 'is missing: { "connection", "functions" }' })
         if (role !== 'worker' && worker) ctx.addIssue({ code: 'custom', path: ['worker'], message: 'belongs to the role worker' })
@@ -136,6 +143,8 @@ export const accessKeyRoutes = [
         if (role === 'guard' && !guard) ctx.addIssue({ code: 'custom', path: ['guard'], message: 'is missing: { "policies", "perMinute" }' })
         if (role !== 'memory' && memory) ctx.addIssue({ code: 'custom', path: ['memory'], message: 'belongs to the role memory' })
         if (memory && memory.read.length + memory.write.length === 0) ctx.addIssue({ code: 'custom', path: ['memory'], message: 'names no kind of owner, so the key could do nothing' })
+        if (role === 'program' && !program) ctx.addIssue({ code: 'custom', path: ['program'], message: 'is missing: { "package", "kind", "name", "may" }' })
+        if (role !== 'program' && program) ctx.addIssue({ code: 'custom', path: ['program'], message: 'belongs to the role program' })
         if (role !== 'guard' && guard) ctx.addIssue({ code: 'custom', path: ['guard'], message: 'belongs to the role guard' })
       }),
     status: 201,
@@ -160,6 +169,8 @@ export const accessKeyRoutes = [
         const fields = (['read', 'write'] as const).flatMap((does) => memory[does].filter((kind) => !known.includes(kind)).map((kind) => ({ field: `memory.${does}`, message: `has "${kind}", which is not one of ${known.join(', ')}` })))
         if (fields.length > 0) throw new HttpError('bad_request', 'This area does not know one of these kinds of owners. Its settings name them.', { fields })
       }
+      const program: ProgramGrant | null = body.program ? { ...body.program, may: PROGRAM_MAY.filter((one) => body.program!.may.includes(one)) } : null
+      if (program) await checkGrant(runtime, area, program, caller as PersonCaller)
       const id = Bun.randomUUIDv7()
       const key = body.client ? null : `${keyStartOf(body.role)}${randomBytes(32).toString('base64url')}`
       const hash = key === null ? hashOfClient(area, signIn!.issuer, body.client!.id) : sha256(key)
@@ -175,8 +186,9 @@ export const accessKeyRoutes = [
           await freeEndedClients(tx, hash, at)
           if (await isKeyThere(tx, hash)) throw new HttpError('conflict', 'This program of the sign-in service is here already. Take that one back first.', { reason: 'there_already' })
         }
-        await addAccessKey(tx, { id, name: body.name, hash, start: key?.slice(0, keyStartOf(body.role).length + 6) ?? '', role: body.role, worker, agent, memory, guard, clientId, by: actor.id, at, endsAt })
-        await addAreaEvent(tx, clock, { type: 'key.created', v: 1, actor, details: { id, name: body.name, role: body.role, ...(worker ? { worker } : {}), ...(agent ? { agent } : {}), ...(memory ? { memory } : {}), ...(guard ? { guard } : {}), ...(clientId !== null ? { client: clientId } : {}), endsAt: endsAt.toISOString() } })
+        await addAccessKey(tx, { id, name: body.name, hash, start: key?.slice(0, keyStartOf(body.role).length + 6) ?? '', role: body.role, worker, agent, memory, guard, program, clientId, by: actor.id, at, endsAt })
+        if (program) await letAsk(tx, runtime, { key: { id, name: body.name }, grant: program, by: { kind: 'person', id: actor.id } })
+        await addAreaEvent(tx, clock, { type: 'key.created', v: 1, actor, details: { id, name: body.name, role: body.role, ...(worker ? { worker } : {}), ...(agent ? { agent } : {}), ...(memory ? { memory } : {}), ...(guard ? { guard } : {}), ...(program ? { program: { ...program } } : {}), ...(clientId !== null ? { client: clientId } : {}), endsAt: endsAt.toISOString() } })
       })
       return { id, key, endsAt }
     },

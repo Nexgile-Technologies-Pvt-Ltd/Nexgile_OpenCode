@@ -1,0 +1,17 @@
+{
+"lines": {
+  "GET /item/1.json": {"200":{"by":"text","descendants":"number","id":"number","score":"number","time":"number","title":"text","type":"text","url":"text"}},
+  "GET /item/{item}.json": {"200":{"|":"empty","{}":{"by?":"text","dead?":"yes_no","deleted?":"yes_no","descendants?":"number","id":"number","kids?":["number"],"parent?":"number","score?":"number","text?":"text","time":"number","title?":"text","type":"text","url?":"text"}}},
+  "GET /user/{name}.json": {"200":{"about":"text","created":"number","id":"text","karma":"number","submitted":["number"]}},
+  "GET /{list}.json": {"200":["number"]},
+  "GET @search /search": {"200":{"hits":[{"_highlightResult":{},"_tags":["text"],"author":"text","children":["number"],"created_at":"text","created_at_i":"number","num_comments":"number","objectID":"text","points":"number","story_id":"number","title":"text","updated_at":"text","url":"text"}],"hitsPerPage":"number","nbHits":"number","nbPages":"number","page":"number","params":"text","processingTimeMS":"number","query":"text"}},
+  "GET @search /search_by_date": {"200":{"hits":[{"_highlightResult":{},"_tags":["text"],"author":"text","children":["number"],"created_at":"text","created_at_i":"number","num_comments":"number","objectID":"text","points":"number","story_id":"number","story_text?":"text","title":"text","updated_at":"text","url?":"text"}],"hitsPerPage":"number","nbHits":"number","nbPages":"number","page":"number","params":"text","processingTimeMS":"number","query":"text"}}
+},
+"ends": {
+  "find-stories": ["done"],
+  "new-stories": ["done"],
+  "read-person": ["done"],
+  "read-story": ["bad_input","done"],
+  "top-stories": ["done"]
+}
+}

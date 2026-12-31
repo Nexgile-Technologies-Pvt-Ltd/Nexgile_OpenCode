@@ -120,12 +120,76 @@ A text has at most 2,000 characters. The same text is kept once.
 
 A sentence in a memory can still be false: somebody can say in a letter what is not so, in words that look like no order. That is why a memory decides nothing. The model gets each entry marked as data, and is told that it may be out of date.
 
+## What an entry is, and how much it weighs
+
+In an area with the part `memory` each entry has a **kind**: `person`, `preference`, `decision`, `date`, `product`, `process`, `agreement`, `contact`, `problem`, or one that the area has named. It has one kind and no second one. When two fit, take the one that decides who may read it.
+
+1. **Whoever writes it says it.** An agent says it with `remember`, the step that [looks for facts after a case](#what-is-worth-keeping-proposed-after-a-case) with each fact, and a [program](#what-programs-know) with each entry. A kind that the area does not have counts as none.
+2. **When nobody has said it, a word can.** The settings name words for a kind, and an entry with `warranty` in it is then of this kind. Of two kinds, the one with more of its words in the text counts, and after that the one that stands first.
+3. **What a person says stays**, whatever an agent or a program writes afterwards.
+
+Its **weight** says how early an agent gets it when there are more entries than it gets at once:
+
+- **How important it is**: `high` counts 1, `usual` 0.8 and `low` 0.5.
+- **How fast it fades**: `never`, or it loses half of its weight in a `year`, a `quarter` or a `month`. Nothing is deleted by this. A faded entry only stands behind a fresh one that says the same.
+- **Since when**: since it was written. For an entry of a program it is the day since when it is so. With `readingKeeps: true` it is the last day on which an agent has read it, so what is used stays alive.
+
+An agent that asks with words gets the entries in the order of their **score**: how well the entry fits the question, times its importance, times its age. In an area that says nothing about weight each entry counts the same, and the order is the one of before.
+
+```yaml
+areas:
+  finance:
+    features: [memory]
+    memory:
+      kinds:
+        warranty:                           # one of its own, up to 20 beside the usual ones
+          words: [warranty, guarantee]      # an entry with one of these words is of this kind when nobody says another
+          importance: high
+          agents: [service, offers/writer]  # only these packages or agents get such an entry
+          programs: [crm]                   # and only the programs with an access key of this name
+          roles: [operator]                 # and, of the people, only operators
+        date: { fades: month }              # what holds for one of the usual kinds
+      usualKinds: [preference, date, agreement]  # which of the usual kinds this area has. Left out: all nine
+      weight: { importance: usual, fades: year, readingKeeps: true }  # for each kind that says nothing else
+```
+
+`kinds: [warranty, delivery terms]` is enough when nothing else has to be said about them. A person can say something else for a single entry: its kind, how important it is and how fast it fades. The record of the area then has the event `memory.entry_set`.
+
+### Who may have entries of a kind
+
+`agents`, `programs` and `roles` of a kind say who may have its entries. Without them everybody may who sees the memory at all.
+
+- **An agent** without the right does not get them, is not told that there are any, and cannot replace one.
+- **A program** without the right does not find, read, change or delete them, and what it sends of this kind is refused with `no_right`.
+- **A person** without the role does not see them in any list, number or search, and cannot reach one by its address. Whoever has the memory open reads how many entries are left out.
+- **Whoever an entry is about** sees it in any case, on the page [About me](#what-is-kept-about-me).
+
+The kind decides, and not the text. An entry that nobody has given a kind is for everybody, so name words for a kind that needs protection, and look through the entries without a kind.
+
+### Kinds for entries from before
+
+An entry that was written before the area had the part `memory`, or before a kind or its words stood in the settings, has no kind. As long as there are such entries, the page **Memory** says how many. An operator gives them one with **Give them a kind**. That happens once, in the background, and the page can be closed.
+
+1. **First the words** that the settings name for a kind. That costs nothing.
+2. **Then a model** reads the entries that are left, 20 in one call, and says for each which kind fits or that none does. It sees the text of an entry and nothing about whose it is. It is the model of the role `search-draft`, and without it `main`.
+
+**What it costs stands there before it begins**: the most that all of these calls can cost with the prices in the settings. The person writes how much it may cost, and it never costs more. With 0 only the words say it. In an area without a model, or with one of which nobody knows the price, the page says so, and there too only the words say it.
+
+While it is under way the page shows how many are looked at, how many a word and how many the model has said, and what it has cost. When the model does not answer, it says when the Runtime asks again, and in an area that somebody has stopped it says that it waits for that. **End it** ends it, and what was said stays. It waits for a person, who presses **Go on**, when the money is used up, when the model has not answered four times in a row (the Runtime asks again after 1, 4 and 16 minutes), or when the settings name no model or no price any more.
+
+- **What a person or a writer has said stays.** Only entries of which nobody has said anything get a kind.
+- **Each entry is looked at once.** When no kind fits, it stays without one and is not asked about again, until somebody writes another text there. New entries of this sort can be there at any time, for example when an agent names no kind. The page then shows the number again.
+- **The rights of a kind hold at once.** When only some may have [entries of a kind](#who-may-have-entries-of-a-kind), the others do not get the entry from this moment on. A person can say something else for each entry.
+- **Nothing gets lost** when a program stops in the middle: another one goes on, and at the most the calls that were under way are paid twice. The money that was set aside for them counts as spent.
+
+As an API: `GET` and `POST /api/v1/areas/{area}/memory-old-kinds`.
+
 ## What programs know
 
 A CRM, a contract system or a tool for the staff knows things that an agent should know in its next case: that this customer has 30 days to pay, that this colleague is on leave. In an area with the part `memory` such a program writes them into the memory by itself, finds what is there, changes it and deletes it.
 
 - **An entry belongs to somebody, not to one agent.** Its `owner` is `{ "customer": "cus-1001" }`, `{ "person": "kim@example.com" }`, `{ "case": "credit-8817" }` or `{ "area": true }`. Every agent of the area whose memory is about the same one gets the entry with `recall`, beside what it remembers by itself. It cannot change it.
-- **It says what it is and where it is from**: `kind` is one of `person`, `preference`, `decision`, `date`, `product`, `process`, `agreement`, `contact` and `problem`, or one that the area names. `source` is the system that knows it, such as `CRM`, `at` the day since when it is so, and `until` the day on which it ends. The [page Memory](#how-it-grows-and-what-nobody-uses) shows "CRM, 4 Jan 2027".
+- **It says what it is and where it is from**: `kind` is one of the [kinds](#what-an-entry-is-and-how-much-it-weighs) of the area. `source` is the system that knows it, such as `CRM`, `at` the day since when it is so, and `until` the day on which it ends. The [page Memory](#how-it-grows-and-what-nobody-uses) shows "CRM, 4 Jan 2027".
 - **It has the key of the program.** The same `key` of the same `source` is the same entry, however often it is sent, also twice at the same moment. With another text it becomes the next version of this entry, and what stood there before stays readable.
 
 ```sh
@@ -166,7 +230,7 @@ areas:
       owners:
         customer: [customerId, client]    # these fields of the input of an agent name a customer
         supplier: supplierNumber          # a kind of owner that only this area has
-      kinds: [warranty]                   # up to 20 beside the usual ones
+      kinds: [warranty]                   # up to 20 beside the usual ones. More: "What an entry is"
       programs:
         ask: true                         # what a program sends waits until a person says yes
         days: 180                         # so long it is kept at the most, usually 365
@@ -195,6 +259,8 @@ An operator can **correct** an entry, **delete** it, or **delete everything** ab
 
 When other agents remember something about the same subject, the page names them, and an operator can **delete everything about it with every agent** at once.
 
+In an area with the part `memory` the page shows how many entries there are of each [kind](#what-an-entry-is-and-how-much-it-weighs), and with one press only those. **Without a kind** are the ones of which nobody has said what they are. The column **Weight today** says how much an entry counts now. On the page of the entry the same line opens and says why, such as "0.80 for its importance (usual) times 0.50 for its age". With **Kind and weight** an operator says something else for this entry, or goes back to what the area says.
+
 The same is there [as an API](http.md): `GET /api/v1/areas/{area}/memory` and what is below it.
 
 ### How it grows, and what nobody uses
@@ -210,6 +276,59 @@ In an area with the part `memory` ([**New parts**](new-parts.md#turn-a-part-on-a
 An entry is used when an agent gets it from `recall`. The Runtime counts this from the update on that brought the page. For what was there before, the year begins with that update.
 
 What people delete together is gone for everybody at once. The rows go after that, part by part, also when a program was stopped in the middle.
+
+### What is wrong in the memory
+
+Every night the Runtime looks at everything that is remembered in the area and writes down what is wrong in it. It changes nothing by itself. The card **To repair** below the entries has the numbers, and the page **To repair** has the entries. An operator repairs each with one press, and an auditor reads the list.
+
+| What was found | When | What an operator can do |
+| --- | --- | --- |
+| **Say the same** | Two entries about the same one say the same. One of them is enough | **Join**: one stays, the person says which, and the other one is deleted. What people have said about its kind and its weight, and who had read it, stays with it |
+| **Contradict** | Two entries about the same one cannot both be true | **This one is right**: the other one is deleted |
+| **Old, never read** | No agent has ever read the entry, and nobody has written it for 180 days | **Delete** |
+| **Nobody keeps it up to date** | The agent that wrote it is in no release any more, or the access key of the program has ended and no other one sends from the same source | **Delete** |
+| **Person has left** | The entry is about somebody who cannot sign in here any more | **Delete** |
+
+**Keep both** and **Keep it** leave everything as it is, and the next nights do not show it again: an old entry for as long again, the others until one of their entries has another text. **Delete all of them** deletes a whole list with one reason. What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be on the list, and it is not deleted. **Look now** does not wait for the night, nor until a model that did not answer is asked again.
+
+**Who says that two are the same.** The Runtime is sure by itself when the words are the same, when one entry denies the other one, and when only an amount is another one: "Pays within 30 days" and "Pays within 45 days". Of the others it knows which ones are alike: by the vectors of the [model of the area](#found-by-its-meaning), or by their words where there is none. A model then says for each of these pairs whether the two say the same or contradict each other. That costs money, so it happens only when the area says how much a night may cost:
+
+```yaml
+areas:
+  finance:
+    features: [memory]
+    memory:
+      health:
+        at: "02:00"     # in the time zone of the area
+        days: 180       # an entry that no agent has read is old after so many days
+        usd: 0.50       # what a model may cost in one night. Usually 0: none is asked
+```
+
+The model is the one of the role `search-draft`, and without it `main`. It gets 20 pairs in one call, and each pair once: it is asked again only when one of the two entries has changed. When the money of a night is used up, the next night goes on. When the model does not answer, the Runtime asks again after 1, 4 and 16 minutes, and then in the next night; the page says when. While somebody has stopped the area nobody looks, and the page says that too. Right after many entries came in, the model that compares meanings may not have read all of them: the page then says how many were not compared yet, and the next look goes on with them. It also says how many pairs nobody has looked at, and why. `health: false` switches the look off.
+
+Two agents that each remember the same sentence are no mistake, because each of them reads only its own memory. Whoever may not have [entries of a kind](#who-may-have-entries-of-a-kind) does not see what was found about them, not even their number. When a program stops in the middle of a look, another one goes on where it was, and no pair is paid twice except those the model was looking at in that moment.
+
+### What was done lately
+
+With `features: [memory]` the Runtime writes down each time an agent, a program or a person does something with the memory of the area, and what it deletes by itself. An operator or an auditor sees it on the page **Memory** under **Activity**, in numbers, for the last 24 hours by the hour and for the last 7 or 30 days by the day, all together and for each agent, and as a list of the **Last calls**. A press on a number shows it in the chart, and **In numbers** has the same as a table.
+
+| What | Counts |
+| --- | --- |
+| Kept | New entries: by an agent, by a program, or after the yes of a person |
+| Read | Looks of an agent or a program, also those that have found nothing. One look counts once, however many entries it has given |
+| Changed | Entries that have got another text, another kind, or another importance or fading |
+| Deleted | Entries that a person or a program has deleted, whose time was over, or that belonged to a case whose data was deleted |
+| Refused | Entries that somebody wanted to keep and that were not kept, with the reason, such as a value that the area hides, or a full memory |
+
+Each line of the list has the time, who did it, the run and its case, and up to 20 entries as they stood there then. An entry that is deleted by now has no text there any more. An entry of a [kind that the roles of a person do not see](#who-may-have-entries-of-a-kind) has none for this person. The list also says when an agent wanted to keep something that stood there already, and when something began to wait for a yes. Tries of a package are not on it. When a step of a run is done again, it stays one line.
+
+The Runtime keeps the lines for 35 days. A line has no text, and not what an agent has asked. When the data of a case is deleted, nothing leads from its lines to its run any more. As an API: `GET /api/v1/areas/{area}/memory-activity?period=day`, `week` or `month`, and `GET /api/v1/areas/{area}/memory-calls`.
+
+### Trying what an agent gets
+
+An operator or an auditor can ask the memory as an agent does, with the card **Try it** below the entries or on the page of the same name. They choose the agent, say whose memory it is, such as the number of a customer, and write a sentence. They see what the agent would get at this moment, in the same order, with the score of each entry: how well it fits the sentence, times its [weight](#what-an-entry-is-and-how-much-it-weighs), times its age. Below stands how many entries the agent does not get, because it may not have entries of their kind. What they have typed stands in no address, because it can be the number of a customer.
+
+It is the same way that a run takes, so a run that asks the same a second later gets the same. With the key of a case, what programs have written about this case comes to it. Nothing is kept by a try: no line is written, and no entry counts as read. Where the area compares meanings, the sentence goes to the model of the area, as in a run. As an API: `POST /api/v1/areas/{area}/memory-try`.
 
 ### What is kept about me
 
@@ -254,23 +373,26 @@ The memory of an area is in the database of this Runtime. A company that has a m
 | **Bedrock AgentCore** (its memory) | Amazon | The role of the machine, or an access key | The same, and it deletes an entry when its time is over. A new entry is found there after about a minute |
 | **Azure AI Foundry** (its memory stores, a preview of Microsoft) | Microsoft | The managed identity of the machine, the workload identity of a pod, or a client with a secret | The same as above, it holds the entries of each person apart, and it finds in the whole area: a store of Foundry finds within one person alone |
 | **Vertex AI Memory Bank** (in newer pages of Google: Memory Bank of the Gemini Enterprise Agent Platform) | Google | The service account of the machine, or the key of a service account | Waits for a yes, holds for a legal case |
+| **Supermemory** (its platform or its own server, version 5) | Supermemory | A key | The same as for Mem0, and it deletes an entry when its time is over. A new entry is found there after some seconds, once the service has read it |
+| **Own service** (the memory service of your company, with [seven calls over HTTP](own-memory-service.md)) | You | A key | The same, and what your service leaves out: finding, listing, or forgetting somebody at once |
+| **MCP server** ([its tools](#the-tools-of-an-mcp-server) for adding, listing, searching and deleting) | You, or whoever runs the server | A key | Everything but keeping, changing, deleting and finding: whose an entry is and to which area it belongs, and the end of its time |
 
-**With such a service, texts leave your network.** So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why. An administrator needs no right to read what agents remember for that: without the role of an operator or an auditor they see the services, the numbers and the buttons, and not one entry.
+**With such a service, texts leave your network**, or with your own one at least the database of this Runtime. So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why. An administrator needs no right to read what agents remember for that: without the role of an operator or an auditor they see the services, the numbers and the buttons, and not one entry.
 
-The page **Where memories lie** (Memory, then the button on the card **Where memory is kept**) shows for each of them what it does and what the Runtime does in its place, before anybody connects it. What none of them does stays here in any case: that something waits for a yes, and that an entry stays for a legal case. When somebody is deleted, the service deletes, and the Runtime asks it again whether anything is left.
+The page **Where memories lie** (Memory, then the button on the card **Where memory is kept**) shows for each of them what it does and what the Runtime does in its place, before anybody connects it. The card **Own service of your company** there shows the address of such a service, and what the last try has found, and the card **Tools of an MCP server** says which tool does what. What none of them does stays here in any case: that something waits for a yes, and that an entry stays for a legal case. When somebody is deleted, the service deletes, and the Runtime asks it again whether anything is left.
 
-**Its own drawing of facts stays off.** Each of these services can have a model read a talk and write facts of its own out of it (Mem0: `infer`, AgentCore: memory strategies, Foundry: `update_memories`, Memory Bank: `memories:generate`). The Runtime never asks for that. It gives finished entries only, so that what a person has agreed to, corrected or read on the page is what stands there, word for word.
+**Its own drawing of facts stays off.** Each of the five services of other companies can have a model read a talk and write facts of its own out of it (Mem0: `infer`, AgentCore: memory strategies, Foundry: `update_memories`, Memory Bank: `memories:generate`, Supermemory: `taskType: memory`). The Runtime never asks for that, and a service of your own may not do it either. It gives finished entries only, so that what a person has agreed to, corrected or read on the page is what stands there, word for word.
 
-All four were tried with made-up services that refuse what the documentation of the real ones refuses, and not with a real account yet. The steps for a real account stand in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+These five were tried with made-up services that refuse what the documentation of the real ones refuses, and not with a real account yet. The steps for a real account stand in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
 ### Connect one
 
 On the page **Where memories lie**, choose the service and press **Connect**. It needs `features: [memory, settings]` in the area.
 
 1. Make the place [at the service](#what-each-service-needs), and let the Runtime in there: with a key, or in a cloud with the identity that its machine has already.
-2. Let the Runtime reach the address over https: `api.mem0.ai`, the address of the region of your cloud, or the one of your own installation or private line. An address inside of your network has to stand under `connectionHosts` of the area.
+2. Let the Runtime reach the address over https: `api.mem0.ai`, `api.supermemory.ai`, the address of the region of your cloud, or the one of your own installation or private line. An address inside of your network has to stand under `connectionHosts` of the area.
 3. Press **Connect**, and say where the memory is and how the Runtime signs in. A key is stored encrypted, or it stays in the key service of your company (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault) and you name its place.
-4. The Runtime tries the service with a made-up entry: whether it takes the key, keeps a text as it is, changes it, and deletes it so that it is gone. When something is not right, the page says what, and nothing of the area has left.
+4. The Runtime tries the service with a made-up entry: whether it takes the key, keeps a text as it is, changes it, and deletes it so that it is gone. When something is not right, the page says what, and nothing of the area has left. A service of your own and the tools of an MCP server go through [the whole check](own-memory-service.md#try-it-from-outside), as `nexgile-agents check-memory` does it: two owners that must not see each other, wrong keys, forgetting, pages, and the time. With one mistake it is not connected.
 5. Then the entries go there. Until all of them are there, agents read from the database. The page counts along.
 
 The settings file cannot connect a memory service, because then nobody would have said yes with their name. But it says what an administrator may choose:
@@ -280,7 +402,7 @@ areas:
   finance:
     features: [memory, settings]
     memory:
-      services: [agentcore, vertex]   # of mem0, agentcore, azurefoundry and vertex. []: none, what agents remember stays in this network
+      services: [agentcore, vertex]   # of mem0, agentcore, azurefoundry, vertex, supermemory, own and mcp. []: none, what agents remember stays in this network
       waitSeconds: 3                  # so long a step waits for a slow service, 0.2 to 30. Without it: 2
     connectionHosts: [bedrock-agentcore.eu-central-1.amazonaws.com]   # here the Runtime may sign in as its own machine
     twoPeople: [memoryServices]       # a second administrator agrees first
@@ -303,6 +425,60 @@ areas:
 It can also [keep the conversations of the area](conversations.md#kept-at-vertex-ai-sessions-too), when an administrator says yes to that too. The service account then needs `roles/aiplatform.sessionUser` as well.
 
 The region is where the texts lie: choose it as your company wants it. The Runtime asks only the address of this region.
+
+**Supermemory.** A key with the right to write, in an organization of its own there. A key that is held to one namespace does not fit: the Runtime makes a namespace for each area, with a name that nobody can know before. When the memory comes back, the Runtime takes this namespace away again. If the key may not do that, every entry is deleted all the same, and an empty namespace stays. A text that looks like an address on the web, or that is a single word, stands there between `[text]` and `[/text]`, because the service would fetch the page otherwise. For a server of your own, say its address.
+
+**Own service.** Its address and its key. An address inside of your network stands under `connectionHosts` of the area. What the service has to do, an example in TypeScript and in Python to begin with, and the command that tries it say [A memory service of your own](own-memory-service.md). When it cannot find, list or forget somebody at once, the form says so after the check, and what the Runtime does in its place. An administrator then ticks **Connect it without them**. [This can change later](#try-it-again).
+
+**MCP server.** Its address, its key, and which of its tools does what: the next part says it.
+
+### The tools of an MCP server
+
+Many memories have an MCP server, with tools that add, list, search and delete. The Runtime can use such tools as the memory of an area, although nobody has written them for it. An administrator says once which tool does what.
+
+1. On the page **Where memories lie**, choose **MCP server** and press **Connect**. Fill in the address and the key. A server that wants the key in another header than `Authorization: Bearer` gets the name of it under **Header with the key (optional)**.
+2. Press **Look at its tools**. The Runtime asks the server for its tools and writes nothing there. It proposes by their names which tool does which of the seven tasks, and what goes into the fields.
+3. Look through the proposal. Three tasks are needed: **Add an entry**, **List the entries** and **Delete an entry**. Without one of the other four, the form says what the Runtime does in its place.
+4. Press **Try it and connect**. With made-up entries the Runtime finds out where the answers have the list, the text and the id, and then makes [the same check](own-memory-service.md#try-it-from-outside) as for a service of your own. What is wrong stands at the field that it is about, and nothing of the area has left.
+
+What goes into a field is a value, such as `false` or `20`, or a word in braces, for which the Runtime puts something in:
+
+| Word | What goes in |
+| --- | --- |
+| `{text}` | The text of the entry, with one line of the Runtime behind it |
+| `{owner}` | Whom the entry is about: 40 letters and digits that are always the same for a customer, a person or a case, and say nothing about them |
+| `{share}` | One of 32 parts of the area. For a tool that lists only when it is told about whom: the Runtime then writes and lists by these parts |
+| `{area}` | What the area is called there: `nexgile-` and a long number, new each time a server is connected. For a namespace, a project or a space |
+| `{memory}` | What belongs together: the entries of one agent about one owner |
+| `{name}` | A name of its own for each entry, for a tool that keeps entries by a name or a key |
+| `{id}` | What the server calls the entry |
+| `{question}`, `{most}` | What an agent looks for, and how many entries may come at most |
+| `{next}`, `{page}`, `{offset}` | How a list goes on: the mark of the last answer, the number of the page, or how many came already |
+| `{at}`, `{until}` | When the entry was written, and when its time is over |
+
+In the setting of the area it stands as JSON (`memoryServices.mcp`), and [the API](runtime-openapi.json) takes the same (`memory.service_tools` and `memory.connect_service`):
+
+```json
+{
+  "write": { "tool": "add_memory", "digest": "sha256:…", "give": { "content": "{text}", "user_id": "{owner}", "namespace": "{area}", "infer": false } },
+  "list": { "tool": "get_memories", "digest": "sha256:…", "give": { "namespace": "{area}", "limit": "{most}", "cursor": "{next}" } },
+  "delete": { "tool": "delete_memory", "digest": "sha256:…", "give": { "memory_id": "{id}" } }
+}
+```
+
+This holds for every such server:
+
+- **Behind each text stands one line of the Runtime**, such as `[nexgile:nexgile-0193f0aa-…:0193f1bc-…/2:a9b40555…:mybditah]`: the area, the entry, whom it is about, and when it was written. By it the Runtime knows its entries again, and which text is the newest. Agents and people never see it. Whoever corrects a text at the server leaves this line as it is: without it, the entry counts as deleted there.
+- **Give the Runtime a place of its own at the server**: a project, a namespace, or an account that nothing else writes into. Entries without the line are not the Runtime's. It leaves them alone, gives them to no agent, and does not delete them, also not when a person has to be forgotten.
+- **The list has to show everything.** The Runtime compares the list with its book, and deletes a person by it. A list that ends without saying so, or that shortens texts, does not pass the check. The Runtime knows the usual names for the next page in an answer, such as `next_cursor` or `nextPageToken`; for another one, enter the place under **What leads to the next page**. When a list is full later and has no way to a next page, the page says so, and agents go on with the database.
+- **A tool that writes facts of its own out of a text cannot be used** until that is switched off, mostly with a field such as `infer`. The proposal does this where it knows the field.
+- **A tool that is described in another way than when it was joined gets nothing more.** What it does could be something else now. The page says so, and agents go on with the database until an administrator presses **Join its tools again** and has looked at it.
+- **Another way of joining is tried first**, with the entries that stand there: when its list does not show them, it is refused. So nothing stands there twice.
+- **It is slower than a service with calls of its own.** To change or to delete an entry whose id it does not know, the Runtime looks through the list of its owner.
+
+A constant in a field that looks like a key or a password is refused, because everybody who sees the settings of the area could read it. The key of the server is given with its address and nowhere else.
+
+This was tried with five made-up servers that name their tools, fields and answers in different ways. Two go on in their list with a mark, two with the number of the page, and one by how many entries came already. One keeps entries by a name, and one answers only about one customer at a time. It was also tried with a small server written with the official software development kit of MCP for TypeScript (1.32.3), with sessions and without them, and with answers that are only text. It was not tried with the server of another company yet.
 
 ### What holds then
 
@@ -327,6 +503,12 @@ The region is where the texts lie: choose it as your company wants it. The Runti
 
 The Runtime looks at each entry again when an agent asks for it, and at least once a week.
 
+### Try it again
+
+**Try it again** on the card of the service asks it once more with made-up entries, for example after somebody has changed something there. The page keeps when that was and what came out, and an own service gets a line for each thing that was tried. Nothing else changes: a service with a mistake goes on, and the page says in red what is wrong, until an administrator repairs it or brings the memory back.
+
+When an own service has learned a call since then, or has lost one, the page offers **Go on with what it has now**. The Runtime uses the calls that are there from then on, after an administrator has given a reason.
+
 ### Bring it back
 
 **Bring it back** on the card needs a reason. From that moment agents read from the database, with every entry in it. The service then deletes everything of this area, and the Runtime asks again whether anything is left. The card shows how much there still is, and at the end that it is over. When the service will never answer again, an administrator can say **Stop asking**. The record keeps how many entries, and how many conversations, may still be there.
@@ -345,9 +527,11 @@ One move goes on at a time. The same service at another address, or in another r
 
 ### How another service is made
 
+This is for people who work on the Runtime. Whoever has a memory that the Runtime does not know needs none of it: [seven calls](own-memory-service.md) are enough.
+
 Everything but the talk with the service is there already. `packages/agent-runtime/src/agent-memory/service` has it:
 
-1. `service.ts` is the interface: `check`, `write`, `read`, `correct`, `delete`, `list` and `find`, and `standing` and `close` for those that need them. Write one, as `mem0.ts` or `vertex-memory-bank.ts`. A text goes in as it is and comes out as it is, an entry carries its key with it, and what goes wrong is a `ServiceProblem` with `away`, `busy`, `key` or `refused`. `http.ts` has what all of them need for a talk over HTTP, `owners.ts` the digest that stands for a person, and `identities.ts` the sign-in at the three clouds without a key.
+1. `service.ts` is the interface: `check`, `write`, `read`, `correct`, `delete`, `list` and `find`, and `standing`, `forget` and `close` for those that need them. Write one, as `mem0.ts` or `vertex-memory-bank.ts`. A text goes in as it is and comes out as it is, an entry carries its key with it, and what goes wrong is a `ServiceProblem` with `away`, `busy`, `key` or `refused`. `http.ts` has what all of them need for a talk over HTTP, `owners.ts` the digest that stands for a person, and `identities.ts` the sign-in at the three clouds without a key.
 2. `kinds.ts` gets a line: its name on the page and its company, its public address or how it comes out of the region, what an administrator fills in, the ways to sign in, where its key is found, and what it promises. The setting, the form, the table on the page and the routes follow from that.
 3. `src/testing/made-up-memory-service.ts` and `src/testing/made-up-cloud-memories.ts` are how made-up services look, with their delays and mistakes. Make one that refuses what the real one refuses, with a link to the page that says so.
 4. `__tests__/both.integration.ts` asks the same of the database and of every service. Give it yours: when it passes, it can take the place of the other. `clouds.integration.ts` and `two.integration.ts` then ask what happens with delays, and between two services.
@@ -389,7 +573,7 @@ What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) 
 
 What programs do is in the record of the area: `memory.program_wrote` says with which key, from which `sources`, how many entries were kept, changed, known already, refused or wait, and which ones. `memory.program_deleted` names the entry. An agent that read entries of programs has them in `memory.used` under `programs`.
 
-What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason, and neither do `memory.objected` and `memory.objection_ended`, when they want that nothing is remembered about them and when they take that back.
+What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_set` for another kind, importance or fading, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.kinds_begun` and `memory.kinds_changed` when somebody lets [entries from before](#kinds-for-entries-from-before) get a kind, goes on with it or ends it, `memory.finding_kept` when somebody leaves what the [nightly look](#what-is-wrong-in-the-memory) has found as it is, `memory.deleted_together` for many entries (`what` is `unused`, `subject`, `own` or `found`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, where one was asked for, and none has a text of an entry. When the entries from before have been looked at, the Runtime writes `memory.kinds_given` with their numbers and what it has cost. An entry that was deleted because of the nightly look has `found`, such as `same`, in the place of a reason, and `stays` names the entry that is left. What somebody does with the entries about themselves needs no reason, and neither do `memory.objected` and `memory.objection_ended`, when they want that nothing is remembered about them and when they take that back.
 
 Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number, and `from` when they stood in another service before), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) `conversation.deleted_there` (copies of conversations, with their number) and `memory.service_given_up`. None has the key or a text.
 
@@ -400,6 +584,12 @@ Of a [memory service of another company](#a-memory-service-of-another-company) t
 What is proposed: `src/agent-step/propose-step.ts` asks the model, `src/agent-memory/facts.ts` finds the sentence and says what contradicts what, `propose.ts` says what becomes of each fact, and `proposal-desk.ts` takes the answer of a person. The table is `agent_memory_proposals` of `migrations/0130_memory_proposals.sql`.
 
 What programs send: `src/agent-memory/programs.ts` (`ProgramMemories`) holds its rules, `owners.ts` says which field of an input means the same as which owner, and `src/store/program-memory.ts` has the queries. A memory of programs is a row of `agent_memories` without a package and an agent, and its `field` is `@customer`. `agent_memory_sent` of `migrations/0210_program_memory.sql` has the keys of the programs as digests, so that the same thing sent twice is one entry. The routes are in `apps/agent-runtime/src/routes/memory-entries.ts`.
+
+What an entry is and how much it weighs: `src/agent-memory/kinds.ts` has the kinds and the rights by kind, `weight.ts` the weight and the score. `kind`, `kind_by`, `importance` and `fades` stand in `agent_memory_state` (`migrations/0222_memory_kinds.sql`), because an entry itself is never written over. `old-kinds.ts` gives entries from before a kind: `KindDesk` is what people do, and `KindSorter` does the work. The table is `agent_memory_kind_jobs` of `migrations/0231_kinds_for_old_entries.sql`, and the queries are in `src/store/memory-kinds.ts`. `src/agent-memory/__tests__/kinds-set.ts` has 200 entries in four languages with the kind that is right for each. How well a model of a vendor says it, and how well it judges the pairs of the [nightly look](#what-is-wrong-in-the-memory), says `bun packages/agent-runtime/src/agent-memory/__tests__/real-models.ts models.yaml`. That is about 20 calls, and the head of the file says what stands in `models.yaml`.
+
+What is wrong in it: `src/agent-memory/alike.ts` finds the pairs and has the words for the model, `health.ts` (`MemoryHealth`) goes through an area at night, and `repairs.ts` (`MemoryRepairs`) does what a person has decided. The tables are `agent_memory_looks`, how far the look of an area is, and `agent_memory_findings`, of `migrations/0226_memory_health.sql`, and the queries are in `src/store/memory-health.ts`. `src/agent-memory/__tests__/alike-set.ts` has 180 entries with 20 pairs, by which a change of the rules is measured. In the program, it is `apps/agent-runtime/src/memory-health-part.ts`.
+
+What was done lately: whoever reads or writes notes it in the same transaction with `noteCalls` of `src/agent-memory/calls.ts`, and `MemoryCalls` there has the numbers and the list. The table is `agent_memory_calls` of `migrations/0228_memory_calls.sql`, its queries are in `src/store/memory-calls.ts`. A try is `tryOut` of `StoredAgentMemory`, which looks as `recall` does and notes nothing. The routes of both are in `apps/agent-runtime/src/routes/memory-activity.ts`.
 
 What finds entries: `src/agent-memory/search.ts` asks (`MemorySearch`, in one memory for an agent and in all of them for people), `choose.ts` puts the entries of one memory into their order, and `reader.ts` (`MemoryReader`) writes the words and vectors that are missing. Its table is `agent_memory_search` of `migrations/0129_memory_by_meaning.sql`, its queries are in `src/store/memory-search.ts`. Several programs share the work. In the program, all of it is `apps/agent-runtime/src/search-part.ts`.
 

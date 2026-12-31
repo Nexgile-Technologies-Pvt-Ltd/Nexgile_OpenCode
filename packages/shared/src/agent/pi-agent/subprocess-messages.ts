@@ -316,6 +316,8 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
   if (eventType === 'compaction_end' && event.reason === 'manual') return;
   // The SDK's steering queue changed: which steered messages the model has read (takePendingSteers)
   if (eventType === 'queue_update') this.steers.queueUpdate(event.steering);
+  // The SDK writes the message into the conversation's file as it says this
+  if (eventType === 'message_end' && (event.message as { role?: string } | undefined)?.role === 'user') this.onPromptHeard?.();
   // Each SDK turn is one model response and its tool calls: a step for Supervised mode (#35).
   if (eventType === 'turn_start') {
     this.supervisedStep += 1;

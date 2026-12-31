@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { TreeAnswer, TreeDiffers } from '@nexgile/spec-model/product-reading'
 import type { DocumentPiece } from './read-parts.ts'
+import type { KeptOrder } from './orders.ts'
 import type { KnownPage } from './reading-tree.ts'
 import type { WorkModel } from './step-models.ts'
 import type { RunRow } from './store.ts'
@@ -15,6 +16,11 @@ export interface ReadingPart {
   /** Of the code: the files that the reader sees, and those beside them that nobody opens. */
   files?: string[]
   rest?: string[]
+  /**
+   * WLK-3: those of both that changed since the last run (written-before.ts). Absent: there was none, or nobody can say. Of documents: those of the
+   * repositories, each with its connection in front (`fileKey`).
+   */
+  changed?: string[]
   /** The files are shown whole, not as outlines. */
   isWhole?: boolean
   /** A half of a part whose answers could not be used: one more bad answer divides it again. */
@@ -30,6 +36,8 @@ export interface ReadingPart {
 /** What came of it: findings of a part; the tree; what differs, by the code of the feature. */
 export interface ReadingAnswer {
   findings?: KeptFinding[]
+  /** WLK-2: texts in what it read that tell an agent what to do. */
+  orders?: KeptOrder[]
   tree?: TreeAnswer
   differs?: Record<string, TreeDiffers[]>
 }
@@ -89,6 +97,15 @@ export async function readReadingHeads(tx: OrgTx, runId: string): Promise<Readin
     select id, run_id as "runId", project_id as "projectId", position, kind, repository_id as "repositoryId", commit_sha as "commitSha", state, tries, agent_job_id as "agentJobId", max_cost_usd::float8 as "maxCostUsd",
       cost_usd::float8 as "costUsd", error, model, started_at as "startedAt", ended_at as "endedAt"
     from recovery_readings where org_id = ${tx.orgId} and run_id = ${runId} order by position, id`
+}
+
+/** The files of Knowledge that were read to make the tree of a run, each of them to its end. */
+export async function filesOfTheTree(tx: OrgTx, runId: string): Promise<Set<string>> {
+  const rows = await tx.named('specs.recovery.tree_files')<{ id: string }>`
+    select p ->> 'id' as id from recovery_readings r cross join lateral jsonb_array_elements(r.part -> 'pieces') p
+    where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.kind = 'documents' and p ->> 'kind' = 'knowledge' group by 1
+    having bool_and(r.state = 'done') and bool_or((p ->> 'isLast')::boolean)`
+  return new Set(rows.map((r) => r.id))
 }
 
 export async function readingOfJob(tx: OrgTx, agentJobId: string): Promise<ReadingRow | null> {

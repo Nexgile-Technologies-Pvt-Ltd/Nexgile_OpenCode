@@ -23,6 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { AnswerModel, ModelWordChoice } from './model-words.ts'
 import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
 
 /**
@@ -61,8 +62,12 @@ export const AGENT_JOB_ERRORS = {
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   /** The agent's workspace could not start because of another limit of the plan. */
   plan_limit: 'specs.agent.errors.planLimit',
+  /** A budget in money of the person or the organisation is used up (CTL-1). */
+  budget_ended: 'specs.agent.errors.budgetEnded',
   /** The model or the runner failed the turn (`errorDetail` holds the provider's or runner's code only). */
   turn_failed: 'specs.agent.errors.turnFailed',
+  /** The agent's calls failed again and again, one after another, so it was stopped. */
+  mistakes: 'specs.agent.errors.mistakes',
   /** The turn reached the job's cost cap and was stopped. */
   cost_limit: 'specs.agent.errors.costLimit',
   /** The turn ran past `SPECS_AGENT_JOB_TIMEOUT_MS`. */
@@ -224,6 +229,8 @@ export const CreateAgentJobBody = z.strictObject({
       message: `the passages must be at most ${AGENT_JOB_LIMITS.sourcePassageBytes} bytes in all`,
     })
     .optional(),
+  /** TIM-2: Recommended, Strong or Quick; absent: the model that such jobs always took. */
+  model: ModelWordChoice.optional(),
 })
 export type CreateAgentJobBody = z.input<typeof CreateAgentJobBody>
 
@@ -247,6 +254,9 @@ export const AgentJob = z.strictObject({
   /** Whether the job is limited to a selected passage (Ask agent). False once the job is final: the passage is not kept. */
   hasSelection: z.boolean(),
   model: z.string().max(200).nullable(),
+  /** TIM-2: the word that was chosen for it, and what that word stood for when it began. */
+  modelWord: ModelWordChoice.optional(),
+  answerModel: AnswerModel.optional(),
   inputTokens: z.number().int().min(0).nullable(),
   outputTokens: z.number().int().min(0).nullable(),
   /** US dollars, when the runner reported it. */
@@ -266,7 +276,7 @@ export const AgentJob = z.strictObject({
   finishedAt: Timestamp.nullable(),
   /** SAG-08: the commit a check read (40 or 64 hexadecimal digits). */
   baseCommit: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).nullable().optional(),
-  /** SAG-08: a check's report, on `specs.agentJobs.get` only (null before there is one, and 90 days after the job ended). */
+  /** SAG-08: a check's report, on `specs.agentJobs.get` only, and what a draft in full depth left to people, everywhere (null before there is one, and 90 days after the job ended). */
   result: z.lazy(() => AgentJobReport).nullable().optional(),
   /** TRC-9: its texts rest on a restricted file and wait for you, who started it (`specs.heldTexts.list` with the job). */
   textWaits: z.literal(true).optional(),
@@ -690,6 +700,13 @@ export const PastWorkJobReport = z.object({
 })
 export type PastWorkJobReport = z.infer<typeof PastWorkJobReport>
 
+/** SOU-5's `match_tickets` report (how well tickets and change requests fit some rules): counts. How well each fits is in `specs.ruleReasons.rules`. */
+export const MatchTicketsJobReport = z.object({
+  kind: z.literal('match_tickets'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type MatchTicketsJobReport = z.infer<typeof MatchTicketsJobReport>
+
 /** OLD-3's `check_rules` and `rewrite_rules` reports (some rules of a recovery run): counts. What each rule came to is in `specs.ruleVerdicts.list`. */
 export const RuleVerdictJobReport = z.object({
   kind: z.enum(['check_rules', 'rewrite_rules']),
@@ -722,6 +739,14 @@ export const ValueChangeJobReport = z.object({
 })
 export type ValueChangeJobReport = z.infer<typeof ValueChangeJobReport>
 
+/** NXT-1's `outside_actions` report (what follows in other systems): counts. The entries are in `specs.outsideActions.get`. */
+export const OutsideActionsJobReport = z.object({
+  kind: z.literal('outside_actions'),
+  listId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type OutsideActionsJobReport = z.infer<typeof OutsideActionsJobReport>
+
 /** DPH-5's `check_depth` report (is a page complete): which check, and how many requirements it looks at. What it found is in `specs.depthCheck.get`. */
 export const DepthCheckJobReport = z.object({
   kind: z.literal('check_depth'),
@@ -731,7 +756,24 @@ export const DepthCheckJobReport = z.object({
 })
 export type DepthCheckJobReport = z.infer<typeof DepthCheckJobReport>
 
-export const AgentJobReport = z.union([DepthCheckJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
+/** NXT-2's `several_answers` report (several models answer and judge each other): how many models. What they said is in `specs.severalAnswers.get`, for the person who asked. */
+export const SeveralAnswersJobReport = z.object({
+  kind: z.literal('several_answers'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type SeveralAnswersJobReport = z.infer<typeof SeveralAnswersJobReport>
+
+/** What a report of Draft says of the requirements that its page does not have. */
+export const DRAFT_REPORT_TITLES = { max: 60, chars: 200 } as const
+/** DPH-4: what a Draft or a Refine in full depth left to people: the open questions that stand at their requirements, and those of its plan that it did not write. */
+export const DraftJobReport = z.object({
+  kind: z.literal('draft_depth'),
+  questions: z.number().int().min(0),
+  missing: z.array(z.string().max(DRAFT_REPORT_TITLES.chars)).max(DRAFT_REPORT_TITLES.max),
+})
+export type DraftJobReport = z.infer<typeof DraftJobReport>
+
+export const AgentJobReport = z.union([DraftJobReport, DepthCheckJobReport, SeveralAnswersJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, OutsideActionsJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, MatchTicketsJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

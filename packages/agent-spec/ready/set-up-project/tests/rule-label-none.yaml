@@ -1,0 +1,5 @@
+id: rule-label-none
+title: Every other card has no label
+rule: which-label
+input: { about: other }
+expect: { output: ["len(${output.labels}) == 0"] }

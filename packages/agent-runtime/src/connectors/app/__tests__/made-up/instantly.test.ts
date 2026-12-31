@@ -87,6 +87,53 @@ describe('Instantly', () => {
     })
   })
 
+  describe('a campaign that somebody has set up in Instantly itself', () => {
+    const wording = (subject: string, body: string, isOff = false) => ({ subject, body, ...(isOff && { v_disabled: true }) })
+    const oneStep = (...variants: JsonObject[]): JsonObject[] => [{ type: 'email', delay: 0, variants }]
+    test('a wording that is switched off there goes to nobody, so nobody is shown it', async () => {
+      await does('by_hand', { campaign: SPRING, steps: oneStep(wording('Old', 'Never.', true), wording('New', 'Hello {{firstName}}.')) })
+      expect((await shown('start-campaign', { campaign: SPRING })).parts.map(({ title, text }: any) => [title, text])).toEqual([['New', 'Hello Kim.']])
+      const { mails } = await read('read-campaign', { campaign: SPRING })
+      expect([mails[0].subject, mails[0].alsoTry]).toEqual(['New', undefined])
+      await does('by_hand', { campaign: SPRING, steps: oneStep(wording('Old', 'Never.', true)) })
+      await notShown('start-campaign', { campaign: SPRING }, /has no text yet/)
+    })
+    test('one without mails or without mailboxes is not started', async () => {
+      await does('by_hand', { campaign: SPRING, senders: [] })
+      await notShown('start-campaign', { campaign: SPRING }, /No mailbox sends for this campaign/)
+      await does('by_hand', { campaign: SPRING, steps: [], senders: [MIA] })
+      await notShown('start-campaign', { campaign: SPRING }, /has no text yet/)
+    })
+    test('what Instantly and the mailbox fill in is not missing for anybody', async () => {
+      await does('by_hand', { campaign: SPRING, steps: oneStep(wording('A lamp', 'Hello {{firstName}}, {{sendingAccountFirstName}} and {{accountSignature}}')) })
+      expect(facts(await shown('start-campaign', { campaign: SPRING }), 'lacks')).toEqual(['firstName: 1 of 3'])
+    })
+    test('a field that was put back to nothing is missing, and does not stand in the mail as "null"', async () => {
+      const { before, now } = await done('change-lead', { lead: lead('spring/kim2'), fields: [{ name: 'colour', value: 'red' }] })
+      await done('put-lead-back', { lead: lead('spring/kim2'), before, now })
+      await does('by_hand', { campaign: SPRING, steps: oneStep(wording('A lamp', 'It is {{colour}}.')) })
+      const view = await shown('start-campaign', { campaign: SPRING })
+      expect([view.parts[0].text, facts(view, 'lacks')]).toEqual(['It is {{colour}}.', ['colour: 3 of 3']])
+    })
+    test('one with several times of sending keeps them: only its first and its last day change from here', async () => {
+      const at = (name: string, from: string, to: string) => ({ name, timing: { from, to }, days: { 1: true }, timezone: 'Arctic/Longyearbyen' })
+      const schedules = [at('Morning', '08:00', '10:00'), at('Evening', '18:00', '20:00')]
+      await does('by_hand', { campaign: SPRING, schedules })
+      for (const input of [{ from: '07:00' }, { days: ['monday'] }, { zone: 'Europe/Vienna' }] as JsonObject[]) await notDone('change-campaign', { campaign: SPRING, ...input }, /has 2 different times of sending/)
+      await done('change-campaign', { campaign: SPRING, lastDay: '2027-06-01' })
+      expect(campaign(SPRING).campaign_schedule).toEqual({ start_date: null, end_date: '2027-06-01', schedules })
+      expect(facts(await shown('start-campaign', { campaign: SPRING }), 'at')).toEqual(['Monday, 08:00 to 10:00 (Europe/Berlin); Monday, 18:00 to 20:00 (Europe/Berlin); until 2027-06-01'])
+    })
+    test('of its mailboxes only the broken one is named, and none where all of them work', async () => {
+      await does('by_hand', { campaign: SPRING, senders: [MIA, 'old@fabrikam-lamps.test'] })
+      const { notes } = (await world.connector.shows!(call('start-campaign', { campaign: SPRING }))) as any
+      expect(notes).toEqual([expect.stringMatching(/^Nothing goes out from old@fabrikam-lamps.test until somebody connects this mailbox again/)])
+      const make = { mails: ONE_MAIL, zone: 'Europe/Berlin' }
+      expect((await world.good('make-campaign', { ...make, name: 'Well', senders: [MIA, SALES] }) as any).notes ?? []).toEqual([])
+      expect((await world.good('make-campaign', { ...make, name: 'Ill', senders: [MIA, 'old@fabrikam-lamps.test'] }) as any).notes).toEqual([expect.stringMatching(/from old@fabrikam-lamps.test until/)])
+    })
+  })
+
   describe('whoever wants no more, is blocked, or is there already', () => {
     test('is never put into another campaign, also when somebody asks for "even in others"', async () => {
       await does('wants_no_more', { email: 'otto@northwind.test' })
@@ -97,6 +144,13 @@ describe('Instantly', () => {
     test('an address that the workspace has blocked is left out by Instantly, and the answer says so', async () => {
       const { added, leftOut } = await done('add-leads', { campaign: WINTER, people: [...people(1), { mail: 'somebody@muster.test' }] })
       expect([added.length, leftOut]).toEqual([1, [{ mail: 'somebody@muster.test', why: 'is_blocked' }]])
+    })
+    test('whoever is in it already stays there once, in a campaign as in a list', async () => {
+      const { added, leftOut } = await done('add-leads', { campaign: SPRING, people: [{ mail: 'desk@kunde.test' }, ...people(1)] })
+      expect([added.length, leftOut]).toEqual([1, [{ mail: 'desk@kunde.test', why: 'is_in_it_already' }]])
+      const there = instantlyId('fabrikam/list/visitors')
+      const view = await shown('add-leads', { list: there, people: [{ mail: 'PIA@example.test' }, ...people(1)] })
+      expect([view.people, view.leftOut, facts(view, 'into')]).toEqual([1, [{ name: 'PIA@example.test', why: 'is_so_already' }], ['Visitors in Bonn']])
     })
     test('500 people at once: each once, in their order, with one request', async () => {
       const { added, leftOut } = await done('add-leads', { campaign: WINTER, people: people(500) })
@@ -134,6 +188,7 @@ describe('Instantly', () => {
       await done('change-campaign', { campaign: WINTER, mails: [...ONE_MAIL, { text: 'One more.', after: 3 }] })
       await notShown('start-campaign', { campaign: WINTER }, /Nobody waits/)
     })
+    test('is not deleted while it runs', () => notShown('delete-campaign', { campaign: FAIR }, /is running. Pause it first/))
     test('starting and pausing: each is the way back of the other, and one that is so already is no change', async () => {
       await done('pause-campaign', { campaign: FAIR })
       expect(campaign(FAIR).status).toBe(2)
@@ -162,6 +217,13 @@ describe('Instantly', () => {
       await notDone('make-campaign', { ...make, senders: ['nobody@fabrikam-lamps.test'] }, /has no mailbox "nobody@fabrikam-lamps.test".*There is mia@/)
       await notDone('make-campaign', { ...make, mails: [{ text: 'No subject' }] }, /needs a subject/)
       await notDone('make-campaign', { ...make, mails: [{ ...ONE_MAIL[0]!, after: 2 }] }, /nothing comes before it/)
+      await notDone('make-campaign', { ...make, mails: [{ ...ONE_MAIL[0]!, alsoTry: [{ text: 'The same without a subject' }] }] }, /Every wording of the first mail needs a subject/)
+      await notDone('change-campaign', { campaign: SPRING }, /Say what is to change/)
+      await notDone('make-campaign', { ...make, firstDay: '2027-02-30' }, /"firstDay" has to be a date/)
+      await notDone('add-leads', { campaign: WINTER, people: [{ mail: 'a,b@northwind.test' }] }, /is no mail address/)
+      await notDone('answer-mail', { mail: mail('otto/asks'), text: 'Hello', cc: ['a,b@northwind.test'] }, /is no mail address/)
+      await notDone('check-address', { mail: 'a,b@northwind.test' }, /is no mail address/)
+      await notShown('check-address', { mail: 'a,b@northwind.test' }, /is no mail address/)
       await notDone('make-campaign', { ...make, from: '18:00' }, /end has to come after the beginning/)
       await notDone('make-campaign', { ...make, from: '25:00' }, /such as 09:00/)
       await notDone('make-campaign', { ...make, firstDay: '2027-05-01', lastDay: '2027-04-01' }, /before it begins/)
@@ -189,6 +251,12 @@ describe('Instantly', () => {
       await notDone('put-campaign-back', { campaign: id, before: '{"status":1}', now: '{"status":2}' }, /not what "Change a campaign" has given back/)
       await notDone('put-campaign-back', { campaign: id, before: 'nothing', now }, /not what/)
     })
+    test('not when the two are about different things, so that nothing changes that nobody has seen', async () => {
+      const { campaign: id, before } = await done('change-campaign', { campaign: SPRING, name: 'Other' })
+      await notDone('put-campaign-back', { campaign: id, before, now: '{"daily_limit":50}' }, /not about the same/)
+      await notDone('put-lead-back', { lead: lead('fair/kim'), before: { firstName: 'Kim' }, now: { lastName: 'Kunde' } }, /not about the same/)
+      await notDone('put-lead-back', { lead: lead('fair/kim'), before: {}, now: {} }, /not about the same/)
+    })
     test('a person: what was filled comes back, what was empty is empty again, and the others in other campaigns stay as they are', async () => {
       const others = () => JSON.stringify(team().leads.filter((one: any) => one.id !== lead('fair/otto')))
       const [was, beside] = [team().leads.find((one: any) => one.id === lead('fair/otto')), others()]
@@ -198,6 +266,15 @@ describe('Instantly', () => {
       const is = team().leads.find((one: any) => one.id === lead('fair/otto'))
       expect({ ...is, own: { ...is.own, fresh: undefined } }).toEqual({ ...was, own: { ...was.own, fresh: undefined } })
       expect(is.own.fresh ?? null).toBeNull()
+    })
+    test('what cannot be changed is said, and nothing of it is changed', async () => {
+      await notDone('change-lead', { lead: lead('fair/kim') }, /Say what is to change/)
+      await notDone('change-lead', { lead: lead('fair/kim'), company: 'Other', fields: [{ name: 'firstName', value: 'x' }] }, /has it already/)
+      await notDone('change-lead', { lead: lead('visitors/nobody'), firstName: 'Other', interest: 'customer' }, /has no mail address/)
+      await does('own_label', { email: 'otto@northwind.test' })
+      const { before, now } = await done('change-lead', { lead: lead('fair/otto'), interest: 'customer' })
+      expect(before).toEqual({ interest: 'own_label' })
+      await notDone('put-lead-back', { lead: lead('fair/otto'), before, now }, /label of your own/)
     })
     test('a person that somebody has changed meanwhile stays', async () => {
       const { before, now } = await done('change-lead', { lead: lead('fair/kim'), firstName: 'Other' })
@@ -226,6 +303,18 @@ describe('Instantly', () => {
       expect(news()).toHaveLength(2)
       expect(other.campaign).not.toBe(second.campaign)
     })
+    test('nor for one with a longer name that has the same mails, and as long as the list may not know it, no second one is made', async () => {
+      const input = { name: 'New', mails: ONE_MAIL, senders: [MIA], zone: 'Europe/Berlin' }
+      world.apps.fault({ service: 'instantly', fault: 'error_500', method: 'POST', path: '/api/v2/campaigns' })
+      const wants = call('make-campaign', input)
+      expect((await world.connector.write(wants)).kind).not.toBe('done')
+      const { campaign: beside } = await done('make-campaign', { ...input, name: 'New lamps' })
+      expect((await world.connector.write(wants)).kind).not.toBe('done')
+      expect(campaign('New')).toBeUndefined()
+      later(2 * MINUTE)
+      const last: any = await world.connector.write(wants)
+      expect([last.output.campaign, last.output.campaign === beside]).toEqual([campaign('New').id, false])
+    })
     test('people who were added are named, and are there once', async () => {
       const all = await again('add-leads', { campaign: WINTER, people: people(30) }, { fault: 'lost_answer', method: 'POST', path: '/api/v2/leads/add' })
       expect(all.at(-1).added).toHaveLength(30)
@@ -250,7 +339,7 @@ describe('Instantly', () => {
       const wants = call('answer-mail', { mail: mail('otto/asks'), text: 'It costs 12 euros.' })
       const all = [await world.connector.write(wants)]
       for (const minutes of [1, 10, 24 * 60]) { later(minutes * MINUTE); all.push(await world.connector.write(wants)) }
-      expect(all.slice(1).map(({ kind }) => kind === 'done')).toEqual([was_sent, was_sent, was_sent])
+      expect(all.map(({ kind }) => kind === 'done')).toEqual([was_sent, was_sent, was_sent, was_sent])
       if (!was_sent) expect((all.at(-1) as any).message).toMatch(/Somebody has to look into the folder "Sent"/)
       expect(sentByHand()).toHaveLength(before + (was_sent ? 1 : 0))
       expect(calls('POST', /emails\/reply/)).toHaveLength(1)
@@ -260,6 +349,12 @@ describe('Instantly', () => {
       const all = await again('check-address', { mail: 'pia@example.test' }, { fault: 'lost_answer', method: 'POST', path: '/api/v2/email-verification' })
       expect(all.at(-1)).toMatchObject({ mail: 'pia@example.test' })
       expect(credits - team().credits).toBe(1)
+    })
+    test('a check that may have begun is not begun again before Instantly must know of it', async () => {
+      const { credits } = team()
+      const all = await again('check-address', { mail: 'pia@example.test' }, { fault: 'error_500', method: 'POST', path: '/api/v2/email-verification' }, [0, 2])
+      expect(all.map((one) => typeof one)).toEqual(['string', 'string', 'object'])
+      expect([credits - team().credits, calls('POST', /email-verification/).length]).toEqual([1, 2])
     })
     test('a campaign and a person that are deleted already are done, and one that was never there is not', async () => {
       // three times no answer, so that the first try ends without knowing
@@ -298,6 +393,11 @@ describe('Instantly', () => {
       expect(one).toMatchObject({ kind: 'came_in', from: 'kim@kunde.test' })
       expect(JSON.stringify(world.state())).toBe(before)
     })
+    test('people are looked for in one place, and mails in a time that ends after it begins', async () => {
+      await notRead('find-leads', { campaign: FAIR, list: 'Old customers' }, /one of the two/)
+      expect((await read('find-leads', { list: instantlyId('fabrikam/list/visitors') }, { limit: 10 })).length).toBe(2)
+      await notRead('find-mails', { since: '2027-03-31T08:00:00Z', until: '2027-03-31T08:00:00Z' }, /"until" has to be later/)
+    })
     test('a long mail says that it is cut in the list, and is whole when it is read', async () => {
       const all = await read('find-mails', { person: 'kim@kunde.test' }, { limit: 20 })
       expect(all.find((one: any) => one.mail === mail('kim/long'))).toMatchObject({ isCut: true })
@@ -318,6 +418,10 @@ describe('Instantly', () => {
       expect(one.sent).toBe(60)
       expect((await read('read-numbers-of-campaign', { campaign: FAIR, from: day(27), to: day(27) })).sent).toBe(1)
       await notRead('read-numbers-of-campaign', { campaign: FAIR, from: day(1), to: day(3) }, /before the first one/)
+      // an answer of which Instantly cannot say to which mail it came counts for the campaign, and for none of its mails
+      await does('answer_comes', { from: 'kim@kunde.test', text: 'Yes', toNoMail: true })
+      const after = await read('read-numbers-of-campaign', { campaign: FAIR })
+      expect([after.answered - all.answered, after.mails]).toEqual([1, all.mails])
     })
   })
 

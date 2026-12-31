@@ -189,3 +189,12 @@ export function headingOf({ entries, pause }: Pick<AddLineState, 'entries' | 'pa
   if (counts.looking > 0) return key('looking')
   return counts.done === count ? key('ready') : key('some', counts.done)
 }
+
+/** How many folders stand above all of these files alike, such as the one that was chosen: a list of them need not say it in every row. */
+export function sharedAbove(paths: ReadonlyArray<readonly string[]>): number {
+  const [first, ...others] = paths.filter((path) => path.length > 0)
+  const differs = first?.findIndex((name, i) => others.some((path) => path[i] !== name)) ?? 0
+  return differs === -1 ? first!.length : differs
+}
+/** The folder of a file in such a list: without what stands above all of them, but its last one always. */
+export const folderWords = (path: readonly string[], above: number): string => path.slice(Math.min(above, path.length - 1)).join(' / ')

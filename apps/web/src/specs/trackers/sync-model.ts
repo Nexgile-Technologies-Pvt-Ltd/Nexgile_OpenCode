@@ -106,6 +106,7 @@ export const WEBHOOK_PROBLEM_KEYS: Readonly<Record<TrackerWebhookProblem, string
   not_allowed: 'specs.trackers.sync.webhook.problem.notAllowed',
   not_renewed: 'specs.trackers.sync.webhook.problem.notRenewed',
   turned_off: 'specs.trackers.sync.webhook.problem.turnedOff',
+  secret_needed: 'specs.trackers.sync.webhook.problem.secretNeeded',
 }
 /** How the webhook is doing, the problem first. */
 export const webhookKey = (webhook: Pick<TrackerWebhook, 'problem' | 'heardAt'>): string => (webhook.problem ? WEBHOOK_PROBLEM_KEYS[webhook.problem] : webhook.heardAt ? 'specs.trackers.sync.webhook.heard' : 'specs.trackers.sync.webhook.silent')
@@ -124,6 +125,9 @@ export const GITHUB_EVENT_KEYS = ['specs.trackers.sync.webhook.event.githubIssue
 /** In GitLab, by the names of its form; what is confidential has events of its own. */
 export const GITLAB_EVENT_KEYS = ['specs.trackers.sync.webhook.event.gitlabItems', 'specs.trackers.sync.webhook.event.gitlabConfidentialItems', 'specs.trackers.sync.webhook.event.gitlabComments', 'specs.trackers.sync.webhook.event.gitlabConfidentialComments'] as const
 
+/** In Linear, by the names of its form. */
+export const LINEAR_EVENT_KEYS = ['specs.trackers.sync.webhook.event.linearIssues', 'specs.trackers.sync.webhook.event.linearComments'] as const
+
 /** One line of what somebody enters to make the webhook by hand: a label and its value as the form there names them. */
 export interface HandFact {
   name: string
@@ -139,8 +143,8 @@ const inJira = (t: Words, secret: string, project: string): HandFact[] => [
   { name: 'events', label: t('specs.trackers.sync.webhook.events'), value: listed(t, WEBHOOK_EVENT_KEYS) },
   { name: 'comments', label: t('specs.trackers.sync.webhook.eventsComment'), value: listed(t, WEBHOOK_EVENT_KEYS) },
 ]
-/** Where the webhook is made by hand in each tracker, what its address is called there, and what else is entered. */
-export const WEBHOOK_BY_HAND: Readonly<Record<Tracker['kind'], { steps: string; url: string; facts(t: Words, secret: string, project: string): HandFact[] }>> = {
+/** Where the webhook is made by hand in each tracker, what its address is called there, and what else is entered. `makesSecret`: the tracker thinks of the secret, and a person brings it here. */
+export const WEBHOOK_BY_HAND: Readonly<Record<Tracker['kind'], { steps: string; url: string; makesSecret?: true; facts(t: Words, secret: string, project: string): HandFact[] }>> = {
   jira_cloud: { steps: 'specs.trackers.sync.webhook.steps', url: 'specs.trackers.sync.webhook.url', facts: inJira },
   jira_datacenter: { steps: 'specs.trackers.sync.webhook.steps', url: 'specs.trackers.sync.webhook.url', facts: inJira },
   azure_devops: {
@@ -169,7 +173,22 @@ export const WEBHOOK_BY_HAND: Readonly<Record<Tracker['kind'], { steps: string; 
       { name: 'events', label: t('specs.trackers.sync.webhook.eventsGitlab'), value: listed(t, GITLAB_EVENT_KEYS) },
     ],
   },
+  linear: {
+    steps: 'specs.trackers.sync.webhook.stepsLinear',
+    url: 'specs.trackers.sync.webhook.url',
+    makesSecret: true,
+    facts: (t, _, team) => [
+      { name: 'team', label: t('specs.trackers.sync.webhook.team'), value: team },
+      { name: 'events', label: t('specs.trackers.sync.webhook.eventsLinear'), value: listed(t, LINEAR_EVENT_KEYS) },
+    ],
+  },
 }
+
+/** Whether the secret that the tracker made is asked for: nobody brought it yet, or a message says that it is another one. */
+export const asksForSecret = ({ tracker, webhook }: Pick<TrackerSync, 'tracker' | 'webhook'>): boolean =>
+  WEBHOOK_BY_HAND[tracker.kind].makesSecret === true && webhook?.madeBy === 'person' && (webhook.problem === 'secret_needed' || webhook.problem === 'signature_wrong')
+/** As the service takes one (`TrackerWebhookBody`). */
+export const isSigningSecret = (text: string): boolean => /^[\x21-\x7e]{16,256}$/.test(text.trim())
 
 // ── what is sent to the tracker ─────────────────────────────────────────────────────
 
@@ -189,11 +208,14 @@ const SENDING_CONFLICTS: Readonly<Record<string, string>> = {
   changed: 'specs.trackers.sync.sending.errors.changed',
 }
 
+/** What the connected account lacks to make a webhook, where that is not the right of Jira. */
+const NOT_ALLOWED_KEYS: Partial<Record<Tracker['kind'], string>> = { azure_devops: 'specs.trackers.sync.errors.notAllowedAzure', linear: 'specs.trackers.sync.errors.notAllowedLinear' }
+
 /** The sentence of a failed read or change of this page; `kind` is the project's. */
 export function syncProblem(error: unknown, kind?: Tracker['kind']): SpecsProblem {
   const code = codeOf(error)
   const reason = code === 'conflict' ? detailString(error, 'reason') : null
-  if (reason === 'not_allowed') return { key: kind === 'azure_devops' ? 'specs.trackers.sync.errors.notAllowedAzure' : 'specs.trackers.sync.errors.notAllowed' }
+  if (reason === 'not_allowed') return { key: (kind && NOT_ALLOWED_KEYS[kind]) ?? 'specs.trackers.sync.errors.notAllowed' }
   if (reason && Object.hasOwn(SENDING_CONFLICTS, reason)) return { key: SENDING_CONFLICTS[reason]! }
   if (reason === 'by_hand_only') return { key: 'specs.trackers.sync.errors.byHandOnly' }
   if (code === 'feature_disabled') return { key: 'specs.trackers.sync.off' }

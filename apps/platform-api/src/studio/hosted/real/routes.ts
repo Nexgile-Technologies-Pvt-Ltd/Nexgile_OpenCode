@@ -6,7 +6,7 @@
 import { createJobQueue } from '@nexgile/db'
 import { STUDIO_HOSTED_LIMITS as L, type STUDIO_HOSTED_ROUTES, type StudioHostedLook } from '@nexgile/platform-client'
 import { orgScope } from '../../../authz/authorize.ts'
-import { roleAllows } from '../../../authz/policy.ts'
+import { memberAllows } from '../../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -53,8 +53,8 @@ export async function hostedEnvFor(deps: AppDeps, ctx: RequestContext): Promise<
 export function studioHostedHandlers(deps: AppDeps): Handlers<typeof STUDIO_HOSTED_ROUTES> {
   const envFor = (ctx: RequestContext): Promise<HostedServiceEnv> => hostedEnvFor(deps, ctx)
   const look = async (ctx: RequestContext, given?: HostedServiceEnv): Promise<StudioHostedLook> => {
-    const { role, tx } = orgScope(ctx)
-    const may: HostedRights = { order: roleAllows(role, 'studio.hosted.order'), manage: roleAllows(role, 'studio.runtime.manage') }
+    const { standing, tx } = orgScope(ctx)
+    const may: HostedRights = { order: memberAllows(standing, 'studio.hosted.order'), manage: memberAllows(standing, 'studio.runtime.manage') }
     const env = given ?? (await envFor(ctx))
     return lookAtHosted(env, tx, may, await isOffered(env, ctx))
   }

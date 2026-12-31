@@ -2,7 +2,7 @@
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { inSight } from './support/still.ts'
@@ -11,6 +11,8 @@ import { inSight } from './support/still.ts'
 const voice = (page: Page) => page.getByRole('status')
 const main = (page: Page) => page.getByRole('main')
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+/** With every part on, the search of the web stands among them. */
+const LISTED = SUMMARIES.length + (ALL_ON ? 1 : 0)
 const cards = (page: Page) => main(page).getByRole('list', { name: 'Ready connections' }).getByRole('button')
 const card = (page: Page, system: string) => cards(page).filter({ has: page.getByText(system, { exact: true }) })
 const row = (page: Page, name: string | RegExp) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name }) })
@@ -40,6 +42,7 @@ async function agree(page: Page, person: string): Promise<void> {
 const asAdministrator = (bench: Bench, context: BrowserContext, area: string) => bench.signInAs(context, 'Adam Admin', { [area]: ['administrator'] })
 
 test('somebody finds a system by its name, by its kind and by the task in both languages, and sees whose account it has', async ({ page, context, bench }) => {
+  await bench.asWritten('brewery')
   await bench.tell('tasksRelease', { area: 'brewery' })
   await asAdministrator(bench, context, 'brewery')
   await page.goto(`${bench.address}/areas/brewery/overview`)
@@ -197,7 +200,7 @@ test('an administrator connects an account for the area, tests it and takes it b
   await expect(account(page, 'to-dos')).toContainText('The account was taken back')
   await expect(page.getByRole('link', { name: 'Connect it again: to-dos' })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Changes', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Parts of this page' }).getByRole('link', { name: 'Changes', exact: true }).click()
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('to-dos')
   await expect(main(page).getByRole('region', { name: 'Changes' }).getByRole('listitem')).toHaveText([/^Adam Admin took the account back\./, /^Adam Admin connected an account\./])
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('few')
@@ -245,7 +248,8 @@ test('a person connects an account of their own, and nobody without the role can
   await bench.signInAs(context, 'Adam Admin', { foundry: ['administrator'] })
   await page.reload()
   await used.getByRole('link', { name: 'Give access' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
+  // where the identities of agents are on, the link opens the form that gives the access, at its first field
+  await expect(ALL_ON ? page.getByRole('form').getByRole('combobox').first() : page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
 })
 
 test('a release that does more than the settings of its connection allow: its page says so before a run fails, and so does the page of the connection', async ({ page, context, bench }) => {
@@ -302,6 +306,7 @@ test('the account stands first until somebody has connected one, and below the s
 })
 
 test('a program with a certificate: the command that makes it, whose certificate goes where, and the lines with the account', async ({ page, context, bench }) => {
+  await bench.asWritten('hatchery')
   await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=salesforce')
@@ -320,6 +325,7 @@ test('a program with a certificate: the command that makes it, whose certificate
 })
 
 test('an area without a connection to the system gets the lines for its settings, and somebody else the words of a request', async ({ page, context, bench }) => {
+  await bench.asWritten('hatchery')
   await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=todoist')
@@ -357,7 +363,7 @@ test('an area without a connection to the system gets the lines for its settings
 test('Google Workspace: each person signs in with their own account, and a service account reaches only the people on the list', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'chandlery')
   await open(page, bench, 'chandlery', '?system=google-workspace')
-  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Sheets')
+  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Docs, Sheets')
   await expect(row(page, 'office-of-each')).toContainText('Each person signs in')
   await expect(row(page, /^office(?!-)/)).toContainText('A service account, for 2 addresses')
   await looksRight(page)
@@ -507,6 +513,7 @@ test('Slack, Discord, Telegram and Calendly: what each one can do, that it is fo
 })
 
 test('the page says which rights a program needs at Microsoft, and that they reach every mailbox, in both languages', async ({ page, context, bench }) => {
+  await bench.asWritten('hatchery')
   await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=microsoft-365')
@@ -532,6 +539,7 @@ test('the page says which rights a program needs at Microsoft, and that they rea
 })
 
 test('the page warns that the key of a service account reaches everybody, and has the rights and the list to copy, in both languages', async ({ page, context, bench }) => {
+  await bench.asWritten('hatchery')
   await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=google-workspace')
@@ -584,6 +592,7 @@ test('rights that are missing are named, with the link for whoever gives them, a
 })
 
 test('the page is only where the part is on, and only for whoever may see it', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Rita Reads', { finance: ['administrator'], bakery: ['approver'], brewery: ['auditor'] })
   for (const area of ['finance', 'bakery']) {
     await page.goto(`${bench.address}/areas/${area}/inbox`)
@@ -600,7 +609,7 @@ test('the page is only where the part is on, and only for whoever may see it', a
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such system in the catalogue.')
   }
   await page.getByRole('link', { name: 'Ready connections' }).click()
-  await expect(cards(page)).toHaveCount(SUMMARIES.length)
+  await expect(cards(page)).toHaveCount(LISTED)
   await open(page, bench, 'brewery', '?group=nothing&system=nothing&find=%F0%9F%A6%8A')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
 })
@@ -679,7 +688,7 @@ test('a thousand systems are there within a second, and the search answers while
   console.log(`1,000 systems: p50 ${Math.round(times[9]!)} ms, p95 ${Math.round(times[18]!)} ms`)
   expect(times[18]).toBeLessThan(1000)
   await page.goForward()
-  await expect(main(page)).toContainText('1,000 systems')
+  await expect(main(page)).toContainText(`${ALL_ON ? '1,001' : '1,000'} systems`)
   const search = page.getByRole('searchbox', { name: 'Find a system or a task' })
   await search.pressSequentially('remind me of something')
   await expect(search).toHaveValue('remind me of something')

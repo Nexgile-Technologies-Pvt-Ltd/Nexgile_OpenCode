@@ -1,9 +1,9 @@
 /** RPO-7.3: the page's address, its filters, times and amounts in words, and creating the documents of an area one after another. */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
+import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument, type RecoveryRun } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, stopWords, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -97,6 +97,22 @@ describe('words', () => {
     expect(createProblem(refused('limit_reached', 422, { limit: 'design_documents_per_project', max: 1_000 })).key).toBe('specs.recovery.errors.tooManyDesigns')
     for (const error of [refused('limit_reached', 422, { limit: 'documents_per_day', max: 5 }), refused('limit_reached', 422), refused('forbidden', 403)]) expect(i18n.exists(createProblem(error).key)).toBe(true)
     expect(createProblem(refused('forbidden', 403)).key).toBe('specs.agent.chat.errors.applyForbidden')
+  })
+})
+
+describe('ending a run', () => {
+  test('WHL-7: the button and its question speak of the same thing: what is read, the tree, the plan, or the run', () => {
+    const said = (o: Partial<RecoveryRun>) => {
+      const { title, text, save } = stopWords({ ...run(), startedAt: null, ...o })
+      return [i18n.t(save), i18n.t(title), i18n.t(text).includes('Nothing was written yet')]
+    }
+    expect(said({ state: 'reading' })).toEqual(['Stop reading', 'Stop reading?', true])
+    expect(said({ state: 'planned', treeVersion: 2 })).toEqual(['Discard this tree', 'Discard this tree?', true])
+    // a run whose tree somebody waits for, and one that was planned by folders
+    expect(said({ state: 'paused', treeVersion: 2 })).toEqual(['Discard this tree', 'Discard this tree?', true])
+    for (const state of ['planning', 'planned'] as const) expect(said({ state })).toEqual(['Discard the plan', 'Discard this plan?', false])
+    expect(said({ state: 'running', startedAt: '2026-12-30T10:00:00.000Z', treeVersion: 2 })).toEqual(['Stop the run', 'End this run?', false])
+    expect(stopWords({ ...run(), kind: 'check', state: 'planned', startedAt: null }).text).not.toBe(stopWords({ ...run(), state: 'planned', startedAt: null }).text)
   })
 })
 

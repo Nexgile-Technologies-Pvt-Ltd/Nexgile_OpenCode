@@ -4,10 +4,10 @@
  */
 import { daysBeside, daysOf, daysIn } from '@nexgile/agent-spec/use-times'
 import type { OrgTx } from '@nexgile/db'
-import {
-  type OrgRole, STUDIO_USE_APART, STUDIO_USE_LIMITS as L, type StudioUseBy, type StudioUseKey, type StudioUseLine, type StudioUseQuery, type StudioUseReport, type StudioUseSums,
+import { STUDIO_USE_APART, STUDIO_USE_LIMITS as L, type StudioUseBy, type StudioUseKey, type StudioUseLine, type StudioUseQuery, type StudioUseReport, type StudioUseSums,
 } from '@nexgile/platform-client'
-import { roleAllows } from '../../authz/policy.ts'
+import { type Who } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { hiddenFor } from '../runtimes/routes.ts'
 import { listRuntimes, stateOf, type RuntimeRow } from '../runtimes/store.ts'
@@ -92,17 +92,17 @@ async function missing(tx: OrgTx, runtimes: readonly RuntimeRow[], { from, to }:
 
 export interface UseAsked {
   query: Pick<StudioUseQuery, 'time' | 'from' | 'to' | 'beside' | 'by' | 'then'>
-  role: OrgRole
+  who: Who
   now: number
   /** So many lines: for a page, or all of them for a file. */
   most: { lines: number; inner: number }
 }
 
-export async function readUse(tx: OrgTx, { query, role, now, most }: UseAsked): Promise<StudioUseReport> {
+export async function readUse(tx: OrgTx, { query, who, now, most }: UseAsked): Promise<StudioUseReport> {
   const { by, then = null } = query
   if (by === then) refuse('then', 'The second grouping is the same as the first one.')
   if (then && STUDIO_USE_APART.includes(by) && STUDIO_USE_APART.includes(then)) refuse('then', 'A report is by agents, workflows, releases or models, and not by two of them. The Console of the Runtime has it for one area.')
-  const seesPeople = roleAllows(role, 'studio.runtime.manage')
+  const seesPeople = memberAllows(who, 'studio.runtime.manage')
   if (!seesPeople && (by === 'person' || then === 'person')) throw new ApiError('forbidden', 'Only an Owner or an Admin sees what single people have used.', { details: { reason: 'people' } })
   const { days, beside } = daysAsked(query, await todayOf(tx, now))
 
@@ -115,7 +115,7 @@ export async function readUse(tx: OrgTx, { query, role, now, most }: UseAsked): 
     units.set(unit.id, { id: unit.id, name: unit.name })
     unitOf.set(row.id, unit.id)
   }
-  const { places, people } = await sumUseOfAll(tx, { days, beside, by, then, runtimes: [...names.keys()], units: unitOf, hidden: (await hiddenFor(tx, role)).packages })
+  const { places, people } = await sumUseOfAll(tx, { days, beside, by, then, runtimes: [...names.keys()], units: unitOf, hidden: (await hiddenFor(tx, who)).packages })
 
   const known = [...places].filter(([place]) => place !== '').map(([place, sums]) => ({ keys: keysOf(place), sums }))
   const lineOf = (kind: StudioUseBy, text: string, sums: StudioUseSums): Found => ({ text, line: { key: keySaid(kind, text, { runtimes: names, units, people }), sums } })

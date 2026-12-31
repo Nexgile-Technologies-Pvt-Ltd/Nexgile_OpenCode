@@ -28,6 +28,8 @@ import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { ruleVerdictsEnv, type RuleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { jobsHaveRoom, type RunRules } from '../rule-verdicts/work.ts'
+import { filesLeftOut, leaveOutOfRun } from './left-out.ts'
+import { keepOrders, ordersOfReader } from './orders.ts'
 import { READING_KINDS, readingKind, stepOf } from './reading-kind.ts'
 import { endedJobs, insertReadings, readingOfJob, readReadings, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
 import { openSources } from './reading-documents.ts'
@@ -38,6 +40,7 @@ import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted,
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
 import { placedLeftOut, storedTree } from './stored-tree.ts'
 import { readBeside, writeTree } from './tree-store.ts'
+import { comparedWithBefore, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
 import { enqueueWork, lockOrgRecovery } from './work-store.ts'
 
 export type ReadingEnv = Pick<RuleVerdictsEnv, 'db' | 'logger' | 'now' | 'jobs' | 'evidence' | 'hidden' | 'personScope' | 'hostedModel' | 'switchOn'> & Pick<AppDeps, 'auditSink'>
@@ -65,7 +68,7 @@ const COST_WAIT_MS = 30_000
 /** What must be on for the agent to read. */
 const SWITCHES = [RECOVERY_FLAG, FULL_DEPTH_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
 /** Ends that say that the plan has no room for a machine now: that is no failed job. */
-const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit'])
+const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended'])
 /** Ends of an agent job that say nothing about its part: the run pauses until somebody sees to it. */
 const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
 /** Ends of a job whose agent had no chance to answer; so has one whose prompt could not be made, or whose answer could not be stored. */
@@ -143,8 +146,10 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
   await lockOrgRecovery(tx)
   const readings = await readReadings(tx, runId)
   const names = new Map((await readRepositories(tx, runId)).map((r) => [r.id, r.fullName]))
-  const required = isBeforeCompare(readings) ? await requiredByPages(tx, pagesWithCode(readings)) : undefined
-  const step = nextStep(readings, () => readProduct(readings, names), required)
+  const isMade = isBeforeCompare(readings)
+  const required = isMade ? await requiredByPages(tx, pagesWithCode(readings)) : undefined
+  const told = isMade ? await toldProduct(tx, run, readings, readProduct(readings, names)) : null
+  const step = nextStep(readings, () => told ?? readProduct(readings, names), required)
   if (step.do === 'wait') return 'over'
   if (step.do === 'write') {
     await finish(env, tx, run, readings, names, step.tree, at)
@@ -216,7 +221,7 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
   const maxCostUsd = Math.min(most, room, today)
   let job: { id: string }
   try {
-    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: READING_KINDS[kind], requestedBy: run.startedBy, source: 'automation', maxCostUsd, productReading: { runId, items: itemsOf(next.part), mostUsd: most } })
+    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: READING_KINDS[kind], requestedBy: run.startedBy, source: 'automation', maxCostUsd, leftOutFiles: await filesLeftOut(tx, run), productReading: { runId, items: itemsOf(next.part), mostUsd: most } })
   } catch (err) {
     if (err instanceof ApiError) throw new Refused(err)
     throw err
@@ -238,13 +243,21 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const before = pagesOfTree(readings)
   const product = readProduct(readings, names)
   const beside = await readBeside(tx, run.id)
-  const written = writtenTree(tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before))
+  const compared = await comparedWithBefore(tx, run, readings, product.repositories)
+  const findings = compared ? toldFindings(product.findings, product.found, compared.now, compared.told, before) : []
+  const written = writtenTree(compared ? treeAfterBefore(tree, findings, compared.told) : tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before))
   const { language } = await projectWritingStandard(tx, run.projectId)
-  const stored = storedTree(written, { names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
+  const already = compared ? writtenBefore(written.features, compared.now, compared.told) : new Map<string, string[]>()
+  const stored = storedTree(written, { already, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
   await writeTree(tx, run, stored, at)
   await writeRun(tx, { ...run, state: 'planned', readAt: at, failures: 0 }, at)
+  // WLK-2: what a reader found that speaks to agents, and files about another product, which nobody of the run gets from now on
+  const orders = readings.flatMap((r) => ordersOfReader(r.answer?.orders ?? [], r.repositoryId))
+  const kept = await keepOrders(tx, run, null, orders.filter((o) => !('repositoryId' in o.place) || !product.gone.has(o.place.repositoryId)), at)
+  const others = stored.read.flatMap((r) => (r.otherProduct && r.id !== null ? [r.id] : []))
+  if (others.length > 0) await leaveOutOfRun(tx, run, others, at)
   await said(tx, { audit: env.auditSink }, null, run, 'planned', { files: written.count.files })
-  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut })
+  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length, written_before: already.size })
 }
 
 /** There is nothing left that may be read. */

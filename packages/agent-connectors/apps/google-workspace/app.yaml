@@ -2,11 +2,11 @@
 id: google-workspace
 name: Google Workspace
 group: office
-short: { en: "Gmail, Calendar, Drive, Sheets", de: "Gmail, Kalender, Drive, Tabellen" }
+short: { en: "Gmail, Calendar, Drive, Docs, Sheets", de: "Gmail, Kalender, Drive, Docs, Sheets" }
 words:
-  en: [google, gmail, google calendar, google drive, google docs, google sheets, google slides, google contacts, mail, appointments, spreadsheet, shared drive]
-  de: [Google, Gmail, Google Kalender, Google Drive, Google Docs, Google Tabellen, Google Präsentationen, Google Kontakte, E-Mail, Termine, Tabelle, geteilte Ablage]
-docs: { url: "https://developers.google.com/workspace", read: 2026-12-28 }
+  en: [google, gmail, google calendar, google drive, google docs, google sheets, google slides, google contacts, google tasks, to-dos, mail, appointments, spreadsheet, shared drive]
+  de: [Google, Gmail, Google Kalender, Google Drive, Google Docs, Google Tabellen, Google Präsentationen, Google Kontakte, Google Tasks, To-dos, E-Mail, Termine, Tabelle, geteilte Ablage]
+docs: { url: "https://developers.google.com/workspace", read: 2026-12-31 }
 tried_with: made_up_service
 addresses:
   api: https://gmail.googleapis.com/gmail/v1
@@ -17,8 +17,12 @@ addresses:
   drive-upload: https://www.googleapis.com/upload/drive/v3
   sheets: https://sheets.googleapis.com/v4
   docs: https://docs.googleapis.com/v1
+  tasks: https://tasks.googleapis.com/tasks/v1
   slides: https://slides.googleapis.com/v1
   account: https://openidconnect.googleapis.com/v1
+  # where the pictures of a document lie: https://developers.google.com/workspace/docs/api/reference/rest/v1/documents#ImageProperties
+  pictures: https://*.googleusercontent.com
+stores: [pictures]
 settings:
   mail_topic:
     title: { en: Topic of Pub/Sub for new mails, de: Thema von Pub/Sub für neue E-Mails }
@@ -61,14 +65,25 @@ rights:
     includes: [https://www.googleapis.com/auth/calendar.events.readonly]
   https://www.googleapis.com/auth/contacts.readonly: { title: { en: Read the own contacts, de: Die eigenen Kontakte lesen } }
   https://www.googleapis.com/auth/directory.readonly: { title: { en: Find people of the company, de: Personen der Firma finden } }
-  https://www.googleapis.com/auth/drive.readonly: { title: { en: Read files, de: Dateien lesen } }
+  https://www.googleapis.com/auth/drive.readonly:
+    title: { en: Read files, de: Dateien lesen }
+    includes: [https://www.googleapis.com/auth/documents.readonly]
+  https://www.googleapis.com/auth/drive.file: { title: { en: "Make files, and change only those that it has made", de: "Dateien erstellen und nur die ändern, die es selbst erstellt hat" } }
   https://www.googleapis.com/auth/drive:
     title: { en: "Read, change and share files", de: "Dateien lesen, ändern und freigeben" }
-    includes: [https://www.googleapis.com/auth/drive.readonly, https://www.googleapis.com/auth/spreadsheets, https://www.googleapis.com/auth/spreadsheets.readonly]
+    includes: [https://www.googleapis.com/auth/drive.readonly, https://www.googleapis.com/auth/drive.file, https://www.googleapis.com/auth/spreadsheets, https://www.googleapis.com/auth/spreadsheets.readonly, https://www.googleapis.com/auth/documents, https://www.googleapis.com/auth/documents.readonly]
   https://www.googleapis.com/auth/spreadsheets.readonly: { title: { en: Read spreadsheets, de: Tabellen lesen } }
   https://www.googleapis.com/auth/spreadsheets:
     title: { en: Read and change spreadsheets, de: Tabellen lesen und ändern }
     includes: [https://www.googleapis.com/auth/spreadsheets.readonly]
+  https://www.googleapis.com/auth/documents.readonly: { title: { en: Read documents, de: Dokumente lesen } }
+  https://www.googleapis.com/auth/documents:
+    title: { en: Read and change documents, de: Dokumente lesen und ändern }
+    includes: [https://www.googleapis.com/auth/documents.readonly]
+  https://www.googleapis.com/auth/tasks.readonly: { title: { en: Read tasks, de: Aufgaben lesen } }
+  https://www.googleapis.com/auth/tasks:
+    title: { en: Read and change tasks, de: Aufgaben lesen und ändern }
+    includes: [https://www.googleapis.com/auth/tasks.readonly]
 account:
   request: { method: GET, at: account, path: /userinfo }
   name: email
@@ -94,10 +109,21 @@ refusals:
     cannotDownloadAbusiveFile: not_possible
     cannotDownloadFile: not_possible
 
+parts:
+  mail: { en: Mail, de: E-Mail }
+  calendar: { en: Calendar and people, de: Kalender und Personen }
+  files: { en: Files in Drive, de: Dateien in Drive }
+  sheets: { en: Spreadsheets, de: Tabellen }
+  docs-read: { en: "Docs: read", de: "Docs: lesen" }
+  docs-change: { en: "Docs: change", de: "Docs: ändern" }
+  docs-beside: { en: "Docs: beside people", de: "Docs: neben anderen" }
+  tasks: { en: Google Tasks, de: Google Tasks }
+
 actions:
   # ── Gmail ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   find-mails:
     version: "1"
+    part: mail
     title: { en: Find mails, de: E-Mails finden }
     about:
       en: 'The newest first, at most 100. "words" takes what the search field of Gmail takes, such as "invoice OR bill".'
@@ -143,6 +169,7 @@ actions:
 
   read-mail:
     version: "1"
+    part: mail
     title: { en: Read a mail, de: Eine E-Mail lesen }
     about: { en: "With its whole text, and with its files unless you say no.", de: "Mit dem ganzen Text und, wenn du nichts anderes sagst, mit ihren Dateien." }
     words:
@@ -166,6 +193,7 @@ actions:
 
   read-conversation:
     version: "1"
+    part: mail
     title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
     about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
     words:
@@ -189,6 +217,7 @@ actions:
 
   draft-mail:
     version: "1"
+    part: mail
     title: { en: Write a draft, de: Einen Entwurf schreiben }
     about: { en: "It lies among the drafts of the person, who sends it or not.", de: "Er liegt bei den Entwürfen der Person, und sie sendet ihn oder nicht." }
     words:
@@ -218,6 +247,7 @@ actions:
 
   delete-draft:
     version: "1"
+    part: mail
     title: { en: Delete a draft, de: Einen Entwurf löschen }
     about: { en: It is gone for good., de: Er ist endgültig weg. }
     words:
@@ -234,6 +264,7 @@ actions:
 
   send-mail:
     version: "1"
+    part: mail
     title: { en: Send a mail, de: Eine E-Mail senden }
     about: { en: "It goes out at once, in the name of the person. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen der Person. Ihre Dateien haben zusammen höchstens 25 MB." }
     words:
@@ -261,6 +292,7 @@ actions:
 
   answer-mail:
     version: "1"
+    part: mail
     title: { en: Answer a mail, de: Eine E-Mail beantworten }
     about: { en: "It goes out at once and stands in the same conversation, with the same subject. Say to whom, so everybody sees it before it goes.", de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Sag, an wen, damit es jeder vorher sieht." }
     words:
@@ -281,6 +313,7 @@ actions:
 
   find-labels:
     version: "1"
+    part: mail
     title: { en: List the labels of the mailbox, de: Die Labels des Postfachs auflisten }
     words:
       en: [which labels are there, folders of the mailbox, categories of mails]
@@ -295,6 +328,7 @@ actions:
 
   add-labels:
     version: "1"
+    part: mail
     title: { en: Put labels on a mail, de: Einer E-Mail Labels geben }
     about: { en: 'With "UNREAD" it is unread again, and with "INBOX" it is back in the inbox.', de: 'Mit „UNREAD“ ist sie wieder ungelesen, und mit „INBOX“ liegt sie wieder im Posteingang.' }
     words:
@@ -311,6 +345,7 @@ actions:
 
   take-labels-off:
     version: "1"
+    part: mail
     title: { en: Take labels off a mail, de: Einer E-Mail Labels nehmen }
     about: { en: 'Without "UNREAD" it is read, and without "INBOX" it is archived.', de: 'Ohne „UNREAD“ ist sie gelesen, und ohne „INBOX“ ist sie archiviert.' }
     words:
@@ -328,6 +363,7 @@ actions:
   # ── Calendar ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   find-free-times:
     version: "1"
+    part: calendar
     title: { en: Find free times, de: Freie Zeiten finden }
     about:
       en: "The times at which all of them are free, for as long as you need. It looks at Monday to Friday unless you name other days."
@@ -359,6 +395,7 @@ actions:
 
   find-events:
     version: "1"
+    part: calendar
     title: { en: Find events, de: Termine finden }
     about: { en: "In the order of time. Each date of a series is an event of its own.", de: "In der Reihenfolge der Zeit. Jeder Termin einer Serie steht für sich." }
     words:
@@ -405,6 +442,7 @@ actions:
 
   read-event:
     version: "1"
+    part: calendar
     title: { en: Read an event, de: Einen Termin lesen }
     about: { en: "It also says of an event that it was cancelled. Google may keep nothing else of it.", de: "Auch von einem abgesagten Termin ist zu lesen, dass er abgesagt ist. Mehr behält Google davon vielleicht nicht." }
     words:
@@ -428,6 +466,7 @@ actions:
 
   make-event:
     version: "1"
+    part: calendar
     title: { en: Make an event and invite people, de: Einen Termin anlegen und einladen }
     about: { en: "Every guest gets an invitation at once.", de: "Jeder Gast bekommt sofort eine Einladung." }
     words:
@@ -461,6 +500,7 @@ actions:
 
   change-event:
     version: "1"
+    part: calendar
     title: { en: Change an event, de: Einen Termin ändern }
     about: { en: "Every guest is told at once. What you leave out stays. The number of a series changes all of it, and that of one date only this one.", de: "Jeder Gast erfährt es sofort. Was du weglässt, bleibt. Die Nummer einer Serie ändert die ganze, die eines einzelnen Termins nur diesen." }
     words:
@@ -492,6 +532,7 @@ actions:
 
   cancel-event:
     version: "1"
+    part: calendar
     title: { en: Cancel an event, de: Einen Termin absagen }
     about: { en: "Every guest is told at once.", de: "Jeder Gast erfährt es sofort." }
     words:
@@ -510,6 +551,7 @@ actions:
   # ── Contacts ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   find-people:
     version: "1"
+    part: calendar
     title: { en: Find a person, de: Eine Person finden }
     about: { en: "Among the people of the company and the own contacts.", de: "Unter den Personen der Firma und den eigenen Kontakten." }
     words:
@@ -539,6 +581,7 @@ actions:
   # ── Drive ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   find-files:
     version: "1"
+    part: files
     title: { en: Find files, de: Dateien finden }
     about: { en: "In the own Drive, among what others have shared, and in all shared drives. Nothing out of the bin.", de: "In der eigenen Ablage, unter dem, was andere freigegeben haben, und in allen geteilten Ablagen. Nichts aus dem Papierkorb." }
     words:
@@ -582,6 +625,7 @@ actions:
 
   find-drives:
     version: "1"
+    part: files
     title: { en: List the shared drives, de: Die geteilten Ablagen auflisten }
     words:
       en: [team drives, which shared drives are there, drives of a team]
@@ -596,6 +640,7 @@ actions:
 
   read-file-facts:
     version: "1"
+    part: files
     title: { en: Look who has a file, de: "Nachsehen, wer eine Datei hat" }
     about: { en: "Whose it is, who changed it last, and who can open it: some people, a whole company, or everybody who has the link.", de: "Wem sie gehört, wer sie zuletzt geändert hat und wer sie öffnen kann: einige Personen, eine ganze Firma oder jeder, der den Link hat." }
     words:
@@ -619,6 +664,7 @@ actions:
 
   read-file:
     version: "1"
+    part: files
     title: { en: Read a file, de: Eine Datei lesen }
     about:
       en: "It comes into the case. A document of Google comes as Word, a spreadsheet as Excel and a presentation as PowerPoint, or each as PDF. At most 50 MB, and 10 MB for those of Google."
@@ -640,6 +686,7 @@ actions:
 
   make-folder:
     version: "1"
+    part: files
     title: { en: Make a folder, de: Einen Ordner anlegen }
     words:
       en: [create a folder, new folder in drive, folder for a customer]
@@ -662,6 +709,7 @@ actions:
 
   put-file:
     version: "1"
+    part: files
     title: { en: Put a file into Drive, de: Eine Datei in Drive ablegen }
     about: { en: "At most 50 MB. It keeps its type: Word stays Word.", de: "Höchstens 50 MB. Sie behält ihren Typ: Word bleibt Word." }
     words:
@@ -681,6 +729,7 @@ actions:
 
   share-file:
     version: "1"
+    part: files
     title: { en: Share a file with somebody, de: Eine Datei für jemanden freigeben }
     about: { en: "They get a mail about it. Only addresses of the domains that the settings of the area list.", de: "Sie bekommen eine E-Mail darüber. Nur Adressen der Domains, die in den Einstellungen des Bereichs stehen." }
     words:
@@ -701,6 +750,7 @@ actions:
 
   share-file-with-company:
     version: "1"
+    part: files
     title: { en: Share a file with a whole company, de: Eine Datei für eine ganze Firma freigeben }
     about: { en: "Everybody with an address of this domain who has the link can open it. Only the domains that the settings of the area list.", de: "Jeder mit einer Adresse dieser Domain, der den Link hat, kann sie öffnen. Nur die Domains, die in den Einstellungen des Bereichs stehen." }
     words:
@@ -718,6 +768,7 @@ actions:
 
   unshare-file:
     version: "1"
+    part: files
     title: { en: Take back who may open a file, de: Eine Freigabe zurücknehmen }
     words:
       en: [stop sharing, revoke access to a file, remove somebody from a document]
@@ -733,11 +784,12 @@ actions:
 
   trash-file:
     version: "1"
+    part: files
     title: { en: Move a file to the bin, de: Eine Datei in den Papierkorb legen }
     about: { en: "Drive deletes it for good after 30 days.", de: "Nach 30 Tagen löscht Drive sie endgültig." }
     words:
-      en: [delete a file, remove a document, throw away a folder]
-      de: [Datei löschen, Dokument entfernen, Ordner wegwerfen]
+      en: [delete a file, remove a document, throw away a folder, delete a document]
+      de: [Datei löschen, Dokument entfernen, Ordner wegwerfen, Dokument löschen]
     docs: &bin https://developers.google.com/workspace/drive/api/guides/delete
     changes: true
     undo: restore-file
@@ -749,6 +801,7 @@ actions:
 
   restore-file:
     version: "1"
+    part: files
     title: { en: Take a file out of the bin, de: Eine Datei aus dem Papierkorb holen }
     words:
       en: [undelete a file, bring back a deleted document]
@@ -765,6 +818,7 @@ actions:
   # ── Sheets ───────────────────────────────────────────────────────────────────────────────────────────────────────────
   list-tabs:
     version: "1"
+    part: sheets
     title: { en: List the tabs of a spreadsheet, de: Die Tabellenblätter einer Tabelle auflisten }
     words:
       en: [which sheets are in a spreadsheet, worksheets, tabs of a google sheet]
@@ -779,6 +833,7 @@ actions:
 
   read-rows:
     version: "1"
+    part: sheets
     title: { en: Read rows of a spreadsheet, de: Zeilen einer Tabelle lesen }
     about:
       en: "What the cells show, also where they calculate, written the same in every language: 1234.5, 2027-03-30, true. Empty rows are left out."
@@ -804,10 +859,11 @@ actions:
 
   add-rows:
     version: "1"
+    part: sheets
     title: { en: Add rows to a spreadsheet, de: Zeilen an eine Tabelle anfügen }
     about: { en: "Below the last row that has something in it. A column is named by its head or by its letter.", de: "Unter der letzten Zeile, in der etwas steht. Eine Spalte wird mit ihrer Überschrift oder ihrem Buchstaben genannt." }
     words:
-      en: [append to a google sheet, log something in a spreadsheet, new line in a list, record in a table]
+      en: [append to a google sheet, add a row to the google sheet, log something in a spreadsheet, new line in a list, record in a table]
       de: [an eine Google Tabelle anhängen, in einer Tabelle festhalten, neue Zeile in einer Liste, in eine Liste eintragen]
     docs: https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/request#appendcellsrequest
     changes: true
@@ -850,6 +906,7 @@ actions:
 
   change-cells: &change_cells
     version: "1"
+    part: sheets
     title: { en: Change cells of a spreadsheet, de: Zellen einer Tabelle ändern }
     about:
       en: "A cell without a value is emptied. One that calculates its value is never written over. Say what it has to hold now, and nothing changes when somebody was faster."
@@ -897,6 +954,7 @@ actions:
 
   put-cells-back:
     version: "1"
+    part: sheets
     title: { en: Put cells back as they were, de: Zellen wieder herstellen }
     about: { en: "It writes what another change has found there.", de: "Es schreibt, was eine andere Änderung dort vorgefunden hat." }
     words:
@@ -914,6 +972,7 @@ actions:
   # ── Docs and Slides ──────────────────────────────────────────────────────────────────────────────────────────────────
   find-places:
     version: "1"
+    part: docs-read
     title: { en: List the places of a template, de: Die Platzhalter einer Vorlage auflisten }
     about: { en: "A place is a name in double braces in a document or a presentation of Google: {{customer}}.", de: "Ein Platzhalter ist ein Name in doppelten Klammern in einem Dokument oder einer Präsentation von Google: {{Kunde}}." }
     words:
@@ -929,6 +988,7 @@ actions:
 
   fill-template:
     version: "1"
+    part: docs-change
     title: { en: Make a document from a template, de: Ein Dokument aus einer Vorlage erstellen }
     about: { en: "A copy of the document or presentation in which every {{place}} has its value. Nothing is made when one is missing.", de: "Eine Kopie des Dokuments oder der Präsentation, in der jeder {{Platzhalter}} seinen Wert hat. Fehlt einer, entsteht nichts." }
     words:
@@ -956,9 +1016,1167 @@ actions:
     output: { type: object, properties: { file: { type: string, title: Number of the file }, name: { type: string, title: Name }, link: { type: string, format: uri, title: Link to the file } }, required: [file, name, link] }
     code: fill-template
 
+  # ── Docs: read ────────────────────────────────────────────────────────────────────────────────────────────────────
+  read-document:
+    version: "1"
+    part: docs-read
+    added: 2026-12-31
+    when_named: true
+    title: { en: Read a document, de: Ein Dokument lesen }
+    about:
+      en: "As Markdown. Each block has a mark, such as [b14-k3x9q7m2a], that names it in a change. With tabs, tables, footnotes, pictures, open comments and proposals."
+      de: "Als Markdown. Jeder Block hat eine Marke, etwa [b14-k3x9q7m2a], die ihn bei einer Änderung nennt. Mit Tabs, Tabellen, Fußnoten, Bildern, offenen Kommentaren und Vorschlägen."
+    words:
+      en: [read a google doc, text of a document, what does the contract say, open the minutes, read a report, comments in a document, content of a google document]
+      de: [Google-Dokument lesen, Text eines Dokuments, was steht im Vertrag, Protokoll öffnen, Bericht lesen, Kommentare in einem Dokument, Inhalt eines Google-Dokuments]
+    docs: https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get
+    changes: false
+    right: &docs_read https://www.googleapis.com/auth/documents.readonly
+    bounds: &only_these { document: { of: values } }
+    input:
+      type: object
+      properties:
+        document: &document { type: string, title: "The document: its number, or its address", maxLength: 500 }
+        tab: &in_tab { type: string, title: "Tab of the document: its title or its number", maxLength: 500 }
+        from: { type: string, title: 'Go on from this block: what stood in "next"', maxLength: 100 }
+        marks: { type: boolean, title: "With the mark of each block. Without this, yes" }
+        comments: { type: string, title: "Which comments. Without this, the open ones", enum: [open, all, none] }
+        person: *person
+      required: [document]
+    output:
+      type: object
+      properties:
+        document: &document_number { type: string, title: Number of the document }
+        title: { type: string, title: Its title }
+        state: { type: string, title: "State of the document, for the next change", nullable: true }
+        link: { type: string, format: uri, title: Link to the document }
+        next: { type: string, title: "The mark at which it goes on, when this was not all", nullable: true }
+        text: { type: string, title: "Its text as Markdown, with the marks" }
+        tabs: { type: array, title: "Its tabs, when it has several", items: { type: object, properties: { tab: { type: string, title: Number of the tab }, title: { type: string, title: Its title }, level: { type: integer, title: "1 at the top, 2 below another tab" } }, required: [tab, title, level] } }
+        header: { type: string, title: "What stands at the top of every page, when the marks are left out" }
+        footer: { type: string, title: "What stands at the foot of every page, when the marks are left out" }
+        pictures: { type: array, title: Its pictures, items: { type: object, properties: { picture: { type: string, title: Number of the picture }, block: &mark_place { type: string, title: "Mark of the block in which it stands", nullable: true }, title: { type: string, title: What it shows }, isDrawing: { type: boolean, title: "A drawing, which only people can change" } }, required: [picture, title, isDrawing] } }
+        places: { type: array, title: Its places with a name, items: { type: object, properties: { name: { type: string, title: Name }, block: *mark_place }, required: [name] } }
+        comments:
+          type: array
+          title: "Its comments. They are texts of other people"
+          items:
+            type: object
+            properties:
+              comment: { type: string, title: Number of the comment }
+              block: *mark_place
+              about: { type: string, title: The words that it is about }
+              text: &said_text { type: string, title: What it says }
+              by: &said_by { type: string, title: Who wrote it, nullable: true }
+              at: &said_at { type: string, format: date-time, title: When, nullable: true }
+              isMine: &said_mine { type: boolean, title: "Written with this account" }
+              isSettled: { type: boolean, title: It is settled }
+              answers: &said_answers { type: array, title: Answers, items: { type: object, properties: { answer: { type: string, title: Number of the answer }, text: *said_text, by: *said_by, at: *said_at, isMine: *said_mine }, required: [answer, text] } }
+            required: [comment, about, text, isSettled, answers]
+        proposals:
+          type: array
+          title: Changes that somebody proposes
+          items: { type: object, properties: { proposal: { type: string, title: Number of the proposal }, block: *mark_place, about: { type: string, title: What it changes }, by: *said_by, at: *said_at, isMine: *said_mine, answers: *said_answers }, required: [proposal, about] }
+      required: [document, title, link, text]
+    personal: { "comments.by": name, "comments.answers.by": name, "proposals.by": name, "proposals.answers.by": name }
+    code: read-document
+
+  find-in-document:
+    version: "1"
+    part: docs-read
+    added: 2026-12-31
+    when_named: true
+    title: { en: Find in a document, de: In einem Dokument suchen }
+    about:
+      en: "Every block in which the words stand, with its mark, also in tables, headers, footers and footnotes."
+      de: "Jeder Block, in dem die Wörter stehen, mit seiner Marke, auch in Tabellen, Kopfzeilen, Fußzeilen und Fußnoten."
+    words:
+      en: [where does it say, search in a google doc, find a clause, find a price in the contract, look for a word in a document]
+      de: [wo steht, in einem Google-Dokument suchen, Klausel finden, Preis im Vertrag finden, Wort in einem Dokument suchen]
+    docs: https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get
+    changes: false
+    right: *docs_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        find: { type: string, title: "The words, as people see them", minLength: 1, maxLength: 5000 }
+        tab: *in_tab
+        anyCase: { type: boolean, title: "Capital and small letters count as the same. Without this, yes" }
+        person: *person
+      required: [document, find]
+    output:
+      type: object
+      properties:
+        document: *document_number
+        state: { type: string, title: "State of the document, for the next change", nullable: true }
+        count: { type: integer, title: How often it stands there }
+        places:
+          type: array
+          title: The blocks in which it stands
+          items:
+            type: object
+            properties:
+              block: { type: string, title: "Mark of the block, or of the row" }
+              text: { type: string, title: Text of the block }
+              count: { type: integer, title: How often it stands in it }
+              where: { type: string, title: Where, enum: [text, header, footer, footnote] }
+              tab: { type: string, title: "Title of the tab, when there are several" }
+            required: [block, text, count, where]
+      required: [document, count, places]
+    code: find-in-document
+
+  # ── Docs: change ──────────────────────────────────────────────────────────────────────────────────────────────────
+  make-document:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Make a document, de: Ein Dokument erstellen }
+    about:
+      en: "From Markdown: headings, lists with boxes to tick, tables, links, bold, italic, code. [[page break]] begins a new page."
+      de: "Aus Markdown: Überschriften, Listen mit Kästchen, Tabellen, Links, fett, kursiv, Code. [[page break]] beginnt eine neue Seite."
+    words:
+      en: [new google doc, write a report, write minutes, create a document from text, document about a case, draft a contract]
+      de: [neues Google-Dokument, Bericht schreiben, Protokoll schreiben, Dokument aus Text erstellen, Dokument über einen Fall, Vertrag entwerfen]
+    docs: https://developers.google.com/workspace/docs/api/how-tos/overview
+    changes: true
+    undo: trash-made-document
+    repeat: key
+    right: &made_docs [https://www.googleapis.com/auth/documents, https://www.googleapis.com/auth/drive.file]
+    input:
+      type: object
+      properties:
+        name: { type: string, title: Its name, minLength: 1, maxLength: 500 }
+        text: { type: string, title: Its text as Markdown, maxLength: 500000 }
+        folder: *into
+        sameName: *same_name
+        person: *person
+      required: [name]
+    output: &new_document { type: object, properties: { document: *document_number, file: { type: string, title: Its number as a file }, name: { type: string, title: Name }, link: { type: string, format: uri, title: Link to the document } }, required: [document, file, name, link] }
+    code: make-document
+
+  trash-made-document:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Throw a made document away, de: Ein erstelltes Dokument wegwerfen }
+    about: { en: "Into the bin of Drive, where it stays for 30 days. Only a document that this program has made.", de: "In den Papierkorb von Drive, wo es 30 Tage bleibt. Nur ein Dokument, das dieses Programm erstellt hat." }
+    words: { en: [delete the document that was just made], de: [das eben erstellte Dokument löschen] }
+    docs: *bin
+    changes: true
+    undo: null
+    repeat: key
+    right: https://www.googleapis.com/auth/drive.file
+    input: *one_file
+    output: *moved
+    code: trash-file
+
+  replace-text:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Replace text, de: Text ersetzen }
+    about:
+      en: "Everywhere where the words stand, or at one block. The new words look like the old ones, and nothing else changes. Without words, the whole text of the block is another one."
+      de: "Überall, wo die Wörter stehen, oder an einem Block. Die neuen Wörter sehen aus wie die alten, und sonst ändert sich nichts. Ohne Wörter wird der ganze Text des Blocks ein anderer."
+    words:
+      en: [change the price in a contract, correct a typo in a document, edit a google doc, reword a paragraph, update a date in a document, rewrite a sentence]
+      de: [Preis im Vertrag ändern, Tippfehler im Dokument korrigieren, Google-Dokument bearbeiten, Absatz umformulieren, Datum im Dokument ändern, Satz umschreiben]
+    docs: &docs_change https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/batchUpdate
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: &docs_write https://www.googleapis.com/auth/documents
+    right_too: *drive_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        find: &find_words { type: string, title: "The words that go, as people see them. Without them, the whole text of the block", minLength: 1, maxLength: 5000 }
+        block: &at_block { type: string, title: 'Mark of the block from "read-document", such as "b14-k3x9q7m2a"', maxLength: 100 }
+        text: &new_words { type: string, title: "The new words, without signs of Markdown. Empty: the old ones go", maxLength: 50000 }
+        anyCase: &any_case { type: boolean, title: "Capital and small letters count as the same. Without this, no" }
+        changes: { type: array, title: "Several at once, in place of one", minItems: 1, maxItems: 100, items: { type: object, properties: { find: *find_words, block: *at_block, text: *new_words, anyCase: *any_case }, required: [text] } }
+        tab: *in_tab
+        state: &state { type: string, title: 'State of the document in which you have read it. A mark without its letters, such as "b14", needs it', maxLength: 500 }
+        person: *person
+      required: [document]
+    output:
+      type: object
+      properties:
+        <<: &changed_document
+          document: *document_number
+          state: { type: string, title: "State of the document now, for the next change", nullable: true }
+          moved: { type: array, title: "Blocks that stand somewhere else now, because somebody was faster", items: { type: object, properties: { from: { type: string, title: The mark that you gave }, to: { type: string, title: The mark of the same block now } }, required: [from, to] } }
+          changedBy: { type: string, title: Who had changed it in the meantime, nullable: true }
+          changedAt: { type: string, format: date-time, title: When that was, nullable: true }
+        count: { type: integer, title: At how many places }
+        places: &changed_places { type: array, title: The blocks as they are now, items: { type: object, properties: { block: { type: string, title: "Its mark now" }, text: { type: string, title: Its text now } }, required: [block, text] } }
+        before: &text_before
+          type: object
+          title: What takes the change back
+          properties:
+            steps: { type: string, title: "What to do for it, as the action has written it down", maxLength: 200000 }
+            isTooLong: { type: boolean, title: "It was too much to keep. A person finds it in the history of versions" }
+            lost: { type: string, title: "What nobody but a person can bring back", maxLength: 5000 }
+      required: [document, count, places, before]
+    personal: &changed_by { changedBy: name }
+    shows: other-words
+    code: replace-text
+
+  insert-text:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Insert text, de: Text einfügen }
+    about:
+      en: "New blocks from Markdown, also lists and tables: below a block, above it, or at the beginning or the end of the document."
+      de: "Neue Blöcke aus Markdown, auch Listen und Tabellen: unter einem Block, darüber oder am Anfang oder Ende des Dokuments."
+    words:
+      en: [add a paragraph to a document, append to the minutes, new section in a report, add a clause, write at the end of a google doc]
+      de: [Absatz ergänzen, an das Protokoll anhängen, neuer Abschnitt im Bericht, Klausel ergänzen, ans Ende eines Google-Dokuments schreiben]
+    docs: *docs_change
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        text: { type: string, title: The new blocks as Markdown, minLength: 1, maxLength: 200000 }
+        block: &beside_block { type: string, title: 'Mark of the block beside which it goes, from "read-document"', maxLength: 100 }
+        where: &where_beside { type: string, title: "Below the block or above it. Without a block: at the end or at the start", enum: [after, before, start, end] }
+        tab: *in_tab
+        state: *state
+        person: *person
+      required: [document, text]
+    output: &made_blocks { type: object, properties: { <<: *changed_document, blocks: &new_marks { type: array, title: Marks of the new blocks, items: { type: string } }, before: *text_before }, required: [document, blocks, before] }
+    personal: *changed_by
+    code: insert-text
+
+  delete-block:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Delete a block, de: Einen Block löschen }
+    about:
+      en: "A paragraph, a heading, a point of a list or a whole table. It can be put back, but its comments are gone."
+      de: "Einen Absatz, eine Überschrift, einen Listenpunkt oder eine ganze Tabelle. Er kann zurückgeholt werden, aber seine Kommentare sind weg."
+    words:
+      en: [remove a paragraph, delete a clause, take a section out of a document, remove a table from a document]
+      de: [Absatz entfernen, Klausel streichen, Abschnitt aus einem Dokument nehmen, Tabelle aus einem Dokument entfernen]
+    docs: *docs_change
+    changes: true
+    undo: put-text-back
+    repeat: key
+    asks_first: &deletes [{ because: deletes }]
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: &some_blocks { type: object, properties: { document: *document, block: *at_block, blocks: &more_blocks { type: array, title: "Marks of several blocks, in place of one", items: { type: string, maxLength: 100 }, minItems: 1, maxItems: 200 }, state: *state, person: *person }, required: [document] }
+    output: { type: object, properties: { <<: *changed_document, count: { type: integer, title: How many blocks went }, emptyLines: { type: integer, title: "Empty lines that had to stay, such as the one below a table" }, before: *text_before }, required: [document, count, before] }
+    personal: *changed_by
+    shows: blocks-that-go
+    code: delete-block
+
+  change-look:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Change how it looks, de: Aussehen ändern }
+    about:
+      en: "Of a block or of words in it: a heading, a list, the side, bold, italic, underlined, code or a link. The words stay."
+      de: "Von einem Block oder von Wörtern darin: Überschrift, Liste, Ausrichtung, fett, kursiv, unterstrichen, Code oder Link. Die Wörter bleiben."
+    words:
+      en: [make it bold, turn into a heading, make a bulleted list, add a link to words, format a google doc, center a title]
+      de: [fett machen, zur Überschrift machen, Aufzählung daraus machen, Wörter verlinken, Google-Dokument formatieren, Titel zentrieren]
+    docs: https://developers.google.com/workspace/docs/api/how-tos/format-text
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        block: *at_block
+        blocks: *more_blocks
+        words: { type: string, title: "Only these words in the block, for bold, italic, a link and the like", minLength: 1, maxLength: 5000 }
+        style: { type: string, title: Style of the block, enum: [text, title, subtitle, heading-1, heading-2, heading-3, heading-4, heading-5, heading-6] }
+        isBold: { type: boolean, title: Bold }
+        isItalic: { type: boolean, title: Italic }
+        isUnderlined: { type: boolean, title: Underlined }
+        isStruck: { type: boolean, title: Struck through }
+        isCode: { type: boolean, title: As code }
+        link: { type: string, title: "Address to which the words lead. Empty: the link goes", maxLength: 2000 }
+        align: { type: string, title: Side, enum: [left, center, right, both] }
+        list: { type: string, title: As a point of a list, enum: [bullets, numbers, boxes, none] }
+        level: { type: integer, title: How deep the point stands in the list, minimum: 1, maximum: 9 }
+        state: *state
+        person: *person
+      required: [document]
+    output: { type: object, properties: { <<: *changed_document, count: { type: integer, title: At how many places }, before: *text_before }, required: [document, count, before] }
+    personal: *changed_by
+    code: change-look
+
+  put-text-back:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Put a document back as it was, de: "Ein Dokument zurücksetzen, wie es war" }
+    about:
+      en: "It takes one change back, and leaves alone what people have changed elsewhere. It stops when somebody has changed the same block since."
+      de: "Es nimmt eine Änderung zurück und lässt in Ruhe, was Menschen anderswo geändert haben. Es hört auf, wenn jemand denselben Block seitdem geändert hat."
+    words: { en: [undo the change of a document, take back an edit in a google doc], de: [Änderung eines Dokuments zurücknehmen, Bearbeitung im Google-Dokument rückgängig machen] }
+    docs: *docs_change
+    changes: true
+    undo: null
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, before: *text_before, person: *person }, required: [document, before] }
+    output: { type: object, properties: { <<: *changed_document, emptyLines: { type: integer, title: Empty lines that Google keeps between a list and a table } }, required: [document] }
+    personal: *changed_by
+    code: put-text-back
+
+  add-table:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Add a table, de: Eine Tabelle einfügen }
+    about:
+      en: "With its texts. The row of the heads is bold and stands again on each page."
+      de: "Mit ihren Texten. Die Zeile der Überschriften ist fett und steht auf jeder Seite wieder."
+    words:
+      en: [insert a table into a document, open points as a table, list of prices in a report, table in a google doc]
+      de: [Tabelle in ein Dokument einfügen, offene Punkte als Tabelle, Preisliste im Bericht, Tabelle in einem Google-Dokument]
+    docs: &docs_tables https://developers.google.com/workspace/docs/api/how-tos/tables
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        head: { type: array, title: Heads of the columns, items: { type: string, maxLength: 5000 }, minItems: 1, maxItems: 20 }
+        rows: { type: array, title: Its rows, items: { type: array, items: { type: string, maxLength: 20000 }, maxItems: 20 }, maxItems: 500 }
+        block: *beside_block
+        where: *where_beside
+        tab: *in_tab
+        state: *state
+        person: *person
+      required: [document]
+    output: { type: object, properties: { <<: *changed_document, blocks: *new_marks, table: &table_mark { type: string, title: Mark of the table }, rows: &row_marks { type: array, title: Marks of its rows, items: { type: string } }, before: *text_before }, required: [document, table, rows, before] }
+    personal: *changed_by
+    code: add-table
+
+  change-table-cell:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Change a cell of a table, de: Eine Zelle einer Tabelle ändern }
+    about: { en: "The new text looks like the old one.", de: "Der neue Text sieht aus wie der alte." }
+    words:
+      en: [fill in a table in a document, set a value in a table of a google doc, tick off an open point in the minutes]
+      de: [Tabelle in einem Dokument ausfüllen, Wert in der Tabelle eines Google-Dokuments setzen, offenen Punkt im Protokoll abhaken]
+    docs: *docs_tables
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        row: &row_mark { type: string, title: 'Mark of the row from "read-document", such as "b7r2-k3x9q7m2a"', maxLength: 100 }
+        column: &doc_column { type: string, title: "Column: its head, or its number from the left", maxLength: 500 }
+        text: &cell_text { type: string, title: "The new text of the cell. Empty: the cell is emptied", maxLength: 20000 }
+        cells: { type: array, title: "Several cells at once, in place of one", minItems: 1, maxItems: 500, items: { type: object, properties: { row: *row_mark, column: *doc_column, text: *cell_text }, required: [row, column, text] } }
+        state: *state
+        person: *person
+      required: [document]
+    output: { type: object, properties: { <<: *changed_document, cells: { type: array, title: The cells that were changed, items: { type: object, properties: { row: { type: string, title: Mark of its row now }, column: { type: integer, title: Number of its column } }, required: [row, column] } }, before: *text_before }, required: [document, cells, before] }
+    personal: *changed_by
+    shows: other-cells
+    code: change-table-cell
+
+  add-table-row:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Add a row to a table, de: Eine Zeile in eine Tabelle einfügen }
+    about: { en: "Below a row, above it, or at the end of the table. It looks like the row beside it.", de: "Unter einer Zeile, darüber oder am Ende der Tabelle. Sie sieht aus wie die Zeile daneben." }
+    words:
+      en: [new line in a table of a document, add an open point to the minutes, another position in the contract]
+      de: [neue Zeile in der Tabelle eines Dokuments, offenen Punkt ins Protokoll eintragen, weitere Position im Vertrag]
+    docs: *docs_tables
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        block: { type: string, title: "Mark of the row beside which it goes, or of the table: then at its end", maxLength: 100 }
+        where: &side { type: string, title: "Below it or above it. Without this, below", enum: [after, before] }
+        rows:
+          type: array
+          title: The new rows
+          minItems: 1
+          maxItems: 100
+          items: { type: object, properties: { cells: { type: array, title: Its cells, maxItems: 20, items: { type: object, properties: { column: *doc_column, text: *cell_text }, required: [column, text] } } }, required: [cells] }
+        state: *state
+        person: *person
+      required: [document, block, rows]
+    output: { type: object, properties: { <<: *changed_document, rows: { type: array, title: Marks of the new rows, items: { type: string } }, before: *text_before }, required: [document, rows, before] }
+    personal: *changed_by
+    code: add-table-row
+
+  delete-table-row:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Delete a row of a table, de: Eine Zeile einer Tabelle löschen }
+    words: { en: [remove a line from a table in a document, take a position out of the contract], de: [Zeile aus einer Tabelle im Dokument entfernen, Position aus dem Vertrag nehmen] }
+    docs: *docs_tables
+    changes: true
+    undo: put-text-back
+    repeat: key
+    asks_first: *deletes
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, row: *row_mark, rows: { type: array, title: "Marks of several rows, in place of one", items: { type: string, maxLength: 100 }, minItems: 1, maxItems: 200 }, state: *state, person: *person }, required: [document] }
+    output: { type: object, properties: { <<: *changed_document, count: { type: integer, title: How many rows went }, before: *text_before }, required: [document, count, before] }
+    personal: *changed_by
+    shows: rows-that-go
+    code: delete-table-row
+
+  add-table-column:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Add a column to a table, de: Eine Spalte in eine Tabelle einfügen }
+    words: { en: [new column in a table of a document, add a column for the owner of each point], de: [neue Spalte in der Tabelle eines Dokuments, Spalte für die Zuständigen ergänzen] }
+    docs: *docs_tables
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        block: { type: string, title: "Mark of the table, or of one of its rows", maxLength: 100 }
+        column: { type: string, title: "The column beside which it goes: its head, or its number. Without it, at the right end", maxLength: 500 }
+        where: { type: string, title: "Right of it or left of it. Without this, right", enum: [after, before] }
+        head: { type: string, title: Head of the new column, maxLength: 5000 }
+        cells: { type: array, title: Its texts, maxItems: 500, items: { type: object, properties: { row: *row_mark, text: *cell_text }, required: [row, text] } }
+        state: *state
+        person: *person
+      required: [document, block]
+    output: { type: object, properties: { <<: *changed_document, table: *table_mark, column: { type: integer, title: Number of the new column }, rows: *row_marks, before: *text_before }, required: [document, table, column, rows, before] }
+    personal: *changed_by
+    code: add-table-column
+
+  delete-table-column:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Delete a column of a table, de: Eine Spalte einer Tabelle löschen }
+    words: { en: [remove a column from a table in a document], de: [Spalte aus einer Tabelle im Dokument entfernen] }
+    docs: *docs_tables
+    changes: true
+    undo: put-text-back
+    repeat: key
+    asks_first: *deletes
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, block: { type: string, title: "Mark of the table, or of one of its rows", maxLength: 100 }, column: *doc_column, state: *state, person: *person }, required: [document, block, column] }
+    output: { type: object, properties: { <<: *changed_document, table: *table_mark, before: *text_before }, required: [document, table, before] }
+    personal: *changed_by
+    shows: column-that-goes
+    code: delete-table-column
+
+  insert-picture:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Insert a picture, de: Ein Bild einfügen }
+    about:
+      en: "A PNG, JPEG or GIF of the case, at most 20 MB and 25 million dots. No address of it is opened to anybody."
+      de: "Ein PNG, JPEG oder GIF aus dem Fall, höchstens 20 MB und 25 Millionen Punkte. Es wird dafür nichts freigegeben."
+    words:
+      en: [photo into a document, chart in a report, logo in a google doc, put an image into the minutes]
+      de: [Foto in ein Dokument, Diagramm im Bericht, Logo in ein Google-Dokument, Bild ins Protokoll setzen]
+    docs: https://developers.google.com/workspace/docs/api/how-tos/images
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *made_docs
+    right_too: *drive_read
+    bounds: *only_these
+    input:
+      type: object
+      properties:
+        document: *document
+        file: &picture_file { type: string, format: file, title: The picture }
+        width: { type: integer, title: "How wide, in millimetres. Without it, as large as it is, and never wider than the page", minimum: 5, maximum: 500 }
+        block: *beside_block
+        where: *where_beside
+        tab: *in_tab
+        state: *state
+        person: *person
+      required: [document, file]
+    output: *made_blocks
+    personal: *changed_by
+    code: insert-picture
+
+  replace-picture:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Replace a picture, de: Ein Bild ersetzen }
+    about: { en: "The new one stands in the same place, as large as the old one.", de: "Das neue steht an derselben Stelle und ist so groß wie das alte." }
+    words: { en: [new logo in a document, swap an image in a google doc, update the chart in the report], de: [neues Logo im Dokument, Bild im Google-Dokument austauschen, Diagramm im Bericht aktualisieren] }
+    docs: https://developers.google.com/workspace/docs/api/how-tos/images
+    changes: true
+    undo: put-picture-back
+    repeat: key
+    right: *made_docs
+    right_too: *drive_read
+    bounds: *only_these
+    input: &one_picture { type: object, properties: { document: *document, picture: { type: string, title: 'Number of the picture from "read-document"', maxLength: 200 }, file: *picture_file, state: *state, person: *person }, required: [document, picture, file] }
+    output: { type: object, properties: { <<: *changed_document, picture: { type: string, title: Number of the picture }, block: *mark_place, file: { type: string, format: file, title: The picture that stood there before } }, required: [document, picture] }
+    personal: *changed_by
+    code: replace-picture
+
+  put-picture-back:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Put a picture back, de: Ein Bild zurücksetzen }
+    about: { en: "The picture that stood there before.", de: "Das Bild, das vorher dort stand." }
+    words: { en: [undo the change of a picture, bring the old picture back], de: [Austausch eines Bildes zurücknehmen, altes Bild zurückholen] }
+    docs: https://developers.google.com/workspace/docs/api/how-tos/images
+    changes: true
+    undo: null
+    repeat: key
+    right: *made_docs
+    right_too: *drive_read
+    bounds: *only_these
+    input: *one_picture
+    output: { type: object, properties: { <<: *changed_document, picture: { type: string, title: Number of the picture }, block: *mark_place }, required: [document, picture] }
+    personal: *changed_by
+    code: put-picture-back
+
+  add-page-break:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Begin a new page, de: Eine neue Seite beginnen }
+    words: { en: [page break in a document, start the annex on its own page], de: [Seitenumbruch im Dokument, Anhang auf eigener Seite beginnen] }
+    docs: *docs_change
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, block: *beside_block, where: *where_beside, tab: *in_tab, state: *state, person: *person }, required: [document] }
+    output: *made_blocks
+    personal: *changed_by
+    code: add-page-break
+
+  write-header:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Write the header, de: Die Kopfzeile schreiben }
+    about: { en: "What stands at the top of every page, in place of what stood there. An empty text takes the header away.", de: "Was oben auf jeder Seite steht, statt dem, was dort stand. Ein leerer Text entfernt die Kopfzeile." }
+    words: { en: [header of a document, name of the company on every page], de: [Kopfzeile eines Dokuments, Firmenname auf jeder Seite] }
+    docs: *docs_change
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: &edge { type: object, properties: { document: *document, text: { type: string, title: Its text as Markdown, maxLength: 20000 }, tab: *in_tab, state: *state, person: *person }, required: [document, text] }
+    output: *made_blocks
+    personal: *changed_by
+    code: write-header
+
+  write-footer:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Write the footer, de: Die Fußzeile schreiben }
+    about: { en: "What stands at the foot of every page, in place of what stood there. An empty text takes the footer away.", de: "Was unten auf jeder Seite steht, statt dem, was dort stand. Ein leerer Text entfernt die Fußzeile." }
+    words: { en: [footer of a document, address at the bottom of every page], de: [Fußzeile eines Dokuments, Adresse unten auf jeder Seite] }
+    docs: *docs_change
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: *edge
+    output: *made_blocks
+    personal: *changed_by
+    code: write-footer
+
+  add-footnote:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Add a footnote, de: Eine Fußnote einfügen }
+    about: { en: "Behind words of a block, or at its end. Google counts the footnotes itself.", de: "Hinter Wörtern eines Blocks oder an seinem Ende. Google zählt die Fußnoten selbst." }
+    words: { en: [note at the foot of a page, name a source in a report, explain a word in a document], de: [Anmerkung am Fuß einer Seite, Quelle im Bericht nennen, Wort im Dokument erklären] }
+    docs: https://developers.google.com/workspace/docs/api/how-tos/footnotes
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, block: *at_block, behind: { type: string, title: "The words behind which its number stands. Without them, at the end of the block", minLength: 1, maxLength: 5000 }, text: { type: string, title: Its text as Markdown, minLength: 1, maxLength: 20000 }, state: *state, person: *person }, required: [document, block, text] }
+    output: { type: object, properties: { <<: *changed_document, note: { type: integer, title: Number of the footnote }, block: *mark_place, blocks: *new_marks, before: *text_before }, required: [document, note, before] }
+    personal: *changed_by
+    code: add-footnote
+
+  name-a-place:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Give a place a name, de: Einer Stelle einen Namen geben }
+    about: { en: "People do not see the name. Whoever fills the place later finds it, wherever it stands by then.", de: "Menschen sehen den Namen nicht. Wer die Stelle später füllt, findet sie, wo immer sie dann steht." }
+    words: { en: [named range in a document, mark where the total stands, bookmark for a value in a document], de: [benannter Bereich im Dokument, Stelle für die Summe merken, Lesezeichen für einen Wert im Dokument] }
+    docs: &named https://developers.google.com/workspace/docs/api/how-tos/named-ranges
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, name: &place_name { type: string, title: Its name, minLength: 1, maxLength: 200 }, block: *at_block, words: { type: string, title: "Only these words of the block. They stand once in it", minLength: 1, maxLength: 5000 }, state: *state, person: *person }, required: [document, name, block] }
+    output: { type: object, properties: { <<: *changed_document, name: { type: string, title: Its name }, block: *mark_place, before: *text_before }, required: [document, name, before] }
+    personal: *changed_by
+    code: name-a-place
+
+  fill-named-place:
+    version: "1"
+    part: docs-change
+    added: 2026-12-31
+    when_named: true
+    title: { en: Fill a place with a name, de: Eine benannte Stelle füllen }
+    about: { en: "Every place with this name gets the text, and keeps its name for the next time.", de: "Jede Stelle mit diesem Namen bekommt den Text und behält ihren Namen fürs nächste Mal." }
+    words: { en: [update the total in a report, put a value into a named range, fill the field in the document again], de: [Summe im Bericht aktualisieren, Wert in einen benannten Bereich setzen, Feld im Dokument neu füllen] }
+    docs: *named
+    changes: true
+    undo: put-text-back
+    repeat: key
+    right: *docs_write
+    right_too: *drive_read
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, name: *place_name, text: { type: string, title: "The new text, without signs of Markdown", minLength: 1, maxLength: 50000 }, state: *state, person: *person }, required: [document, name, text] }
+    output: { type: object, properties: { <<: *changed_document, name: { type: string, title: Its name }, count: { type: integer, title: At how many places }, places: *changed_places, before: *text_before }, required: [document, name, count, places, before] }
+    personal: *changed_by
+    shows: other-places
+    code: fill-named-place
+
+  # ── Docs: beside people ───────────────────────────────────────────────────────────────────────────────────────────
+  write-comment:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Write a comment, de: Einen Kommentar schreiben }
+    about: { en: "At a block, or at words in it. The text of the document stays as it is.", de: "An einem Block oder an Wörtern darin. Der Text des Dokuments bleibt, wie er ist." }
+    words:
+      en: [comment on a document, ask a question in a google doc, remark at a clause, assign a comment to somebody]
+      de: [Dokument kommentieren, Frage im Google-Dokument stellen, Anmerkung an einer Klausel, Kommentar jemandem zuweisen]
+    docs: &docs_comments https://developers.google.com/workspace/docs/api/how-tos/comments
+    changes: true
+    undo: take-comment-back
+    repeat: key
+    right: *docs_write
+    bounds: { document: { of: values }, for: { of: mail_domains } }
+    input: { type: object, properties: { document: *document, block: *at_block, words: { type: string, title: "The words that it is about. Without them, the whole block", minLength: 1, maxLength: 5000 }, text: &comment_text { type: string, title: What it says, minLength: 1, maxLength: 4000 }, for: { type: string, format: email, title: "Who has to do something about it. They get a mail", maxLength: 320 }, state: *state, person: *person }, required: [document, block, text] }
+    output: { type: object, properties: { document: *document_number, comment: { type: string, title: Number of the comment, nullable: true }, block: *mark_place }, required: [document] }
+    code: write-comment
+
+  answer-comment:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Answer a comment, de: Auf einen Kommentar antworten }
+    about: { en: "Also to a proposal. Those who take part in it get a mail.", de: "Auch auf einen Vorschlag. Wer daran beteiligt ist, bekommt eine E-Mail." }
+    words: { en: [reply to a comment in a google doc, answer a question in a document], de: [auf einen Kommentar im Google-Dokument antworten, Frage im Dokument beantworten] }
+    docs: *docs_comments
+    changes: true
+    undo: take-answer-back
+    repeat: key
+    right: *docs_write
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, comment: &comment_number { type: string, title: 'Number of the comment or the proposal from "read-document"', maxLength: 200 }, text: *comment_text, person: *person }, required: [document, comment, text] }
+    output: { type: object, properties: { document: *document_number, comment: { type: string, title: Number of the comment }, answer: { type: string, title: Number of the answer, nullable: true } }, required: [document, comment] }
+    code: answer-comment
+
+  settle-comment:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Settle a comment, de: Einen Kommentar erledigen }
+    about: { en: "With a last word when you like. It goes out of sight, and people find it among the settled ones.", de: "Auf Wunsch mit einem letzten Wort. Er verschwindet, und man findet ihn unter den erledigten." }
+    words: { en: [resolve a comment, close a comment in a document, mark a remark as done], de: [Kommentar schließen, Kommentar im Dokument als erledigt markieren, Anmerkung abhaken] }
+    docs: *docs_comments
+    changes: true
+    undo: open-comment-again
+    repeat: key
+    right: *docs_write
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, comment: *comment_number, text: { type: string, title: A last word, minLength: 1, maxLength: 4000 }, person: *person }, required: [document, comment] }
+    output: &one_comment { type: object, properties: { document: *document_number, comment: { type: string, title: Number of the comment } }, required: [document, comment] }
+    code: settle-comment
+
+  open-comment-again:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Open a comment again, de: Einen Kommentar wieder öffnen }
+    words: { en: [reopen a settled comment, reopen a resolved comment], de: [erledigten Kommentar wieder aufmachen, gelösten Kommentar wieder öffnen] }
+    docs: *docs_comments
+    changes: true
+    undo: settle-comment
+    repeat: key
+    right: *docs_write
+    bounds: *only_these
+    input: &the_comment { type: object, properties: { document: *document, comment: *comment_number, person: *person }, required: [document, comment] }
+    output: *one_comment
+    code: open-comment-again
+
+  take-comment-back:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Take a comment back, de: Einen Kommentar zurücknehmen }
+    about: { en: "Only one that was written with this account, and to which nobody else has answered.", de: "Nur einen, der mit diesem Konto geschrieben wurde und auf den niemand sonst geantwortet hat." }
+    words: { en: [delete my comment in a document], de: [eigenen Kommentar im Dokument löschen] }
+    docs: *docs_comments
+    changes: true
+    undo: null
+    repeat: key
+    right: *docs_write
+    bounds: *only_these
+    input: *the_comment
+    output: &only_document { type: object, properties: { document: *document_number }, required: [document] }
+    code: take-comment-back
+
+  take-answer-back:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Take an answer back, de: Eine Antwort zurücknehmen }
+    about: { en: "Only one that was written with this account.", de: "Nur eine, die mit diesem Konto geschrieben wurde." }
+    words: { en: [delete my reply to a comment in a document], de: [eigene Antwort auf einen Kommentar im Dokument löschen] }
+    docs: *docs_comments
+    changes: true
+    undo: null
+    repeat: key
+    right: *docs_write
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, comment: *comment_number, answer: { type: string, title: Number of the answer, maxLength: 200 }, person: *person }, required: [document, comment, answer] }
+    output: *only_document
+    code: take-answer-back
+
+  propose-change:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Propose a change, de: Eine Änderung vorschlagen }
+    about: { en: "Other words, which people see beside the old ones. The document changes only when somebody takes them over.", de: "Andere Wörter, die man neben den alten sieht. Das Dokument ändert sich erst, wenn jemand sie übernimmt." }
+    words:
+      en: [suggest an edit in a google doc, suggestion mode, propose another wording, track a change for review]
+      de: [Änderung im Google-Dokument vorschlagen, Vorschlagsmodus, andere Formulierung vorschlagen, Änderung zur Prüfung vormerken]
+    docs: https://developers.google.com/workspace/docs/api/how-tos/suggestions
+    changes: true
+    undo: take-proposal-back
+    repeat: key
+    right: *docs_write
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, find: *find_words, block: *at_block, text: *new_words, anyCase: *any_case, state: *state, person: *person }, required: [document, text] }
+    output: { type: object, properties: { document: *document_number, proposals: { type: array, title: Numbers of the proposals, items: { type: string } }, count: { type: integer, title: At how many places } }, required: [document, proposals, count] }
+    code: propose-change
+
+  take-proposal-back:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Take a proposal back, de: Einen Vorschlag zurücknehmen }
+    about: { en: "Only one that was made with this account. The text stays as it was.", de: "Nur einen, der mit diesem Konto gemacht wurde. Der Text bleibt, wie er war." }
+    words: { en: [withdraw a suggestion in a document], de: [eigenen Vorschlag im Dokument zurückziehen] }
+    docs: https://developers.google.com/workspace/docs/api/how-tos/suggestions
+    changes: true
+    undo: null
+    repeat: key
+    right: *docs_write
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, proposals: { type: array, title: Numbers of the proposals, items: { type: string, maxLength: 200 }, minItems: 1, maxItems: 200 }, person: *person }, required: [document, proposals] }
+    output: *only_document
+    code: take-proposal-back
+
+  copy-document:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Copy a document, de: Ein Dokument kopieren }
+    about: { en: "With everything in it but its comments and proposals.", de: "Mit allem darin, aber ohne Kommentare und Vorschläge." }
+    words: { en: [duplicate a google doc, last contract as a start for a new one], de: [Google-Dokument duplizieren, letzten Vertrag als Anfang für einen neuen] }
+    docs: https://developers.google.com/workspace/drive/api/reference/rest/v3/files/copy
+    changes: true
+    undo: trash-file
+    repeat: key
+    right: *drive_write
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, name: { type: string, title: Name of the copy, minLength: 1, maxLength: 500 }, folder: *into, sameName: *same_name, person: *person }, required: [document, name] }
+    output: *new_document
+    code: copy-document
+
+  save-as:
+    version: "1"
+    part: docs-beside
+    added: 2026-12-31
+    when_named: true
+    title: { en: Save as PDF or Word, de: Als PDF oder Word speichern }
+    about: { en: "It becomes a file of the case. The document stays as it is. At most 10 MB.", de: "Es wird eine Datei des Falls. Das Dokument bleibt, wie es ist. Höchstens 10 MB." }
+    words:
+      en: [export a google doc, contract as pdf, word file of a document, download a document as pdf]
+      de: [Google-Dokument exportieren, Vertrag als PDF, Dokument als Word-Datei, Dokument als PDF herunterladen]
+    docs: https://developers.google.com/workspace/drive/api/guides/ref-export-formats
+    changes: false
+    right: *drive_read
+    bounds: *only_these
+    input: { type: object, properties: { document: *document, format: { type: string, title: "As what. Without this, as PDF", enum: [pdf, word, open-document, rich-text, text, markdown, book] }, name: { type: string, title: "Name of the file. Without it, the title of the document", maxLength: 500 }, person: *person }, required: [document] }
+    output: { type: object, properties: { document: *document_number, name: { type: string, title: Name of the file }, content: { type: string, format: file, title: The file } }, required: [document, name, content] }
+    code: save-as
+
+  # ── Google Tasks ──────────────────────────────────────────────────────────────────────────────────────────────────
+  list-task-lists:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: See the lists of tasks, de: Die Aufgabenlisten sehen }
+    about: { en: "Those of the account. Google has no list that several people share.", de: "Die des Kontos. Google kennt keine Liste, die mehrere Personen teilen." }
+    words: { en: [which task lists are there, google tasks lists, to-do lists], de: [welche Aufgabenlisten gibt es, Listen in Google Tasks, To-do-Listen] }
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists/list
+    changes: false
+    right: &tasks_read https://www.googleapis.com/auth/tasks.readonly
+    input: { type: object, properties: { person: *person } }
+    output: { type: array, items: { type: object, properties: { list: { type: string, title: Number of the list }, title: { type: string, title: Its title }, changedAt: { type: string, format: date-time, title: Changed at, nullable: true } }, required: [list, title] } }
+    code: list-task-lists
+    answer: { list: lists }
+
+  find-tasks:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Find tasks, de: Aufgaben finden }
+    about: { en: "In one list or in all of them, by words, by day, and open or done ones.", de: "In einer Liste oder in allen, nach Wörtern, nach Tag und nach offen oder erledigt." }
+    words:
+      en: [my tasks, open to-dos, what is due this week, overdue tasks, google tasks, what is still to do]
+      de: [meine Aufgaben, offene To-dos, was ist diese Woche fällig, überfällige Aufgaben, Google Tasks, was ist noch zu tun]
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list
+    changes: false
+    right: *tasks_read
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in the title or the note, maxLength: 500 }
+        list: &task_list { type: string, title: "List: its title or its number", maxLength: 1024 }
+        isDone: { type: boolean, title: "Only done ones, or only open ones. Without this, both" }
+        dueFrom: { type: string, format: date, title: Due on this day or later }
+        dueUntil: { type: string, format: date, title: Due on this day or earlier }
+        person: *person
+    output:
+      type: array
+      items: &task
+        type: object
+        properties: &task_fields
+          task: { type: string, title: Number of the task }
+          title: { type: string, title: Title }
+          note: { type: string, title: Note }
+          due: { type: string, format: date, title: Day, nullable: true }
+          isDone: { type: boolean, title: It is done }
+          doneAt: { type: string, format: date-time, title: Done at, nullable: true }
+          list: { type: string, title: Title of its list }
+          below: { type: string, title: Number of the task below which it stands, nullable: true }
+          from: { type: string, title: "Where somebody has given it out, if not in Google Tasks", enum: [document, chat], nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          link: { type: string, format: uri, title: Link to the task, nullable: true }
+        required: [task, title, note, isDone, list]
+    code: find-tasks
+    answer: { list: tasks }
+
+  make-task:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Make a task, de: Eine Aufgabe anlegen }
+    about: { en: "In the list of the account itself. Google Tasks keeps a day and no time, and gives a task to nobody else.", de: "In einer Liste des Kontos selbst. Google Tasks merkt sich einen Tag, keine Uhrzeit, und gibt niemand anderem eine Aufgabe." }
+    words:
+      en: [new to-do, remind me to, put it on the list, add an open point to google tasks, task with a due day]
+      de: [neues To-do, erinnere mich an, auf die Liste setzen, offenen Punkt in Google Tasks eintragen, Aufgabe mit Fälligkeit]
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/insert
+    changes: true
+    undo: delete-task
+    repeat: key
+    right: &tasks_write https://www.googleapis.com/auth/tasks
+    input:
+      type: object
+      properties:
+        title: &task_title { type: string, title: Title, minLength: 1, maxLength: 1024 }
+        note: &task_note { type: string, title: Note, maxLength: 8192 }
+        due: &task_due { type: string, format: date, title: Day }
+        list: { type: string, title: "List: its title or its number. Without it, the first one", maxLength: 1024 }
+        below: { type: string, title: "Number of the task of which it is a part", maxLength: 500 }
+        behind: { type: string, title: "Number of the task behind which it stands. Without it, at the top", maxLength: 500 }
+        person: *person
+      required: [title]
+    output: *task
+    code: make-task
+
+  change-task:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Change a task, de: Eine Aufgabe ändern }
+    about: { en: "Its title, its note or its day. What is not given stays.", de: "Titel, Notiz oder Tag. Was nicht genannt ist, bleibt." }
+    words: { en: [new due day for a to-do, rename a task, add a note to a google task], de: [Fälligkeit eines To-dos verschieben, Aufgabe umbenennen, Notiz zu einer Google-Aufgabe] }
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/patch
+    changes: true
+    undo: put-task-back
+    repeat: key
+    right: *tasks_write
+    input: { type: object, properties: { task: &task_number { type: string, title: Number of the task, maxLength: 500 }, title: *task_title, note: *task_note, due: *task_due, withoutDay: { type: boolean, title: "It has no day any more" }, person: *person }, required: [task] }
+    output: &changed_task
+      type: object
+      properties:
+        <<: *task_fields
+        before: &task_before { type: object, title: How it was before, properties: { title: { type: string, title: Title, maxLength: 1024 }, note: { type: string, title: Note, maxLength: 8192 }, due: { type: string, format: date, title: Day, nullable: true } }, required: [title, note] }
+      required: [task, title, note, isDone, list, before]
+    code: change-task
+
+  put-task-back:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Put a task back as it was, de: "Eine Aufgabe zurücksetzen, wie sie war" }
+    words: { en: [undo the change of a task], de: [Änderung einer Aufgabe zurücknehmen] }
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/patch
+    changes: true
+    undo: null
+    repeat: key
+    right: *tasks_write
+    input: { type: object, properties: { task: *task_number, before: *task_before, person: *person }, required: [task, before] }
+    output: *changed_task
+    code: put-task-back
+
+  finish-task:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Finish a task, de: Eine Aufgabe erledigen }
+    words: { en: [tick off a to-do, mark a google task as done, complete a task], de: [To-do abhaken, Google-Aufgabe als erledigt markieren, Aufgabe abschließen] }
+    docs: &task_patch https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/patch
+    changes: true
+    undo: open-task-again
+    repeat: key
+    right: *tasks_write
+    input: &one_task { type: object, properties: { task: *task_number, person: *person }, required: [task] }
+    output: *task
+    code: finish-task
+
+  open-task-again:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Open a task again, de: Eine Aufgabe wieder öffnen }
+    words: { en: [untick a to-do, reopen a finished task], de: [Haken bei einem To-do entfernen, erledigte Aufgabe wieder öffnen] }
+    docs: *task_patch
+    changes: true
+    undo: finish-task
+    repeat: key
+    right: *tasks_write
+    input: *one_task
+    output: *task
+    code: open-task-again
+
+  move-task:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Move a task, de: Eine Aufgabe verschieben }
+    about: { en: "Below another one as a part of it, behind another one, or into another list. Without a place, to the top.", de: "Unter eine andere als Teil von ihr, hinter eine andere oder in eine andere Liste. Ohne Angabe nach ganz oben." }
+    words: { en: [make it a subtask, put a to-do into another list, change the order of tasks], de: [zur Unteraufgabe machen, To-do in eine andere Liste legen, Reihenfolge der Aufgaben ändern] }
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/move
+    changes: true
+    undo: move-task-back
+    repeat: key
+    right: *tasks_write
+    input: { type: object, properties: { task: *task_number, below: { type: string, title: Number of the task of which it becomes a part, maxLength: 500 }, behind: { type: string, title: Number of the task behind which it goes, maxLength: 500 }, list: { type: string, title: "Another list: its title or its number", maxLength: 1024 }, person: *person }, required: [task] }
+    output: &moved_task
+      type: object
+      properties:
+        <<: *task_fields
+        before: &place_before { type: object, title: Where it stood before, properties: { list: { type: string, title: Number of the list, maxLength: 1024 }, below: { type: string, title: Below which one, maxLength: 500, nullable: true }, behind: { type: string, title: Behind which one, maxLength: 500, nullable: true } }, required: [list] }
+      required: [task, title, note, isDone, list, before]
+    code: move-task
+
+  move-task-back:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Move a task back, de: Eine Aufgabe zurückschieben }
+    words: { en: [undo the move of a task], de: [Verschieben einer Aufgabe zurücknehmen] }
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/move
+    changes: true
+    undo: null
+    repeat: key
+    right: *tasks_write
+    input: { type: object, properties: { task: *task_number, before: *place_before, person: *person }, required: [task, before] }
+    output: *moved_task
+    code: move-task-back
+
+  delete-task:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Delete a task, de: Eine Aufgabe löschen }
+    about: { en: "With everything below it. One that comes from a document or a chat goes there too, and for good.", de: "Mit allem, was unter ihr steht. Eine aus einem Dokument oder Chat verschwindet auch dort, und zwar endgültig." }
+    words: { en: [remove a to-do, delete a google task], de: [To-do entfernen, Google-Aufgabe löschen] }
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/delete
+    changes: true
+    undo: bring-task-back
+    repeat: key
+    asks_first: *deletes
+    right: *tasks_write
+    input: *one_task
+    output: { type: object, properties: { task: { type: string, title: Number of the task } }, required: [task] }
+    shows: tasks-that-go
+    code: delete-task
+
+  bring-task-back:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Bring a task back, de: Eine Aufgabe zurückholen }
+    words: { en: [undelete a to-do, restore a deleted task], de: [gelöschtes To-do zurückholen, gelöschte Aufgabe wiederherstellen] }
+    docs: *task_patch
+    changes: true
+    undo: delete-task
+    repeat: key
+    right: *tasks_write
+    input: *one_task
+    output: *task
+    code: bring-task-back
+
+  make-task-list:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Make a list of tasks, de: Eine Aufgabenliste anlegen }
+    words: { en: [new to-do list, list for a project in google tasks], de: [neue To-do-Liste, Liste für ein Projekt in Google Tasks] }
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists/insert
+    changes: true
+    undo: delete-task-list
+    repeat: key
+    right: *tasks_write
+    input: { type: object, properties: { title: { type: string, title: Its title, minLength: 1, maxLength: 1024 }, sameName: { type: string, title: When there is a list with this title already, enum: [refuse, keep_both] }, person: *person }, required: [title] }
+    output: { type: object, properties: { list: { type: string, title: Number of the list }, title: { type: string, title: Its title } }, required: [list, title] }
+    code: make-task-list
+
+  delete-task-list:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    when_named: true
+    title: { en: Delete an empty list of tasks, de: Eine leere Aufgabenliste löschen }
+    about: { en: "Only one in which no task stands, because nobody could bring those back.", de: "Nur eine, in der keine Aufgabe steht, weil niemand die zurückholen könnte." }
+    words: { en: [remove a to-do list], de: [To-do-Liste entfernen] }
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists/delete
+    changes: true
+    undo: null
+    repeat: key
+    right: *tasks_write
+    input: { type: object, properties: { list: { type: string, title: Number of the list, maxLength: 1024 }, person: *person }, required: [list] }
+    output: { type: object, properties: { list: { type: string, title: Number of the list } }, required: [list] }
+    code: delete-task-list
+
 starts:
   mail-came:
     version: "1"
+    part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     words:
       en: [new email, on a new mail, when somebody writes, mail with a label]
@@ -988,4 +2206,69 @@ starts:
       code: mail-came
       answer: { list: mails }
       id: "{mail}"
+      time: at
+
+  document-changed:
+    version: "1"
+    part: docs-read
+    title: { en: A document was changed, de: Ein Dokument wurde geändert }
+    about:
+      en: "It starts when nobody has changed the document for some minutes, once for all changes until then. A new document in the folder counts too."
+      de: "Es startet, wenn einige Minuten lang niemand das Dokument geändert hat, einmal für alle Änderungen bis dahin. Ein neues Dokument im Ordner zählt auch."
+    words:
+      en: [google doc changed, when somebody edits the contract, on a change in a document, when the minutes are updated, a new document in a folder]
+      de: [Google-Dokument geändert, wenn jemand den Vertrag bearbeitet, bei einer Änderung in einem Dokument, wenn das Protokoll aktualisiert wird, neues Dokument in einem Ordner]
+    docs: https://developers.google.com/workspace/drive/api/reference/rest/v3/files
+    right: *drive_read
+    input:
+      type: object
+      properties:
+        document: { type: string, title: "Only this document: its number, or its address", maxLength: 500 }
+        folder: { type: string, title: "All documents right in this folder: its number, or its address", maxLength: 500 }
+        quiet: { type: integer, title: "Minutes without a change before it starts. Without it, 2", minimum: 0, maximum: 5 }
+        own: { type: boolean, title: "Also when the account of the connection changed it. Then a workflow that writes into it starts itself again" }
+        person: *person
+    output:
+      type: object
+      properties:
+        document: *document_number
+        name: { type: string, title: Its name }
+        folder: { type: string, title: Number of its folder, nullable: true }
+        changedAt: { type: string, format: date-time, title: When it was changed last }
+        changedBy: { type: string, title: Who changed it last, nullable: true }
+        link: { type: string, format: uri, title: Link to the document }
+      required: [document, name, changedAt, link]
+    personal: { changedBy: name }
+    ask:
+      every: 1m
+      code: document-changed
+      answer: { list: documents }
+      id: "{document}/{changedAt}"
+      time: changedAt
+
+  task-due:
+    version: "1"
+    part: tasks
+    title: { en: A task is due today, de: Eine Aufgabe ist heute fällig }
+    about:
+      en: "Once for each open task, when its day begins, or when somebody gives it this day later. Google Tasks knows no time of the day."
+      de: "Einmal für jede offene Aufgabe, wenn ihr Tag beginnt oder wenn jemand ihr später diesen Tag gibt. Google Tasks kennt keine Uhrzeit."
+    words:
+      en: [due to-do, on the day of a google task, reminder of a task, when a task has to be done today]
+      de: [fälliges To-do, am Tag einer Google-Aufgabe, Erinnerung an eine Aufgabe, wenn heute etwas zu erledigen ist]
+    docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list
+    right: *tasks_read
+    input:
+      type: object
+      properties:
+        list: *task_list
+        zone: { type: string, title: 'Time zone in which the day begins, such as "Europe/Berlin". Without it, UTC', maxLength: 100 }
+        from: { type: string, title: 'Not before this time of the day, such as "08:00". Without it, midnight', maxLength: 5 }
+        person: *person
+    output: { type: object, properties: { <<: *task_fields, at: { type: string, format: date-time, title: Since when it is due } }, required: [task, title, note, due, isDone, list, at] }
+    ask:
+      every: 5m
+      code: task-due
+      answer: { list: tasks }
+      id: "{task}/{due}"
       time: at

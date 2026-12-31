@@ -8,14 +8,16 @@ import { connectorTests } from '../../../testing/index.ts'
 import { startProxy } from '../../../testing/proxy.ts'
 import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.ts'
 import { randomFrom } from '../../../testing/random.ts'
-import { createSqlConnector, type DatabaseLook } from '../index.ts'
+import { createSqlConnector, type DatabaseLook, SqlSettingsSchema } from '../index.ts'
 import { comparedBy } from '../sqlserver.ts'
 import { askedReadTests } from './asked-read-tests.ts'
 import { ATTACKS } from './attacks.ts'
+import { contentsTests } from './contents-tests.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
+import { estimateOf, expectOwnLine, withSession } from './own-line-tests.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
 import { expectSameTables, expectToldBefore, TEXTS } from './told-before.ts'
 import { BY_ID, callOf, rows } from './world.ts'
@@ -42,6 +44,13 @@ askedReadTests('sqlserver', async () => {
     system: 'sqlserver', connector: shop.connector, connections: shop.connections, q, t, run: (statement) => shop.run(statement), grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`),
     rename: (table, name) => `exec sp_rename '${table}', '${name}'`, close: () => shop.close(),
   }
+})
+
+contentsTests('sqlserver', async () => {
+  const shop = await openSqlServerShop(server)
+  const q = (name: string) => `[${name}]`
+  const t = (table: string) => table.split('.').map(q).join('.')
+  return { connect: { settings: shop.settings, password: shop.secret }, run: (statement) => shop.run(statement), t, q, grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`), text: '^varchar\\(100\\)$', database: null, saysViews: false, close: () => shop.close() }
 })
 
 describe('the tests of every connector, with a proxy before the server', () => {
@@ -342,6 +351,8 @@ describe('SQL Server', () => {
         a: '123456789012345678901234567890.12', b: '922337203685477.5807', c: '9223372036854775807', d: 5, e: '0.30', f: '-0.000001',
       })
       expect(await only('cast(0.1 as float) as a, cast(1e20 as float) as b, cast(1e-7 as float) as c, cast(3 as real) as d')).toEqual({ a: '0.1', b: '100000000000000000000', c: '0.0000001', d: '3' })
+      // JSON of SQL Server rounds the largest one up, over what a number can be
+      expect(await only('cast(1.7976931348623157e308 as float) as a, cast(-1.7976931348623157e308 as float) as b')).toEqual({ a: '1.7976931348623157e+308', b: '-1.7976931348623157e+308' })
       expect(await only('cast(5 as int) as a, cast(5 as decimal(9, 2)) as b, 4711 as c', { a: amount, b: { type: 'integer' }, c: text })).toEqual({ a: '5', b: 5, c: '4711' })
     })
 
@@ -489,7 +500,7 @@ describe('SQL Server', () => {
         datetime: ['2027-07-01T12:00:00', '2027-07-01T12:00:00.003', '2027-07-01T12:00:00.007', '2027-07-01T12:00:00.010', '2027-07-01T11:59:59.997', '2027-12-31T23:59:59.997', '1753-01-01T00:00:00', '9999-12-30T23:59:59.997'],
         smalldatetime: ['2027-07-01T12:01:00', '2027-07-01T12:02:00'], datetime2: ['2027-07-01T12:00:00.1234567', '2027-07-01T12:00:00.1234568'], 'datetime2(3)': ['2027-07-01T12:00:00.123', '2027-07-01T12:00:00.12'],
         datetimeoffset: ['2027-07-01T12:00:00.1234567+05:30', '2027-07-01T06:30:00.1234568+00:00'], date: ['2027-07-01', '0001-01-01', '9999-12-31'], time: ['14:00:00.1234567', '00:00'], 'time(0)': ['14:00:01'],
-        float: ['0.1', '1e20', '1e-7', '-3.5'], real: ['0.1', '1.1', '16777216'], money: ['1234.5678', '-0.01'], 'decimal(38,10)': ['1234567890123456789012345678.0123456789'], bigint: ['9007199254740993', '-1'], bit: ['1', '0'],
+        float: ['0.1', '1e20', '1e-7', '-3.5', '0.30000000000000004'], real: ['0.1', '1.1', '16777216'], money: ['1234.5678', '-0.01'], 'decimal(38,10)': ['1234567890123456789012345678.0123456789'], bigint: ['9007199254740993', '-1'], bit: ['1', '0'],
         uniqueidentifier: ['7c9e6679-7425-40de-944b-e07fc1f90ae7'], 'nvarchar(50)': ['Größe ', 'a%b_[c]', "it's", '你好 🧾', 'ẞ', 'ﬁn'], 'varchar(50)': ['Größe', 'x\ty', 'OPEN'], 'char(9)': ['ab', ' ab'], ntext: ['Text'], 'nvarchar(max)': ['long'],
         xml: ['<a b="1">x</a>'], sql_variant: ['x', 'y'],
         'dbo.own_time': ['2027-07-01T12:00:00.003', '2027-07-01T12:00:00.007'], 'dbo.own_zoned': ['2027-07-01T12:00:00.1234567+05:30'], 'dbo.own_text': ['Größe', 'ok'], 'dbo.own_amount': ['1234.50'], 'dbo.own_flag': ['7'],
@@ -732,6 +743,44 @@ describe('SQL Server', () => {
       }
     })
   })
+
+  test('a line that somebody else opens is used, and what they say when there is none is said', async () => {
+    const settings = SqlSettingsSchema.parse(shop.settings)
+    await expectOwnLine(settings, { password: shop.secret }, { host: settings.host!, port: settings.port! })
+  }, 20_000)
+
+  test('how much a query would read is said before it runs, with the right to see plans and without it', async () => {
+    await shop.run("create table shop.big (n int primary key, filler char(1000)); insert into shop.big select top (20000) row_number() over (order by (select null)), 'x' from sys.all_columns a cross join sys.all_columns b")
+    await shop.run('create view shop.big_view as select n from shop.big')
+    const { user } = await shop.login('planner')
+    await shop.run(`grant showplan to ${user}`)
+    for (const name of [shop.reader, user]) await shop.run(`grant select on shop.big to ${name}; grant select on shop.big_view to ${name}; grant select on shop.countries to ${name}`)
+    const [size] = await shop.run("select cast(sum(used_page_count) * 8192 as float) as bytes from sys.dm_db_partition_stats where object_id = object_id('shop.big')")
+    const whole = Number(size!.bytes)
+    expect(whole).toBeGreaterThan(20_000_000)
+    const big = [['shop', 'big']]
+    const settings = SqlSettingsSchema.parse(shop.settings)
+    for (const [name, seesPlans] of [[shop.reader, false], [user, true]] as const) {
+      await withSession({ ...settings, user: name } as typeof settings, { password: shop.secret }, {}, async (session) => {
+        const bytes = await estimateOf(session, 'select count(*) as n from shop.big', big)
+        expect(Math.abs(Number(bytes) - whole)).toBeLessThan(whole / 50)
+        // this one fails as soon as it runs
+        expect(await estimateOf(session, 'select sum(1 / (n - n)) as n from shop.big', big)).toBe(bytes)
+        const one = Number(await estimateOf(session, 'select filler from shop.big where n = 7', big))
+        if (seesPlans) expect(one).toBeLessThan(100_000)
+        else expect(one).toBe(bytes as number)
+        // what stands behind a view is only in the plan
+        const ofView = await estimateOf(session, 'select count(*) as n from shop.big_view', [['shop', 'big_view']])
+        if (seesPlans) expect(ofView).toBe(bytes)
+        else expect(ofView).toBeNull()
+        expect(await estimateOf(session, 'select 1 as one')).toBe(0)
+        expect(await estimateOf(session, 'select nn from shop.big', big)).toBe('refused no_column')
+        expect(await estimateOf(session, 'select 1 as one from shop.bigger', [['shop', 'bigger']])).toBe('refused no_table')
+        // and then it reads as before, and no plan comes in place of rows
+        expect((await session.read({ question: { kind: 'query', parts: ['select code from shop.countries'], values: new Map(), isRead: true }, person: null, limit: 5, timeoutMs: 5_000 }, AbortSignal.any([]))).rows).toEqual([['DE']])
+      })
+    }
+  }, 30_000)
 
   describe('a database that is not as it was', () => {
     test('a table that was renamed, and a column that the account may not read', async () => {

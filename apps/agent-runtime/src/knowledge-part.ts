@@ -12,7 +12,7 @@ import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { BaseChooser, type BaseDesk, BaseKeeper, BaseSearching, CardVectors, ChoosesByModel, Drafts, GroupDesk, GroupMeasurements, GroupMeasurer, type GroupParts, GroupSearching, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn, withLabelOf } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FactGraphDesk, FactGraphSearch, FactGraphWriter, type FactGraphWriterParts, FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
-import { type BrowsersForPages, createPageReader, FreshRights, FreshSearch, Gates, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
+import { type BrowsersForPages, createPageReader, FreshRights, FreshSearch, Gates, KnowledgeSources, NoticeDoor, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
 import type { ReadPages } from '@nexgile/agent-runtime/recognition'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -80,6 +80,8 @@ export interface KnowledgeInProgram {
   facts: KnowledgeFacts
   /** The websites (KBS-6) and the places in document systems (KBS-8) that are read again by themselves. */
   sources: KnowledgeSources
+  /** Where document systems say that something was changed (KNW-7). */
+  notices: NoticeDoor
   /** Fills the indexes that bases keep in a store of the company (KBS-7). */
   ownIndexes: OwnIndexWriter
   /** Writes the facts of bases into a Neo4j of the customer (KNW-4), and what people do with what was changed there. */
@@ -154,7 +156,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
       return state === null ? 'away' : state.readers?.way ? null : 'no_readers'
     },
   }
-  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas, isStopped, insideOf, signInOf, onChange, browsers, gates, reader: pageReader, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
+  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas, isStopped, insideOf, signInOf, onChange, browsers, gates, reader: pageReader, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys), origin: `${origin}${path}` } })
   /** Where the part or the page of its connection rests, an index over there stays as it is: nobody has said that it shall go. */
   const keepsIndexes = (area: string): boolean => !newParts.rests(area, 'outside_index') && !newParts.rests(area, 'settings')
   const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas().filter(keepsIndexes), isStopped, isHeld: indexes.isHeld, mayLeave: indexes.mayLeave })
@@ -182,7 +184,8 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     },
     measurements: new Measurements({ store, clock, outside: indexes, there, modelOf, ring }),
     facts,
-    sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there }, pages: { clock, fetch: network.fetch, gates, reader: pageReader, browsers, isStopped }, ring: () => reader.ring(), onChange }),
+    sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there, origin: `${origin}${path}` }, pages: { clock, fetch: network.fetch, gates, reader: pageReader, browsers, isStopped }, ring: () => reader.ring(), onChange }),
+    notices: new NoticeDoor({ store, clock, isOn: (area) => areas().includes(area), ring: () => reader.ring(), log }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: {
       name: 'knowledge',

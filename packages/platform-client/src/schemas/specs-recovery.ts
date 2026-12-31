@@ -54,6 +54,9 @@ export const RECOVERY_LIMITS = {
   readingMostUsd: 25,
   /** Runs of one project that the list has, the newest first. */
   runsListed: 50,
+  /** WHL-6: documents that whoever starts a run leaves out one by one, and whole sources of them. */
+  leftOutFiles: 500,
+  leftOutSources: 100,
   nameChars: 200,
   reasonChars: 500,
   /** Folders that one reason names, those with the most files first; one with a longer name (in bytes) is not named. */
@@ -174,7 +177,7 @@ export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'no_code', 'no_source',
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_stopped', 'area_limit', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_question_answered', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_stopped', 'area_limit', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_question_answered', 'tree_documents', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -202,8 +205,15 @@ export const RecoveryPath = z.strictObject({
 })
 export type RecoveryPath = z.infer<typeof RecoveryPath>
 
-/** The kinds of page of the system's design (`DESIGN_PAGE_KINDS` of `@nexgile/spec-model/design-pages`; a test keeps them equal). */
-export const RECOVERY_PAGE_KINDS = ['overview', 'part', 'piece'] as const
+/** What a run writes: the page of a feature, its design, or a page of the product itself (WHL-7: of a product without code, before any feature). */
+export const RECOVERY_DOCUMENT_KINDS = ['feature', 'system_design', 'product'] as const
+export type RecoveryDocumentKind = (typeof RECOVERY_DOCUMENT_KINDS)[number]
+
+/**
+ * What a run writes of the design: a page of the system (`SystemPageKind` of `@nexgile/spec-model/design-pages`; a test keeps them equal), or, as
+ * `features`, the designs of all features of one area (DGN-3).
+ */
+export const RECOVERY_PAGE_KINDS = ['overview', 'part', 'piece', 'features'] as const
 export type RecoveryPageKind = (typeof RECOVERY_PAGE_KINDS)[number]
 
 /** TIM-3: the model that did a piece of work, and the one that it stood in for while that was away. */
@@ -280,15 +290,16 @@ export const RecoveryArea = z.strictObject({
   /**
    * DGN-2: it is no area of code but a page of the system's design: the overview, a part that runs, or a piece that parts share. `name` is that of
    * its document, `documentId` the document once the project has it, and `suggested` how much was suggested there. Its `files` are 0.
+   * DGN-3: or the designs of the features that one area wrote, one document for each: then `name` is that of none of them, and `documentId` null.
    */
   page: z.strictObject({ kind: z.enum(RECOVERY_PAGE_KINDS), name: z.string().max(64), documentId: Id.nullable(), suggested: Count }).optional(),
-  /** WHL-3: of a branch of a tree. A page is the text of a feature, or its design. */
+  /** WHL-3: of a branch of a tree. A page is the text of a feature, or its design. WHL-7: one without a feature writes the pages of the product itself. */
   branch: z
     .strictObject({
       features: Count,
       pages: z.strictObject({ all: Count, written: Count }),
       /** The page that its agent writes now, or writes next. Null: none is left, or nobody goes on with it. */
-      now: z.strictObject({ title: z.string(), kind: z.enum(['feature', 'system_design']), /** Some of it is there. */ begun: z.boolean() }).nullable(),
+      now: z.strictObject({ title: z.string(), kind: z.enum(RECOVERY_DOCUMENT_KINDS), /** Some of it is there. */ begun: z.boolean() }).nullable(),
       /** How long its agents worked until now, tries that failed included. */
       workedMs: Count,
       /** What all of it may cost, when a person said so. */
@@ -451,6 +462,10 @@ export const RecoveryRun = z.strictObject({
   timeLeft: RecoveryTimeLeft.nullable(),
   /** It works on nothing, because as many workspaces of the organisation run as its plan allows. It goes on by itself. */
   noMachine: z.boolean(),
+  /** It works on nothing until then, because its last tries failed; a person who has a part tried again ends the wait. Absent: it does not wait for that. */
+  restsUntil: z.string().optional(),
+  /** WLK-2: of a run that paused because its budget was used up: the smallest budget with which it goes on. */
+  leastBudgetUsd: Usd.optional(),
   /** What its areas proposed and asked, and how many of the documents a person created. */
   documents: Count,
   created: Count,
@@ -499,7 +514,7 @@ export type RecoveryAreaPage = z.infer<typeof RecoveryAreaPage>
 
 /** A document that an area proposed: the page creates it from its proposal (`specs.agentChats.apply`). */
 export const RecoveryDocument = z.strictObject({
-  kind: z.enum(['feature', 'system_design']),
+  kind: z.enum(RECOVERY_DOCUMENT_KINDS),
   name: z.string(),
   title: z.string(),
   /** The name of the feature it goes under. */
@@ -533,9 +548,10 @@ export const RECOVERY_NOT_READ = [
   'withdrawn',
   'ended',
   'not_yet',
-  /** Its text could not be read, or is being read. */
+  /** Its text could not be read, or is being read; `held`: nobody can open it before somebody decides about the personal data in it. */
   'unreadable',
   'in_work',
+  'held',
   /** The person that the run works for may not open it. */
   'not_theirs',
   /** Its label keeps it from the model. */
@@ -602,7 +618,11 @@ export type RecoverySources = z.infer<typeof RecoverySources>
 
 const Budget = z.number().min(RECOVERY_LIMITS.budgetMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).multipleOf(0.01)
 
-const CREATE_PLAN = ['filesPerArea', 'withCovered', 'withTests', 'withUnused', 'repositoryIds'] as const
+/** WHL-6: documents of Knowledge that the run does not read: files, each with its newer versions, and sources with every file that comes from them. */
+export const RecoveryLeaveOut = z.strictObject({ files: z.array(Id).max(RECOVERY_LIMITS.leftOutFiles), sources: z.array(Id).max(RECOVERY_LIMITS.leftOutSources) })
+export type RecoveryLeaveOut = z.infer<typeof RecoveryLeaveOut>
+
+const CREATE_PLAN = ['filesPerArea', 'withCovered', 'withTests', 'withUnused', 'repositoryIds', 'leaveOut'] as const
 export const CreateRecoveryRunBody = z.strictObject({
   /** `check`: reads the rules that no agent read as they are, with their code of now, and plans no areas. `write` when absent. */
   kind: z.enum(RECOVERY_RUN_KINDS).optional(),
@@ -612,6 +632,7 @@ export const CreateRecoveryRunBody = z.strictObject({
   withUnused: z.boolean().optional(),
   /** Only these connected repositories; all of them when absent. */
   repositoryIds: z.array(Id).min(1).max(200).optional(),
+  leaveOut: RecoveryLeaveOut.optional(),
   /** Only an admin of the project may give it (403 `forbidden`). */
   budgetUsd: Budget.optional(),
   /** TIM-3: how hard the work is; Recommended when absent. Both mean nothing while the words are switched off. */

@@ -23,6 +23,11 @@
     background: color-mix(in srgb, var(--surface-navigator) 72%, transparent);
   }
 
+  /* A word longer than its line, such as a long address in an answer, breaks: past the edge of a phone it could not be read */
+  .markdown-content {
+    overflow-wrap: break-word;
+  }
+
   body {
     font-family: var(--font-default);
     color: var(--text);
@@ -32,6 +37,32 @@
 
   ::selection {
     background: var(--selection);
+  }
+
+  /* How far something is. The rule for every element above gives it a border colour, and with that Chromium leaves the look of the
+     system and paints it green on grey: so it has one of ours. Without a value a part of the bar runs through it, and stands in the
+     middle for whoever wants less motion. */
+  progress {
+    appearance: none;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--border);
+  }
+  progress::-webkit-progress-bar {
+    background: transparent;
+  }
+  progress::-webkit-progress-value {
+    background: var(--accent-solid);
+  }
+  progress::-moz-progress-bar {
+    background: var(--accent-solid);
+  }
+  progress:indeterminate {
+    background: var(--border) linear-gradient(var(--accent-solid), var(--accent-solid)) 50% 0 / 30% 100% no-repeat;
+    animation: progress-runs 1.6s ease-in-out infinite alternate;
+  }
+  progress:indeterminate::-moz-progress-bar {
+    background: transparent;
   }
 
   /* One focus ring for every keyboard-focused control. Text entry shows focus on its field
@@ -500,6 +531,10 @@ html[data-font="inter"] {
   pointer-events: none;
   border-radius: inherit;
 }
+@keyframes progress-runs {
+  from { background-position-x: 0; }
+  to { background-position-x: 100%; }
+}
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
@@ -544,7 +579,7 @@ html[data-font="inter"] {
    drawers fade instead of sliding. */
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion="full"]) :is(.stream-fade-a, .stream-fade-b),
-  :root:not([data-motion="full"]) :is(.skeleton, .animate-shimmer-text, .animate-shimmer-loading, .animate-autofix-spin),
+  :root:not([data-motion="full"]) :is(.skeleton, .animate-shimmer-text, .animate-shimmer-loading, .animate-autofix-spin, progress),
   :root:not([data-motion="full"]) .animate-shimmer::after {
     animation: none;
   }
@@ -556,7 +591,7 @@ html[data-font="inter"] {
   }
 }
 :root[data-motion="reduced"] :is(.stream-fade-a, .stream-fade-b),
-:root[data-motion="reduced"] :is(.skeleton, .animate-shimmer-text, .animate-shimmer-loading, .animate-autofix-spin),
+:root[data-motion="reduced"] :is(.skeleton, .animate-shimmer-text, .animate-shimmer-loading, .animate-autofix-spin, progress),
 :root[data-motion="reduced"] .animate-shimmer::after {
   animation: none;
 }
@@ -568,6 +603,11 @@ html[data-font="inter"] {
 }
 
 /* A notice comes unasked, often as the person is about to press what stands there. For its first moment the press goes to what is under it, not to
-   its own "View". The delay holds it, not the length: that is cut for whoever wants less motion, and the library takes every animation away for them. */
-@keyframes notice-comes { from { pointer-events: none; } }
-[data-sonner-toast]:not([data-swipe-out='true']) { animation: notice-comes 1ms 700ms backwards !important; }
+   its own "View". The delay holds it, not the length: that is cut for whoever wants less motion, and the library takes every animation away for them.
+   Where another notice stands already, it covers the page there: whoever presses that one as the next comes meant neither the page nor the new one, so
+   the press ends in the notice. The new one has its place at once: while it slid there from below, the page lay bare between the two (#2409). */
+@keyframes notice-comes { from { --notice-press: none; } }
+[data-sonner-toast]:not([data-swipe-out='true']) { animation: notice-comes 1ms 700ms backwards !important; pointer-events: var(--notice-press, auto); }
+[data-sonner-toast] :is([data-button], [data-close-button]) { pointer-events: var(--notice-press, auto); }
+[data-sonner-toast]:has(~ [data-sonner-toast]) { pointer-events: auto; }
+[data-sonner-toast][data-mounted='false']:has(~ [data-sonner-toast]) { --y: translateY(0); }

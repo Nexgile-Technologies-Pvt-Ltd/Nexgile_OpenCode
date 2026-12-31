@@ -12,7 +12,9 @@ import { cpus, totalmem } from 'node:os'
 import { PROJECT_CHECKLIST_STEPS, PROJECT_HOME_LIMITS, ProjectHome } from '@nexgile/platform-client'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
+import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { changeFlag } from '../../flags/store.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent-client.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -191,6 +193,61 @@ describe('prompts', () => {
       values (${repo}, ${A}, ${inst}, 'github', ${`r-${repo}`}, 'acme/home', true, 'https://github.com/acme/home', 'https://github.com/acme/home.git', now())`
     await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${repo})`
     expect((await homeOf(P.admin, p.id)).prompts).not.toContain('connect_repository')
+  })
+
+  test('WHL-6: writing down the whole product is offered while there is code or a document and nothing says what the product does, to who may edit, behind specs.full_depth', async () => {
+    const flip = async (on: boolean) => {
+      for (const key of ['specs.full_depth', 'specs.recovery_runs'] as const) await changeFlag(w.t.db, key, () => ({ enabled: true, percent: 100, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-6 test' })
+      await w.deps.flags.refresh()
+    }
+    const p = await newProject()
+    const offered = async (who: Person = P.editor) => (await homeOf(who, p.id)).lacksWholeProduct === true
+    await flip(true)
+    try {
+      expect(await offered()).toBe(false)
+      // the documents of a product that nobody built yet are read as well: those that are ready, and the project's own
+      const paper = (projectId: string | null) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name: 'Brief.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'One place for all invoices.' }] })
+      const status = (id: string, to: string) => w.t.admin`update knowledge_files set status = ${to} where id = ${id}`
+      const everybodys = await paper(null)
+      expect(await offered()).toBe(false)
+      const brief = await paper(p.id)
+      expect(await offered()).toBe(true)
+      expect(await offered(P.victor)).toBe(false)
+      await status(brief, 'held')
+      expect(await offered()).toBe(false)
+      await status(brief, 'ready')
+      await w.t.admin`update knowledge_files set withdrawn_at = now() where id = ${brief}`
+      expect(await offered()).toBe(false)
+      await w.t.admin`update knowledge_files set withdrawn_at = null where id = ${brief}`
+      await readByOnly(w.t.admin, { orgId: A, projectId: p.id, fileId: brief, people: [P.editor.userId] })
+      expect(await offered()).toBe(false)
+      for (const id of [brief, everybodys]) await status(id, 'deleted')
+      const [inst, repo, link] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${inst}, ${A}, 'github', ${`i-${inst}`}, 'acme', 'Organization')`
+      await w.t.admin`
+        insert into repositories (id, org_id, installation_id, provider, external_id, full_name, private, html_url, clone_url, synced_at)
+        values (${repo}, ${A}, ${inst}, 'github', ${`r-${repo}`}, 'acme/shop', true, 'https://github.com/acme/shop', 'https://github.com/acme/shop.git', now())`
+      await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${link}, ${A}, ${p.id}, ${repo})`
+      expect(Object.fromEntries(await Promise.all(ROLES.map(async (who) => [who, await offered(P[who])])))).toEqual({ owner: true, admin: true, editor: true, mia: true, commenter: false, victor: false })
+      // a run that writes it, or wrote it to its end; one that was stopped wrote nothing for certain
+      const run = Bun.randomUUIDv7()
+      await w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind) values (${run}, ${A}, ${p.id}, 'running', 10, 'write')`
+      expect(await offered()).toBe(false)
+      await w.t.admin`update recovery_runs set state = 'stopped', ended_at = now() where id = ${run}`
+      expect(await offered()).toBe(true)
+      await w.t.admin`update recovery_runs set state = 'done' where id = ${run}`
+      expect(await offered()).toBe(false)
+      await w.t.admin`delete from recovery_runs where id = ${run}`
+      expect(await offered()).toBe(true)
+      await flip(false)
+      expect(await offered()).toBe(false)
+      await flip(true)
+      // the first page of a feature says something of it
+      expect((await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/documents`, { kind: 'feature', name: 'basket', title: 'Basket' })).status).toBe(201)
+      expect(await offered()).toBe(false)
+    } finally {
+      await flip(false)
+    }
   })
 
   test('items_without_phase: only once the project has phases and an open item is in none; Done and Canceled items do not count', async () => {

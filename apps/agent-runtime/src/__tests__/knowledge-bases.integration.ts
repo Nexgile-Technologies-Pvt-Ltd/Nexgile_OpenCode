@@ -525,7 +525,7 @@ describe('with the switch off', () => {
     // the one that was active before gets nothing out of the base any more. Its run waits, as for every system that is not there now
     const run = await begin('refund')
     await until('the step has tried it', async () => (await eventsOf(run)).some(({ type }) => type === 'action.refused'))
-    expect((await eventsOf(run)).at(-1).problem.message).toContain('The connection "papers" leads to a knowledge base, and those are switched off in this area.')
+    expect((await eventsOf(run)).at(-1).problem.message).toContain('The connection "papers" leads to knowledge bases, and those are switched off in this area.')
     expect(JSON.stringify(await eventsOf(run))).not.toContain('80 euros')
     // on again, and everything is as it was
     await startWith()

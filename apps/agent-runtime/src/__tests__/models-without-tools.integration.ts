@@ -6,8 +6,9 @@ import { listAreaEvents } from '@nexgile/agent-runtime/store'
 import { goodAtTheTest, type MadeUpVendors, startVendors } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
-import { activeBookings } from './agent-things.ts'
+import { activeBookings, bookingFiles } from './agent-things.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 type Loose = Record<string, any>
@@ -28,6 +29,8 @@ beforeAll(async () => {
   const models = `models:
   connections:
     house: { kind: openai-compatible, address: '${vendors.address}/v1', key: none }
+    cohere: { kind: openai-compatible, maker: cohere, key: { file: not-there.key } }
+    as-before: { kind: openai-compatible, address: https://api.cohere.ai/compatibility/v1, key: { file: not-there.key } }
   areas:
     finance: { main: ${role}, judge: ${role} }
 `
@@ -102,6 +105,38 @@ describe('a model whose test called no tool', () => {
     expect((await set(chosen('mute-2'))).status).toBe(200)
     expect((await set(chosen('made-up'))).status).toBe(200)
     expect(await set(chosen('mute-2', { temperature: 0.9 }))).toMatchObject(TO_CONFIRM)
+  })
+
+  test('of a model that nobody has tested yet, the list of its maker says it, and names the day (BLD-1)', async () => {
+    const blind = chosen('command-a-vision-07-2025', { connection: 'cohere' })
+    const refused = await set(blind)
+    expect(refused).toMatchObject(TO_CONFIRM)
+    expect(refused.body.error.message).toMatch(/^"command-a-vision-07-2025" on "cohere" calls no tools, as its maker said on 2026-12-31\. 1[3-9] agents with this role have tools/)
+    // one of the same maker that calls them, and one that no list has, are nobody's doubt
+    expect((await set(chosen('command-a-03-2025', { connection: 'cohere' }))).status).toBe(200)
+    expect((await set(chosen('nobody-knows-it', { connection: 'cohere' }))).status).toBe(200)
+    expect((await set(blind, { knows: ['no_tools'] })).status).toBe(200)
+    const { roles } = (await call(program, ada, 'GET', '/api/v1/areas/finance/models')).body
+    const [first] = roles.find((one: Loose) => one.role === 'main').models
+    expect(first).toMatchObject({ source: { day: '2026-12-31', page: 'https://cohere.com/pricing' }, onlyTries: false, test: null })
+    expect(first.notFor).toContainEqual({ package: 'bookings', agent: 'refund-booker', why: 'tools', labels: [] })
+    // a release that asks for it is told before it begins to work
+    const { releases } = (await call(program, ada, 'GET', '/api/v1/areas/finance/releases')).body
+    const { missingTools } = (await call(program, ada, 'GET', `/api/v1/areas/finance/releases/${releases[0].id}`)).body
+    expect(missingTools).toContainEqual({ role: 'main', agent: 'refund-booker', connection: 'cohere', model: 'command-a-vision-07-2025' })
+    const next = await installedRelease(program, { files: bookingFiles({ readers: 1 }) })
+    const ola = await addPerson(program, 'Ola', { finance: ['operator'] })
+    const activate = (more: Loose = {}) => call(program, ola, 'POST', `/api/v1/areas/finance/releases/${next}/activate`, { reason: 'The new one', ...more })
+    expect(await activate()).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'missing_tools', fields: [{ field: 'main' }] } } })
+    // whoever wants it all the same gets past this one alone: its tests ran with another model
+    expect(await activate({ isConfirmed: true })).toMatchObject({ status: 409, body: { error: { reason: 'tests_not_passed' } } })
+    // an area without the part goes on as before
+    const plain = await t.start({ parts: () => [] }, t.settings((text) => text.replace('features: [models, settings]', 'features: [settings]').replace('main: { connection: house, model: made-up,', 'main: { connection: as-before, model: command-a-vision-07-2025,'), ['models']))
+    const again = await installedRelease(plain, { files: bookingFiles({ readers: 1 }) })
+    expect(plain.runtime.areaSettings.of('finance', 'models').main!.model).toBe('command-a-vision-07-2025')
+    expect((await call(plain, ola, 'POST', `/api/v1/areas/finance/releases/${again}/activate`, { reason: 'The new one' })).body.error.reason).toBe('tests_not_passed')
+    await plain.stop()
+    expect((await set(chosen('made-up'))).status).toBe(200)
   })
 
   test('the ones for easy and hard requests are asked about too, and one that is switched off or only steps in is not', async () => {

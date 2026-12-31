@@ -19,6 +19,7 @@ import { FeatureList, readTreeQuery, treeQuerySearch, type FeatureListProps } fr
 import { featuresInBar } from '../in-bar'
 import { changeStateLine, checkFeature, featureFile, featureNameOf, featureProblem, moveProblem, NEW_FEATURE_DEFAULTS, newFeatureBody, updateLine, updatePending, updateReasonKey, withTitle } from '../model'
 import { SpecFeaturesValue } from '../SpecFeaturesField'
+import { LONG_TREE } from '../tree-model'
 
 const noop = () => {}
 const T0 = '2026-12-01T10:00:00.000Z'
@@ -96,6 +97,12 @@ describe('the Features page', () => {
     // nothing to work inside yet
     expect(designs(0, true)).toEqual([])
   })
+  test('WLK-1: the whole specification can be taken along as a file, by whoever sees all of it, as soon as there is a feature', () => {
+    const ids = (count: number, downloads: { files: boolean } | null) => (featuresInBar(i18n.t, { count, mayCreate: false, usesAi: false, downloads: downloads && { ...downloads, one: noop, file: noop }, onNew: noop, onDesigns: noop }).entries ?? []).flatMap((e) => (e ? [e.label] : []))
+    expect(ids(3, { files: true })).toEqual(['Download as Word or PDF', 'Download as one file'])
+    expect(ids(3, { files: false })).toEqual(['Download as one file'])
+    for (const none of [ids(0, { files: true }), ids(3, null)]) expect(none).toEqual([])
+  })
   test('the bar has New feature for who may make one, until the project is full; without a feature the empty place has it', () => {
     const button = (count: number, mayCreate = true) => featuresInBar(i18n.t, { count, mayCreate, onNew: noop, onDesigns: noop }).action
     expect(button(1)).toMatchObject({ id: 'new', label: 'New feature' })
@@ -106,6 +113,20 @@ describe('the Features page', () => {
     const html = list({ state: { status: 'ready', nodes: [node(1, 'checkout', 'Checkout', null, 1, { suggestions: 3, unreadThreads: 1 }), node(2, 'search', 'Search', null, 1)], error: null } })
     expect(rowNames(html, 'treeitem')).toEqual(['Checkout (3 suggestions to accept or reject, 1 unread comment thread)', 'Search'])
     expect([...html.matchAll(/data-suggestions-mark="(\d+)"/g)].map((m) => m[1])).toEqual(['3'])
+  })
+  test('BIG-1: a long tree says how many stand below each row and opens with its first level; of a long level only some rows are drawn', () => {
+    const id = (n: number) => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`
+    const many = (count: number, parentOf: (n: number) => number | null) =>
+      Array.from({ length: count }, (_, i): FeatureTreeNode => {
+        const parent = parentOf(i)
+        return { ...node(1, `f-${i}`, `Feature ${i}`, null, parent === null ? 1 : 2), id: id(i), parentId: parent === null ? null : id(parent) }
+      })
+    const below = list({ state: { status: 'ready', nodes: many(LONG_TREE + 1, (n) => (n === 0 ? null : 0)), error: null } })
+    expect([...below.matchAll(/data-features-below[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual([String(LONG_TREE)])
+    expect(rowNames(below, 'treeitem')).toHaveLength(1)
+    const flat = list({ state: { status: 'ready', nodes: many(1_000, () => null), error: null } })
+    expect(flat).toContain('data-feature-tree-rows="1000"')
+    expect(rowNames(flat, 'treeitem').length).toBeLessThan(100)
   })
   test('DOC-2.2: a tree of the features with their sub-features, then their specs (open first), their files and unread marks', () => {
     const html = list()

@@ -3,6 +3,7 @@ import { hasApp, loadApp } from '@nexgile/agent-connectors/late'
 import { filesOfReady, READY } from '@nexgile/agent-spec/app-store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { factsOf } from '../pages/Facts.tsx'
+import { firstSentence } from '../pages/SideBySide.tsx'
 import { projectAt, TOGETHER, togetherWith } from '../together.ts'
 
 describe('what several systems do together', () => {
@@ -29,7 +30,19 @@ describe('what several systems do together', () => {
   })
   test('a system knows its projects, and most have none', () => {
     expect(togetherWith('apollo').map(({ project }) => project)).toEqual(['prepare-visit'])
+    for (const app of ['x', 'youtube', 'instagram', 'instantly']) expect(togetherWith(app).map(({ project }) => project)).toEqual(['answer-comments'])
+    for (const app of ['asana', 'trello']) expect(togetherWith(app).map(({ project }) => project)).toEqual(['set-up-project'])
     expect(togetherWith('jira')).toEqual([])
+  })
+  test('each action says in one sentence what it is, in both languages, and an action that says nothing has none', async () => {
+    for (const { app, actions } of TOGETHER.find(({ project }) => project === 'set-up-project')!.uses) {
+      const description = (await loadApp(app))!
+      for (const id of actions) for (const language of ['en', 'de'] as const) expect([id, firstSentence(description.actions[id]!.about?.[language]).length > 0]).toEqual([id, true])
+    }
+    expect(firstSentence('New, or from a template. Asana then moves every date.')).toBe('New, or from a template.')
+    expect(firstSentence('Version 2.1 of it. More.')).toBe('Version 2.1 of it.')
+    expect(firstSentence('No end here')).toBe('No end here')
+    expect(firstSentence(undefined)).toBe('')
   })
   test('the address in Studio, whether the settings end with a slash or not', () => {
     for (const studio of ['https://studio.example.test', 'https://studio.example.test/']) expect(projectAt(studio, 'prepare-visit')).toBe('https://studio.example.test/ready-projects/prepare-visit')

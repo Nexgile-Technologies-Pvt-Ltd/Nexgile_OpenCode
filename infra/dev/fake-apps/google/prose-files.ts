@@ -3,13 +3,13 @@
  * HTML and Word. Pictures, colours and columns are lost: it is for made-up files, never for a real one.
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { EMPTY, lookOf, NORMAL, PLAIN, type Block, type Look, type Paragraph, type Part, type Prose } from './prose.ts'
+import { EMPTY, lookOf, NORMAL, OBJECT, PLAIN, type Block, type Look, type Paragraph, type Part, type Prose } from './prose.ts'
 
 export interface List { ordered: boolean; preset: string }
 export const BULLETS = 'BULLET_DISC_CIRCLE_SQUARE'
 export const NUMBERS = 'NUMBERED_DECIMAL_ALPHA_ROMAN'
 /** What a file holds. */
-export interface Sheaf { parts: Part[]; lists: Map<string, List>; header: Part[] | null; footer: Part[] | null }
+export interface Sheaf { parts: Part[]; lists: Map<string, List>; pictures?: Map<string, Uint8Array>; header: Part[] | null; footer: Part[] | null }
 export interface Written { body: Prose; lists: Map<string, List>; header: Prose | null; footer: Prose | null }
 type ParagraphPart = Extract<Part, { kind: 'paragraph' }>
 type ParagraphBlock = Extract<Block, { kind: 'paragraph' }>
@@ -58,7 +58,7 @@ export function readMarkdown(text: string, idOf: (n: number) => string): Sheaf {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
   const parts: Part[] = []
   const lists = new Map<string, List>()
-  let list: { id: string; ordered: boolean } | null = null
+  let list: { id: string; preset: string } | null = null
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
     const heading = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line)
@@ -69,8 +69,10 @@ export function readMarkdown(text: string, idOf: (n: number) => string): Sheaf {
     }
     if (item && !heading) {
       const ordered = item[2] !== undefined
-      if (!list || (item[1] === '' && list.ordered !== ordered)) lists.set((list = { id: idOf(lists.size), ordered }).id, { ordered, preset: ordered ? NUMBERS : BULLETS })
-      parts.push({ kind: 'paragraph', runs: inline(item[3]!), paragraph: { style: NORMAL.style, bullet: { list: list.id, level: Math.min(8, Math.floor(item[1]!.replaceAll('\t', '    ').length / 2)) } } })
+      const box = ordered ? null : /^\[[ xX]\]\s+/.exec(item[3]!)
+      const preset = ordered ? NUMBERS : box ? 'BULLET_CHECKBOX' : BULLETS
+      if (!list || (item[1] === '' && list.preset !== preset)) lists.set((list = { id: idOf(lists.size), preset }).id, { ordered, preset })
+      parts.push({ kind: 'paragraph', runs: inline(item[3]!.slice(box?.[0].length ?? 0)), paragraph: { style: NORMAL.style, bullet: { list: list.id, level: Math.min(8, Math.floor(item[1]!.replaceAll('\t', '    ').length / 2)) } } })
       continue
     }
     list = null
@@ -92,7 +94,7 @@ export function readMarkdown(text: string, idOf: (n: number) => string): Sheaf {
 
 // ── What goes out ────────────────────────────────────────────────────────────────────────
 
-const lineOf = (block: ParagraphBlock) => block.runs.map(run => run.text).join('').replace(/\n$/, '')
+const lineOf = (block: ParagraphBlock) => block.runs.map(run => (run.text === OBJECT ? '' : run.text)).join('').replace(/\n$/, '')
 /** The number of each entry of a numbered list, and the sign of the others. */
 function marks(lists: Map<string, List>): (block: ParagraphBlock) => string | null {
   const counts = new Map<string, number[]>()
@@ -120,7 +122,7 @@ export function markdownOf({ body, lists }: Written): string {
   const mark = marks(lists)
   const safe = (text: string) => text.replace(/[\\`*_[\]#|~<>]/g, '\\$&').replaceAll('\u000C', '')
   const words = (block: ParagraphBlock) => block.runs.map(run => {
-    const text = run.text.replace(/\n$/, '')
+    const text = run.text === OBJECT ? '' : run.text.replace(/\n$/, '')
     if (text.trim() === '') return text.replaceAll('\u000C', '')
     const style = lookIn(run.look)
     const [, before, inner, after] = /^(\s*)(.*?)(\s*)$/s.exec(safe(text))!
@@ -143,13 +145,38 @@ export function markdownOf({ body, lists }: Written): string {
   })
   return `${blocks.map(({ text, listed }, i) => (i === 0 ? text : `${listed && blocks[i - 1]!.listed ? '\n' : '\n\n'}${text}`)).join('')}\n`
 }
+/** One page after the other, in one letter of the PDF itself: enough to see which text a document had. */
+export function pdfOf(written: Written, title: string): Uint8Array {
+  const letters = (text: string) => [...text].map(sign => (sign.charCodeAt(0) < 256 && sign.length === 1 ? sign : '?')).join('').replace(/[\\()]/g, '\\$&')
+  const lines = plainOf(written).split('\r\n').flatMap(line => line.match(/.{1,90}/gu) ?? [''])
+  const pages = Array.from({ length: Math.max(1, Math.ceil(lines.length / 50)) }, (_, n) => lines.slice(n * 50, n * 50 + 50))
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${pages.map((_, n) => `${5 + 2 * n} 0 R`).join(' ')}] /Count ${pages.length} >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    `<< /Title (${letters(title)}) /Producer (made-up Google Docs) >>`,
+    ...pages.flatMap((page, n) => {
+      const text = `BT /F1 11 Tf 14 TL 72 770 Td ${page.map(line => `(${letters(line)}) Tj T*`).join(' ')} ET`
+      return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${6 + 2 * n} 0 R >>`, `<< /Length ${text.length} >>\nstream\n${text}\nendstream`]
+    }),
+  ]
+  let file = '%PDF-1.4\n'
+  const places = objects.map((object, n) => {
+    const at = file.length
+    file += `${n + 1} 0 obj\n${object}\nendobj\n`
+    return at
+  })
+  const table = file.length
+  file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${places.map(at => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 4 0 R >>\nstartxref\n${table}\n%%EOF\n`
+  return Buffer.from(file, 'latin1')
+}
 const escaped = (text: string) => text.replace(/[&<>"]/g, sign => `&#${sign.charCodeAt(0)};`)
 export function htmlOf({ body, lists }: Written, title: string): string {
   const mark = marks(lists)
   const words = (block: ParagraphBlock) => block.runs.map(run => {
     const style = lookIn(run.look)
     const css = [style.bold && 'font-weight:700', style.italic && 'font-style:italic', (style.underline || style.strikethrough) && `text-decoration:${style.strikethrough ? 'line-through' : 'underline'}`].filter(Boolean).join(';')
-    const span = `<span${css ? ` style="${css}"` : ''}>${escaped(run.text.replace(/\n$/, '')).replaceAll('\u000B', '<br>').replaceAll('\u000C', '<hr style="page-break-before:always;display:none;">')}</span>`
+    const span = `<span${css ? ` style="${css}"` : ''}>${escaped(run.text === OBJECT ? '' : run.text.replace(/\n$/, '')).replaceAll('\u000B', '<br>').replaceAll('\u000C', '<hr style="page-break-before:always;display:none;">')}</span>`
     return style.link?.url ? `<a href="${escaped(style.link.url)}">${span}</a>` : span
   }).join('')
   const every = (blocks: readonly Block[]): string => blocks.map((block, i) => {
@@ -195,7 +222,7 @@ export function wordOf({ body, lists, header, footer }: Written): Uint8Array {
       const style = lookIn(run.look)
       const font = style.weightedFontFamily?.fontFamily
       const how = `${font ? `<w:rFonts w:ascii="${escaped(font)}" w:hAnsi="${escaped(font)}"/>` : ''}${style.bold ? '<w:b/>' : ''}${style.italic ? '<w:i/>' : ''}${style.strikethrough ? '<w:strike/>' : ''}${style.link ? '<w:color w:val="1155CC"/>' : ''}${style.fontSize?.magnitude ? `<w:sz w:val="${Math.round(style.fontSize.magnitude * 2)}"/>` : ''}${style.underline ? '<w:u w:val="single"/>' : ''}`
-      const inner = run.text.replace(/\n$/, '').split(/([\t\u000B\u000C])/).map(piece => (piece === '\t' ? '<w:tab/>' : piece === '\u000B' ? '<w:br/>' : piece === '\u000C' ? '<w:br w:type="page"/>' : piece && `<w:t xml:space="preserve">${escaped(piece)}</w:t>`)).join('')
+      const inner = (run.text === OBJECT ? '' : run.text.replace(/\n$/, '')).split(/([\t\u000B\u000C])/).map(piece => (piece === '\t' ? '<w:tab/>' : piece === '\u000B' ? '<w:br/>' : piece === '\u000C' ? '<w:br w:type="page"/>' : piece && `<w:t xml:space="preserve">${escaped(piece)}</w:t>`)).join('')
       if (!inner) return ''
       const made = `<w:r>${how && `<w:rPr>${how}</w:rPr>`}${inner}</w:r>`
       if (!style.link?.url) return made
@@ -277,6 +304,7 @@ export function readWord(bytes: Uint8Array, idOf: (n: number) => string): Sheaf 
   const called = new Map(tagsIn(down(file('word/styles.xml'), 'w:styles'), 'w:style').map(one => [one.attributes['w:styleId']!, down(one, 'w:name')?.attributes['w:val'] ?? '']))
   const lists = new Map<string, List>()
   const listOf = new Map<string, string>()
+  const pictures = new Map<string, Uint8Array>()
   const read = (from: Tag, links: Map<string, string>): Part[] => tagsIn(from).flatMap((tag): Part[] => {
     if (tag.name === 'w:tbl') return [{ kind: 'table', rows: tagsIn(tag, 'w:tr').map(row => tagsIn(row, 'w:tc').map(cell => read(cell, links))) }]
     if (tag.name === 'w:sdt') return read(down(tag, 'w:sdtContent') ?? tag, links)
@@ -295,6 +323,13 @@ export function readWord(bytes: Uint8Array, idOf: (n: number) => string): Sheaf 
       if (one.name === 'w:hyperlink') return runs(one, links.get(one.attributes['r:id'] ?? '') ?? null)
       if (one.name === 'w:ins' || one.name === 'w:smartTag' || one.name === 'w:sdt' || one.name === 'w:sdtContent') return runs(one, link)
       if (one.name !== 'w:r') return []
+      const picture = deep(one, 'a:blip')[0]?.attributes['r:embed']
+      const bytes = picture === undefined ? undefined : files[`word/${links.get(picture) ?? ''}`]
+      if (bytes) {
+        const id = idOf(1000 + pictures.size)
+        pictures.set(id, bytes)
+        return [[OBJECT, lookOf({ _image: id })]]
+      }
       const on = (what: string) => down(one, 'w:rPr', what) !== undefined && !['0', 'false', 'none'].includes(down(one, 'w:rPr', what)!.attributes['w:val'] ?? '')
       const text = tagsIn(one).map(part => (part.name === 'w:t' ? part.inside.join('') : part.name === 'w:tab' ? '\t' : part.name === 'w:br' ? (part.attributes['w:type'] === 'page' ? '\u000C' : '\u000B') : '')).join('')
       return text === '' ? [] : [[text, lookOf({ ...(link ? linked(link) : {}), bold: on('w:b'), italic: on('w:i'), strikethrough: on('w:strike'), ...(on('w:u') ? { underline: true } : {}) })]]
@@ -311,5 +346,5 @@ export function readWord(bytes: Uint8Array, idOf: (n: number) => string): Sheaf 
     const inner = target ? down(file(`word/${target}`), tag) : undefined
     return inner ? read(inner, relations(target!)) : null
   }
-  return { parts: read(body, links), lists, header: edge('header', 'w:hdr'), footer: edge('footer', 'w:ftr') }
+  return { parts: read(body, links), lists, pictures, header: edge('header', 'w:hdr'), footer: edge('footer', 'w:ftr') }
 }

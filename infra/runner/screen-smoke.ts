@@ -263,6 +263,8 @@ async function main(): Promise<number> {
         const sold = await eddie.run(terminal, `cat ${SOLD}`)
         check(sold === TEXT, `${program.name}: a person types into it and presses its button`, sold)
         await shoot(slug)
+        // The program that starts the screen waits for the window manager: without one Java leaves a grey strip where its title bar would be
+        if (program.name.startsWith('Java')) check(isGreen(await colourAt(eddie.frame!, 500, 592)), `${program.name}: its window is filled down to its edge`)
         if (program.name === 'GTK 3' && from) {
           const times: number[] = []
           let green = isGreen(await colourAt(eddie.frame!, 500, 480))
@@ -284,7 +286,7 @@ async function main(): Promise<number> {
           check(percentile(times, 95) < 250, `from a click to the changed picture, ${CLICKS} times: 95 of 100 under 250 ms`, JSON.stringify(measured.clickToPictureMs))
         }
         // Back to the text, with the mouse, for the copy
-        await eddie.click(720, program.name.startsWith('Java') ? 350 : 335)
+        await eddie.click(720, program.name.startsWith('Java') ? 325 : 335)
         await eddie.key('a', 'KeyA', 2)
         await eddie.key('c', 'KeyC', 2)
       } else {
@@ -292,9 +294,9 @@ async function main(): Promise<number> {
         await eddie.key('ArrowUp', 'ArrowUp')
         await eddie.key('c', 'KeyC', 2)
       }
-      await sleep(300)
-      const copied = await eddie.call<string | null>('screen:copy')
-      check(copied?.trim() === TEXT, `${program.name}: what is marked in it is copied out`, JSON.stringify(copied))
+      let copied: string | null = null
+      await waitFor('the copy', async () => (copied = await eddie.call<string | null>('screen:copy'))?.trim() === TEXT, 5_000, 200).catch(() => undefined)
+      check((copied as string | null)?.trim() === TEXT, `${program.name}: what is marked in it is copied out`, JSON.stringify(copied))
       if (!program.till) await shoot(slug)
       await eddie.run(terminal, `pkill -f '${program.till ? SOLD : 'soffice'}' ; sleep 0.3`)
       await waitFor(`${program.name} to end`, () => eddie.state?.programs.length === 0, 10_000).catch(() => check(false, `${program.name} ends`))

@@ -8,21 +8,28 @@
  */
 import type { GitAccountCard, Message, MessageAuthor } from '@nexgile/core/types'
 import { getThreadCommandEnv } from '@nexgile/shared/agent'
-import { accountThereNote, personGitNote, type AccountAsk } from '@nexgile/shared/git/person-git'
+import { accountThereNote, personGitNote, type AccountAsk, type PersonGitSession } from '@nexgile/shared/git/person-git'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { SessionManager } from '../SessionManager'
+import { btwRootSessionId } from './btw'
 import type { ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
-import { turnPersonOf } from './turn-persons'
+import { gitPersonOf } from './turn-persons'
 
 /** Before the agent of a turn is made: the way to the Git servers for the person it works for. Never throws. */
 export async function beginTurnGit(this: SessionManager, managed: ManagedSession): Promise<void> {
   const host = this.personGitHost
   if (!host) return
-  managed.turnGit = await host.turnBegins({ id: managed.id, hasHooks: getThreadCommandEnv(managed.id) !== undefined, person: () => turnPersonOf(managed) })
+  managed.turnGit = await host.turnBegins({ id: managed.id, hasHooks: getThreadCommandEnv(managed.id) !== undefined, person: () => gitPersonOf(managed), place: () => placeOf(this, managed) })
   for (const at of managed.turnGit) if (at.as === 'person') settleCards.call(this, managed, card => card.server === at.host)
   // The agent's program keeps the environment it began with; the conversation goes on in a new one
   if (managed.agent && managed.agentGitEnv !== gitEnvOf.call(this, managed)) await this.disposeManagedAgentRuntime(managed, 'another way to the Git servers')
+}
+
+function placeOf(manager: SessionManager, managed: ManagedSession): ReturnType<PersonGitSession['place']> {
+  const id = btwRootSessionId(manager, managed)
+  const chat = manager.sessions.get(id)
+  return { folders: [managed.workingDirectory, ...(managed.additionalDirectories ?? [])].filter(folder => folder !== undefined), chat: { id, ...(chat?.name && !chat.hidden && { title: chat.name }) } }
 }
 
 const gitEnvOf = function (this: SessionManager, managed: ManagedSession): string {

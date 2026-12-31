@@ -31,7 +31,12 @@ export async function connectRepositories(request: APIRequestContext, org: Findi
   await order('token', { token, target: workspace })
   const client = platformClient(request)
   await client.call('git.connections.create', { params: { orgId: org.id }, body: { provider: 'bitbucket', baseUrl: `https://bitbucket.org/${workspace}`, label: workspace, token, expiresAt: null } }, { idempotencyKey: randomUUID() })
-  const { items } = await client.call('repositories.list', { params: { orgId: org.id }, query: { limit: 100 } })
+  const items: Array<{ id: string; fullName: string }> = []
+  for (let cursor: string | undefined, isFirst = true; isFirst || cursor; isFirst = false) {
+    const page = await client.call('repositories.list', { params: { orgId: org.id }, query: { limit: 100, ...(cursor && { cursor }) } })
+    items.push(...page.items)
+    cursor = page.nextCursor ?? undefined
+  }
   return { workspace, ids: names.map((name) => items.find(({ fullName }) => fullName === `${workspace}/${name}`)!.id) }
 }
 

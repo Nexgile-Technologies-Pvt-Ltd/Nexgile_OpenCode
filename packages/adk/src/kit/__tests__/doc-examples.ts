@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -328,6 +328,7 @@ def run(input):
 
 // @example written-files.ts template
 export const refundLetter = template('refund.docx', readFileSync(new URL('./templates/refund.docx', import.meta.url)))
+export const orderFeed = template('order.xml', '<Order id="{{id}}"><Total>{{total}}</Total></Order>')
 // @end
 
 // @example skill.ts skill
@@ -503,6 +504,9 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })
   // @end
   // @example workflow.ts StepBuilder.writeFile
+  w.writeFile('data', { name: 'Refund', value: { id: facts.output.invoiceId, amount: facts.output.amount }, shape: { id: 'text', amount: 'decimal' } })
+  // @end
+  // @example workflow.ts StepBuilder.writeFile
   w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })
   // @end
   // @example workflow.ts StepBuilder.writeFile
@@ -593,6 +597,18 @@ export const saysWhy = judge('says-why', {
   scale: { points: ['It says what is decided.', 'It names the reason.'] },
   of: ({ output }) => output.letter,
 })
+// @end
+
+// @example judges.ts judgeProgram
+const adds = judgeProgram('sums', {
+  language: 'javascript',
+  text: `export function judge(seen, { most }) {
+  const pieces = seen.output.lines.reduce((sum, line) => sum + line.pieces, 0)
+  return { mark: pieces <= most ? 'right' : 'wrong', reason: \`\${pieces} pieces\`, places: ['lines'] }
+}
+`,
+})
+export const notTooMany = judge('not-too-many', { code: { program: adds, values: { most: 100 } }, for: 'every_test' })
 // @end
 
 const helpdesk = agent('helpdesk', {

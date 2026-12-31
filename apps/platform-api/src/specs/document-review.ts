@@ -24,7 +24,7 @@ export async function noteReview(tx: OrgTx, events: SpecsEventContext, answer: {
       where m.org_id = a.org_id and m.chat_id = a.chat_id and m.role = 'person' and m.status = 'done' and (m.created_at, m.id) < (a.created_at, a.id)
       order by m.created_at desc, m.id desc limit 1
     ) q
-    where a.org_id = ${tx.orgId} and a.id = ${answer.messageId} and a.chat_id = ${answer.chatId} and a.status = 'done' and a.questions is null
+    where a.org_id = ${tx.orgId} and a.id = ${answer.messageId} and a.chat_id = ${answer.chatId} and a.status = 'done' and a.questions is null and a.taken is null
       and d.org_id = a.org_id and d.project_id = ${answer.projectId} and d.deleted_at is null and d.id::text = q.context ->> 'documentId'
       and exists (
         select 1 from spec_documents s

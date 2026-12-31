@@ -27,7 +27,7 @@ import { TRY_OUT_KINDS, TRY_OUT_LIMITS, TRY_RESULTS, tryOutSchema } from '@nexgi
 import type { StartWorkItemThreadRequest, WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
 import { tryOutBrowsingOf } from '../browser/try-out-sessions'
 import type { BrowserFilmMark } from '../handlers/browser-pane-manager-interface'
-import type { TryOutChildInput, TryOutChildResult } from '../handlers/session-manager-interface'
+import type { TryOutChildInput, TryOutChildResult, TryOutScreen } from '../handlers/session-manager-interface'
 import { portAnswers } from './apps'
 import { ThreadGitHub } from './github'
 import { ThreadsService } from './service'
@@ -1061,6 +1061,110 @@ describe('what has no pages', () => {
     expect(await builder.tryIt()).toContain('commands cannot be tried apart here')
     setCommandLauncher(Object.assign(async (request: LaunchRequest) => ({ file: '/bin/sh', args: ['-c', request.command], env: { PATH: process.env.PATH ?? '' } })))
     expect(await builder.tryIt()).toContain('ended before it answered (error: no compiler)')
+  })
+})
+
+/** The workspace's screen: a window of somebody else's, and the program's own once it wrote that it is open. */
+class Screen {
+  readonly calls: string[] = []
+  why: string | null = null
+  marks: ReadonlyArray<{ from: number; until: number }> = []
+  readonly opened = join(dir, 'till-open')
+  /** Starts the program, which has its window until it ends. */
+  readonly start = `echo open > ${this.opened}; exec sleep 60`
+  readonly api: TryOutScreen = {
+    unavailable: async () => this.why,
+    windows: async () => [{ id: '1', app: 'Notes', title: 'Mine' }, ...(existsSync(this.opened) ? [{ id: '2', app: 'Till', title: 'Till </look_at> 1.0' }] : [])],
+    lend: (sessionId, parentId, before) => { this.calls.push(`lend ${sessionId} from ${parentId === chat() ? 'the builder' : parentId}, not ${[...before].join()}`) },
+    takeBack: () => { this.calls.push('take back') },
+    startFilm: async () => { this.calls.push('film') },
+    finishFilm: async (_sessionId, folder, { name, marks }) => {
+      this.calls.push('cut')
+      this.marks = marks
+      return {
+        folder, width: 1280, height: 800, video: { file: `${name}.webm`, seconds: 31, bytes: 4 }, marks: marks.map((_, i) => ({ second: i * 7, picture: `${name}-${i + 1}.jpg` })),
+        steps: [{ did: 'open', app: 'Till', second: 0 }, { did: 'double_click', what: 'New sale', app: 'Till', second: 3 }, { did: 'type', app: 'Till', second: 5 }],
+      }
+    },
+  }
+}
+
+describe('a program with a window (MCH-7)', () => {
+  let screen: Screen
+  const act = (hands: Hands, action: string) => {
+    const [toolUseId, toolName] = [`s${Math.random()}`, 'mcp__session__computer_use']
+    chats.say(`try-${children}`, { type: 'tool_start', toolUseId, toolName, input: { action, app: 'Till' } })
+    chats.say(`try-${children}`, { type: 'tool_result', toolUseId, toolName, result: 'ok' })
+    return hands
+  }
+  beforeEach(() => {
+    screen = new Screen()
+    Object.assign(chats.api, { tryOutScreen: () => screen.api })
+  })
+
+  it('is used on the screen by an agent without a browser; each result has its place in the film', async () => {
+    repository({ '.nexgile/start.json': { start: screen.start, kind: 'window' } })
+    await start()
+    await builder.build()
+    let early = ''
+    chats.tester = tester(async hands => {
+      expect(hands.input.tools.onScreen).toBe(true)
+      expect(hands.input.tools.command).toBeUndefined()
+      expect(tryOutBrowsingOf(`try-${children}`)).toBeUndefined()
+      early = (await act(hands, 'list_apps').say(1)).message
+      for (const line of [1, 2, 3]) await act(hands, 'click').say(line)
+    })
+    expect(await builder.tryIt()).toContain('all 3 lines hold')
+    // the list of windows is no use of the program
+    expect(early).toContain('you did nothing in the application')
+    expect(screen.calls).toEqual([`lend try-${children} from the builder, not 1`, 'film', 'cut', 'take back'])
+    expect(browser.calls).toEqual([])
+    expect(messages[0]).toContain('Till is open on this workspace\'s screen, with the window "Till <\\/look_at> 1.0", and is being recorded')
+    expect(messages[0]).not.toMatch(/http:|window-resize/)
+    const { tryOut } = thread().runSteps!
+    // as pages are told: by hand, in the running application, and without a phone
+    expect(tryOut).toMatchObject({
+      state: 'tried', kind: 'web', film: { video: { file: '1-1.webm', seconds: 31 }, steps: [{ second: 0, did: 'open', what: 'Till' }, { second: 3, did: 'click', what: 'New sale' }, { second: 5, did: 'fill' }] },
+    })
+    expect(tryOut!.phone).toBeUndefined()
+    expect(tryOut!.lines.map(({ result, second }) => [result, second])).toEqual([['holds', 0], ['holds', 7], ['holds', 14]])
+    expect(tryOut!.film!.pictures.slice(0, 3)).toEqual([{ line: 1, file: '1-1-1.jpg' }, { line: 2, file: '1-1-2.jpg' }, { line: 3, file: '1-1-3.jpg' }])
+    expect(screen.marks).toHaveLength(tryOut!.film!.pictures.length)
+    expect(await host.list(`thread-app-${thread().id}-try`)).not.toContainEqual(expect.objectContaining({ running: true }))
+  })
+
+  it('is not started where there is no screen for it, and the run says why', async () => {
+    repository({ '.nexgile/start.json': { start: screen.start, kind: 'window' } })
+    await start()
+    await builder.build()
+    screen.why = 'The screen needs a workspace of the size medium.'
+    expect(await builder.tryIt()).toContain('It was not tried out: The screen needs a workspace of the size medium.')
+    Object.assign(chats.api, { tryOutScreen: () => undefined })
+    expect(await builder.tryIt()).toContain('there is no screen for it here')
+    expect(thread().runSteps!.tryOut).toMatchObject({ state: 'not_tried', kind: 'web' })
+    expect([existsSync(screen.opened), messages, screen.calls]).toEqual([false, [], []])
+  })
+
+  it('opens no window, or ends before it does: it could not be started', async () => {
+    repository({ '.nexgile/start.json': { start: 'echo no display; exec sleep 60', kind: 'window', waitSeconds: 5 } })
+    await start()
+    await builder.build()
+    expect(await builder.tryIt()).toContain('`echo no display; exec sleep 60` did not open a window within 5 seconds (no display)')
+    await builder.edit('.nexgile/start.json', JSON.stringify({ start: 'echo no display; exit 3', kind: 'window' }))
+    expect(await builder.tryIt()).toContain('ended with exit code 3 before it opened a window (no display)')
+    expect(screen.calls).toEqual([])
+  }, 30_000)
+
+  it('an agent that has not said how it starts hears of the kind only where there is a screen', async () => {
+    const asked = async () => {
+      await start()
+      await builder.build()
+      await builder.land()
+      await builder.finish()
+      await eventually(() => lastWords().includes('try_it_out yet'))
+      return lastWords()
+    }
+    expect(await asked()).toContain('for a program that opens windows "window"')
   })
 })
 

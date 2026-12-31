@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads an order of a few pages and writes a short list of work. A model of medium size is enough.

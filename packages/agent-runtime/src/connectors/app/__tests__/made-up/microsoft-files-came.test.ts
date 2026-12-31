@@ -214,3 +214,54 @@ describe('an entry of a list came', () => {
   })
   test('a list that is not there is said at once', () => says('list-item-came', { list: `${site}/Lists/Nothing` }, /Nothing|no list/))
 })
+
+describe('while one is read', () => {
+  /** Something happens right before the first question about one file or one entry. */
+  const before = (of: RegExp, what: () => Promise<unknown> | Response) => {
+    let isDone = false
+    w.onTheWay(async ([method, { pathname }], send) => {
+      if (isDone || method !== 'GET' || !of.test(pathname)) return send()
+      isDone = true
+      const said = await what()
+      return said instanceof Response ? said : send()
+    })
+  }
+  const kinds = [
+    ['file-came', () => ({ library: DOCUMENTS }), /\/items\/[^/]+$/, () => adams('Bill.pdf')],
+    ['list-item-came', () => ({ list: APPROVALS }), /\/items\/\d+$/, () => w.tell('list_item', { list: 'Approvals', fields: { Title: 'Bill' }, by: 'adam' })],
+  ] as Array<['file-came' | 'list-item-came', () => JsonObject, RegExp, () => Promise<any>]>
+  test.each(kinds)('%s: one that somebody changes just now waits, and comes once', async (start, chosen, of, make) => {
+    const one = await begun(start, chosen())
+    const { id } = await make()
+    await one.after(1)
+    before(of, () => (start === 'file-came' ? adams('Bill.pdf', 'Again') : w.tell('list_item', { list: 'Approvals', id: String(id), fields: { Title: 'Again' }, by: 'adam' })))
+    expect(await one.after(1)).toEqual([])
+    expect(await one.after(5)).toHaveLength(1)
+    expect(await one.after(5)).toEqual([])
+  })
+  test.each(kinds)('%s: one that is gone just now starts nothing', async (start, chosen, of, make) => {
+    const one = await begun(start, chosen())
+    await make()
+    await one.after(1)
+    before(of, () => Response.json({ error: { code: 'itemNotFound', message: 'The resource could not be found.' } }, { status: 404 }))
+    expect(await one.after(5)).toEqual([])
+  })
+  test('half an answer of Graph is no look: the next one begins where this one began', async () => {
+    const one = await begun('file-came', { library: DOCUMENTS })
+    await adams('Bill.pdf')
+    for (const change of [({ value: _, ...body }: any) => body, ({ '@odata.nextLink': _, '@odata.deltaLink': __, ...body }: any) => body]) {
+      w.onTheWay(async ([, { pathname }], send) => { const answer = await send(); return pathname.endsWith('/delta') ? Response.json(change(await answer.json())) : answer })
+      await expect(one.after(1)).rejects.toThrow(/bad_answer/)
+    }
+    w.onTheWay((_, send) => send())
+    expect(names(await one.after(3))).toEqual(['Bill.pdf'])
+  })
+})
+
+test('a folder with more than 20,000 files is too much for one look, and the whole library is not', async () => {
+  await w.tell('library', { in: 'Finance', holds: 20_001 })
+  await says('file-came', { library: DOCUMENTS, folder: 'Archive' }, /More than 20,000 files lie in this folder/)
+  const one = await begun('file-came', { library: DOCUMENTS })
+  await adams('Archive/New.pdf')
+  expect(names(await one.after(3))).toEqual(['New.pdf'])
+}, 60_000)

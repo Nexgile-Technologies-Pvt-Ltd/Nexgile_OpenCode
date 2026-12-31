@@ -18,7 +18,8 @@ import { type AreaOfMe, type ConsolePageProps, isHere } from '../../pages/index.
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { type Shown as Asked, useAnswer, useTexts } from '../../state/console.tsx'
 import type { Ready } from '../../systems/state.ts'
-import { kindName, type Listed, systemName } from '../kinds.ts'
+import { kindName } from '../kind-names.ts'
+import { type Listed, systemName } from '../kinds.ts'
 import { useWithChanges } from './ChangesStrip.tsx'
 
 interface OneConnectionProps extends Pick<ConsolePageProps, 'area' | 'me'> {

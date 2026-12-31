@@ -46,7 +46,7 @@ describe('the start', () => {
       ['sales', 'Sales', 'America/New_York', null],
     ])
     expect(t.lines.map((line) => line.event)).toContain('database_migrated')
-    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['telemetry', 'studio-trust', 'organization-rules', 'area-settings', 'recovery', 'releases', 'gateway', 'workers', 'door', 'engine', 'keys', 'inbox', 'stops', 'other_agents', 'connection_repairs', 'files', 'starts', 'budgets', 'usage', 'conversations', 'programs', 'alerts', 'run_questions', 'run_files', 'channels', 'record', 'tries', 'connection checks', 'studio', 'watch', 'quality', 'knowledge', 'search', 'memory-services', 'counting', 'memory', 'cleaning', 'sign-in', 'search_indexes'])
+    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['telemetry', 'studio-trust', 'organization-rules', 'area-settings', 'recovery', 'releases', 'gateway', 'workers', 'door', 'engine', 'keys', 'inbox', 'stops', 'other_agents', 'connection_repairs', 'files', 'starts', 'budgets', 'usage', 'reports', 'guard', 'conversations', 'programs', 'alerts', 'run_questions', 'run_files', 'page_reading', 'page_reading_tests', 'channels', 'record', 'tries', 'connection checks', 'connection proofs', 'studio', 'watch', 'quality', 'case-sets', 'knowledge', 'search', 'memory-services', 'memory-health', 'person-requests', 'counting', 'memory', 'cleaning', 'sign-in', 'search_indexes'])
     expect(t.lines.find((line) => line.event === 'listening')).toMatchObject({ level: 'info', areas: 2 })
     await program.stop()
   })
@@ -150,7 +150,8 @@ describe('the start', () => {
       await fill('more_people', 1)
       const program = await fresh.start()
       await program.stop()
-      expect(fresh.lines.filter((line) => line.event.startsWith('database_'))).toMatchObject([{ level: 'info', event: 'database_counted', tables: 1 }])
+      // with every part on, a line about the search by meaning stands there too
+      expect(fresh.lines.filter(({ event }) => event.startsWith('database_') && event !== 'database_search')).toMatchObject([{ level: 'info', event: 'database_counted', tables: 1 }])
     } finally {
       await fresh.drop()
     }

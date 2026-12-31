@@ -42,6 +42,10 @@ export interface TreeLook {
   number?: string
   /** What else is said of it, read out after its name. */
   words?: string
+  /** What a pointer that rests on the row is told, where that is not its name. */
+  tip?: string
+  /** Its page is not written yet (DGN-5): its name is quieter. */
+  isEmpty?: boolean
   /** After the name; its words are in `words` too. */
   mark?: ReactNode
 }
@@ -311,7 +315,7 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
       aria-expanded={row.hasChildren ? row.expanded : undefined}
       aria-current={isCurrent ? 'page' : isPlace ? 'location' : undefined}
       tabIndex={isTabStop ? 0 : -1}
-      title={title}
+      title={look.tip ?? title}
       className="group/row"
       style={{ '--level': row.indent ?? row.level - 1, ...(place ? { position: 'absolute', insetInline: 0, top: 0, transform: `translateY(${place.start}px)` } : {}) } as object}
       draggable={isMovable}
@@ -331,6 +335,7 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
       data-tree-row={row.key}
       data-kind={node.kind}
       data-on-the-way={node.onTheWay ? '' : undefined}
+      data-empty={look.isEmpty ? '' : undefined}
       data-drop={drop ?? undefined}
     >
       {row.hasChildren && (

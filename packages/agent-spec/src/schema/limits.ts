@@ -204,6 +204,8 @@ export const PACKAGE_LIMITS = {
   sources: 20,
   /** Rows of one decision table. */
   rows: 1_000,
+  /** Variants of one decision table, such as one for each country. */
+  variants: 200,
   /** Rows that one read may ask for. */
   readRows: 1_000,
   /** Files that one read may ask for. */
@@ -227,6 +229,9 @@ export const PACKAGE_LIMITS = {
   judgeExamples: 20,
   judgeWords: 100,
   judgePattern: 500,
+  /** A judge that is a program of the package: the values that can be set without changing it, and the seconds that it may have for one answer. Many answers wait for it one after the other. */
+  judgeValues: 20,
+  judgeSeconds: 60,
   /** Rules for texts in the head of a package: those of one list, its subjects, and the characters of a name, a word that is looked for and a pattern. */
   contentRules: 50,
   contentTopics: 20,
@@ -274,6 +279,13 @@ export const PACKAGE_LIMITS = {
   /** The characters of a message to an agent, and the files that come with it. */
   chatMessage: 100_000,
   chatFiles: 10,
+  /** What somebody without an account reads in the window: its name, the first words, the text about data, and questions to begin with. */
+  publicName: 60,
+  publicGreeting: 500,
+  publicData: 2_000,
+  publicSentence: 300,
+  publicQuestions: 4,
+  publicSign: 20,
   memoryKinds: 10,
   memoryKind: 200,
   /** Characters of the question that an agent is asked from time to time. It goes to the model each time, so it is short. */

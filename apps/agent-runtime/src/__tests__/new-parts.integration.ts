@@ -30,7 +30,7 @@ const installed: TestInstallation[] = []
 const COPY: ProgramOptions = { fetch: desk.fetch, parts: ({ areaSettingsPart }) => [areaSettingsPart] }
 /** The settings file names `files` alone, unless `more` says otherwise. */
 async function worldOf(more: string[] = [], features = 'files'): Promise<World> {
-  const t = await createInstallation((text) => desk.settings(text).replaceAll('features: [chat]', `features: [${features}]`).replace(/^( {4})timeZone: /m, `${more.map((line) => `$1${line}\n`).join('')}$1timeZone: `))
+  const t = await createInstallation((text) => desk.settings(text).replaceAll('features: [chat]', `features: [${features}]`).replace(/^( {4})timeZone: /m, `${more.map((line) => `$1${line}\n`).join('')}$1timeZone: `), undefined, { off: 'as-written' })
   for (const before of installed.splice(0)) await before.drop()
   installed.push(t)
   const program = await t.start({ fetch: desk.fetch })

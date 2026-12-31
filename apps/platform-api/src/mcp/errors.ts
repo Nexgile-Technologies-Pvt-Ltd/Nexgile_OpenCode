@@ -52,6 +52,7 @@ export const TOOL_ERROR_MESSAGES: Readonly<Record<SpecsMcpErrorCode, string>> = 
   source_refused: 'A source is not what it says: its words are not in the file.',
   set_in_tracker: 'The ticket of this work item sets this field. Change it there.',
   kept_by_label: 'The file is not available to the agent because of its label.',
+  conflict: 'This does not fit how things stand now: read them again.',
 }
 
 /** A tool error result. */
@@ -98,7 +99,16 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   // the organisation's own refusals (OPS-13 suspension, PLT-18 single sign-on)
   org_suspended: 'forbidden',
   sso_required: 'forbidden',
+  // CTL-4: from an address that the organisation did not list
+  address_refused: 'forbidden',
 }
+
+/** CTL-4: the call came from an address that the organisation `slug` did not list, which is the person's own to change, so an agent can only tell them. */
+export const addressRefusedWords = (slug: string, { address, ask }: { address: string | null; ask: string }): [SpecsMcpErrorCode, string, Record<string, unknown>] => [
+  'forbidden',
+  `${slug} can only be reached from its own network addresses, and this call came from ${address ?? 'an address that is not known'}. Tell the person you work for: they connect to the network of their organisation first.${ask ? ` Whom to ask: ${ask}` : ''}`,
+  { reason: 'address_refused', organisation: slug },
+]
 
 /**
  * Who may do what was refused, and what to do now (#1865). "You do not have permission" left an agent, and the person it works for, to

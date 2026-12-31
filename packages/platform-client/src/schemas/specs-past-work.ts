@@ -10,6 +10,7 @@
  * GET    /items            specs.pastWork.items    specs.document.read: the finished items with their sources, a page at a time
  * GET    /items/:itemId    specs.pastWork.item     specs.document.read: one item with all its sources
  * GET    /left-out         specs.pastWork.leftOut  specs.document.read: the work that is counted and not told
+ * GET    /years            specs.pastWork.years    specs.document.read: how many features each year brought, by the history of the code (PAS-3)
  * DELETE /                 specs.pastWork.delete   specs.document.edit (204)
  * POST   /corrections      specs.pastWork.correct  specs.workItem.write: another name, phase or feature, two items as one, one as two, not at all
  * POST   /take-over        specs.pastWork.takeOver specs.workItem.write: all that is not one yet becomes phases and work items with the state Done
@@ -53,6 +54,8 @@ export const PAST_WORK_LIMITS = {
   leftToBuild: 100,
   /** People that a page names who may take it over. */
   approvers: 5,
+  /** The newest years that the features are counted by: a commit can have any date. */
+  years: 60,
 } as const
 const L = PAST_WORK_LIMITS
 
@@ -158,6 +161,7 @@ export const PastWork = z.strictObject({
       truncated: z.boolean(),
     })
     .nullable(),
+  /** Before the first reading: those that it would read, each `waiting`. Without one there is nothing to start. */
   repositories: z.array(PastWorkRepository).max(L.repositories),
   /** Repositories of the project that this person may not open: nothing of them is counted here. */
   hiddenRepositories: Count,
@@ -286,6 +290,19 @@ export const CorrectPastWorkBody = z.discriminatedUnion('change', [
 export type CorrectPastWorkBody = z.infer<typeof CorrectPastWorkBody>
 export type PastWorkCorrection = CorrectPastWorkBody['change']
 
+// ---- the features by year (PAS-3) ----
+
+export const PastWorkYearsQuery = z.strictObject({
+  /** Whose years; UTC without it. */
+  tz: TimeZone.optional(),
+})
+export type PastWorkYearsQuery = z.input<typeof PastWorkYearsQuery>
+/** A feature belongs to the year of the first item that made it, and is counted once. A year that brought none is left out. */
+export const PastWorkYears = z.strictObject({
+  years: z.array(z.strictObject({ year: z.number().int().min(1).max(9_999), features: z.number().int().min(1) })).max(L.years),
+})
+export type PastWorkYears = z.infer<typeof PastWorkYears>
+
 // ---- taking over ----
 
 export const TakeOverPastWorkBody = z.strictObject({
@@ -345,6 +362,7 @@ export const SPECS_PAST_WORK_ROUTES = {
   'specs.pastWork.items': defineRoute({ id: 'specs.pastWork.items', method: 'GET', path: `${PAST}/items`, params: ProjectParams, query: ListPastWorkItemsQuery, response: PastWorkItems, ...session }),
   'specs.pastWork.item': defineRoute({ id: 'specs.pastWork.item', method: 'GET', path: `${PAST}/items/:itemId`, params: z.strictObject({ orgId: Id, projectId: Id, itemId: Id }), response: PastWorkItem, ...session }),
   'specs.pastWork.leftOut': defineRoute({ id: 'specs.pastWork.leftOut', method: 'GET', path: `${PAST}/left-out`, params: ProjectParams, query: ListPastWorkLeftOutQuery, response: PastWorkLeftOutPage, ...session }),
+  'specs.pastWork.years': defineRoute({ id: 'specs.pastWork.years', method: 'GET', path: `${PAST}/years`, params: ProjectParams, query: PastWorkYearsQuery, response: PastWorkYears, ...session }),
   'specs.pastWork.correct': defineRoute({ id: 'specs.pastWork.correct', method: 'POST', path: `${PAST}/corrections`, params: ProjectParams, body: CorrectPastWorkBody, response: PastWork, ...session }),
   'specs.pastWork.takeOver': defineRoute({ id: 'specs.pastWork.takeOver', method: 'POST', path: `${PAST}/take-over`, params: ProjectParams, body: TakeOverPastWorkBody, response: PastWorkTaken, ...session }),
   'specs.pastWork.takeBack': defineRoute({ id: 'specs.pastWork.takeBack', method: 'POST', path: `${PAST}/take-back`, params: ProjectParams, body: TakeBackPastWorkBody, response: PastWorkTaken, ...session }),

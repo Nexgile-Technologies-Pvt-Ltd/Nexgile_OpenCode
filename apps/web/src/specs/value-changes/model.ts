@@ -9,9 +9,9 @@
  */
 import type { TFunction } from 'i18next'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
-import type { ValueChange, ValueChangePlace, ValueChangeSummary } from '@nexgile/platform-client'
+import { VALUE_CHANGE_LIMITS, type ValueChange, type ValueChangePlace, type ValueChangeSummary } from '@nexgile/platform-client'
 import { formatDateTime, formatDay, formatNumber } from '../../format'
-import { drawingsPath, drawingPath, ownDocPath, projectSettingsPath, releasePath, specPartPath, specPath, suggestionHref, testCasePath, testDataSetPath, threadHref, workItemPath } from '../paths'
+import { drawingsPath, drawingPath, knowledgeFilePath, ownDocPath, projectSettingsPath, releasePath, specPartPath, specPath, suggestionHref, testCasePath, testDataSetPath, threadHref, workItemPath } from '../paths'
 
 /** Beside every page the address says which change is open, so that the list goes with the person from place to place. */
 export const VALUE_PARAM = 'value'
@@ -35,10 +35,13 @@ export function withValueChange(search: string, changeId: string | null, placeId
 }
 
 type Named = Pick<ValueChangeSummary, 'kind' | 'was' | 'now'>
+/** What a changed rule is about: it is gone, it says something else since it was decided, or it is new and others contradict it. */
+export const ruleIs = (c: Named): 'gone' | 'other' | 'new' | null => (c.kind !== 'rule' ? null : c.now === null ? 'gone' : c.now === c.was ? 'new' : 'other')
+const RULE_TITLES = { gone: 'specs.valueChange.title.rule', other: 'specs.valueChange.title.ruleOther', new: 'specs.valueChange.title.ruleNew' } as const
 export const titleOf = (c: Named, t: TFunction): string =>
-  c.kind === 'rule' ? t('specs.valueChange.title.rule') : t(c.kind === 'name' ? 'specs.valueChange.title.name' : 'specs.valueChange.title.value', { was: c.was, now: c.now })
+  c.kind === 'rule' ? t(RULE_TITLES[ruleIs(c)!]) : t(c.kind === 'name' ? 'specs.valueChange.title.name' : 'specs.valueChange.title.value', { was: c.was, now: c.now })
 const CHIP_KEYS = { value: 'specs.valueChange.chip.value', name: 'specs.valueChange.chip.name', rule: 'specs.valueChange.chip.rule' } as const
-export const chipOf = (c: Pick<ValueChangeSummary, 'kind'>, t: TFunction): string => t(CHIP_KEYS[c.kind])
+export const chipOf = (c: Named, t: TFunction): string => t(c.kind === 'rule' && c.now !== null ? 'specs.valueChange.chip.ruleOther' : CHIP_KEYS[c.kind])
 
 /** Who decided it, and when: the place in the meeting, the person, the day. */
 export function decidedWords(c: Pick<ValueChangeSummary, 'how' | 'meeting' | 'decidedBy' | 'decidedAt'>, t: TFunction): string {
@@ -54,19 +57,21 @@ export function decidedWords(c: Pick<ValueChangeSummary, 'how' | 'meeting' | 'de
   return t(c.how === 'typed' ? 'specs.valueChange.decided.typed' : c.how === 'flag' ? 'specs.valueChange.decided.flag' : 'specs.valueChange.decided.suggestion', values)
 }
 
-const isText = (p: Pick<ValueChangePlace, 'foundOn'>): boolean => p.foundOn !== 'code'
+const isText = (p: Pick<ValueChangePlace, 'foundOn'>): boolean => p.foundOn !== 'code' && p.foundOn !== 'file'
 export const textPlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter(isText)
-export const codePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => !isText(p) && p.means !== 'other')
+export const codePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => p.foundOn === 'code' && p.means !== 'other')
+/** The files of Knowledge that still say it: those that mean the same, or that nobody could judge. */
+export const filePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => p.foundOn === 'file' && (p.means === 'same' || p.means === 'unsure'))
 
 /** An agent still reads the sentences. */
 export const isAsking = (c: Pick<ValueChange, 'state' | 'meaning'>): boolean => c.state === 'open' && (c.meaning === 'waiting' || c.meaning === 'asked')
 export const isBusy = (c: Pick<ValueChange, 'state'>): boolean => c.state === 'changing' || c.state === 'going_back'
 /** Something waits for a person there, or is being written: the page has the tab and the chip. */
 export const isWaiting = (c: Pick<ValueChangeSummary, 'state' | 'counts'>): boolean => isBusy(c) || (c.state === 'open' && c.counts.open + c.counts.code > 0)
-/** For a day after everything was written it can still be taken back from the page, without a chip. */
-export const RECENT_MS = 24 * 3_600_000
+/** For some days after everything was written it can still be taken back from the page, without a chip, also while an agent still looks for more; later from the line of the project's history. */
+export const RECENT_MS = VALUE_CHANGE_LIMITS.days * 24 * 3_600_000
 export const isRecent = (c: Pick<ValueChangeSummary, 'state' | 'counts' | 'createdAt'>, now: number): boolean =>
-  (c.state === 'changed' || c.state === 'flagged') && c.counts.changed + c.counts.suggested + c.counts.flagged > 0 && now - Date.parse(c.createdAt) < RECENT_MS
+  (c.state === 'open' || c.state === 'changed' || c.state === 'flagged') && c.counts.changed + c.counts.suggested + c.counts.flagged > 0 && now - Date.parse(c.createdAt) < RECENT_MS
 /** Something is still coming, so it is read again. */
 export const isComing = (c: Pick<ValueChange, 'state' | 'meaning' | 'isWhole'>): boolean => isBusy(c) || isAsking(c) || (c.state === 'open' && !c.isWhole)
 
@@ -79,13 +84,17 @@ const SILENT_KEYS: Readonly<Record<string, string>> = {
 export function countWords(c: ValueChange, t: TFunction): string[] {
   const places = textPlaces(c)
   const n = (count: number) => ({ count, number: formatNumber(count) })
-  const out = [places.length === 0 ? t(c.kind === 'rule' ? 'specs.valueChange.count.noneRule' : 'specs.valueChange.count.none') : t(c.kind === 'rule' ? 'specs.valueChange.count.placesRule' : 'specs.valueChange.count.places', n(places.length))]
+  const isDecided = c.kind === 'rule' && c.now !== null
+  // written everywhere it should be: what it said stands there no longer, and each place says what became of it
+  if (c.state === 'changed' && places.length > 0) return [t(isDecided ? 'specs.valueChange.count.wereRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.wereRule' : 'specs.valueChange.count.were', n(places.length))]
+  const out = [places.length === 0 ? t(c.kind === 'rule' ? 'specs.valueChange.count.noneRule' : 'specs.valueChange.count.none') : t(isDecided ? 'specs.valueChange.count.placesRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.placesRule' : 'specs.valueChange.count.places', n(places.length))]
   if (places.length === 0) return out
   if (isAsking(c)) return [...out, t('specs.valueChange.count.asking')]
   const same = places.filter((p) => p.means === 'same').length
   const isJudged = same > 0 || places.some((p) => p.means === 'other')
   // nobody read them: "in none of them" would be an answer
-  if (isJudged) out.push(same === places.length && same > 1 ? t('specs.valueChange.count.allSame') : t('specs.valueChange.count.same', n(same)))
+  // of a rule that was decided only what contradicts it is a place
+  if (isJudged && !(isDecided && same === places.length)) out.push(same === places.length && same > 1 ? t('specs.valueChange.count.allSame') : t('specs.valueChange.count.same', n(same)))
   if (c.state === 'open' && places.some((p) => p.means === 'unsure' && p.state === 'open' && p.stays === null)) {
     // where nobody answered and a person has said it of some since, the reason is known by then
     out.push((c.meaning === 'silent' ? !isJudged : c.meaningError !== null) ? t(SILENT_KEYS[c.meaningError ?? ''] ?? 'specs.valueChange.silent.noAnswer') : t('specs.valueChange.count.unsure'))
@@ -196,7 +205,7 @@ export function wayWords(places: readonly ValueChangePlace[], ticked: ReadonlySe
   return words.length > 0 ? words.join(' ') : null
 }
 
-const STAYS_KEYS = { finished: 'specs.valueChange.stays.finished', approved: 'specs.valueChange.stays.approved', signed: 'specs.valueChange.stays.signed', released: 'specs.valueChange.stays.released' } as const
+const STAYS_KEYS = { finished: 'specs.valueChange.stays.finished', approved: 'specs.valueChange.stays.approved', signed: 'specs.valueChange.stays.signed', released: 'specs.valueChange.stays.released', file: 'specs.valueChange.stays.file' } as const
 const REASON_KEYS = {
   changed_meanwhile: 'specs.valueChange.reason.changedMeanwhile',
   gone: 'specs.valueChange.reason.gone',
@@ -221,8 +230,10 @@ export function stateOf(p: ValueChangePlace, t: TFunction, { isJudged = true }: 
   return null
 }
 
-/** What the program writes there, where that is not simply the new value: "9,999.99" for "4,999.99". */
-export const otherWriting = (p: Pick<ValueChangePlace, 'nowText' | 'isNear' | 'state'>): string | null => (p.isNear && p.nowText && p.state !== 'changed' ? p.nowText : null)
+/** What is written there, where that is not simply the new value: "9,999.99" for "4,999.99", and the new words of a sentence that tells an old rule. */
+export const otherWriting = (p: Pick<ValueChangePlace, 'nowText' | 'isNear' | 'state'>, kind: ValueChangeSummary['kind']): string | null => ((p.isNear || kind === 'rule') && p.nowText && p.state !== 'changed' ? p.nowText : null)
+/** Nothing of the sentence is left: it is taken out. */
+export const goesOut = (p: Pick<ValueChangePlace, 'nowText' | 'state'>): boolean => p.nowText === '' && p.state !== 'changed'
 
 /** The code by its files, each with the first line that has the old value. */
 export function codeFiles(places: readonly ValueChangePlace[]): ValueChangePlace[] {
@@ -268,6 +279,8 @@ export function placeHref(p: ValueChangePlace, changeId: string, at: ProjectAt):
       return id ? drawingPath(orgSlug, projectKey, id) : drawingsPath(orgSlug, projectKey)
     case 'code':
       return null
+    case 'file':
+      return id && knowledgeFilePath(orgSlug, projectKey, id, { passage: p.field })
   }
   const page = pageHref(p, at)
   if (!page) return null

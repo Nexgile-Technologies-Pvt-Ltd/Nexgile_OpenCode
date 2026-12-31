@@ -93,6 +93,13 @@ describe('where a step leads', () => {
     expect(en('specs.firstSteps.ask.design', { title: 'Saved "basket" & <more>' })).toBe('Draft the design of "Saved "basket" & <more>" from its requirements.')
   })
 
+  test('DPH-7: to the page of a feature, whose buttons make the design and the work items', () => {
+    const checkout = { slug: 'checkout', title: 'Checkout', isFeature: true as const }
+    expect(to('requirement', { requirement: { ...checkout, begins: 'requirements' } })).toEqual({ href: '/o/acme/specs/SHOP/features/checkout', ask: { key: 'specs.firstSteps.ask.requirement', title: 'Checkout' } })
+    expect(to('design', { design: checkout })).toMatchObject({ href: '/o/acme/specs/SHOP/features/checkout', controls: expect.arrayContaining(['[data-next-design]']) })
+    expect(to('work_items', { workItems: { ...checkout, hasTasks: false } })).toMatchObject({ href: '/o/acme/specs/SHOP/features/checkout', controls: expect.arrayContaining(['[data-next-work-items]']) })
+  })
+
   test('nowhere for somebody who may not connect code', () => {
     expect(to('code', {}, false)).toBeNull()
   })

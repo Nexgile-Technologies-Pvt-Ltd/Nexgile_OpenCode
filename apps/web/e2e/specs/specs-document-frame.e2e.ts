@@ -28,7 +28,7 @@ import { approvedNotice, chooseMode, inDocumentMenu, isInDocumentMenu, modesOffe
 import { controlsAbove, firstTextLine } from './support/measure.ts'
 import type { SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, editorContent, lockDocument, offlineCopySaved, seedDocument, untilStored } from './support/spec-editor.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -281,6 +281,8 @@ test.describe('the page of a document', () => {
     })
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, url(), ready(page))
+    // DPH-6 and MAP: how complete the page is, and the button of the connections
+    const most = (await isInDepth(team)) ? 17 : 15
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(page.locator('[data-frame-edge]')).toBeVisible()
@@ -288,7 +290,7 @@ test.describe('the page of a document', () => {
       const first = await firstTextLine(page, '[data-spec-page]')
       expect(first.top).toBeLessThan(160)
       const above = await controlsAbove(page, first.top)
-      expect(above.length, `${width} pixels: ${above.join(', ')}`).toBeLessThanOrEqual(15)
+      expect(above.length, `${width} pixels: ${above.join(', ')}`).toBeLessThanOrEqual(most)
       const [title, button] = [(await name(page).boundingBox())!, (await page.locator('[data-frame-edge] button').first().boundingBox())!]
       expect(Math.abs(title.y + title.height / 2 - (button.y + button.height / 2)), 'the first button stands on the line of the title').toBeLessThan(3)
       expect(button.x + button.width).toBeLessThanOrEqual(width)
@@ -317,12 +319,15 @@ test.describe('the page of a document', () => {
     })
     // `Requirements Document` under the name that the page writes, and texts that begin with the name itself
     const at = { requirements: url(), design: url('design'), feature: url().replace(/\/s\/.*$/, '/features/saved-baskets') }
+    // EAS-1: a feature begins with its text then, and its facts stand beside it
+    const under = { requirements: 'Looks after this: you', design: 'Looks after this: you', feature: (await isInDepth(team)) ? null : 'You look after it' }
     for (const [document, address] of Object.entries(at)) {
       for (const isAgain of [false, true]) {
         const which = `${document}, ${isAgain ? 'opened again' : 'opened'}`
         if (isAgain) await reloadShown(page, team, ready(page))
         else await openShown(page, team, address, ready(page))
-        await expect(page.locator('[data-under-title]')).toContainText(document === 'feature' ? 'You look after it' : 'Looks after this: you')
+        const facts = under[document as keyof typeof at]
+        if (facts !== null) await expect(page.locator('[data-under-title]')).toContainText(facts)
         const seen = await opening()
         expect(seen.tops, `${which}: where its first line stood`).toHaveLength(1)
         expect(seen.both, `${which}: pictures with the text and what stood for it`).toBe(0)
@@ -400,13 +405,14 @@ test.describe('the page of a document', () => {
     }
     await round('F6', ['tab agent', 'row of the tree', 'text', 'tab agent'])
     await round('Shift+F6', ['text', 'row of the tree', 'tab agent'])
-    // The tabs as tabs: the arrows choose
+    // The tabs as tabs: the arrows choose. With `specs.full_depth` the first one says how complete the page is (DPH-6)
+    const first = (await isInDepth(team)) ? ['tab depth'] : []
     await round('ArrowRight', ['tab comments'])
     await expect(drawer(page)).toHaveCount(0)
-    await round('ArrowRight', ['tab connections', 'tab history', 'tab agent'])
+    await round('ArrowRight', ['tab connections', 'tab history', ...first, 'tab agent'])
     await expect(drawer(page)).toBeVisible()
     await round('End', ['tab history'])
-    await round('Home', ['tab agent'])
+    await round('Home', [first[0] ?? 'tab agent'])
     await round('ArrowLeft', ['tab history'])
     // Alt+J opens the agent with the focus in it, and gives both back
     await round('Alt+j', ['agent'])
@@ -428,9 +434,14 @@ test.describe('the page of a document', () => {
     await page.locator('[data-frame-open="history"]').press('Enter')
     await expect.poll(() => focused(page)).toBe('tab history')
     await round('Escape', ['open history'])
+    // With the agent the side menu folded, and unfolds after it: the page is as narrow as a phone's then, and has another button for the panel
     await round('Alt+j', ['agent'])
     await round('Escape', ['open history'])
     await expect(panel(page)).toBeHidden()
+    // With room again the panel stands there, and the button is gone
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await expect(panel(page)).toBeVisible()
+    await expect.poll(() => focused(page)).toBe('tab history')
   })
 
   test('without room the parts fold by themselves and open over the text; on a phone as pages of their own', async ({ page, browser, specsTeam }) => {
@@ -617,25 +628,27 @@ test.describe('the page of a document', () => {
     await expect(editorContent(page).getByText(criterion(17, 3))).toBeInViewport()
   })
 
-  test('the search stands over the tree, its keys open it, and a result leads to its place in the text', async ({ page, browser, specsTeam }) => {
+  test('the search stands over the tree or in the header of the window, its keys lead there, and a result leads to its place in the text', async ({ page, browser, specsTeam }) => {
     test.setTimeout(180_000)
     const { team, url } = await shop(await specsTeam(browser, TEAM), requirements(20))
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, url(), ready(page))
     await expect(editorContent(page)).toContainText(criterion(20, 4))
     const box = page.locator('[data-search-input]')
-    const option = page.locator('[data-search-option="document"]').first()
+    // EAS-5: with `specs.full_depth` it stands in the header, whatever becomes of the tree
+    const isInHeader = await isInDepth(team)
+    const option = page.locator(`[data-search-option="${isInHeader ? 'requirements' : 'document'}"]`).first()
     const keys = async () => page.keyboard.press((await box.getAttribute('aria-keyshortcuts')) === 'Meta+Shift+F' ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF')
     await expect(box).toBeInViewport({ ratio: 1 })
     await page.locator('[data-frame-close-tree]').click()
-    await expect(box).toBeHidden()
+    await expect(box).toBeVisible({ visible: isInHeader })
     // What is typed is found a few seconds later
     await caretAtEndOf(page, criterion(18, 3))
     await page.keyboard.type(' after the lockout')
     const text = await documentText(page)
     await keys()
     await expect(box).toBeFocused()
-    await expect(tree(page)).toBeVisible()
+    await expect(tree(page)).toBeVisible({ visible: !isInHeader })
     expect(await documentText(page)).toBe(text)
     await expect(async () => {
       await box.fill('')
@@ -650,7 +663,9 @@ test.describe('the page of a document', () => {
     await option.click()
     await expect(page.locator('[data-search-block]').first()).toBeInViewport()
     await expect(editorContent(page).getByText(criterion(18, 1))).toBeInViewport()
-    await expect(tree(page)).toBeVisible()
+    await expect(tree(page)).toBeVisible({ visible: !isInHeader })
+    // on a phone the header has a button for the page of the search: `specs-search-everywhere.e2e.ts`
+    if (isInHeader) return
 
     // On a phone the tree with the search is a page of its own, and goes when a result is chosen
     await page.setViewportSize({ width: 390, height: 844 })

@@ -2,7 +2,7 @@
  * A person's message in a chat with the agent: what they wrote, the items, files and skill that went with it, and for one that
  * waits for the answer being written, or could not start, **Remove** (AGT-4.3, AGT-9).
  */
-import type { AgentChatMessage } from '@nexgile/platform-client'
+import type { AgentChatAnswers, AgentChatMessage } from '@nexgile/platform-client'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatBytes } from '../../../format'
@@ -10,13 +10,14 @@ import { SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { plainClick } from './answer-changes'
+import { SentAnswers } from './AnswerWords'
 import type { AskAgentViewProps } from './AskAgentPanel'
 import { waitingProblemKey } from './model'
 import { attachmentFileHref, messageRefHref, messageRefKind, messageRefLabels, referenceKindKey } from './references'
 import { skillTitles } from './skill-menu'
 import { shortText } from '../../../short-text'
 
-type PersonMessageProps = Pick<AskAgentViewProps, 'state' | 'place' | 'locale' | 'orgId' | 'onFollow' | 'onRemoveQueued'>
+type PersonMessageProps = Pick<AskAgentViewProps, 'state' | 'place' | 'locale' | 'orgId' | 'onFollow' | 'onRemoveQueued' | 'withText' | 'pointHref'>
 
 /** AGT-4.3: a sent question's chips: each item opens in the app, each file in a new tab. */
 function SentChips({ message, props }: { message: AgentChatMessage; props: PersonMessageProps }) {
@@ -76,6 +77,12 @@ function oneLineOf(text: string): string {
 export const FOLDED_FROM = { chars: 500, lines: 8 }
 export const isLongMessage = (text: string): boolean => text.length > FOLDED_FROM.chars || text.split('\n').length > FOLDED_FROM.lines
 
+/** DPH-8: what the person said to the lists of what was taken: how many lines the criteria are for. */
+function takenSent(messages: readonly AgentChatMessage[], { messageId, taken }: AgentChatAnswers, t: ReturnType<typeof useTranslation>['t']): string {
+  const lines = (messages.find((m) => m.id === messageId)?.taken ?? []).reduce((n, list) => n + list.lines.length, 0)
+  return t('specs.taken.sent.write', { count: Math.max(0, lines - taken!.struck.length) + taken!.added.length })
+}
+
 /** What was asked; of a long one the beginning, with the way to all of it. */
 function SentText({ text }: { text: string }) {
   const { t } = useTranslation()
@@ -100,6 +107,8 @@ export function PersonMessage({ message, props }: { message: AgentChatMessage; p
   const { t } = useTranslation()
   // GRN-2: answers to a card show above, in the card; here only what was sent
   const answers = message.answers
+  // DPH-8: what was sent for the lists of a picture or of notes says how much of them is written
+  const ofTaken = answers ? props.state.messages.some((m) => m.id === answers.messageId && m.taken) : false
   // AGT-9: a message that waits for the answer (greyed), one that could not start, and a steer the answer read
   const waiting = message.status === 'queued'
   const notAsked = waitingProblemKey(message)
@@ -126,10 +135,14 @@ export function PersonMessage({ message, props }: { message: AgentChatMessage; p
       )}
       {!answers ? (
         <SentText text={message.text} />
+      ) : props.withText && (answers.changed || !ofTaken) ? (
+        <SentAnswers message={message} messages={props.state.messages} pointHref={props.pointHref} />
       ) : (
         <p className="whitespace-pre-wrap break-words text-label-sm">
           {answers.skipped
-            ? t('specs.agent.chat.questions.sentSkip')
+            ? t(ofTaken ? 'specs.taken.sent.skip' : 'specs.agent.chat.questions.sentSkip')
+            : answers.taken
+              ? takenSent(props.state.messages, answers, t)
             : answers.answers.length > 0
               ? t('specs.agent.chat.questions.sentAnswers', { count: answers.answers.length })
               : t('specs.agent.chat.questions.sentNote')}

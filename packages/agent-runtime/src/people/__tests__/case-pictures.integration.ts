@@ -14,7 +14,7 @@ import { deletePersonalData, StoredRunRecord } from '../../record/index.ts'
 import { giveFilesToRun } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { pdfFile } from '../../testing/made-up-documents.ts'
-import { MOST_SIDE, takenOut } from '../case-pictures.ts'
+import { MOST_SIDE, takenOut } from '../../recognition/for-models.ts'
 import { type ShownToModels, StoredCaseFiles, StoredCasePictures } from '../index.ts'
 
 let t: TestStore

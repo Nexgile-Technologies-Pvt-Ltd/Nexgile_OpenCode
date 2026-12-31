@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import type { PrSummary } from '@nexgile/protocol/pr-watch'
+import type { PrDetails, PrSummary } from '@nexgile/protocol/pr-watch'
 import {
   autoFixApplies,
   autoFixMessage,
@@ -50,6 +50,29 @@ describe('createdPrUrl (post-tool hook after gh pr create)', () => {
     expect(createdPrUrl('gh pr view 12', 'https://github.com/acme/app/pull/12')).toBeNull()
     expect(createdPrUrl('gh pr create --web', 'Opening https://github.com/acme/app/compare/main...feat/x in your browser.')).toBeNull()
     expect(createdPrUrl('gh pr create --fill', 'pull request create failed: GraphQL: No commits between main and feat/x')).toBeNull()
+  })
+})
+
+describe('Fix CI (PRQ-8)', () => {
+  const failed = (url: string) => ({ checks: [{ name: 'unit', status: 'failure', url: `${url}/job` }, { name: 'lint', status: 'success' }] }) as unknown as PrDetails
+
+  it('names the GitHub CLI on GitHub, and the tool that reads the logs on the three other hosts', () => {
+    const own = summary({ checks: 'failure' })
+    const github = fixChecksMessage(own, failed(own.url))
+    expect(github).toStartWith(`Fix the failing CI checks on pull request #481 (${own.url}):\n- unit (${own.url}/job)\n`)
+    expect(github).toContain(`\`gh pr checks ${own.url}\``)
+    expect(github).not.toContain('failed_checks')
+    for (const [url, name] of [
+      ['https://gitlab.example.test/acme/app/-/merge_requests/481', 'merge request !481'],
+      ['https://dev.azure.com/acme/app/_git/app/pullrequest/481', 'pull request !481'],
+      ['https://bitbucket.org/acme/app/pull-requests/481', 'pull request #481'],
+    ] as const) {
+      const message = fixChecksMessage(summary({ url, checks: 'failure' }), failed(url))
+      expect(message).toStartWith(`Fix the failing CI checks on ${name} (${url}):\n- unit (${url}/job)\n`)
+      expect(message).toContain('the tool `failed_checks`')
+      expect(message).not.toContain('`gh')
+      expect(message).toEndWith("Don't push unless I ask.")
+    }
   })
 })
 

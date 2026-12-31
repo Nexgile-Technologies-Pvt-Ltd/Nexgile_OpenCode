@@ -25,9 +25,11 @@ export interface TreeQuestionsProps {
   isAsked: boolean
   onAnswer(answer: AnswerRecoveryTreeBody): Promise<void>
   onRead(): void
+  /** The tree was approved: the answers are in it, and an answer that is another one now belongs into the pages. */
+  isSettled?: boolean
 }
 
-export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead }: TreeQuestionsProps) {
+export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead, isSettled = false }: TreeQuestionsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [chosen, setChosen] = useState<string | null>(null)
@@ -43,6 +45,10 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead 
     if (before.current !== at && isFocusLost()) heading.current?.focus({ preventScroll: true })
     before.current = at
   }, [at])
+  // once the agent has changed the tree, its own words stand there: what it was about to do is not true any more
+  useEffect(() => {
+    if (isAsked) return () => setSaid('')
+  }, [isAsked])
   if (questions.length === 0) return null
   const next = () => setChosen(null)
   return (
@@ -52,6 +58,7 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead 
         {shown && questions.length > 1 && <p className="text-label-sm text-secondary">{t('specs.recovery.tree.question.at', { number: formatNumber(questions.indexOf(shown) + 1), count: questions.length })}</p>}
       </div>
       <p role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'}>{said}</p>
+      {isSettled && <p className="text-label-sm text-secondary" data-tree-questions-settled="">{t('specs.recovery.tree.question.settled')}</p>}
       {shown && (
         <Question
           key={shown.id}
@@ -134,10 +141,12 @@ function Question({ question: q, isAsked, onTake, onPass, onRead }: { question: 
         </legend>
         {q.options.map((o, i) => (
           <label key={i} className={`flex min-w-0 cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${pick === i ? 'border-accent bg-accent-tint/40' : 'border-border hover:bg-fill-hover'}`} data-tree-question-option={i}>
-            <span className="flex min-w-0 flex-wrap items-center gap-2">
-              <input type="radio" name={`${id}-answer`} value={i} checked={pick === i} onChange={() => setPick(i)} className="size-4 shrink-0 accent-[var(--color-accent)]" />
-              <span dir="auto" className="min-w-0 font-semibold wrap-anywhere">{o.label}</span>
-              {i === q.recommended && <span className="rounded-md bg-accent-tint px-1.5 py-0.5 text-caption font-medium text-accent" data-tree-question-recommended="">{t('specs.recovery.tree.question.recommended')}</span>}
+            <span className="flex min-w-0 items-start gap-2">
+              <input type="radio" name={`${id}-answer`} value={i} checked={pick === i} onChange={() => setPick(i)} className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]" />
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                <span dir="auto" className="min-w-0 font-semibold wrap-anywhere">{o.label}</span>
+                {i === q.recommended && <span className="rounded-md bg-accent-tint px-1.5 py-0.5 text-caption font-medium text-accent" data-tree-question-recommended="">{t('specs.recovery.tree.question.recommended')}</span>}
+              </span>
             </span>
             {(o.pro || o.con) && (
               <span className="grid min-w-0 gap-x-4 gap-y-1 ps-6 @md:grid-cols-2">

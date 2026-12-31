@@ -6,10 +6,10 @@ import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import {
-  endFor, factsOf, lacksLabels, listedModels, type LevelModel, type ModelChoice, type ModelFacts, type ModelOfList, modelsInOrder, pricesFor, profileOf, stateOfEnd, type StateOfEnd, testedAs,
+  endFor, factsOf, lacksLabels, listedModels, type LevelModel, type ModelChoice, type ModelFacts, type ModelOfList, modelsInOrder, type PriceSource, pricesFor, profileOf, stateOfEnd, type StateOfEnd, testedAs,
   type TestedAs, toolsIn,
 } from '@nexgile/agent-runtime/models'
-import { notAllowed } from '@nexgile/agent-runtime/organization-rules'
+import { type NotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, type ReleaseTests } from '@nexgile/agent-runtime/releases'
 import { type EndedTestsRow, getArea, listSettingProposals, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { type ModelInTests, type NumbersOfModel, rolesAtWork } from '@nexgile/agent-spec/test-report'
@@ -59,11 +59,17 @@ export interface ModelToChoose {
   /** What it costs in a role that says no price of its own. Null: nobody has said one, or it runs on this machine. */
   price: PriceNow | null
   listed: { input: string; output: string } | null
+  /** Who says what the list has, and when somebody read it. Null: the list that comes with the program. */
+  source: PriceSource | null
+  /** Its maker says that it is there for tries, and can go without a word. */
+  onlyTries: boolean
   /** What one picture costs at most in US dollars. Null: it makes none. */
   perPicture: string | null
   reads: number | null
   answers: number | null
   tools: Known | null
+  /** Its maker holds an answer to a JSON Schema. A test says whether an answer has fitted. */
+  shape: Known | null
   pictures: Known | null
   streams: Known | null
   /** The part of the world in which Amazon Bedrock may answer, such as `eu`. */
@@ -72,7 +78,7 @@ export interface ModelToChoose {
   usedIn: UsedIn[]
   /** Of a model that no role has now: where it worked before, and what its last role said of it that the area does not say itself, such as its price. */
   before: { roles: string[]; said: Json } | null
-  notAllowed: { labels: string[] } | null
+  notAllowed: NotAllowed | null
   /** The labels that the area asks of every model and that the connection does not have. */
   lacks: string[]
   /** What the area says of it. `change`: the number that a new change names. `isLocked`: only the settings file changes it. */
@@ -185,11 +191,13 @@ export async function catalogueOf(runtime: Base, area: string) {
       price: await priceIn(null, alone),
       perPicture: inRoles.find(({ one }) => one.pictures)?.one.pictures?.price ?? null,
       listed: ofList?.prices ? { input: ofList.prices.input, output: ofList.prices.output } : null,
+      source: ofList?.source ?? null, onlyTries: ofList?.onlyTries === true,
       reads: said('contextTokens'), answers: said('maxOutputTokens'),
       // what a test of this area has seen comes first: a list can be wrong about a deployment
-      tools: firstKnown(known.tool, own?.value.tools, ofList !== null),
-      pictures: sees !== undefined ? { yes: sees, from: 'settings' } : firstKnown(known.picture, undefined, ofList?.sees ?? false, ofList !== null),
-      streams: firstKnown(known.stream, own?.value.streams, ofList !== null),
+      tools: firstKnown(known.tool, own?.value.tools, ofList?.tools ?? null),
+      shape: firstKnown(known.shape, undefined, ofList?.shape ?? null),
+      pictures: sees !== undefined ? { yes: sees, from: 'settings' } : firstKnown(known.picture, undefined, ofList?.sees ?? null),
+      streams: firstKnown(known.stream, own?.value.streams, ofList ? true : null),
       profile: connection.kind === 'amazon-bedrock' ? profileOf(model) : null,
       ends: end && state && { ...end, state },
       usedIn: await Promise.all(used.map(async ({ role, as, one }) => ({ role, as, price: await priceIn(role, one) }))),
@@ -255,18 +263,19 @@ export function headlineOf(results: readonly ResultOfModel[]): Headline | null {
   return { tests: newest.reduce((sum, { numbers }) => sum + numbers.tests, 0), right: newest.reduce((sum, { numbers }) => sum + numbers.right, 0), packages: newest.length, isPart: whole.length === 0 }
 }
 
-type Lines = Record<'tool' | 'picture' | 'stream', boolean | undefined>
+type Lines = Record<'tool' | 'picture' | 'stream' | 'shape', boolean | undefined>
 /** What the newest test with an answer says, whatever values it had: another temperature does not teach a model to see. */
 function newestLines(states: readonly ModelTestState[]): Lines {
   const tests = states.flatMap(({ test }) => test ?? []).toSorted((a, b) => b.at.getTime() - a.at.getTime())
-  const line = (name: 'picture' | 'stream'): boolean | undefined => tests.map(({ lines }) => lines[name]?.state).find((state) => state === 'yes' || state === 'no')?.startsWith('yes')
-  return { tool: tests.map((test) => toolsIn(test)?.calls).find((calls) => calls !== undefined), picture: line('picture'), stream: line('stream') }
+  const line = (name: 'picture' | 'stream' | 'shape'): boolean | undefined => tests.map(({ lines }) => lines[name]?.state).find((state) => state === 'yes' || state === 'no')?.startsWith('yes')
+  return { tool: tests.map((test) => toolsIn(test)?.calls).find((calls) => calls !== undefined), picture: line('picture'), stream: line('stream'), shape: line('shape') }
 }
 
-function firstKnown(tested: boolean | undefined, own: boolean | undefined, listed: boolean, isListed = listed): Known | null {
+/** `listed` null: the list does not say it. */
+function firstKnown(tested: boolean | undefined, own: boolean | undefined, listed: boolean | null): Known | null {
   if (tested !== undefined) return { yes: tested, from: 'test' }
   if (own !== undefined) return { yes: own, from: 'settings' }
-  return isListed ? { yes: listed, from: 'list' } : null
+  return listed === null ? null : { yes: listed, from: 'list' }
 }
 
 /** The agents of the active releases with what their model has to have. A helper needs the labels of those that ask it too. */

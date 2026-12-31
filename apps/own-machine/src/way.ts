@@ -17,19 +17,6 @@ export interface Way {
   ca: readonly string[] | null
 }
 
-const PROXY_NAMES = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy']
-
-/**
- * The proxy of the environment for the way to `server`, or null. It is taken out of the environment at the same time: Bun would send requests to
- * Docker and to the runners of this machine there, too.
- */
-export function takeProxy(server: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const proxy = env.HTTPS_PROXY || env.https_proxy || env.ALL_PROXY || env.all_proxy || null
-  const isDirect = goesDirect(server, env.NO_PROXY || env.no_proxy || '')
-  for (const name of PROXY_NAMES) delete env[name]
-  return isDirect ? null : proxy
-}
-
 /** NO_PROXY as most programs read it: names with everything below them, `*`, and an address as it stands. */
 export function goesDirect(server: string, noProxy: string): boolean {
   const { hostname, port, protocol } = new URL(server)
@@ -52,6 +39,8 @@ export class Refused extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Which field was not right. */
+    readonly field: string | null = null,
   ) {
     super(message)
   }
@@ -89,13 +78,13 @@ async function answerOf<T extends z.ZodType>(way: Way, path: string, shape: T, i
   const error = (body as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null)?.error
   if (typeof error?.code === 'string' && typeof error.message === 'string') {
     const [first] = Array.isArray(error.details) ? (error.details as Array<{ path?: unknown; message?: unknown }>) : []
-    throw new Refused(res.status, error.code, typeof first?.message === 'string' ? `${error.message} (${String(first.path)} ${first.message})` : error.message)
+    throw new Refused(res.status, error.code, typeof first?.message === 'string' ? `${error.message} (${String(first.path)} ${first.message})` : error.message, typeof first?.path === 'string' ? first.path : null)
   }
   throw new NoWay(`Something else answered in the place of Nexgile at ${way.server} (${res.status}): a proxy, a sign-in page, or the address is another one.`)
 }
 
-export const pairWith = (way: Way, body: PairMachineBody): Promise<PairMachineResult> =>
-  answerOf(way, '/api/v1/machines/pair', Paired, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+export const pairWith = (way: Way, body: Omit<PairMachineBody, 'platform'>): Promise<PairMachineResult> =>
+  answerOf(way, '/api/v1/machines/pair', Paired, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, platform: way.server } satisfies PairMachineBody) })
 
 /** The newest version and its signature; null: this installation serves none. */
 export async function newestRelease(way: Way): Promise<z.infer<typeof Newest> | null> {
@@ -107,9 +96,9 @@ export async function newestRelease(way: Way): Promise<z.infer<typeof Newest> | 
   }
 }
 
-/** A file of a release, as it comes. */
-export async function fileOf(way: Way, name: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-  const res = await send(way, `/api/v1/machines/programs/${encodeURIComponent(name)}`, { signal }).catch((err: unknown) => {
+/** A file of a release, as it comes, without its first `from` bytes. */
+export async function fileOf(way: Way, name: string, from: number, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+  const res = await send(way, `/api/v1/machines/programs/${encodeURIComponent(name)}${from > 0 ? `?from=${from}` : ''}`, { signal }).catch((err: unknown) => {
     throw new NoWay(`The file ${name} could not be fetched (${err instanceof Error ? ((err as { code?: string }).code ?? err.name) : 'error'}).`)
   })
   if (!res.ok || !res.body) throw new NoWay(`The file ${name} could not be fetched (${res.status}).`)

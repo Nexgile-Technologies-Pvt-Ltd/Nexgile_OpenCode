@@ -71,7 +71,8 @@ export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas
       return problems.length > 0 ? { ok: false, problems } : reading
     },
     write: (value) => value as unknown as JsonObject,
-    isNoSecret: (path) => path.length === 1 && path[0] === 'key',
+    // the fields of a tool can be called "key" or "token". What stands in them is looked at when the setting is read
+    isNoSecret: (path) => path[0] === 'join' || (path.length === 1 && path[0] === 'key'),
     async look(id, value, key) {
       const rule = above(key!)
       if (rule !== null) return [{ path: [], message: rule }]

@@ -3,6 +3,7 @@
  * account there with the same address: what somebody may read there is asked with the names that they have here.
  */
 import { selfSignedClient } from '../../../../../infra/dev/certificates.ts'
+import type { Arrives } from '../../../../../infra/dev/webhooks.ts'
 import { type FakeDocuments, startFakeDocuments } from '../../../../../infra/dev/fake-documents.ts'
 import { DocumentSystems, type SystemConnection } from '../../connectors/document-systems/index.ts'
 import { createSealer } from '../../content-checks/seal.ts'
@@ -10,7 +11,8 @@ import { AREA, type BasesWorld, basesWorld, KEYS, OLGA, PEOPLE, RULES } from '..
 import type { Asker } from '../../knowledge-bases/index.ts'
 import type { SearchedBase } from '../../knowledge-bases/searching.ts'
 import { readerOf } from '../../knowledge-bases/rights.ts'
-import { FreshRights, FreshSearch, KnowledgeSources, SourceKeeper, type SourceKeeperParts, SourceRights, type SourceView } from '../index.ts'
+import { listSources, newsIsDue } from '../../store/index.ts'
+import { FreshRights, FreshSearch, KnowledgeSources, NoticeDoor, SourceKeeper, type SourceKeeperParts, SourceRights, type SourceView } from '../index.ts'
 
 export { ADA, AREA, BRITTA, DAY, EDDIE, NILS, OLGA, SVEN } from '../../knowledge-bases/__tests__/world.ts'
 export const BASE = 'help'
@@ -38,6 +40,8 @@ export interface ThereWorld extends BasesWorld {
   fresh: FreshRights
   sources: KnowledgeSources
   reads: SourceKeeper
+  /** Where the made-up systems bring their notices. `docs.graph.notices.post` and `docs.google.notices.post` are how they get there. */
+  door: NoticeDoor
   reader(more?: Partial<SourceKeeperParts>): SourceKeeper
   /** The people of the tests, as Microsoft knows them. */
   people: Record<'olga' | 'eddie' | 'sven' | 'ada' | 'britta' | 'nils', Person>
@@ -55,6 +59,8 @@ export interface ThereWorld extends BasesWorld {
   add(connection: string, names: readonly string[], more?: { rights?: 'there' | 'base'; repeats?: string | null; title?: string }): Promise<SourceView>
   /** Reads every source whose time has come, and the documents that they bring. */
   round(): Promise<void>
+  /** Rounds until nothing is due any more, with every notice that was sent in between. */
+  settle(): Promise<void>
   ask(who: Asker, question: string): Promise<SearchedBase>
   /** The titles of the documents that somebody finds with this, sorted. */
   finds(who: Asker, question: string): Promise<string[]>
@@ -65,7 +71,23 @@ export interface ThereWorld extends BasesWorld {
   source(id: string): Promise<SourceView>
 }
 
-export async function thereWorld(options: Parameters<typeof basesWorld>[0] = {}): Promise<ThereWorld> {
+/** What the program makes of a notice (`apps/agent-runtime/src/routes/notices.ts`), without a line in between. */
+export const arrivesAt = (door: NoticeDoor): Arrives => async ({ url, headers, body }) => {
+  const { origin, pathname, searchParams } = new URL(url)
+  if (origin !== RUNTIME) return null
+  const [asked, word] = [{ area: searchParams.get('area'), channel: searchParams.get('channel') }, searchParams.get('validationToken')]
+  if (pathname === '/api/v1/notices/sharepoint' && word !== null) {
+    const said = await door.answerTo(asked, word)
+    return said === null ? { status: 401, type: 'application/json', body: '' } : { status: 200, type: 'text/plain; charset=utf-8', body: said }
+  }
+  const result = pathname === '/api/v1/notices/sharepoint' ? await door.takeMicrosoft(asked, new TextEncoder().encode(body)) : pathname === '/api/v1/notices/drive' ? await door.takeGoogle(asked, (name) => headers[name] ?? null) : null
+  return result && { status: result === 'taken' ? 202 : result === 'not_proven' ? 401 : 400, type: '', body: '' }
+}
+/** Under which address the systems reach the program of the tests. */
+export const RUNTIME = 'https://runtime.example.com'
+
+/** `news`: the sources hear within minutes what is new (KNW-7). */
+export async function thereWorld({ news = false, ...options }: Parameters<typeof basesWorld>[0] & { news?: boolean } = {}): Promise<ThereWorld> {
   // the systems have the time of the tests, so a token ends there when an hour has passed here
   let now = Date.now
   const docs = await startFakeDocuments({ port: 0, now: () => now() })
@@ -90,16 +112,19 @@ export async function thereWorld(options: Parameters<typeof basesWorld>[0] = {})
   const reader = (more: Partial<SourceKeeperParts> = {}) =>
     new SourceKeeper({
       store: w.t.store, clock: w.clock, files: w.files, insideOf, signInOf, areas: () => [AREA], isStopped: async (area) => w.stopped.has(area), onChange: () => w.keeper.ring(), fetch, log,
-      documents: { systems, rights, sealer: createSealer(KEYS) }, ...more,
+      documents: { systems, rights, sealer: createSealer(KEYS), ...(news && { origin: RUNTIME }) }, ...more,
     })
   const reads = reader()
-  const sources = new KnowledgeSources({ store: w.t.store, clock: w.clock, insideOf, signInOf, documents: { systems, rights: fresh }, ring: () => {}, onChange: () => {} })
+  const door = new NoticeDoor({ store: w.t.store, clock: w.clock, isOn: (area) => area === AREA, ring: () => {}, log })
+  const posts = [docs.graph.notices.post, docs.google.notices.post]
+  for (const post of posts) post.arrives = arrivesAt(door)
+  const sources = new KnowledgeSources({ store: w.t.store, clock: w.clock, insideOf, signInOf, documents: { systems, rights: fresh, ...(news && { origin: RUNTIME }) }, ring: () => {}, onChange: () => {} })
   await w.bases.make(AREA, ADA_AS_MAKER, { id: BASE, ...RULES })
   docs.graph.app({ clientId: APP, certificate: CERTIFICATE, permissions: ['Sites.Selected', 'GroupMember.ReadBasic.All', 'User.ReadBasic.All'], sharePointPermissions: ['Sites.Selected'] })
   const people = Object.fromEntries(PEOPLE.map(({ id }) => [id, docs.graph.person(id, `${id}@acme.test`)])) as ThereWorld['people']
   const sites: string[] = []
   const world: ThereWorld = {
-    ...w, docs, connections, systems, rights, fresh, sources, reads, reader, people,
+    ...w, docs, connections, systems, rights, fresh, sources, reads, door, reader, people,
     site(path = '/sites/it', name = 'IT Service') {
       const site = docs.graph.site(path, name)
       site.grant(APP, 'fullcontrol')
@@ -143,6 +168,16 @@ export async function thereWorld(options: Parameters<typeof basesWorld>[0] = {})
       await reads.round(AREA, new AbortController().signal)
       await w.read()
     },
+    async settle() {
+      for (let times = 0; times < 20; times++) {
+        for (const post of posts) await post.settled()
+        await world.round()
+        const now = w.clock.now()
+        const isDue = await w.t.store.inArea(AREA, async (tx) => Object.values(await newsIsDue(tx, now)).includes(true) || (await listSources(tx, BASE)).some(({ nextAt }) => nextAt !== null && nextAt <= now))
+        if (!isDue) return
+      }
+      throw new Error('There is always something due.')
+    },
     ask: (who, question) => w.searching.search(AREA, who, BASE, { question, by: 'words' }),
     finds: async (who, question) => [...new Set((await world.ask(who, question)).parts.map(({ document }) => document.title))].toSorted(),
     async sees(who) {
@@ -167,7 +202,6 @@ export async function thereWorld(options: Parameters<typeof basesWorld>[0] = {})
     source: (id) => sources.get(AREA, OLGA, BASE, id),
     async drop() {
       await docs.server.stop()
-      for (const one of Object.values(docs.issues)) await (one as { stop?: () => Promise<void> }).stop?.()
       await w.drop()
     },
   }

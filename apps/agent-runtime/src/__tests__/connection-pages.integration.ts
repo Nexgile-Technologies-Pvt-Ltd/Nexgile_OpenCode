@@ -7,6 +7,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { listSecrets } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys, type FakeBusiness, type World } from '../../../../infra/dev/fake-business.ts'
 import type { PartsBase, Program } from '../program.ts'
+import type { Off } from './all-parts.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -26,8 +27,8 @@ let ada: TestCaller
 let max: TestCaller
 
 const PARTS = ({ areaSettingsPart, actions }: PartsBase) => [areaSettingsPart, actions]
-const start = (features: Parameters<typeof withFeatures> = ['connections', 'settings'], lines = '    connectionHosts: [127.0.0.1, localhost]\n') =>
-  t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => withFeatures(...features)(text).replace(/^( {2}finance:\n)/m, `$1${lines}`)))
+const start = (features: Parameters<typeof withFeatures> = ['connections', 'settings'], lines = '    connectionHosts: [127.0.0.1, localhost]\n', off: Off = []) =>
+  t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => withFeatures(...features)(text).replace(/^( {2}finance:\n)/m, `$1${lines}`), off))
 
 beforeAll(async () => {
   business = await startFakeBusiness({ port: 0, tlsPort: 0 })
@@ -270,7 +271,7 @@ describe('a new secret, and the one before that goes on for a while', () => {
   test('nobody but an administrator changes them, and not in an area without the part', async () => {
     const otto = await addPerson(program, 'Otto T.', { finance: ['operator', 'builder', 'auditor'] })
     for (const [method, path, body] of [['PUT', 'end', { endsAt: null }], ['DELETE', 'old', undefined]] as const) expect((await api(method, `/connections/two/secret/${path}`, body, otto)).status).toBe(403)
-    const without = await start(['settings'], '')
+    const without = await start(['settings'], '', ['connections'])
     expect((await api('PUT', '/connections/two/secret/end', { endsAt: null }, ada, without)).status).toBe(404)
     expect((await api('DELETE', '/connections/two/secret/old', undefined, ada, without)).status).toBe(404)
     await without.stop()
@@ -312,10 +313,10 @@ test('two administrators at the same moment: the second one hears that somebody 
 })
 
 test('in an area without the switches nothing of it is there', async () => {
-  const without = await start(['settings'], '')
+  const without = await start(['settings'], '', 'as-written')
   expect([(await api('GET', '/connection-forms', undefined, ada, without)).status, (await api('GET', '/connections/soap', undefined, ada, without)).status]).toEqual([404, 404])
   await without.stop()
-  const alone = await start(['connections'])
+  const alone = await start(['connections'], undefined, ['settings'])
   expect(await api('PUT', '/connections/own', { kind: 'http', settings: WAYS.soap!.settings(), secret: null, test: false, replaces: null, reason: 'x' }, ada, alone)).toMatchObject({ status: 409, error: { reason: 'only_in_file' } })
   await alone.stop()
 })

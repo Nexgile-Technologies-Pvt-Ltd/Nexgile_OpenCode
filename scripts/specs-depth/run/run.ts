@@ -157,7 +157,7 @@ async function onePart(r: Running, part: RunPart, first: string | undefined): Pr
 
   const spentBefore = money.spentUsd() - state.usd
   const w: World = {
-    api: r.api, orgId: run.org!.id, userId: r.userId, money, part: state, sleep: host.sleep, now: host.now, isInterrupted: host.isInterrupted,
+    api: r.api, orgId: run.org!.id, userId: r.userId, switches: run.switches, money, part: state, sleep: host.sleep, now: host.now, isInterrupted: host.isInterrupted,
     say: (line) => host.say(`  ${line}`),
     save() {
       state.usd = Math.max(0, money.spentUsd() - spentBefore)

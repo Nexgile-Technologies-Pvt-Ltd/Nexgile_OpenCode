@@ -8,7 +8,7 @@ Most of these need your own computer: its files, its apps, its browser or its sc
 
 | In the desktop app | In Cloud |
 |---|---|
-| Sending a session from the desktop app to a cloud workspace, or back | Not available yet. Copy what you need into a chat in the workspace. |
+| Sending a session from the desktop app to a cloud workspace, or back | Once it is turned on for your organisation, **Go on in the cloud** in the menu of a chat of the desktop app sends it, with its branch and its open changes ([Workspaces](./cloud-workspaces.md#sending-a-chat-from-the-desktop-app)). **Go on on my computer** in the menu of a cloud chat brings it to the desktop app, and back into the chat that it came from. |
 | Updating the app, choosing an update channel or an older version, and release notes | Cloud is updated for you: there is nothing to install. |
 | The app's menus, windows, zoom, developer tools and its badge in the dock or taskbar | Your browser's own tabs, menus and zoom do this. The app's keyboard shortcuts work in the page. |
 | Keeping your computer awake, and running in the background | The work runs in the cloud, so it goes on when your computer sleeps or the tab is closed ([Workspaces](./cloud-workspaces.md)). |

@@ -4,6 +4,7 @@ import type { DayOfCases, Finding } from '@nexgile/agent-spec/improve'
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_FINDING_LIMITS as L, STUDIO_OPEN_FINDINGS, STUDIO_SEVERITIES, type StudioFindingEvent, type StudioFindingQuery, type StudioFindingState, type StudioAgentFinding } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { runsStudio } from '../access/store.ts'
 
 /** What is encrypted, each with its own word, so that one cannot take the place of another. */
 export const NAME_LABEL = 'studio-finding'
@@ -40,6 +41,9 @@ export interface FindingRow extends FindingPlace, Omit<Finding, 'group' | 'name'
   cases: number
   runs: number
   needs: Uint8Array | null
+  givenTo: string | null
+  givenToName: string | null
+  until: string | null
   proposedAt: Date | null
   proposedTries: number
   version: number
@@ -59,13 +63,27 @@ export function titleIn(line: string | null): string | null {
   return typeof says?.title === 'string' && says.title.trim() !== '' ? says.title.trim().slice(0, 200) : null
 }
 
+/** Whoever looks after a finding `f` of the project `p`: the one to whom it was given, else whoever answers for the agent, else whoever made the project. */
+export const keeperOf = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`coalesce(f.given_to, (
+  select n.owner_id from studio_registry_notes n where n.org_id = f.org_id and n.project_id = coalesce(p.branch_of, p.id) and n.agent = f.agent), p.created_by)`
+/** Whether a finding `f` is for this person: they look after it, or nobody who is still there does and they look after Studio. */
+export const isFor = (tx: OrgTx, reader: string) => tx.fragment`(${keeperOf(tx)} = ${reader}::uuid
+  or (exists (select 1 from memberships me where me.org_id = ${tx.orgId} and me.user_id = ${reader}::uuid and ${runsStudio(tx, tx.fragment`me`)})
+    and not exists (select 1 from memberships k where k.org_id = ${tx.orgId} and k.user_id = ${keeperOf(tx)})))`
+/** The groups for which the newest change has a proposal to which nobody has said yes or no. */
+export const proposalWaits = (tx: OrgTx) => tx.fragment`
+  select one.project_id, one.runtime_id, one.area, one.group_id from (
+    select distinct on (w.project_id, o.runtime_id, w.area, w.group_id) w.project_id, o.runtime_id, w.area, w.group_id, o.state = 'done' and w.verdict in ('better', 'unknown') and d.decision is null as waits
+    from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id left join studio_improve_decisions d on d.org_id = w.org_id and d.improvement_id = w.id
+    where w.org_id = ${tx.orgId} order by w.project_id, o.runtime_id, w.area, w.group_id, w.id desc) one where one.waits`
+
 const columns = (tx: OrgTx) => tx.fragment`
   f.id, f.project_id as "projectId", p.title as "projectTitle", f.runtime_id as "runtimeId", r.name as "runtimeName", f.area, f.group_id as "groupId", f.agent, ${titleOfAgent(tx)} as "agentTitle", f.name_encrypted as name, f.kind, f.cause,
   f.severity, f.because, f.state, f.first_at as first, f.last_at as last, f.cases, f.worst, f.is_money as "isMoney", f.versions, f.examples, f.dismissed, f.repaired, f.needs_encrypted as needs,
-  f.proposed_at as "proposedAt", f.proposed_tries::int as "proposedTries", f.version, c.id as "changeId", c.state as "changeOrder", c.verdict, c.decision,
+  f.given_to as "givenTo", keeper.display_name as "givenToName", to_char(f.until, 'YYYY-MM-DD') as until, f.proposed_at as "proposedAt", f.proposed_tries::int as "proposedTries", f.version, c.id as "changeId", c.state as "changeOrder", c.verdict, c.decision,
   (select coalesce(sum(n.runs), 0)::int from studio_finding_runs n where n.org_id = f.org_id and n.project_id = f.project_id and n.runtime_id = f.runtime_id and n.area = f.area and n.agent = f.agent
     and n.day >= (f.first_at at time zone 'UTC')::date) as runs
-  from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id join studio_runtimes r on r.org_id = f.org_id and r.id = f.runtime_id
+  from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id join studio_runtimes r on r.org_id = f.org_id and r.id = f.runtime_id left join users keeper on keeper.id = f.given_to
   left join lateral (
     select w.id, o.state, w.verdict, d.decision from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id
       left join studio_improve_decisions d on d.org_id = w.org_id and d.improvement_id = w.id
@@ -110,13 +128,27 @@ export interface ListedFinding {
 const MOST_LISTED = 10_000
 const orAll = (values: readonly string[] | undefined, all: readonly string[]) => textArray([...(values ?? all)])
 
-/** Whatever its state is, the worst first, then the newest. */
-export function listFindings(tx: OrgTx, { projectId = null, runtimeId = null, agent = null, severity, kind, needs, q }: Partial<Omit<StudioFindingQuery, 'projectId' | 'runtimeId' | 'agent'>> & { projectId?: string | null; runtimeId?: string | null; agent?: string | null }): Promise<ListedFinding[]> {
+export interface FindingsAsked extends Omit<StudioFindingQuery, 'state' | 'after' | 'limit' | 'timeZone'> {
+  /** Who asks, and the day where they are. */
+  reader: string
+  today: string
+}
+/** Whatever its state is, the worst first, then the newest. What was found in a branch stands with its project too (BLD-8). */
+export function listFindings(tx: OrgTx, { severity, kind, needs, mine, proposal, late, q, reader, today, unitId, owner, ...of }: FindingsAsked): Promise<ListedFinding[]> {
+  const [projectId, runtimeId, agent] = [of.projectId ?? null, of.runtimeId ?? null, of.agent ?? null]
   return tx.named('studio.findings.list')<ListedFinding>`
+    with proposals as materialized (${proposalWaits(tx)})
     select f.id, f.state, case when ${q !== undefined && q !== ''} then f.name_encrypted end as name
     from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id and p.deleted_at is null
-    where f.org_id = ${tx.orgId} and f.joined_into is null and (${projectId}::uuid is null or f.project_id = ${projectId}::uuid) and (${runtimeId}::uuid is null or f.runtime_id = ${runtimeId}::uuid)
+    where f.org_id = ${tx.orgId} and f.joined_into is null and (${projectId}::uuid is null or f.project_id = ${projectId}::uuid or p.branch_of = ${projectId}::uuid) and (${runtimeId}::uuid is null or f.runtime_id = ${runtimeId}::uuid)
       and (${agent}::text is null or f.agent = ${agent}) and f.severity = any(${orAll(severity, STUDIO_SEVERITIES)}::text[]) and (${kind === undefined} or f.kind = any(${orAll(kind, [])}::text[])) and (${needs === undefined} or f.needs_encrypted is not null)
+      and (${unitId === undefined} or exists (
+        select 1 from studio_projects m join org_units u on u.org_id = m.org_id and u.id = m.unit_id where m.org_id = f.org_id and m.id = coalesce(p.branch_of, p.id) and ${unitId ?? null}::uuid = any(u.path)))
+      and (${owner === undefined} or ${owner ?? null}::text = coalesce((
+        select case when n.owner_id is not null then 'person:' || n.owner_id when n.owner_role is not null then 'role:' || n.owner_role end from studio_registry_notes n
+        where n.org_id = f.org_id and n.project_id = coalesce(p.branch_of, p.id) and n.agent = f.agent), 'nobody'))
+      and (${mine === undefined} or ${isFor(tx, reader)}) and (${late === undefined} or f.until < ${today}::date)
+      and (${proposal === undefined} or (f.project_id, f.runtime_id, f.area, f.group_id) in (select project_id, runtime_id, area, group_id from proposals))
     order by array_position(array['critical', 'high', 'medium', 'low'], f.severity), f.last_at desc, f.id limit ${MOST_LISTED}`
 }
 
@@ -170,6 +202,11 @@ export async function joinFindings(tx: OrgTx, into: string, ids: readonly string
   const those = textArray([...ids])
   await tx.named('studio.findings.join_events')`update studio_finding_events set finding_id = ${into} where org_id = ${tx.orgId} and finding_id::text = any(${those}::text[])`
   await tx.named('studio.findings.join_days')`delete from studio_finding_days where org_id = ${tx.orgId} and finding_id::text = any(${those}::text[])`
+  // whoever looks after one of them looks after all of it, if nobody has this one
+  await tx.named('studio.findings.join_given')`
+    update studio_findings f set given_to = g.given_to, until = g.until from (
+      select given_to, until from studio_findings where org_id = ${tx.orgId} and id::text = any(${those}::text[]) and given_to is not null order by last_at desc, id limit 1) g
+    where f.org_id = ${tx.orgId} and f.id = ${into} and f.given_to is null`
   // another finding can have its group now
   await tx.named('studio.findings.join')`update studio_findings set joined_into = ${into}, group_id = id where org_id = ${tx.orgId} and id::text = any(${those}::text[])`
 }
@@ -191,7 +228,7 @@ export async function putFinding(tx: OrgTx, { projectId, runtimeId, area, id, gr
       because = excluded.because, state = excluded.state, first_at = excluded.first_at, last_at = excluded.last_at, cases = excluded.cases, worst = excluded.worst, is_money = excluded.is_money, versions = excluded.versions,
       examples = excluded.examples, dismissed = excluded.dismissed, repaired = excluded.repaired, changed_at = excluded.changed_at,
       needs_encrypted = case when ${isBack} then null else studio_findings.needs_encrypted end, proposed_at = case when ${isBack} then null else studio_findings.proposed_at end,
-      proposed_tries = case when ${isBack} then 0 else studio_findings.proposed_tries end,
+      proposed_tries = case when ${isBack} then 0 else studio_findings.proposed_tries end, until = case when ${isBack} then null else studio_findings.until end,
       version = studio_findings.version + case when studio_findings.state <> excluded.state then 1 else 0 end`
   await tx.named('studio.findings.put_days')`
     insert into studio_finding_days (org_id, finding_id, project_id, day, cases)
@@ -235,9 +272,18 @@ export async function putProposed(tx: OrgTx, id: string, at: Date | null): Promi
     update studio_findings set proposed_at = ${at}, proposed_tries = proposed_tries + case when ${at}::timestamptz is null then 0 else 1 end where org_id = ${tx.orgId} and id = ${id}`
 }
 
+/** Who looks after it and by when. */
+export async function putGiven(tx: OrgTx, id: string, { to, until }: { to: string | null; until: string | null }, at: Date): Promise<void> {
+  await tx.named('studio.findings.put_given')`
+    update studio_findings set given_to = ${to}, until = ${until}::date, version = version + 1, changed_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
+}
+
 // ── the history ──────────────────────────────────────────────────────────────
 
-export type EventDetails = Partial<Pick<StudioFindingEvent, 'cases' | 'severity' | 'because' | 'back' | 'release' | 'state' | 'changeId' | 'version'>>
+export type EventDetails = Partial<Pick<StudioFindingEvent, 'cases' | 'severity' | 'because' | 'back' | 'release' | 'state' | 'changeId' | 'version' | 'until'>> & {
+  /** `given`: to nobody any more. Without it and without `to_user`, the one to whom it was given is gone. */
+  isNobody?: true
+}
 export interface EventRow {
   id: string
   at: Date
@@ -247,16 +293,19 @@ export interface EventRow {
   by: string | null
   byName: string | null
   tokenName: string | null
+  /** `given`: to whom. */
+  to: string | null
+  toName: string | null
 }
-export async function insertEvent(tx: OrgTx, { id, findingId, projectId, at, what, details, body, by, tokenId }: Pick<EventRow, 'id' | 'at' | 'what' | 'details' | 'body' | 'by'> & { findingId: string; projectId: string; tokenId: string | null }): Promise<void> {
+export async function insertEvent(tx: OrgTx, { id, findingId, projectId, at, what, details, body, by, to, tokenId }: Pick<EventRow, 'id' | 'at' | 'what' | 'details' | 'body' | 'by' | 'to'> & { findingId: string; projectId: string; tokenId: string | null }): Promise<void> {
   await tx.named('studio.findings.insert_event')`
-    insert into studio_finding_events (org_id, id, finding_id, project_id, at, what, details, body_encrypted, by_user, token_id)
-    values (${tx.orgId}, ${id}, ${findingId}, ${projectId}, ${at}, ${what}, ${JSON.stringify(details)}::text::jsonb, ${body}, ${by}, ${tokenId})`
+    insert into studio_finding_events (org_id, id, finding_id, project_id, at, what, details, body_encrypted, by_user, to_user, token_id)
+    values (${tx.orgId}, ${id}, ${findingId}, ${projectId}, ${at}, ${what}, ${JSON.stringify(details)}::text::jsonb, ${body}, ${by}, ${to}, ${tokenId})`
 }
 
 /** The newest first. */
 export function listEvents(tx: OrgTx, findingId: string): Promise<EventRow[]> {
   return tx.named('studio.findings.events')<EventRow>`
-    select e.id, e.at, e.what, e.details, e.body_encrypted as body, e.by_user as by, u.display_name as "byName", api_token_name(e.org_id, e.token_id) as "tokenName"
-    from studio_finding_events e left join users u on u.id = e.by_user where e.org_id = ${tx.orgId} and e.finding_id = ${findingId} order by e.at desc, e.id desc limit ${L.events}`
+    select e.id, e.at, e.what, e.details, e.body_encrypted as body, e.by_user as by, u.display_name as "byName", api_token_name(e.org_id, e.token_id) as "tokenName", e.to_user as "to", t.display_name as "toName"
+    from studio_finding_events e left join users u on u.id = e.by_user left join users t on t.id = e.to_user where e.org_id = ${tx.orgId} and e.finding_id = ${findingId} order by e.at desc, e.id desc limit ${L.events}`
 }

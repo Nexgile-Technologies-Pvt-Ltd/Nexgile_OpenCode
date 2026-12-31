@@ -85,7 +85,7 @@ export function madeUpWiki({ instructions, message }: WikiQuestion): string | nu
     const folder = files[0]?.slice(0, files[0].lastIndexOf('/')) ?? ''
     return JSON.stringify({ pages: folder === '' ? [] : [{ kind: 'area', title: headingOf(folder), about: `The files of ${folder}.`, files }] })
   }
-  if (instructions.startsWith('You check a text about code')) return JSON.stringify({ wrong: [] })
+  if (instructions.startsWith('You check a text about code')) return JSON.stringify({ statements: [...message.slice(message.lastIndexOf('\nStatements:')).matchAll(/^(\d+)\. /gm)].map(([, n]) => ({ n: Number(n), right: true })) })
   if (!instructions.startsWith('You write one page of the wiki')) return null
   const files = filesIn(message)
   const again = [...message.matchAll(/^- (?:"## ([^"\n]*)"|the text before the first heading)/gm)].map(([, heading]) => heading ?? '')
@@ -94,6 +94,11 @@ export function madeUpWiki({ instructions, message }: WikiQuestion): string | nu
     const fresh = [...message.matchAll(/New files came: ([^\n]*?)\. Where/g)].flatMap(([, names]) => names!.split(', ')).map(headingOf)
     const wanted = parts.filter((part) => again.includes(part.heading) || fresh.includes(part.heading))
     const lead = again.includes('') && files[0] ? [partOf(files[0]).split('\n')[0]!] : []
+    // a part with a heading that no file has is one of a person: it is offered what stands in the file whose lines changed beside it
+    for (const [, heading, path] of message.matchAll(/^- "## ([^"\n]*)"; changed or gone: ([^\n]+?):\d+/gm)) {
+      const file = files.find((one) => one.path === path)
+      if (file && !parts.some((part) => part.heading === heading)) wanted.push({ heading: heading!, text: partOf(file) })
+    }
     return [...lead, ...wanted.map((part) => `## ${part.heading}\n\n${part.text}`)].join('\n\n') || 'NOTHING'
   }
   const taken = new Set<string>()

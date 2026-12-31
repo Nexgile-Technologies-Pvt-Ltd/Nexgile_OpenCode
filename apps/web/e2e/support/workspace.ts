@@ -23,6 +23,7 @@
  */
 import type { Page } from '@playwright/test'
 import type { AiModelDetails, PlatformClient, Workspace } from '@nexgile/platform-client'
+import { setFlag } from './admin.ts'
 import { expect, type FakeGithubHelpers, type InstalledApp, type TestOrg } from './fixtures.ts'
 import { signedInRequestContext } from './people.ts'
 import { stack } from './stack.ts'
@@ -31,6 +32,12 @@ import type { ConsoleGuard } from './guards.ts'
 import { loadUntilShown } from './load.ts'
 import { runnerContainers } from './runners.ts'
 import { en } from './session-checks.ts'
+
+/**
+ * With `NEXGILE_E2E_THREADS_ON=own` the threads of every workspace that `createReadyWorkspace` makes work on machines of their own (MCH-2), so that
+ * the tests of threads can be run once more like that: whatever a thread does looks the same from its workspace.
+ */
+const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'own'
 
 /** The fake and scripted models accept any key; this one is not a secret. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -258,16 +265,32 @@ export async function createReadyWorkspace(
   page: Page,
   org: TestOrg,
   deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint; guard?: ConsoleGuard },
-  options: { name?: string; repository?: string; files?: Record<string, string>; others?: { repository: string; files: Record<string, string> }[]; resourceClass?: 'small' | 'medium' | 'large' } = {},
+  options: { name?: string; repository?: string; files?: Record<string, string>; others?: { repository: string; files: Record<string, string> }[]; resourceClass?: 'small' | 'medium' | 'large'; runsOn?: 'cloud' | 'own_machines' } = {},
 ): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
   const { repository = 'hello-world', others = [] } = options
+  if (THREADS_ON_OWN_MACHINES) await setFlag('cloud.thread_machines', '--enabled', 'true', '--allow-org', org.slug)
   const installed = await deps.fakeGithub.installApp(org, { repositories: [repository, ...others.map(o => o.repository)] })
   for (const [i, other] of others.entries()) await deps.fakeGithub.pushCommit(installed.repositories[i + 1]!.fullName, other.files, 'Files for this test')
   if (options.files) await deps.fakeGithub.pushCommit(installed.repositories[0]!.fullName, options.files, 'Files for this test')
+  const { workspace, route } = await createAndOpen(page, org, deps, {
+    name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id), ...(options.resourceClass ? { resourceClass: options.resourceClass } : {}), ...(options.runsOn ? { runsOn: options.runsOn } : {}),
+  })
+  if (THREADS_ON_OWN_MACHINES) {
+    await page.evaluate(async (projectSlug) => {
+      const api = (window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { updateProjectSettings(workspaceId: string, slug: string, patch: object): Promise<unknown> } } }).electronAPI
+      const [opened] = await api.getWorkspaces()
+      await api.threads.updateProjectSettings(opened!.id, projectSlug, { worksOn: { own: true } })
+    }, route.split('/').at(-1)!)
+  }
+  return { workspace, installed, route }
+}
+
+/** Creates a workspace from repositories that are connected already, waits until it runs, and opens the shared app on its project. */
+export async function createAndOpen(page: Page, org: TestOrg, deps: { model: ModelEndpoint; guard?: ConsoleGuard }, body: { name: string; repositoryIds: string[]; resourceClass?: 'small' | 'medium' | 'large'; runsOn?: 'cloud' | 'own_machines' }): Promise<{ workspace: Workspace; route: string }> {
   const workspace = await asOwner(org, async (client) => {
     const created = (await client.call('workspaces.create', {
       params: { orgId: org.id },
-      body: { name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id), ...(options.resourceClass ? { resourceClass: options.resourceClass } : {}) },
+      body,
     })).workspace
     // A runner container starts behind RUN-09's egress gateway, whose Docker networks are made as the workspace
     // starts. A network added on this machine makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED),
@@ -282,7 +305,7 @@ export async function createReadyWorkspace(
   const opened = page.locator('[data-startup], [data-workspace-app]').filter({ visible: true }).first()
   await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/w/${workspace.id}`), opened, { guard: deps.guard, timeout: 60_000 })
   const route = await trustAndOpen(page, deps.model, { guard: deps.guard })
-  return { workspace, installed, route }
+  return { workspace, route }
 }
 
 /**

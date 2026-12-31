@@ -42,6 +42,7 @@ import { queueDesignUpdates } from './feature-designs/finish.ts'
 import { suggestFinishedRequirements } from './finished-requirements.ts'
 import { finishRuleChanges, reopenRuleChanges } from './feature-rules.ts'
 import { IS_ITS_RETIREMENT } from './retirement/store.ts'
+import { ofToday } from './past-work/today.ts'
 
 export const FEATURE_UPDATE_JOB = 'specs.feature_update'
 export const FEATURE_FINISH_SUBSCRIBER = 'features.finish'
@@ -133,7 +134,7 @@ export async function noteSpecProgress(tx: OrgTx, specId: string, by: string | n
     from specs where org_id = ${tx.orgId} and id = ${specId} for update`
   if (!spec || spec.deletedAt) return { kind: 'unchanged' }
   const [items] = await tx.named('specs.features.finish_items')<{ statuses: FinishItemStatus[] }>`
-    select coalesce(array_agg(distinct status), '{}') as statuses from work_items where org_id = ${tx.orgId} and spec_id = ${spec.id}`
+    select coalesce(array_agg(distinct status), '{}') as statuses from work_items where org_id = ${tx.orgId} and spec_id = ${spec.id} and ${ofToday(tx, 'work_items')}`
   const finished = specFinished(spec.workflow, (items?.statuses ?? []).map((status) => ({ status })))
   if (finished === (spec.finishedAt !== null)) return { kind: 'unchanged' }
   if (!finished) {

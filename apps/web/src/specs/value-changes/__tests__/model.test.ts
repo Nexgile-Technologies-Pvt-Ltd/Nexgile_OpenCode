@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import type { ValueChangePlace } from '@nexgile/platform-client'
 import { i18n } from '../../__tests__/fixtures'
 import {
-  AFTER_CHARS, BEFORE_CHARS, canFlag, canTick, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, inOrder, isAsking, isComing, isRecent, isWaiting, otherIds, otherWriting, placeHref, placeName, RECENT_MS, sentenceParts,
-  stateOf, ticksAfter, titleOf, valueChangeOf, valuePlaceOf, wayWords, withValueChange,
+  AFTER_CHARS, BEFORE_CHARS, canFlag, canTick, chipOf, codeFiles, codePlaces, countWords, decidedWords, filePlaces, firstTicks, flagIds, goesOut, inOrder, isAsking, isComing, isRecent, isWaiting, otherIds, otherWriting, placeHref, placeName, RECENT_MS, ruleIs, sentenceParts,
+  stateOf, textPlaces, ticksAfter, titleOf, valueChangeOf, valuePlaceOf, wayWords, withValueChange,
 } from '../model'
 import { AT, change, CHANGE_ID, ID, place } from './cases'
 
@@ -32,6 +32,13 @@ describe('the words above the list', () => {
     // a name is written as it is
     expect(titleOf(change([], { kind: 'name', was: '<b>&', now: '{{was}}' }), t)).toBe('<b>& is now called {{was}}')
   })
+  test('a rule that is gone, one that says something else, and something new each have their own', () => {
+    const [gone, other, fresh] = [null, 'At once.', 'Each night.'].map((now) => change([], { kind: 'rule', was: 'Each night.', now }))
+    expect([gone!, other!, fresh!].map(ruleIs)).toEqual(['gone', 'other', 'new'])
+    expect([gone!, other!, fresh!].map((c) => titleOf(c, t))).toEqual(['A rule was taken back', 'A rule says something else now', 'Something was decided'])
+    expect([gone!, other!, fresh!].map((c) => chipOf(c, t))).toEqual(['a rule is gone', 'a rule changed', 'a rule changed'])
+    expect([ruleIs(change([])), chipOf(change([]), t), chipOf(change([], { kind: 'name' }), t)]).toEqual([null, 'a value changed', 'a name changed'])
+  })
   test('who decided it, by the ways it can be decided', () => {
     const meeting = { fileId: ID(3), name: 'Weekly', day: '2026-12-10', second: 841 }
     expect(decidedWords(change([], { how: 'meeting', meeting }), t)).toMatch(/^Decided in the meeting of .*10.*, at 14:01\.$/)
@@ -48,6 +55,10 @@ describe('the words above the list', () => {
     const [same, other, unsure] = [place(), place({ means: 'other' }), place({ means: 'unsure' })]
     expect(countWords(change([]), t)).toEqual(['The old value stands nowhere else.'])
     expect(countWords(change([], { kind: 'rule' }), t)).toEqual(['No other place says the same.'])
+    // once they were changed it stands there no longer
+    expect(countWords(change([same, same, other], { state: 'changed' }), t)).toEqual(['The old value stood in 3 other places.'])
+    expect(countWords(change([same], { state: 'changed', kind: 'rule', now: null }), t)).toEqual(['1 other place talked about it.'])
+    expect(countWords(change([same, same], { state: 'changed', kind: 'rule' }), t)).toEqual(['2 other places still said something else.'])
     expect(countWords(change([same, same, other]), t)).toEqual(['The old value stands in 3 other places.', 'In 2 it means the same.'])
     expect(countWords(change([same, same]), t)).toEqual(['The old value stands in 2 other places.', 'It means the same in all of them.'])
     expect(countWords(change([same]), t)).toEqual(['The old value stands in 1 other place.', 'In 1 it means the same.'])
@@ -59,6 +70,12 @@ describe('the words above the list', () => {
     expect(countWords(change([same, unsure], { meaning: 'silent', meaningError: 'agent_not_ready' }), t).at(-1)).toBe('Look at the ones that are not ticked.')
     expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'cost_limit' }), t).at(-1)).toStartWith('The spending limit')
     expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'no_verdict' }), t).at(-1)).toStartWith('The agent gave no answer')
+    // of a rule that says something else, only what contradicts it is a place
+    const rule = { kind: 'rule', was: 'Each night.', now: 'At once.' } as const
+    expect(countWords(change([same], rule), t)).toEqual(['1 other place still says something else.'])
+    expect(countWords(change([same, same], rule), t)).toEqual(['2 other places still say something else.'])
+    expect(countWords(change([same, other], rule), t)).toEqual(['2 other places still say something else.', 'In 1 it means the same.'])
+    expect(countWords(change([], rule), t)).toEqual(['No other place says the same.'])
     // a place in the code is no place of a page
     expect(countWords(change([same, place({ foundOn: 'code' })]), t)[0]).toBe('The old value stands in 1 other place.')
   })
@@ -69,7 +86,7 @@ describe('the words above the list', () => {
 
 describe('when the page says something', () => {
   const day = Date.parse(AT)
-  test('while something waits or is written, and for a day after it', () => {
+  test('while something waits or is written, and for a week after it', () => {
     expect(isWaiting(change([place()]))).toBe(true)
     expect(isWaiting(change([place({ means: 'other' })]))).toBe(false)
     expect(isWaiting(change([], { state: 'changing' }))).toBe(true)
@@ -77,9 +94,12 @@ describe('when the page says something', () => {
     expect([isWaiting(change([place({ stays: 'approved' })])), isWaiting(change([place({ foundOn: 'code' })])), isWaiting(change([place({ stays: 'signed' })]))]).toEqual([true, true, false])
     expect(isWaiting(change([], { state: 'over' }))).toBe(false)
     const done = change([place({ state: 'changed' })], { state: 'changed' })
-    expect([isRecent(done, day + 1), isRecent(done, day + RECENT_MS)]).toEqual([true, false])
+    expect([isRecent(done, day + 1), isRecent(done, day + 25 * 3_600_000), isRecent(done, day + RECENT_MS)]).toEqual([true, true, false])
     expect(isRecent(change([], { state: 'back' }), day)).toBe(false)
     expect(isRecent(change([], { state: 'flagged' }), day)).toBe(false)
+    // pressed while an agent still reads: the page keeps the list, without a chip
+    const more = change([place({ state: 'changed' })], { meaning: 'asked' })
+    expect([more.state, isWaiting(more), isRecent(more, day + 1), isRecent(change([], { meaning: 'asked' }), day + 1)]).toEqual(['open', false, true, false])
   })
   test('it is read again while an agent reads, the code is looked through, or pages are written', () => {
     expect([isAsking(change([], { meaning: 'asked' })), isComing(change([], { isWhole: false })), isComing(change([], { state: 'going_back' })), isComing(change([]))]).toEqual([true, true, true, false])
@@ -118,7 +138,11 @@ describe('a place', () => {
     expect(sentenceParts(place({ sentence: 'abc', at: 1, written: '5' }))).toEqual({ before: '', written: 'abc', after: '' })
   })
   test('says what the program writes where that is not simply the new value', () => {
-    expect([otherWriting(place({ nowText: 'EUR 10.000' })), otherWriting(place({ nowText: '9,999.99', isNear: true })), otherWriting(place({ nowText: null, isNear: true })), otherWriting(place({ nowText: '9,999.99', isNear: true, state: 'changed' }))]).toEqual([null, '9,999.99', null, null])
+    const value = (over: Partial<ValueChangePlace>) => otherWriting(place(over), 'value')
+    expect([value({ nowText: 'EUR 10.000' }), value({ nowText: '9,999.99', isNear: true }), value({ nowText: null, isNear: true }), value({ nowText: '9,999.99', isNear: true, state: 'changed' })]).toEqual([null, '9,999.99', null, null])
+    // of a rule each sentence has new words of its own, or none
+    const rule = (over: Partial<ValueChangePlace>) => [otherWriting(place(over), 'rule'), goesOut(place(over))]
+    expect([rule({ nowText: 'At once.' }), rule({ nowText: '' }), rule({ nowText: null }), rule({ nowText: 'At once.', state: 'suggested' }), rule({ nowText: '', state: 'changed' })]).toEqual([['At once.', false], [null, true], [null, false], ['At once.', false], [null, false]])
   })
   test('says what became of it, or why it stays', () => {
     const says = (over: Partial<ValueChangePlace>) => stateOf(place(over), t)?.words
@@ -184,6 +208,17 @@ test('the code is counted by files, and only what means the same', () => {
   expect(codeFiles(codePlaces(c)).map((p) => `${p.path}:${p.line}`)).toEqual(['a.ts:3', 'b.ts:1'])
 })
 
+test('a file of Knowledge is told apart: nothing can be done with it, and what is another thing is not told', () => {
+  const file = (n: number, over: Partial<ValueChangePlace> = {}) => place({ foundOn: 'file', name: `file ${n}`, objectId: ID(n), field: `${n}`, stays: 'file', nowText: null, isWritable: false, way: null, documentId: null, page: null, ...over })
+  const c = change([place(), file(1), file(2, { means: 'unsure' }), file(3, { means: 'other' }), file(4, { means: 'waiting' })])
+  expect(filePlaces(c).map((p) => p.name)).toEqual(['file 1', 'file 2'])
+  expect(textPlaces(c)).toHaveLength(1)
+  expect(codePlaces(c)).toEqual([])
+  expect([canTick(c.places[1]!), canFlag(c.places[1]!)]).toEqual([false, false])
+  expect(firstTicks(c.places).size).toBe(1)
+  expect(flagIds(c.places, new Set(c.places.map((p) => p.id)))).toHaveLength(1)
+})
+
 describe('Look', () => {
   const href = (over: Partial<ValueChangePlace>) => placeHref(place({ id: ID(7), ...over }), CHANGE_ID, where)
   const list = `value=${CHANGE_ID}&at=${ID(7)}`
@@ -199,6 +234,7 @@ describe('Look', () => {
     expect(href({ foundOn: 'test', objectKey: 'TC-12' })).toBe('/o/acme-dev/specs/INV/tests/cases/12')
     expect(href({ foundOn: 'item', objectKey: 'INV-31' })).toContain('INV-31')
     expect(href({ foundOn: 'release', objectId: ID(8) })).toEndWith(`/releases/${ID(8)}`)
+    expect(href({ foundOn: 'file', objectId: ID(8), field: '12' })).toEndWith(`/${ID(8)}?passage=12`)
     expect([href({ foundOn: 'test', objectKey: null }), href({ foundOn: 'code' }), href({ page: null }), href({ documentId: null })]).toEqual([null, null, null, null])
   })
 })

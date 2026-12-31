@@ -2,6 +2,7 @@
  * Files that somebody hands in to begin a run with (FIL-1), those that a program of an agent writes (SBX-3), and those that the Runtime writes from data
  * (FIL-4). The bytes lie in the object store, encrypted, in the parts in which they came (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
  */
+import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import { all, one, pageSize, partOf, rowsOfEach, sqlOf, type AreaTx } from './internal.ts'
 import { runFamily } from './run-family.ts'
 
@@ -12,9 +13,10 @@ export type FileGiver = { kind: 'person' | 'api' | 'event' | 'connection' | 'age
 /**
  * `virus`: the program for viruses found one. `two_kinds`: it is one kind of file for one program, and another kind for the next one. `changed`: it is not the
  * file that its sender named with a digest. `not_looked_at`: nobody could look for viruses, and the area takes no file without. `not_taken`: that program refuses
- * it. `lost`: the object store does not have what arrived.
+ * it. `lost`: the object store does not have what arrived. `does_not_fit`: what a step or an agent wanted to write is not in the shape of the package. Of such a
+ * one, the bytes stay: people look at them (`Draft` of ../written-files), and nobody else gets them.
  */
-export type FileRefusal = 'virus' | 'two_kinds' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost'
+export type FileRefusal = 'virus' | 'two_kinds' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost' | 'does_not_fit'
 
 /** A file that somebody made up, for a try or a test: only what stands in it was said, and nobody made a PDF for it. `nothing`: nobody can read anything in it. */
 export type ToldFile = 'text' | 'nothing'
@@ -22,6 +24,13 @@ export type ToldFile = 'text' | 'nothing'
 export interface FilePart {
   name: string
   size: number
+}
+
+/** A file and the field of the input in which it stands, with what the field says of its pages that are pictures (BLD-4). */
+export interface FileOfField {
+  id: string
+  field: string
+  reading?: ReadingLevel | undefined
 }
 
 export interface FileRow {
@@ -50,6 +59,8 @@ export interface FileRow {
   caseId: string | null
   /** Of the input of its run, such as `invoice` or `papers.2`. */
   field: string | null
+  /** What the field or the knowledge base of the file says about it. Null: nothing, so the setting of the area counts. */
+  reading: ReadingLevel | null
   /** Of one that an agent made: the step, and the program (`code.asked`). */
   step: string | null
   requestKey: string | null
@@ -61,7 +72,7 @@ export interface FileRow {
   template: string | null
   /** Of a PDF: the file that it was made of. */
   madeFrom: string | null
-  /** How much is in one that the Runtime has written, by `pages`, `sheets`, `rows` and `slides`. Null: nobody has counted it. */
+  /** How much is in one that the Runtime has written, by `pages`, `sheets`, `rows` and `slides`, and what was taken out of a page of HTML: `script_out`. Null: nobody has counted it. */
   holds: FileCount[] | null
   /** Of a picture that a model has made: which one, and how large the picture is, in dots. */
   drawn: DrawnBy | null
@@ -74,8 +85,10 @@ export interface DrawnBy {
   height: number
 }
 
+/** What a page of HTML can lose before it is a file (`OutKind` of the package format). */
+export const OUT_OF_PAGE = ['script_out', 'frame_out', 'form_out', 'style_out', 'picture_out', 'address_out', 'link_out', 'other_out'] as const
 export interface FileCount {
-  what: 'pages' | 'sheets' | 'rows' | 'slides'
+  what: 'pages' | 'sheets' | 'rows' | 'slides' | (typeof OUT_OF_PAGE)[number]
   count: number
 }
 
@@ -99,7 +112,7 @@ const fromRow = ({ parts, holds, drawn, dataKey, keyId, givenAs, giver, ...row }
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
   id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, parts::text as parts, data_key as "dataKey", key_id as "keyId",
-  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn`
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
@@ -183,12 +196,26 @@ export async function endLook(tx: AreaTx, id: string, found: FileFound): Promise
   return row && fromRow(row)
 }
 
+/** Whichever of the two tables has the file: how much is read on its pages that are pictures. False: it does not say `was` any more, or it is gone. */
+export async function setFileReading(tx: AreaTx, { fileId, was, level }: { fileId: string; was: ReadingLevel | null; level: ReadingLevel }): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const of = await sql`update files set reading = ${level} where area_id = ${tx.area} and id = ${fileId} and state = 'ready' and base_id is null and reading is not distinct from ${was} and ${level} is distinct from ${was} returning id`
+  if (of.length > 0) return true
+  return (await sql`update question_files set reading = ${level} where area_id = ${tx.area} and id = ${fileId} and state <> 'gone' and reading is not distinct from ${was} and ${level} is distinct from ${was} returning id`).length > 0
+}
+/** What somebody has said for the file. Null: nobody has. Undefined: there is no such file. */
+export async function readingOfFile(tx: AreaTx, fileId: string): Promise<ReadingLevel | null | undefined> {
+  return one(await sqlOf(tx)<{ reading: ReadingLevel | null }>`
+    select reading from files where area_id = ${tx.area} and id = ${fileId} and state = 'ready' and base_id is null
+    union all select reading from question_files where area_id = ${tx.area} and id = ${fileId} and state <> 'gone'`)?.reading
+}
+
 /** From now on the files belong to this run and to its case. False: one of them is not there any more, or another run has begun with it. */
-export async function giveFilesToRun(tx: AreaTx, files: ReadonlyArray<{ id: string; field: string }>, { runId, caseId }: { runId: string; caseId: string }): Promise<boolean> {
+export async function giveFilesToRun(tx: AreaTx, files: readonly FileOfField[], { runId, caseId }: { runId: string; caseId: string }): Promise<boolean> {
   if (files.length === 0) return true
   const rows = await sqlOf(tx)`
-    update files f set run_id = ${runId}, case_id = ${caseId}, field = n.field, until = null
-    from jsonb_to_recordset(${JSON.stringify(files)}::text::jsonb) as n (id text, field text)
+    update files f set run_id = ${runId}, case_id = ${caseId}, field = n.field, reading = n.reading, until = null
+    from jsonb_to_recordset(${JSON.stringify(files)}::text::jsonb) as n (id text, field text, reading text)
     where f.area_id = ${tx.area} and f.id = n.id and f.state = 'ready' and f.run_id is null and f.base_id is null returning f.id`
   return rows.length === files.length
 }
@@ -213,13 +240,17 @@ export interface MadeFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' 
 
 /** Adds a file that an agent has made, whose bytes are there. It takes the place of the last one with this name in the same step. The same file again changes nothing. */
 export async function addMadeFile(tx: AreaTx, f: MadeFile): Promise<void> {
-  const sql = sqlOf(tx)
-  const rows = await sql`
-    insert into files (area_id, id, state, name, type, size, received, digest, has_password, parts, data_key, key_id, given_as, given_by, looked_by, looked_at, added_at, run_id, case_id, step, request_key)
-    values (${tx.area}, ${f.id}, 'ready', ${f.name}, ${f.type}, ${f.size}, ${f.size}, ${f.digest}, ${f.hasPassword}, ${JSON.stringify(f.parts.map(({ name, size }) => [name, size]))}::text::jsonb, ${f.dataKey.ciphertext}, ${f.dataKey.keyId},
+  if (await insertMade(tx, f)) await sqlOf(tx)`update files set newer = ${f.id} where area_id = ${tx.area} and run_id = ${f.runId} and step = ${f.step} and name = ${f.name} and id <> ${f.id} and newer is null`
+}
+
+/** False: it was there before. */
+async function insertMade(tx: AreaTx, f: MadeFile, why: FileRefusal | null = null): Promise<boolean> {
+  const rows = await sqlOf(tx)`
+    insert into files (area_id, id, state, why, name, type, size, received, digest, has_password, parts, data_key, key_id, given_as, given_by, looked_by, looked_at, added_at, run_id, case_id, step, request_key)
+    values (${tx.area}, ${f.id}, ${why === null ? 'ready' : 'refused'}, ${why}, ${f.name}, ${f.type}, ${f.size}, ${f.size}, ${f.digest}, ${f.hasPassword}, ${JSON.stringify(f.parts.map(({ name, size }) => [name, size]))}::text::jsonb, ${f.dataKey.ciphertext}, ${f.dataKey.keyId},
       ${f.givenBy.kind}, ${f.givenBy.id}, ${f.lookedBy}, ${f.addedAt}, ${f.addedAt}, ${f.runId}, ${f.caseId}, ${f.step}, ${f.requestKey})
     on conflict do nothing returning id`
-  if (rows.length > 0) await sql`update files set newer = ${f.id} where area_id = ${tx.area} and run_id = ${f.runId} and step = ${f.step} and name = ${f.name} and id <> ${f.id} and newer is null`
+  return rows.length > 0
 }
 
 export interface WrittenFile extends MadeFile {
@@ -267,8 +298,20 @@ export async function addWrittenFile(tx: AreaTx, f: WrittenFile, most: MostWritt
   await sql`update files set version = ${(last?.version ?? 0) + 1}, template = ${f.template}, made_from = ${f.madeFrom}, told = ${f.told}, holds = ${f.holds && JSON.stringify(f.holds)}::text::jsonb,
     drawn = ${(f.drawn ?? null) && JSON.stringify(f.drawn)}::text::jsonb where area_id = ${tx.area} and id = ${f.id}`
   if (last) await sql`update files set newer = ${f.id} where area_id = ${tx.area} and id = ${last.id}`
+  await dropUnfit(tx, f)
   return { kind: 'kept', file: (await getFile(tx, f.id))!, isNew: true }
 }
+
+/** Adds what came of a file that was not written, because it does not fit its shape. Its bytes are there. The last one of this step and name goes, and a version that was written before stays the newest one. */
+export async function addUnfit(tx: AreaTx, f: MadeFile): Promise<void> {
+  if (await insertMade(tx, f, 'does_not_fit')) await dropUnfit(tx, f)
+}
+
+/** Somebody has written it once more: what did not fit before goes. */
+const dropUnfit = async (tx: AreaTx, { id, runId, step, name }: Pick<MadeFile, 'id' | 'runId' | 'step' | 'name'>): Promise<void> =>
+  void (await sqlOf(tx)`
+    update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null
+    where area_id = ${tx.area} and run_id = ${runId} and step = ${step} and name = ${name} and id <> ${id} and state = 'refused' and why = 'does_not_fit'`)
 
 /** How many pages a written file has, once somebody has counted them. What it holds beside them stays. */
 export async function keepPages(tx: AreaTx, { id, pages }: { id: string; pages: number }): Promise<void> {
@@ -296,11 +339,11 @@ export async function countMadeFiles(tx: AreaTx, { runId, step }: { runId: strin
   return one(await sqlOf(tx)<{ count: number }>`select count(*)::int as count from files where area_id = ${tx.area} and run_id = ${runId} and step = ${step} and newer is null`)!.count
 }
 
-/** What agents have made in these runs and what the Runtime has written there, the oldest first, without those in whose place the same run has put a newer one. */
+/** What agents have made in these runs and what the Runtime has written there, the oldest first, without those in whose place the same run has put a newer one, and without what does not fit its shape. */
 export async function listMadeFiles(tx: AreaTx, runIds: readonly string[]): Promise<FileRow[]> {
   if (runIds.length === 0) return []
   return all(await sqlOf(tx)<Row>`
-    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and step is not null and state <> 'gone'
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and step is not null and state = 'ready'
       and not exists (select 1 from files n where n.area_id = ${tx.area} and n.id = files.newer and n.run_id = files.run_id)
     order by added_at, id`).map(fromRow)
 }
@@ -328,7 +371,7 @@ export async function placesOfMadeFiles(tx: AreaTx, files: ReadonlyArray<{ id: s
   const rows = await sqlOf(tx)<{ of: string; runId: string; number: number }>`
     select f.id as of, made.run_id as "runId", made.number from (select distinct id, "caseId" from jsonb_to_recordset(${JSON.stringify(files.map(({ id, caseId }) => ({ id, caseId })))}::text::jsonb) f (id text, "caseId" text)) f cross join lateral (
       select e.run_id, min(e.number)::int as number from runs r join run_events e on e.area_id = r.area_id and e.run_id = r.id
-      where r.area_id = ${tx.area} and r.case_id = f."caseId" and e.type in ('file.made', 'file.written') and e.details->>'file' = f.id group by e.run_id) made
+      where r.area_id = ${tx.area} and r.case_id = f."caseId" and e.type in ('file.made', 'file.written', 'file.not_written') and e.details->>'file' = f.id group by e.run_id) made
     order by made.run_id`
   return rowsOfEach(rows)
 }
@@ -347,7 +390,7 @@ export async function listFilesOfRuns(tx: AreaTx, runIds: readonly string[]): Pr
 export async function listFilesBehind(tx: AreaTx, runId: string): Promise<FileRow[]> {
   return all(await sqlOf(tx)<Row>`
     with recursive ${runFamily(tx, runId)}
-    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from family) and state <> 'gone'
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from family) and state = 'ready'
       and (run_id = ${runId} and step is not null or exists (select 1 from runs r where r.area_id = ${tx.area} and r.id = ${runId} and (r.parent_run_id is null or strpos(r.input::text, files.id) > 0)))
     order by added_at, id`).map(fromRow)
 }

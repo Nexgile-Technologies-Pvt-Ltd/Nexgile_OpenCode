@@ -254,12 +254,15 @@ An example of `.nexgile/start.json`:
 |---|---|
 | `start` | The command that starts everything the application needs, and keeps running. Needed, unless `kind` is `command`. |
 | `setup` | What runs before it, in the same shell: a database, made-up data. |
-| `kind` | `web` (pages in a browser, the usual one), `api` (it answers requests and shows no pages) or `command` (a library, a command line, a job: nothing is started). |
+| `kind` | `web` (pages in a browser, the usual one), `api` (it answers requests and shows no pages), `command` (a library, a command line, a job: nothing is started) or `window` (a program that opens windows and has no pages, such as Swing, GTK, Qt or Electron). |
 | `port` | The port it listens on, when it does not take the one in the variable `PORT`. |
 | `path` | Where a user begins, `/` when nothing is said. |
 | `ready` | What answers once it is ready, when that is another address. |
-| `waitSeconds` | How long it may take to answer: 180 seconds when nothing is said, at most 900. |
+| `waitSeconds` | How long it may take to answer or to open its window: 180 seconds when nothing is said, at most 900. |
 | `sites` | Addresses outside the workspace that it needs. |
+
+A program with a window is tried on [the screen of the workspace](../cloud/screen.md), and its video shows that screen. It needs the screen to
+be switched on and a workspace of the size `medium` or larger; without them the pull request says that it was not tried, and why.
 
 - **Each line gets a result**: it holds, it does not hold, or it could not be tried, with one sentence and the second of the [video](#the-video-of-it) at which
   it was tried. The agent also looks at it in the window of a phone, and does one or two things that a user would do wrong.
@@ -412,6 +415,11 @@ reads to 4,000.
 change and how, and what is open. The thread is asked for that answer, not for the work, and told that it may change
 nothing. When it finished, its answer is a comment on the item. It never changes the item's status: the item is not
 being worked on. When the thread is blocked, fails or stops, a comment says why.
+
+### What follows in other systems
+
+On the page of a finished run, **What follows in other systems?** makes one list of what is to do in your tickets, your wiki and with the people who asked for
+it. Nothing is written there before you say yes to it ([outside-actions.md](outside-actions.md)). Your organisation has to have it switched on.
 
 ## What the thread is told
 

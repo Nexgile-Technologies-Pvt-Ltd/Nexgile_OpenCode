@@ -31,6 +31,7 @@ import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { countRules, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
 import { uuidArray } from '../modules/storage/lifecycle.ts'
 import { cutText } from './cut-text.ts'
+import { fullDepthOf } from './full-depth.ts'
 
 export const RULE_CERTAINTY_FLAG = 'specs.rule_certainty'
 
@@ -76,7 +77,7 @@ export const HOLDS = (tx: OrgTx, f: SqlFragment) => tx.fragment`not ${f}.has_cri
 export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
   select n.*, case when n.ref is null then null when n.nth = 1 then n.ref else n.ref || '~' || n.nth end as anchor
   from (
-    select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key, f.read_text, f.kind, f.requirement_id, f.has_criteria,
+    select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_expert, f.confirmed_text, f.confirmed_key, f.read_text, f.kind, f.requirement_id, f.has_criteria,
            row_number() over (partition by f.document_id, f.ref order by f.position, f.id) as nth
     from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
   ) n offset 0`
@@ -151,6 +152,12 @@ const CERTAINTY = (tx: OrgTx) => tx.fragment`
 /** Why an agent concluded the rule, or what was seen of an observed one. */
 const REASON = (tx: OrgTx) => tx.fragment`case ${CERTAINTY(tx)} when 'concluded' then c.reason when 'observed' then nullif(o.seen, '') end`
 
+/** DPH-4: how many sources of `r` are neither code nor what an agent or a person said of the rule itself. */
+const TOLD = (tx: OrgTx) => tx.fragment`(
+  select count(*)::int from requirement_sources s
+  where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind not in ('code', 'conclusion', 'observation', 'open_point')
+    and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null)`
+
 /** How far one rule can be relied on, as its row and its sources say. */
 export interface RuleCertaintyRow {
   id: string
@@ -163,6 +170,8 @@ export interface RuleCertaintyRow {
   confirmedAt: Date | null
   confirmedBy: string | null
   confirmedByName: string | null
+  /** EAS-6: who said so, where `confirmedBy` vouches for somebody without an account. */
+  confirmedExpert: string | null
   confirmedText: string | null
   pieces: number
   unchecked: number
@@ -175,15 +184,18 @@ export interface RuleCertaintyRow {
   onlyTests: boolean
   /** What it said when the lines were named, while none are named for the words it has now. */
   readText: string | null
+  /** DPH-4: in full depth, how many files, tickets, answers and other things that are no code are named for it. */
+  told: number
 }
 
 /** Every rule in the text of one feature that says what holds (`HOLDS`; its rows read up to the text by the caller, `syncFeatureRules`), in its order. */
 export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<RuleCertaintyRow[]> {
   return tx.named('specs.rule_certainty.rules')<RuleCertaintyRow>`
     select r.id, r.document_id as "documentId", r.ref, r.text, ${CERTAINTY(tx)} as state, ${REASON(tx)} as reason,
-           r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", left(u.display_name, 200) as "confirmedByName", r.confirmed_text as "confirmedText",
+           r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", left(u.display_name, 200) as "confirmedByName", r.confirmed_expert as "confirmedExpert", r.confirmed_text as "confirmedText",
            e.pieces, e.unchecked, e.changed, e.earlier, e.tests, e."testsOff", e.holds > 0 and e.routines = 0 as "onlyTests",
-           case when e.earlier > 0 and e.earlier = e.pieces then r.read_text end as "readText"
+           case when e.earlier > 0 and e.earlier = e.pieces then r.read_text end as "readText",
+           ${fullDepthOf(tx.orgId) ? TOLD(tx) : tx.fragment`0`} as told
     from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r ${BASIS(tx)}
     left join users u on u.id = r.confirmed_by
     where ${HOLDS(tx, tx.fragment`r`)}
@@ -235,6 +247,26 @@ export async function checkableRules(tx: OrgTx, projectId: string, documentIds: 
     order by r.document_id, r.position, r.id`
 }
 
+/** What a rule says now, and whose confirmation it has: without what it rests on, which costs most of `checkableRules`. */
+export interface RuleTextNow {
+  id: string
+  text: string
+  textKey: string
+  confirmedKey: string | null
+  confirmedBy: string | null
+  confirmedExpert: string | null
+}
+
+/** Of these rules the ones that `checkableRules` would name: they are in the text of a live feature. */
+export async function ruleTextsNow(tx: OrgTx, projectId: string, ruleIds: readonly string[]): Promise<RuleTextNow[]> {
+  if (ruleIds.length === 0) return []
+  const features = await liveFeatures(tx, projectId)
+  return tx.named('specs.rule_certainty.texts')<RuleTextNow>`
+    select f.id, f.text, f.text_key as "textKey", f.confirmed_key as "confirmedKey", f.confirmed_by as "confirmedBy", f.confirmed_expert as "confirmedExpert"
+    from feature_rules f
+    where f.org_id = ${tx.orgId} and f.id = any(array(select unnest(${uuidArray(ruleIds)}::uuid[]))) and f.gone_at is null and ${OF_DOCUMENTS(tx, features)} and ${HOLDS(tx, tx.fragment`f`)}`
+}
+
 /** What a prompt or a brief calls uncertain: why an agent concluded a rule, or what was seen of it on a screen. */
 export type Uncertain = { concluded: string } | { observed: string }
 
@@ -256,8 +288,8 @@ export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
     confirmation:
       r.confirmedAt === null || r.confirmedText === null
         ? null
-        : { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName, text: r.confirmedText, current: r.state === 'confirmed' },
-    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier, tests: r.tests, testsOff: r.testsOff, onlyTests: r.onlyTests, readText: r.readText },
+        : { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName, ...(r.confirmedExpert === null ? {} : { expert: r.confirmedExpert }), text: r.confirmedText, current: r.state === 'confirmed' },
+    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier, tests: r.tests, testsOff: r.testsOff, onlyTests: r.onlyTests, readText: r.readText, ...(r.told > 0 ? { told: r.told } : {}) },
   }
 }
 
@@ -343,6 +375,11 @@ async function rekeyWhole(tx: OrgTx, documentId: string, rules: readonly Rekeyed
     update rule_sightings s set rule_key = n.key from ${of} where s.org_id = ${tx.orgId} and s.rule_id = n.id and s.rule_key = n.old`
   await tx.named('specs.rule_certainty.rekey_points')`
     update open_points p set rule_key = n.key, rule_text = n.text from ${of} where p.org_id = ${tx.orgId} and p.rule_id = n.id and p.rule_key = n.old`
+  // what was compared with the rule was compared with what it says (SOU-5)
+  await tx.named('specs.rule_certainty.rekey_reasons')`
+    update rule_reason_rules x set text_key = n.key from ${of} where x.org_id = ${tx.orgId} and x.rule_id = n.id and x.text_key = n.old`
+  await tx.named('specs.rule_certainty.rekey_reason_pairs')`
+    update rule_reason_pairs p set rule_key = n.key from ${of} where p.org_id = ${tx.orgId} and p.rule_id = n.id and p.rule_key = n.old`
   // a recovery run reads rules that are in no document yet: it knows their words and no row of theirs, and is asked by those words
   await tx.named('specs.rule_certainty.rekey_verdicts')`
     update rule_verdicts v set before_key = case when v.before_key = n.old then n.key else v.before_key end, wording_key = case when v.wording_key = n.old then n.key else v.wording_key end

@@ -94,6 +94,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
+  'git.peopleCallback': 'redirect route: test/person-git-servers.integration.ts',
+  'git.signIns.save': 'asks the Git server, which needs a fake one: test/person-git-servers.integration.ts (every answer checked against its schema)',
   // PLT-06: they call the Git host, which this process would reach through its own resolver and TLS
   'git.connections.create': 'the fake GitLab and Git servers: test/git-tokens.integration.ts (every answer checked against its schema)',
   'git.connections.rotate': 'the fake GitLab and Git servers: test/git-tokens.integration.ts',
@@ -129,6 +131,19 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
   // AUT-1: the switch cloud.task_starts is off here, and a task comes from a runner
   ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
+  // DOR-2: the switch cloud.start_outside is off here, and a thread needs a runner
+  ...Object.fromEntries(
+    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove']
+      .map((id) => [id, 'src/cowork/threads/api/__tests__/api.integration.ts (every answer parsed with its schema)']),
+  ),
+  // MCH-1: cloud.thread_machines is off by default
+  ...Object.fromEntries(
+    (['list', 'start', 'get', 'update', 'stop', 'end', 'load'] as const).map((of) => [`threadMachines.${of}`, 'the switch cloud.thread_machines is off here: src/modules/runners/threads/__tests__/threads.integration.ts (every answer parsed with its schema)']),
+  ),
+  // MCH-2: the same switch, and both ends are runners
+  ...Object.fromEntries(
+    (['threadMachines', 'threadMachineStart', 'threadMachineRest', 'threadMachineCall', 'threadHome'] as const).map((of) => [`runner.${of}`, 'src/modules/runners/threads/__tests__/thread-line.integration.ts (two real runner credentials)']),
+  ),
   // TIM-4: specs.full_depth is off by default
   'workspaces.line': 'the switch specs.full_depth is off here: src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
   'workspaces.line.ask': 'src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
@@ -279,6 +294,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.contentRules.changeExample': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.deleteExample': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.runExamples': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
+  'studio.contentRules.measures': 'src/studio/content-rules/__tests__/measures.integration.ts (every answer parsed with its schema)',
+  'studio.contentRules.measure': 'src/studio/content-rules/__tests__/measures.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.setsSeen': 'src/studio/content-rules/__tests__/sets.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.setReport': 'src/studio/content-rules/__tests__/sets.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.timeReport': 'src/studio/content-rules/__tests__/period.integration.ts (every answer parsed with its schema)',
@@ -385,6 +402,9 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'me.push.devices.end': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'me.push.devices.try': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'push.arrived': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'orgs.containers.get': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
+  'orgs.containers.set': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
+  'usage.containers': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
   'orgs.push.get': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.push.set': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.pushMessages.answer': 'src/notifications/push/__tests__/messages.integration.ts (every answer parsed with its schema)',
@@ -1066,6 +1086,12 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     const today = new Date().toISOString().slice(0, 10)
     return o.c.call('usage.daily', { params: { orgId: o.orgId }, query: { meter: 'runner.seconds', from: today, to: today } })
+  },
+  'usage.threads': async () => {
+    const o = await shared()
+    const out = await o.c.call('usage.threads', { params: { orgId: o.orgId }, query: { period: 'previous' } })
+    expect(out).toMatchObject({ items: [], more: 0, total: { threads: 0, seconds: 0 } })
+    return out
   },
   // PLT-16: billing is off in this process (PLATFORM_BILLING_PROVIDER=none): the reads answer with enabled false.
   'billing.get': async () => {

@@ -12,14 +12,14 @@ It needs the part `quality` in the [`features`](runtime.md) of the area, a Runti
 | --- | --- | --- |
 | Names, email addresses, telephone numbers, postal addresses, accounts, cards, days of birth, numbers of a person | By the [content checks](content-checks.md), all of them and as strictly as they can, whatever the area does with them otherwise. Its own words and patterns count too | Something of the same form from ranges that nobody has: `nadia.sample@example.com` |
 | The people of the company who had to do with the case | By their names and addresses | Other names |
-| Ids: of a customer, an order, an invoice, a letter | Fields that are named so, and what stands behind a word such as "order" | Another id with the same form. In a list or a rule of the package the same value stays: there it is of the package and not of a person |
+| Ids: of a customer, an order, an invoice, a letter | Fields that are named so, and what stands behind a word such as "order". Then everything that looks the same: when a field holds `inv-1003`, `inv-1012` in a letter is one too, in every test of a set | Another id with the same form. In a list or a rule of the package the same value stays: there it is of the package and not of a person |
 | Days and times | Everywhere | They move together, by whole weeks and about a year. The time between two days of the case stays, a Monday stays a Monday, and no day comes to the other side of one that the package names. A month alone, such as `2026-11`, moves with the days in it, and where the package adds months to a date it comes to the made-up one again. Only the last day of a month can come out another one. Where the days of the package leave no room for that, a letter that came a day after "three months before the end" still comes too late, and one that came in time still comes in time. Where there is no room at all, they stay |
 | Keys and passwords | By their form | Something that opens nothing |
 
 - **The same value gets the same made-up one**, in every field, every text and every answer of a system, also in another spelling. So a rule that compares the customer with the payer still does.
 - **Amounts stay**, because the decision hangs on them.
 - **A telephone number** counts here also where nothing says that it is one: `0170 5551234`.
-- **What nobody can find by its form**, such as "the man with the red van", a person has to see. Whoever makes the test marks it, and it is replaced everywhere. When it asks for the second look, the Runtime looks through the whole text once more, and what still has the form of data of a person holds it back.
+- **What nobody can find by its form**, such as "the man with the red van", a person has to see. Whoever makes the test marks it, and it is replaced everywhere. So is a number of which nothing says that it is one, and that looks like no other number of the case or of the set. The same holds for names in letters without capitals, such as Arabic, Hebrew, Chinese, Japanese, Korean or Thai ones: [nothing finds them](personal-data.md#what-is-missed), so the page of such a test says that a person has to look for them. Numbers, accounts, addresses of mail and the like are found there too. When it asks for the second look, the Runtime looks through the whole text once more, and what still has the form of data of a person holds it back.
 - **What came from outside** while a step waited for an [event](tests.md#events) stands in `events`, with made-up data as everywhere, and with the time that it took.
 - **A file** comes as its text. One whose text nobody could read has its name alone, and the page says so.
 
@@ -72,13 +72,15 @@ All tests of a set are of one package. Out of a run that goes on, was a test its
 
 **What the set covers.** The page counts the rules, the reads and actions, and the results of the package that a test of the set touches, and names those that none touches.
 
-**Two people** look at it before anything leaves the Runtime, as for a single test. Each of them opens ten of the tests, or all of a smaller set: whoever comes second gets others than the first one, and a test that a [server of the company](company-checks.md) wants a person to see is always among them. What is still of a person is marked and replaced in all tests at once. A test that does not belong there is taken out. The second person sends the set back with a sentence, or agrees.
+**Two people** look at it before anything leaves the Runtime, as for a single test. Each of them opens ten of the tests, or all of a smaller set: whoever comes second gets others than the first one, and a test that a [server of the company](company-checks.md) wants a person to see is always among them. So is each test with [letters in which nothing finds names](#what-is-replaced), also when there are more than ten of these. What is still of a person is marked and replaced in all tests at once. A test that does not belong there is taken out. The second person sends the set back with a sentence, or agrees.
 
 Then each test is looked through once more with the rules of that moment, the record of its run gets it word for word, and the set goes to Studio in parts. An answer that got lost has the same part come again, and Studio takes each test once. Studio is away, or somebody has stopped the area: the set waits for the same reasons as a single test.
 
 A program makes the set in the background; 300 runs take it a few seconds. When it is killed, another one begins the same set again within a minute, and nothing of a half set is ever there. When the database is away for a moment, it goes on where it was.
 
 ## In Studio
+
+A test that was made alone is proposed by itself, as this section says. A set of [many at once](#many-at-once) becomes a [test set of the project](test-sets.md#sets-of-real-runs), in which people go through the runs.
 
 The project of the package has a section **Tests from real cases** on its page [Tests](test-sets.md), which says how many wait. It shows the made-up test alone: Studio never gets the real case, nor who asked and who agreed.
 

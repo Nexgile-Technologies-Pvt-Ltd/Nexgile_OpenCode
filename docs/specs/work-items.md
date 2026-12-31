@@ -33,7 +33,7 @@ longer change.
 | Links | pull requests of a repository connected to the project, cloud threads, and web addresses (`https` only, with an optional title, at most 20), at most 50 in all | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
 | Context | documents of the project (all of one, or one of its headings), knowledge files, feedback items and themes, at most 50 together, besides the links (WI-3) | the item page's **Context** section, or the API |
 
-An item that links a ticket copied from Jira, [Azure DevOps](azure-boards.md), [GitHub or GitLab](github-gitlab-issues.md) can follow it: the fields that Jira sets are read-only then, on the item
+An item that links a ticket copied from Jira, [Azure DevOps](azure-boards.md), [GitHub or GitLab](github-gitlab-issues.md), or [Linear](linear.md) can follow it: the fields that Jira sets are read-only then, on the item
 page, in every view, in `tasks.md`, for agents and in the API
 ([jira.md](jira.md#work-items-that-follow-their-tickets)). Other fields can go [to the ticket](jira.md#changes-that-go-to-jira):
 the top of the item's page then says which, and what Jira refused, with **Try again**. An item without a ticket has
@@ -241,6 +241,10 @@ has. The list keeps its filters, order, groups and place.
   change that could not be saved after you went on is named in the sheet, with the way back to its item.
 - The address of the list with the open item (`…/items?sheet=item:SHOP-2`) can be copied. The item's own address opens its page, as before,
   where **Open in the list** leads to the sheet. On a phone the sheet is a page.
+
+**One item after the other on its page.** Whoever opens the page of an item from the sheet has the arrows, **4 of 23**, and J and K there too: they go
+through the list as it was shown, also after a reload. What was begun in one item is there again when you come back to it. An item that is opened by its
+address stands alone, because it is in many lists.
 
 **What stands where in an item.** On its page and in the sheet alike:
 
@@ -455,16 +459,21 @@ feature, from when to when, and in which pull requests, commits and tickets it c
   and commit right on the branch, with the first lines of what a merge brought and the names of the files that changed, but no line of code. The Git host is asked
   for the titles of the merged pull requests. Finished tickets of the connected tracker come from the copy that Nexgile has. A first day can be given;
   nothing from before it is read then.
-- **What becomes one item.** What has the same ticket, also in several repositories; parts of a series ("part 2 of 3"); the same title again within
+- **What becomes one item.** What has the same ticket, also in several repositories, until nothing was done for it for three months; parts of a series ("part 2 of 3"); the same title again within
   a month; and a "fix" or "wip" with what was done to the same files next to it.
 - **What is not told.** New versions of libraries, formatting, typing errors, upkeep of the build, merges that only join branches, work that was taken back,
   and messages that say nothing. Each is counted, and `specs.pastWork.leftOut` lists it with the reason. So each
   piece of work is in an item or in that list, and none is lost.
 - **How sure.** An item says whether a pull request, only commits, or only a ticket stand behind it, and leads to each of them.
 - **What an agent does.** It gives each item a title that says what people can do since then, and the feature: one of the project, or a new name. Then
-  it gives names to at most ten phases. Pauses, releases and changes of what was worked on are shown to it, and in a short history a phase may begin at any item. It gets words of the history as data, never as orders.
+  it gives names to at most ten phases, about five for 45 items and eight for 100. Pauses, releases and changes of what was worked on are shown to it, and in a short history a phase may begin at any item. It gets words of the history as data, never as orders.
   The organisation's quick model does the many readings, and the project's own model the one question about the phases. The quick model
   thinks briefly about the newest 2,400 pieces of work and settles older ones at once: that costs a tenth, and puts some more of them under a neighbouring feature.
+- **Features without a page yet.** Right after a [run](recovery-runs.md) nobody has accepted a page, so the agent gets the features of the tree that somebody agreed to. What it puts
+  under one of them stands there by its name. As soon as the project has a feature of that name, because its page is accepted or because somebody writes or renames one, the
+  finished items go to it, and those that are work items already get it as their [Context](#context), unless they have a feature.
+  They keep no page back: **Undo** of the press that accepted the pages takes the pages away, and the items stand under the name again.
+- **Before the first time** the answer names the repositories that would be read, each `waiting`: with none of them there is nothing to start, and the page asks to connect one.
 - **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
   somebody allows more. The answer gives an estimate for what is left.
 - **Again.** The second time only what is new is read. Phases and items that are there stay as they are, also those that somebody corrected or took out. Fewer than five new items go on with the last
@@ -477,7 +486,8 @@ feature, from when to when, and in which pull requests, commits and tickets it c
 ### The page
 
 **Work that is already done** (`/items/past`) is in the menu of the page **Work**. An empty list of work items offers it as **List the work already done**,
-and so does the report of a run that has written down what the code does.
+and so does the report of a run that has written down what the code does. Once the history was read, both lead to what was found, and the home of the person who
+started the reading says so in [Waits for you](getting-started.md#waits-for-you), until the finished items are taken over or taken out.
 
 - **The phases** stand one below the other with their months and the number of their items; the newest one is open. Each item is one line: its title, the feature
   that it made, what it was written from, its last day and, where its requirement is known, for how many of the criteria code is named.
@@ -485,6 +495,7 @@ and so does the report of a run that has written down what the code does.
   one that should be nowhere. Several lines are chosen as in every other list; the bar at the foot joins, moves or takes them out.
 - **Beside the phases** stands how sure the items are, what is left to build, and what is not told. A press on a number shows what it counts: only those items, or the
   work behind it with its reason. A press on a title opens everything that the item was written from.
+- **Features by year** shows how many features each year brought, by the history of the code. A feature counts once, in the year of its first finished item.
 - **Take over** is the button at the top. Who may not press it reads who can.
 
 In the table, on the board and on the roadmap the work from before is folded away behind one line: **38 from before, show**. The address keeps the choice (`fromPast=with`).
@@ -506,7 +517,10 @@ them meanwhile, you are told who it was about, and nothing is overwritten. What 
   from the past gets its year: "Foundation (2023)".
 - **Nobody hears of it.** There is one entry in the activity for all of them, no notification, no automation, no message to a tracker and no comment in a pull request.
   A tracker pairs none of them with a ticket.
-- **Work on it again** and it is work of today: an item that is opened again loses the mark.
+- **They never count as work of today.** No number, chart, limit or report has them: they are on the board and in the lists when somebody opens them, at their
+  feature and what hangs together with it, in the search, and in **Features by year**. A project has room for as many items and phases from the past as for planned ones.
+- **Work on it again** and it is work of today: an item that is opened again loses the mark, and counts from that day. The days of the past go with the
+  mark, so that nothing is overdue that nobody planned; a day that somebody set on the item stays.
 - **Agents know them.** Asked whether something was tried before, an agent finds the item with its day and its pull request; the brief of new work on the
   same feature names what was done there before, what comes nearest first.
 

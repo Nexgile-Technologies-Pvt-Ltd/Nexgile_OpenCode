@@ -164,7 +164,7 @@ describe('build', () => {
   test('a head with a missing or an unknown field, and a package that holds nothing', () => {
     expect(problems([], { owner: undefined })).toMatchObject([{ file: 'agent-package.yaml', code: 'code', message: '"owner" is missing. Every one of them has to be said, also when the answer is "none".' }])
     expect(messages([invoice], { licence: 'x' })).toEqual(['A package has no field "licence". Its fields are: name, version, title, description, owner, contentRules, keepFiles, connections, models, contents.'])
-    expect(messages([invoice], { connections: { ledgerly: { kind: 'http', access: 'itself', url: 'https://ledgerly.test' } } })).toEqual(['The connection "ledgerly" has no field "url". Its fields are: kind, app, base, testDocuments, sites, title, description, access.'])
+    expect(messages([invoice], { connections: { ledgerly: { kind: 'http', access: 'itself', url: 'https://ledgerly.test' } } })).toEqual(['The connection "ledgerly" has no field "url". Its fields are: kind, app, base, bases, label, testDocuments, sites, title, description, access.'])
     expect(messages([invoice], { models: { main: { tested_with: 'x' } } })).toEqual(['The model "main" has no field "tested_with". Write "testedWith".'])
     expect(messages([])).toEqual(['This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.'])
     expect(problems([invoice], { version: '1.0' })).toMatchObject([{ file: 'agent-package.yaml', path: ['version'], code: 'wrong_value', source: { file: import.meta.path } }])
@@ -181,6 +181,9 @@ describe('build', () => {
     expect(wrong({ data: { kinds: ['name'] } })).toEqual(['"contentRules.data" is a list of rules.'])
     expect(wrong({ harm: ['hate'] })).toEqual(['"contentRules.harm[0]" is a rule with "kinds", "level", "places", "then".'])
     expect(wrong({ orders_wait: true })[0]).toContain('Write "ordersWait"')
+    expect(wrong({ hidden_as: {} })[0]).toContain('Write "hiddenAs"')
+    expect(wrong({ hiddenAs: 'moved' })[0]).toStartWith('"contentRules.hiddenAs" says what is left to read of a hidden date or link')
+    expect(wrong({ hiddenAs: { days: 'moved' } })[0]).toContain('"contentRules.hiddenAs" has no field "days"')
     expect(wrong({ topics: [{ name: 'Law', about: 'How a lawsuit would end.', than: 'refuse' }] })[0]).toContain('"contentRules.topics[0]" has no field "than"')
     expect(problems([invoice], { contentRules: { data: [{ kinds: ['name'], then: 'let_through' }] } })).toMatchObject([{ file: 'agent-package.yaml', path: ['content_rules', 'data', 0, 'then'], code: 'wrong_value' }])
     expect(problems([invoice], { contentRules: {} })).toMatchObject([{ file: 'agent-package.yaml', path: ['content_rules'] }])
@@ -235,7 +238,7 @@ describe('build', () => {
       [link('l', { from: undefined, to: undefined, many: 'from', ...ENTRY } as never), {}, 'The link "l": "from", "to" are missing. '],
       [link('l', { from: 'invoice', to: 'invoice', many: 'from', ...ENTRY } as never), {}, 'The link "l": The side "from" of a link is an object with these fields: object, fields. This is the text "invoice".'],
       [invoice, { connections: null }, '"connections" holds the business systems by name: '],
-      [invoice, { connections: { crm: undefined } }, 'The connection "crm" is an object with these fields: kind, app, base, testDocuments, sites, title, description, access. This is undefined.'],
+      [invoice, { connections: { crm: undefined } }, 'The connection "crm" is an object with these fields: kind, app, base, bases, label, testDocuments, sites, title, description, access. This is undefined.'],
       [invoice, { models: ['main'] }, '"models" holds the models by their role: '],
       [invoice, { models: { main: null } }, 'The model "main" is an object with these fields: description, testedWith, reserve. This is null.'],
     ]
@@ -448,7 +451,7 @@ describe('a rule', () => {
     expect(problems([rule('r', { ...shape, decidedBy: role('x'), expressions: { allowed: 'true' } })])[0]!.message).toContain('Here are "expressions" and "decided_by".')
     expect(messages([rule('r', { ...shape, table: { rows: [{ id: 'a', when: {} } as never] } })])).toEqual(['The rule "r": "then" is missing. Every one of them has to be said, also when the answer is "none".'])
     expect(messages([rule('r', { ...shape, table: { rows: [{ id: 'a', when: { amount: { at_least: '1' } as never }, then: {} }] } })])).toEqual(['The rule "r": A range has no field "at_least". Write "atLeast".'])
-    expect(messages([rule('r', { ...shape, table: { rows: [], fit: 'one' } as never })])).toEqual(['The rule "r": A table has no field "fit". Did you mean "fits"? Its fields are: fits, order, rows, otherwise.'])
+    expect(messages([rule('r', { ...shape, table: { rows: [], fit: 'one' } as never })])).toEqual(['The rule "r": A table has no field "fit". Did you mean "fits"? Its fields are: fits, order, rows, otherwise, variants.'])
     const sign = problems([rule('r', { ...shape, expressions: { allowed: (({ input }: { input: { amount: number } }) => input.amount > 500) as never } })])
     expect(sign).toMatchObject([{ file: 'ontology/rules/r.yaml', code: 'code', source: { file: import.meta.path } }])
     expect(sign[0]!.message).toStartWith('The rule "r": A sign of JavaScript (such as >, <, +, - or ==) does not work on a value of the case.')

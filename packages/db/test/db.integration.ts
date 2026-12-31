@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Tx } from '../src/db.ts'
 import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
+import { patiently } from '../src/outage.ts'
 import { COPY_LOOK_MS } from '../src/pool.ts'
 import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
 import { testDb, waitFor } from './helpers.ts'
@@ -140,6 +141,35 @@ describe('outage', () => {
       // what the caller did wrong itself is not in doubt
       const own = await db.withOrg(ORG_A.id, () => Promise.reject(new DbUnavailableError('connection', 'another database'))).catch((e: unknown) => e as DbUnavailableError)
       expect((own as DbUnavailableError).maybeDone).toBe(false)
+    } finally {
+      await db.close()
+      proxy.stop()
+    }
+  })
+
+  test('work that is done patiently: PostgreSQL goes away in the middle, and each of its rows is there once', async () => {
+    const target = new URL(t.url)
+    const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+    const db = await createDb({ url: Object.assign(new URL(t.url), { hostname: '127.0.0.1', port: String(proxy.port) }).href, env: 'test', poolMax: 2 })
+    const away: string[] = []
+    try {
+      await t.admin`create table steps (n int)`
+      await t.admin`grant insert, select on steps to nexgile_app`
+      const add = (n: number) =>
+        db.withOrg(ORG_A.id, async (tx) => {
+          await tx.sql`insert into steps values (${n})`
+          // the connection breaks after the row was written, and before it is stored
+          if (n === 2 && away.length === 0) {
+            proxy.down()
+            setTimeout(() => proxy.up(), 700)
+          }
+          await tx.sql`select 1`
+        })
+      await patiently(async () => {
+        for (let n = 1; n <= 4; n++) await add(n)
+      }, { onAway: (err) => away.push(err.reason) })
+      expect(away.length).toBeGreaterThan(0)
+      expect([...((await t.admin`select n from steps order by n`) as Array<{ n: number }>)].map((row) => row.n)).toEqual([1, 2, 3, 4])
     } finally {
       await db.close()
       proxy.stop()

@@ -10,6 +10,7 @@ import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { callWith, mintToken, type MintedToken } from '../../../../test/helpers/api-tokens.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { newSecret } from '../address.ts'
+import { readTask } from '../store.ts'
 import { HOUR, MINUTE, startsWorld, task, type StartsWorld } from './world.ts'
 
 setDefaultTimeout(60_000)
@@ -48,6 +49,21 @@ describe('the address', () => {
     const all = JSON.stringify([await s.w.t.admin`select * from cowork_task_starts`, await s.w.t.admin`select * from audit_events`, await s.w.t.admin`select * from jobs`]) + s.w.lines.join('\n') + s.app.lines.join('\n')
     for (const one of [secret, next.split('/').at(-1)!]) expect(all).not.toContain(one)
     expect((await auditRows(s.w.t.admin, s.A, 'workspace.task_address_made')).filter((r) => r.target_id === ws).map((r) => r.details)).toEqual([{ task_id: id, replaced: false }, { task_id: id, replaced: true }])
+  })
+  test('a message that waits while the address is made new came to the old one: it starts nothing', async () => {
+    const { ws, id, url } = await fresh()
+    const isHeld = Promise.withResolvers<void>()
+    const changed = s.w.t.db.withOrg(s.A, async (tx) => {
+      await readTask(tx, { workspaceId: ws, taskId: id }, { lock: true })
+      isHeld.resolve()
+      // the message has found its address by now, and waits for the task
+      await Bun.sleep(400)
+      await tx.named('test.address_new')`update cowork_task_starts set secret_hash = ${'0'.repeat(64)} where org_id = ${tx.orgId} and workspace_id = ${ws} and task_id = ${id}`
+    })
+    await isHeld.promise
+    expect(codeOf(await s.send(url, { n: 1 }))).toEqual([404, 'not_found'])
+    await changed
+    expect(await s.messages(ws, id)).toEqual([])
   })
   test('two people who make a new one at the same moment: one is told, and one address works', async () => {
     const { ws, id } = await fresh()

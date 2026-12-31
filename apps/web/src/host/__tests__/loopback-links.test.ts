@@ -93,10 +93,11 @@ describe('openUrl in the web host', () => {
     const panel: string[] = []
     removeOpener = setBrowserPanelOpener(async (url) => { panel.push(url); return true })
     const { openUrl, opened } = host(['browser-pane:create'])
-    await openUrl('http://localhost:5180/o/acme/specs/SHOP')
-    expect([opened, panel]).toEqual([['http://localhost:5180/o/acme/specs/SHOP'], []])
-    for (const url of ['http://localhost:5180/', 'http://localhost:3000/o/acme/specs/SHOP', 'http://127.0.0.1:5180/o/acme']) await openUrl(url)
-    expect([opened.length, panel.length]).toEqual([1, 3])
+    const own = ['http://localhost:5180/o/acme/specs/SHOP', 'http://localhost:5180/account/git-accounts']
+    for (const url of own) await openUrl(url)
+    expect([opened, panel]).toEqual([own, []])
+    for (const url of ['http://localhost:5180/', 'http://localhost:3000/o/acme/specs/SHOP', 'http://127.0.0.1:5180/o/acme', 'http://localhost:3000/account/git-accounts']) await openUrl(url)
+    expect([opened.length, panel.length]).toEqual([2, 4])
   })
 
   test('a public address still opens in a new tab, not in the panel', async () => {

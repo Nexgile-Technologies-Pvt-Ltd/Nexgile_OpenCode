@@ -66,7 +66,7 @@ export interface LibraryJobsDeps {
   objects: Pick<ObjectsService, 'delete'>
 }
 
-/** The running workspaces a change reaches. */
+/** The running workspaces a change reaches, and the machines of their threads (MCH-1), which have the same Skills. */
 async function runningWorkspaces(db: Db, orgId: string, targets: LibraryChangeTargets): Promise<string[]> {
   const all = 'all' in targets
   const ids = all ? [] : [...targets.workspaceIds]
@@ -74,7 +74,7 @@ async function runningWorkspaces(db: Db, orgId: string, targets: LibraryChangeTa
     orgId,
     (tx) => tx.named('skills_library.running_workspaces')<{ id: string }>`
       select id from workspaces
-      where org_id = ${orgId} and state = 'running' and kind <> 'environment_build' and (${all}::boolean or id = any(${`{${ids.join(',')}}`}::uuid[]))
+      where org_id = ${orgId} and state = 'running' and kind <> 'environment_build' and (${all}::boolean or coalesce(thread_of, id) = any(${`{${ids.join(',')}}`}::uuid[]))
       order by id`,
     { name: 'skills_library.running_workspaces' },
   )

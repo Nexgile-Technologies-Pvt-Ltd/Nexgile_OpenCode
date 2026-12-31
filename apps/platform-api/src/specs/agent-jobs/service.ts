@@ -45,7 +45,7 @@ import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
-import { effectiveRole, findLiveDocumentProject, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { effectiveRole, findLiveDocumentProject, findLiveProject, runsProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
@@ -93,7 +93,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
+    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -139,6 +139,8 @@ export interface AgentJobsEnv {
   /** The dispatcher's wait: how often it reads the job's status (default 2 s) and the kill switch (default 10 s). */
   waitPollMs?: number
   flagPollMs?: number
+  /** How long a job that asks several times may give no sign of life (default 2 minutes, `STILL_THERE_MS` in turns.ts). */
+  stillThereMs?: number
 }
 
 let active: AgentJobsEnv | null = null
@@ -188,6 +190,8 @@ export interface CreateAgentJobInput {
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
   /** PAS-1's `read_past_work`: a step of the reading of a project's history, about so many pieces of work, or items (never taken from a request body). */
   pastWork?: { pastWorkId: string; step: 'read' | 'gather' | 'phases'; works: number }
+  /** SOU-5's `match_tickets`: how many rules of a comparison (never taken from a request body). */
+  ruleReasons?: { checkId: string; rules: number }
   /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
   ruleCheck?: { runId: string; rules: number }
   /** WHL-2's `change_feature_tree`: the recovery run whose tree the agent changes, and how many features it has (never taken from a request body). */
@@ -202,10 +206,14 @@ export interface CreateAgentJobInput {
   wordChange?: { changeId: string; texts: number }
   /** SOU-3: the changed value whose places a `same_value` job looks at, and how many they are. */
   valueChange?: { changeId: string; places: number }
+  /** NXT-1's `outside_actions`: the list that the agent fills (never taken from a request body). */
+  outsideListId?: string
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
   /** DPH-5's `check_depth`: the check it is the work of, its document when it is not about an answer, and how many requirements (never taken from a request body). */
-  depthCheck?: { checkId: string; documentId: string | null; requirements: number }
+  depthCheck?: { checkId: string; documentId: string | null; requirements: number; mostUsd: number }
+  /** NXT-2's `several_answers`: the question that several models answer, and how many of them (never taken from a request body). */
+  several?: { severalId: string; models: number }
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
   /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */
@@ -225,7 +233,7 @@ export interface CreateAgentJobInput {
   /** RVW-6's `comment_checks`: the comments on the document that the agent looks at (never taken from a request body). */
   commentChecks?: readonly string[]
   /** MAP-4's `design_update`: the finished specs that a design takes in (never taken from a request body). */
-  designUpdate?: { specIds: readonly string[]; isFirst: boolean }
+  designUpdate?: { specIds: readonly string[]; isFirst: boolean; isPlanned?: boolean }
   /** RPO-16's `compare_features`: the comparison whose rules the agent compares (never taken from a request body). */
   comparisonId?: string
   /** RUL-5's `expert_questions` and `expert_answers`: the interview they write questions or read answers for (never taken from a request body). */
@@ -238,7 +246,9 @@ export interface CreateAgentJobInput {
   sources?: readonly AgentJobSource[]
   /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */
   again?: { sources: readonly StoredReference[]; leftOutFiles: readonly string[] }
-  /** CWK-7: how hard the person who made the automation said it is; absent: nobody was asked, and the job runs on the default model. */
+  /** WHL-6: files of Knowledge that a job of a long run does not get, because whoever started the run left them out (never taken from a request body). */
+  leftOutFiles?: readonly string[]
+  /** CWK-7: how hard the person who made the automation, or who asks (TIM-2), said it is; absent: nobody was asked, and the job runs on the default model. */
   model?: ModelWord
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number
@@ -516,7 +526,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   }
   if (input.instruction !== undefined && input.instruction.length > 4000) throw invalid('body.instruction', 'must be at most 4000 characters')
   const cap = input.maxCostUsd ?? env.config.jobMaxCostUsd
-  const mostUsd = Math.max(env.config.jobMaxCostUsd, input.productReading?.mostUsd ?? 0)
+  const mostUsd = Math.max(env.config.jobMaxCostUsd, input.productReading?.mostUsd ?? 0, input.depthCheck?.mostUsd ?? 0)
   if (!(cap > 0) || cap > mostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${mostUsd}`)
   if (!(await (kind.knowledgeProject ? findLiveDocumentProject : findLiveProject)(tx, input.projectId))) throw new ApiError('not_found')
 
@@ -528,7 +538,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   const actor: SpecsActor = { userId: input.requestedBy, source: input.source === 'automation' ? 'automation' : 'person' }
   const target = await kind.authorize(tx, actor, input, env)
   // GRN-6.1: each source checked with the person's rights before anything is queued or counted
-  const leftOut = input.again?.leftOutFiles ?? []
+  const leftOut = input.again?.leftOutFiles ?? input.leftOutFiles ?? []
   const same = (input.again?.sources ?? []).filter((s) => s.kind !== 'knowledgeFile' || !leftOut.includes(s.id))
   let sources: Awaited<ReturnType<typeof checkedJobSources>> | null = same.length > 0 ? [...same] : null
   if (input.sources?.length) {
@@ -740,7 +750,7 @@ export async function cancelAgentJobWith(env: AgentJobsEnv, tx: OrgTx, jobId: st
       const project = await findLiveProject(tx, job.projectId)
       const role = project ? await effectiveRole(tx, { userId: by.userId }, project) : null
       if (!role) throw new ApiError('not_found')
-      if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'Only the person who started the job or an Admin can cancel it.')
+      if (!runsProject(role)) throw new ApiError('forbidden', 'Only the person who started the job or an Admin can cancel it.')
     }
   }
   if (job.finishedAt) return { job, stopped: false }

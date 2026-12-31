@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_DATA_LIMITS, TEST_DATA_PLAN_LIMITS, type SpecProjectDetail, type TestCaseSummary, type TestDataPlan, type TestDataRow, type TestDataSetDetail, type TestDataSetList } from '@nexgile/platform-client'
+import { memberAllows, type SpecProjectDetail, TEST_DATA_LIMITS, TEST_DATA_PLAN_LIMITS, type TestCaseSummary, type TestDataPlan, type TestDataRow, type TestDataSetDetail, type TestDataSetList } from '@nexgile/platform-client'
 import { Bot, LoaderCircle, Pencil, Trash2 } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { formatNumber } from '../../../format'
@@ -312,7 +312,7 @@ function TestDataSetController({ org, project, setId, client }: { org: CurrentOr
           set={set}
           params={{ orgId: org.orgId }}
           client={client}
-          mayChangeReal={org.role === 'owner'}
+          mayChangeReal={memberAllows(org, 'test_data.real')}
           onClose={() => setDialog(null)}
           onStale={again}
           onSaved={(next) => {

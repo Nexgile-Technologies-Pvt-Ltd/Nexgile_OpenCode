@@ -5,6 +5,7 @@
  */
 import { ownerField } from '../store/index.ts'
 import type { MemoryPeople } from './own.ts'
+import type { Fading, Importance } from './weight.ts'
 
 /** What every area knows. An area adds up to 20 of its own. */
 export const ENTRY_KINDS = ['person', 'preference', 'decision', 'date', 'product', 'process', 'agreement', 'contact', 'problem'] as const
@@ -13,6 +14,21 @@ export const OWN_OWNERS = ['person', 'case', 'area'] as const
 /** Where the settings say nothing: these fields of an input name a customer. */
 export const USUAL_OWNERS: Readonly<Record<string, readonly string[]>> = { customer: ['customer', 'customerId', 'customer_id', 'customerNumber', 'customer_number'] }
 
+/** What the settings of an area say about one kind of entries. Null: nothing, so what holds for all of the area holds here, and everybody who may read entries may read these. */
+export interface KindRule {
+  /** An entry with one of these words is of this kind, when nobody has said another one. */
+  words: readonly string[]
+  importance: Importance | null
+  fades: Fading | null
+  /** The packages, as `offers`, and agents, as `offers/writer`, that read and write entries of this kind. */
+  agents: readonly string[] | null
+  /** The access keys of programs that do, by their names. */
+  programs: readonly string[] | null
+  /** The roles of people that do. Whoever an entry is about sees it on "About me" in any case. */
+  roles: readonly string[] | null
+}
+export const NO_KIND_RULE: KindRule = { words: [], importance: null, fades: null, agents: null, programs: null, roles: null }
+
 /** What the settings of an area say about the memory of its agents and programs. */
 export interface MemoryRules {
   /** By the kind of the owner: which fields of inputs name one. */
@@ -20,6 +36,16 @@ export interface MemoryRules {
   people: MemoryPeople
   /** The kinds of entries that the area has beside `ENTRY_KINDS`. */
   kinds: readonly string[]
+  /** Which of `ENTRY_KINDS` the area has. Null: all of them. */
+  usualKinds: readonly string[] | null
+  ofKind: Readonly<Record<string, KindRule>>
+  /** What holds for an entry when neither a person nor its kind says something else. */
+  weight: {
+    importance: Importance
+    fades: Fading
+    /** What an agent has read counts as fresh from that day on. */
+    readingKeeps: boolean
+  }
   programs: {
     /** What a program sends waits until a person says yes. */
     ask: boolean
@@ -27,6 +53,9 @@ export interface MemoryRules {
     longestMs: number
   }
 }
+
+/** Before an area says something of its own: all kinds, everybody reads all of them, and every entry weighs the same. */
+export const USUAL_KINDS: Pick<MemoryRules, 'kinds' | 'usualKinds' | 'ofKind' | 'weight'> = { kinds: [], usualKinds: null, ofKind: {}, weight: { importance: 'usual', fades: 'never', readingKeeps: false } }
 
 export interface OwnerKind {
   name: string

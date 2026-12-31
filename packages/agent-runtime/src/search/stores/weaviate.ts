@@ -132,6 +132,7 @@ function fieldsIn(properties: unknown, hasEmpty: boolean, before = ''): IndexFie
 export const weaviate: IndexStore<HttpLine> = {
   title: TITLE,
   can: (place) => ({ words: place.look.fields.some(({ name, words }) => name === place.fields.text && words) ? 'ranked' : null, meaning: vectorField(place) !== null, write: true }),
+  version: async (line, signal) => loose((await line.ask({ method: 'GET', path: '/v1/meta' }, signal)).answer).version,
   async look(line, index, signal) {
     const { collection, tenant } = placeOf(index)
     const { answer } = await line.ask({ method: 'GET', path: `/v1/schema/${collection}` }, signal)

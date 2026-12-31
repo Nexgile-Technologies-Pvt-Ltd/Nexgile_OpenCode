@@ -17,6 +17,7 @@ import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
 import { connect, UNKNOWN_WAY } from '../postgres.ts'
 import type { DatabaseSecret } from '../secret.ts'
 import { MOST_SECONDS, placeInAws, type SettingsOf } from '../settings.ts'
+import { redshiftBytes } from '../stated.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { beforeAsking, endLater, keptFor, labelParts, looked, wokenUp } from './asked.ts'
@@ -130,6 +131,7 @@ const REST_MS = 100
 const HELPER_MS = 5_000
 const MOST_OPENINGS = 8
 const MOST_ENDS = 8
+const MOST_PLAN_LINES = 5_000
 /** Asked of the machines that hold the rows, and it finds none. */
 const WAKE = 'select count(*) as n from sys_query_history where query_id = 0'
 /** Every value as the text that comes over the line. */
@@ -175,6 +177,11 @@ export class Redshift implements Warehouse {
     return { ...answer, used: { statedBytes: null, readBytes: sending.isCounted ? await this.readBytes(mark, signal) : null, ms } }
   }
 
+  async estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    const { rows } = await this.run({ ...made, text: `explain ${made.text}` }, { rows: MOST_PLAN_LINES, timeoutMs: OWN_MS, withinMs: OWN_MS, label, isCounted: false }, signal)
+    return redshiftBytes(rows.map(([line]) => line ?? ''))
+  }
+
   tableAt(name: readonly string[], signal: AbortSignal, isFresh: boolean): Promise<TableAt> {
     return keptFor(this.around.kept, `table ${JSON.stringify(name)}`, { now: this.now, forMs: TABLE_FOR_MS, isFresh }, async () => {
       const query = this.query(signal)
@@ -212,6 +219,15 @@ export class Redshift implements Warehouse {
       throw error instanceof SqlFailure || signal.aborted ? error : failureOf(error)
     } finally {
       this.takeBack(line)
+    }
+  }
+
+  async change(statement: string, signal: AbortSignal): Promise<void> {
+    const line = await this.ready(signal)
+    try {
+      await this.within(line, signal, line.client.query(statement))
+    } catch (error) {
+      throw error instanceof SqlFailure || signal.aborted ? error : failureOf(error)
     }
   }
 
@@ -262,7 +278,7 @@ export class Redshift implements Warehouse {
 
   private async opened(user: string, password: string, signal: AbortSignal): Promise<Line> {
     const { host, port = 5439, database, tls, ca } = this.settings
-    const { client, destroy } = await connect({ host, port, database, user, tls, ca }, { password }, signal).catch((error: unknown) => {
+    const { client, destroy } = await connect({ host, port, database, user, tls, ca }, { password }, signal, this.around).catch((error: unknown) => {
       if ((error as Error | undefined)?.message === UNKNOWN_WAY) throw refused('no_login', 'Redshift keeps the password of this account with SHA-256, which only its own programs can use. Give the account its password once more, as "create user" takes it without a word before it.')
       throw error
     })

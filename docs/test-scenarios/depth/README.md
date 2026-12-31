@@ -24,6 +24,9 @@ bun run specs:depth                     # all commands
 What is counted of a specification that an agent wrote from this, and how: [numbers.md](numbers.md). What happens with the
 numbers every night, and before a release: [nights.md](nights.md).
 
+What people walked through from start to end, and what they found: [a new product](walks/new-product.md),
+[an existing product](walks/existing-product.md), [a year of a finished product](walks/change.md) and [a very large product](walks/large-product.md).
+
 The shop runs on its own: `docker compose up` in [`infra/dev/fixtures/depth-shop`](../../../infra/dev/fixtures/depth-shop/README.md),
 then http://localhost:8800 and http://localhost:8801. What to do there stands on the first page of the handbook.
 
@@ -67,7 +70,8 @@ bun run specs:depth past-work --project=SHF --start    # costs about 4 cents wit
 `past-work` prints the [finished items and phases](../../specs/work-items.md#the-work-that-is-already-done) that the agent made of the
 60 commits, beside [`shop-history.json`](shop-history.json). That sheet says for each commit which feature it belongs to, or that nobody outside
 of the team would notice it, and where the four phases begin and end. It was written before a model had read the history. A phase counts
-as found when more than half of its commits are in one phase that stands for no other one. `--start` reads what is new, `--again` everything. The switch
+as found when more than half of its commits are in one phase that stands for no other one. What somebody took out by hand on the page counts
+as told, because the agent told it. `--start` reads what is new, `--again` everything. The switch
 `specs.full_depth` has to be on.
 
 `bun run specs:depth long-history <folder>` makes a repository of 20,000 merged pull requests over twelve years, with reverts, releases and
@@ -97,19 +101,23 @@ bun run oss:harness down
 
 | Part | What the model does | Time | Cost |
 | --- | --- | --- | --- |
-| `new` | "Get started" with the brief, the email, the limits and the sketch, up to the requirements of every feature. | 5 minutes | $0.26 |
+| `new` | "Get started" with the brief, the email, the limits and the sketch, one tree of the product, and after one approval its own pages and those of all its features ([a product without code](../../specs/recovery-runs.md#a-product-without-code)). | 45 minutes | $3.15 |
 | `existing` | A long run over the code of the shop, with its handbook, interview and tickets. | 30 minutes | $0.95 |
 | `change` | Reads the meeting of 10 December into the product of `new`, changes what it decided, and then [every other place](../../specs/value-changes.md) that still has the old value and means the same. | 3 minutes | $0.05 |
 | `page` | One deep page: matching an invoice with its purchase order, from the same files. | 5 minutes | $0.14 |
 
-These are the times and costs of the run of 30 December 2026 with the quick model, 42 minutes and $1.40 in all. They depend on
-the model and on what the agent does that day. Counting it afterwards costs about $0.45 more.
+These are the times and costs with the quick model, about 85 minutes and $4.30 in all: those of `new` of 31 December 2026, with 30
+features in its tree, the others of 30 December. They depend on the model and on what the agent does that day: a tree with more features
+costs more. Counting it afterwards costs about $0.45 more.
 
 - **Every run has an organisation of its own**, `depth-<number>`, with `owner@acme.test` as its owner. Open it in the browser to
   read, comment and compare: the command prints its address. Nothing of it is approved, and no run touches another one.
 - **The questions of the agent get answers from a fixed list** ([`answers.ts`](../../../scripts/specs-depth/run/answers.ts)), else
   the one that the agent recommends, else "I do not know. Write it down as an open point." Each question about the product
   is an open question of the export, with the answer it was told.
+- **The run waits for the second agent** that looks whether the pages are complete ([DPH-5](../../specs/checks.md#is-it-complete)), as a
+  person does who reads the page then: before it presses **Create** on the cards, and before it accepts what was suggested in a page. Each look is a
+  request of its own (`check:…`) with its time and its cost. That of a long run is in the cost of its areas' run.
 - **`--budget=2.50`** is the most that a run may cost, in US dollars, with what it spent before it was stopped. The program
   between the application and the provider refuses the request that would cost more, so no dollar goes beyond it.
 - **`--from=existing:write`** goes on where a run ended: after Ctrl+C, a limit, a mistake or a machine that went off. It takes the

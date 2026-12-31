@@ -2,7 +2,7 @@
  * WHL-3: the course of a branch of a run with a tree (docs/specs/recovery-runs.md, "Branches"): what it has to write, what comes after an
  * answer, when it gives up, how many work at the same time, and what an answer may cost. Pure.
  *
- * A branch is over when each of its features has its page and its design, not when an answer says so: one that ends before that, because its
+ * A branch is over when each of its features has its page (and its design, where no answer after the branches writes that: DGN-3), not when an answer says so: one that ends before that, because its
  * time, its money or its words were over or because the agent thought it was done, is followed by the next one, from what is left. A try
  * counts only when it brought nothing, so a branch that goes on never gives up, and one that stands still does after three.
  */
@@ -14,6 +14,7 @@ const usd = (n: number): number => Math.round(n * 1e6) / 1e6
 // ---- what is left ----
 
 export interface BranchPage {
+  /** Of a page of the product itself (`product`), which is of no feature: its name. */
   featureId: string
   kind: RecoveryDocumentKind
 }
@@ -23,11 +24,11 @@ export interface WrittenPage extends BranchPage {
   isWhole: boolean
 }
 
-/** All pages of a branch in the order in which they are written. `byHand`: the features whose page, or whose design, somebody wrote themselves: no branch writes a second one. */
-export function pagesOfBranch(features: readonly string[], byHand: { pages?: ReadonlySet<string>; designs?: ReadonlySet<string> } = {}): BranchPage[] {
+/** All pages of a branch in the order in which they are written. `byHand`: the features whose page, or whose design, somebody wrote themselves: no branch writes a second one. `designsLater`: another answer writes the designs. */
+export function pagesOfBranch(features: readonly string[], byHand: { pages?: ReadonlySet<string>; designs?: ReadonlySet<string> } = {}, designsLater = false): BranchPage[] {
   return features.flatMap((featureId): BranchPage[] => [
     ...(byHand.pages?.has(featureId) ? [] : [{ featureId, kind: 'feature' as const }]),
-    ...(byHand.designs?.has(featureId) ? [] : [{ featureId, kind: 'system_design' as const }]),
+    ...(designsLater || byHand.designs?.has(featureId) ? [] : [{ featureId, kind: 'system_design' as const }]),
   ])
 }
 
@@ -106,6 +107,8 @@ export const KEPT_BACK = 0.03
 export const keptBack = (limitUsd: number): number => limitUsd * KEPT_BACK
 /** What an answer needs at least, before a page of the run says what one costs. */
 const LEAST_USD = 0.1
+/** One answer costs half as much again as another one of its kind. */
+const SPARE = 1.5
 
 /** A branch with a limit of its own (`maxCostUsd`) that has less left than any answer needs. */
 export const isBranchSpent = (branch: { maxCostUsd: number | null; costUsd: number }): boolean => branch.maxCostUsd !== null && branch.maxCostUsd - branch.costUsd < LEAST_USD / 2
@@ -124,6 +127,16 @@ export interface MoneyLeft {
 /** What an answer needs at least: with less than a page costs it would bring nothing. */
 export function leastOf(pageUsd: number | null, mostUsd: number): number {
   return usd(Math.min(mostUsd, Math.max(LEAST_USD / 2, pageUsd ?? LEAST_USD)))
+}
+
+/**
+ * DGN-2, DGN-3: what an answer needs at least that writes a page of the system's design, or the designs of some features. It reads the code and the
+ * pages of the features before it writes its first word, so with what one page costs it brings nothing, and all that it read is lost. `done`: what such
+ * answers cost in this run; `cut`: what those cost that reached their limit, so they needed more.
+ */
+export function leastForPages({ done, cut }: { done: readonly number[]; cut: readonly number[] }, pageUsd: number | null): number {
+  const mean = done.length === 0 ? 0 : done.reduce((n, cost) => n + cost, 0) / done.length
+  return usd(Math.max(mean, ...cut) * SPARE || 2 * (pageUsd ?? LEAST_USD))
 }
 
 /** What is left of the budget for answers that begin now. */

@@ -106,6 +106,22 @@ describe('the button', () => {
     expect((await threads.audit(res.body.fix.threadId)).map((a) => [a.action, a.actorType, a.actorId])[0]).toEqual(['cowork_thread.requested', 'user', editor.userId])
   })
 
+  test('the report comes before the pull request is found: the card waits a minute for it, and only then says that nothing was changed', async () => {
+    const { editor } = world.c.members.A
+    const { pr, finding } = await reviewed()
+    const { threadId } = (await press(editor, finding)).body.fix
+    await begin(threadId)
+    const onCard = async () => (await world.w.call(editor, 'GET', path(`pull-request?repositoryId=${world.repoId[REPO]}&number=${pr}`))).body.findings[0].fix
+    await threads.say(threadId, threads.report('finished', 'Repaired.'))
+    expect(await onCard()).toMatchObject({ state: 'working', pullRequest: null })
+    const ended = (at: string) => world.w.t.admin`update cowork_threads set ended_at = now() - ${at}::interval where id = ${threadId}`
+    await ended('61 seconds')
+    expect(await onCard()).toMatchObject({ state: 'finished', pullRequest: null })
+    await ended('1 second')
+    await threads.say(threadId, { ...threads.report('finished', 'Repaired.'), pr: { url: `${world.gh.webUrl}/${REPO}/pull/901`, number: 901, state: 'open', checks: 'pending' } as never })
+    expect(await onCard()).toMatchObject({ state: 'finished', pullRequest: { number: 901 } })
+  })
+
   test('pressed twice, at once and one after the other, it is one thread; once that ended there may be another', async () => {
     const { editor } = world.c.members.A
     const { finding } = await reviewed()

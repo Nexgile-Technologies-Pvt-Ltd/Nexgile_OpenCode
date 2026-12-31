@@ -7,6 +7,7 @@
  *
  * This file knows nothing about MCP. `./mcp.ts` puts it behind an MCP server.
  */
+import type { NamedChoices } from '../connection-choices/index.ts'
 import { toolNeedsPerson } from '@nexgile/agent-spec/changes'
 import { isOfRunPerson, parseExpression } from '@nexgile/agent-spec/expr'
 import { jsonSchemaOf, whyNotInUse, withoutPerson, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
@@ -71,8 +72,11 @@ export interface DoorRuns {
    * Null: the case belongs to a run that is not this agent's, such as one that the Runtime itself works on. Only then: an agent that hears
    * "taken" takes another id for its case, and that helps with nothing else. `overBudget`: a budget of the area lets no new run begin now,
    * in one sentence. `runtime_full`: the storage of the whole Runtime is full. A case that is open goes on.
+   *
+   * `connections`: with which of several connections of the area a new run works. `wrongChoice`: it cannot be, and nothing has begun. An open run keeps
+   * what it has, and whoever names another choice for it is refused.
    */
-  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | { overBudget: string } | 'runtime_full' | null>
+  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null, connections?: NamedChoices): Promise<DoorRun | { overBudget: string } | { wrongChoice: string } | 'runtime_full' | null>
   /** A read of this run gave an observation. */
   saw(scope: RunScope, observationId: string): Promise<void>
   /**
@@ -217,7 +221,7 @@ export class OpenDoor {
    * - Repeat: the same tool with the same input in the same case is the same request. An action is not done twice: the first result comes back.
    * - Cancel: as the gateway says. Before the call to the business system nothing happens.
    */
-  async call(agent: OutsideAgent, call: { tool: string; input: JsonObject; caseId: string | null }, signal?: AbortSignal): Promise<DoorAnswer> {
+  async call(agent: OutsideAgent, call: { tool: string; input: JsonObject; caseId: string | null; /** What the program around the agent has chosen (`../connection-choices`). Never the agent. */ connections?: NamedChoices }, signal?: AbortSignal): Promise<DoorAnswer> {
     const releases = await this.releasesOf(agent, call.caseId)
     if (!releases) return noDoor()
     const named = (among: { active: DoorRelease; own: DoorRelease }): DoorTool | undefined => toolsOf(agent, among).find(({ name }) => name === call.tool)
@@ -228,9 +232,10 @@ export class OpenDoor {
     // before a run begins: a call without a case would be a case of its own, and a second call a second case with a second key
     if (call.caseId === null && known.needsCase) return { state: 'refused', code: 'bad_input', message: NEEDS_CASE }
     if (call.caseId !== null && (await this.isNewWithHidden(agent, call.caseId, releases.active.digest))) return { state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE }
-    const run = await this.parts.runs.open(agent, releases.active, call.caseId === null ? null : spelled(call.caseId))
+    const run = await this.parts.runs.open(agent, releases.active, call.caseId === null ? null : spelled(call.caseId), call.connections)
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
     if (run === 'runtime_full') return { state: 'refused', code: run, message: RUNTIME_FULL.message }
+    if ('wrongChoice' in run) return { state: 'refused', code: 'choice_wrong', message: run.wrongChoice }
     if ('overBudget' in run) return { state: 'refused', code: 'budget_over', message: run.overBudget }
     // The gateway checks by the release of the run that the call got. That is the one looked at above, unless the run began or ended in between
     const ofRun = run.scope.releaseDigest === releases.own.digest ? releases : await this.releasesOf(agent, call.caseId, run.scope.releaseDigest)

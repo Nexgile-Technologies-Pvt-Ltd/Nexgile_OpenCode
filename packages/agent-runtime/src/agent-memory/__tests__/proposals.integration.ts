@@ -26,8 +26,9 @@ beforeAll(async () => void (w = await recordWorld()))
 afterAll(() => w?.drop())
 beforeEach(() => void (w.clock.at = START))
 
-const optionsWith = (policy?: Json): AgentMemoryOptions => ({
-  store: w.t.store, clock: w.clock, keys: w.keys,
+/** An area without the part `memory`. `kinds.integration.ts` has one with it. */
+const optionsWith = (policy?: Json): AgentMemoryOptions & { rulesOf: () => null } => ({
+  store: w.t.store, clock: w.clock, keys: w.keys, rulesOf: () => null,
   content: createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: w.keys }), policyOf: () => parseContentPolicy(policy), meanings: new MadeUpHarms() }),
 })
 const memoryWith = (policy?: Json) => new StoredAgentMemory(optionsWith(policy))
@@ -62,7 +63,7 @@ describe('a fact that a model has found', () => {
     expect(more).toEqual([])
     const [{ key }] = await w.sql`select key from cases where id = ${scope.caseId}`
     expect(row).toEqual({
-      id, memory: { id: memory, package: 'refunds', agent: 'helper', about: { field: 'customer_id', is: 'plain', value } }, runId: scope.runId, caseKey: key, kind: 'How they want to be reached',
+      id, memory: { id: memory, package: 'refunds', agent: 'helper', about: { field: 'customer_id', is: 'plain', value } }, runId: scope.runId, caseKey: key, kind: 'How they want to be reached', entryKind: null,
       text: 'Wants letters on paper.', sentence: 'Please send me everything on paper from now on.', place: 'letter', program: null, overAt: null, against: null, at: new Date(START), expiresAt: new Date(START + PROPOSAL_WAITS_MS),
     })
     // the list of memories shows none in which nothing is remembered

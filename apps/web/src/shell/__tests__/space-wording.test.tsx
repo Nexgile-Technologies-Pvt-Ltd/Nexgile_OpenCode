@@ -134,6 +134,8 @@ describe('the words of a cloud workspace', () => {
       'cloud.newWorkspace.back': 'the link back to that list',
       'cloud.workspace.startup.allWorkspaces': 'the link to that list',
       'dialog.reset.workspaces': 'the reset of the desktop app',
+      'projectSettings.atOnce.machines_one': 'the plan of an organisation counts the machines of all its workspaces together',
+      'projectSettings.atOnce.machines_other': 'the same',
       'sendToWorkspace.noRemoteWorkspaces': 'about the person\'s other workspaces',
       'settings.account.cloud.otherWorkspaces': 'about the person\'s other workspaces',
       'settings.enterprise.audit.allWorkspaces': 'a filter of the desktop app\'s own log',

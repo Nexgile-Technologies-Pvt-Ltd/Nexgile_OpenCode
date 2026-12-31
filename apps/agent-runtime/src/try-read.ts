@@ -115,7 +115,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     output.out(JSON.stringify(answer.output, null, 2))
     const rows = Array.isArray(answer.output) ? answer.output.length : answer.output === null ? 0 : 1
     output.err(`${count(rows, 'row')}, read at ${answer.at}.${answer.more ? ' There are more.' : ''}`)
-    if (answer.used) output.err(`Said before: ${bytes(answer.used.statedBytes)}. Read: ${bytes(answer.used.readBytes)}. Time: ${(answer.used.ms / 1000).toFixed(1)} s.`)
+    if (answer.used) output.err(`Said before: ${bytes(answer.used.statedBytes)}. Read: ${bytes(answer.used.readBytes)}.${answer.used.documents === undefined ? '' : ` Documents looked at: ${answer.used.documents}.`} Time: ${(answer.used.ms / 1000).toFixed(1)} s.`)
     for (const note of answer.notes) output.err(`Note: ${note}`)
     return 0
   } finally {
@@ -276,7 +276,7 @@ function repositoriesIn({ kind, connector }: Opened<'git'>, options: Options, ou
 function pagesIn({ kind, connector }: Opened<'web'>, options: Options, output: Output, signal?: AbortSignal): Tried {
   return {
     what: NAMES[kind],
-    reads: ({ call }) => 'search' in call || 'page' in call || 'browse' in call,
+    reads: ({ call }) => 'search' in call || 'ask_web' in call || 'page' in call || 'browse' in call,
     timeoutMs: PAGE_MS,
     connector,
     async look() {

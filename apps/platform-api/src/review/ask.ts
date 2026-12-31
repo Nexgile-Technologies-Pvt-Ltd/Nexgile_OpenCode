@@ -1,5 +1,5 @@
 /**
- * One question of the automatic review to an agent (PRQ-1): `specs:runAgentJob` on the runner of the review's workspace, with the newest commit of
+ * One question to an agent that only reads (PRQ-1; the searches of repositories, SCN-2, ask here too): `specs:runAgentJob` on the runner of the review's workspace, with the newest commit of
  * the pull request checked out. The session only reads: no source, no secret, no write (packages/server-core, spec-agent-jobs.ts).
  *
  * The number of the question is the same however often it is put: a runner that knows it goes on with the turn it has, or gives the answer that
@@ -7,6 +7,7 @@
  */
 import type { SpecAgentJobRequest, SpecAgentJobResult, SpecAgentJobStart, SpecAgentJobStop } from '@nexgile/spec-model'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { BUDGET_ENDED } from '../modules/usage/runner-spending.ts'
 import { CHECKOUT_CALL_TIMEOUT_MS, resultOfPush } from '../specs/agent-jobs/dispatcher.ts'
@@ -37,6 +38,10 @@ export interface Question {
   startingMs: number
   repositoryPath: string
   ref: string
+  /** This commit of the ref, and not its newest one (SCN-2). */
+  commit?: string
+  /** In whose name it is asked; left out: the automatic review. */
+  actingFor?: PlatformCallActingFor
   /** Aborted: nobody waits for the answer here any more. */
   signal: AbortSignal
   /** Whether the runner should stop the turn then: not when another copy of the service goes on with it. */
@@ -45,8 +50,11 @@ export interface Question {
   began(): Promise<void>
 }
 
-/** `model`: the answer is of no use, and another try may bring one. `runner`: it was not reached. `wait`: no room now. `end`: trying again helps nobody. */
-export type NoAnswerKind = 'model' | 'runner' | 'wait' | 'end'
+/**
+ * `model`: the answer is of no use, and another try may bring one. `runner`: it was not reached. `host`: the runner did not reach the code host.
+ * `wait`: no room now. `end`: trying again helps nobody.
+ */
+export type NoAnswerKind = 'model' | 'runner' | 'host' | 'wait' | 'end'
 
 export class NoAnswer extends Error {
   override name = 'NoAnswer'
@@ -94,6 +102,9 @@ export function noAnswerOf(err: unknown): NoAnswer {
 
 const isLost = (err: unknown): boolean => err instanceof RunnerCallError && (err.reason === 'disconnected' || err.reason === 'timeout' || err.reason === 'workspace_unavailable') && unreachableCode(err) === 'runner_unavailable'
 
+/** The workspace was given up or deleted: asking again there only takes time, and the next try gets a new one. */
+const isGone = (err: unknown): boolean => err instanceof RunnerCallError && err.reason === 'workspace_unavailable' && (err.detail === 'failed' || err.detail === 'not_found')
+
 const pause = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     const done = () => {
@@ -114,7 +125,7 @@ export async function ask(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { pau
     } catch (err) {
       if (err instanceof NoAnswer || err instanceof NotWanted) throw err
       if (q.signal.aborted) throw new NotWanted()
-      if (!isLost(err) || round >= ROUNDS) throw noAnswerOf(err)
+      if (!isLost(err) || isGone(err) || round >= ROUNDS) throw noAnswerOf(err)
       env.logger.warn('A review asks its runner again', { event: 'review.ask_again', org_id: q.target.orgId, workspace_id: q.target.workspaceId, job_id: q.jobId, round, error: noAnswerOf(err).detail })
       await pause((env.pauseMs ?? 5_000) * round, q.signal)
     }
@@ -123,7 +134,7 @@ export async function ask(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { pau
 
 async function put(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { lateMs?: number }, q: Question): Promise<{ reply: string; commit: string | null; usage: Usage | null }> {
   const { target, signal } = q
-  const by = { service: SERVICE, actingFor: REVIEW_AUTOMATION } as const
+  const by = { service: SERVICE, actingFor: q.actingFor ?? REVIEW_AUTOMATION } as const
   const { id: workspace } = await runnerWorkspaceId(env.runnerCalls, target, { ...by, startingMs: q.startingMs, signal })
   if (signal.aborted) throw new NotWanted()
 
@@ -148,7 +159,7 @@ async function put(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { lateMs?: n
     const answer = await env.runnerCalls.callRunner<Partial<SpecAgentJobStop> | null>(target, 'specs:cancelAgentJob', [workspace, q.jobId], { ...by, wake: false, timeoutMs: 10_000 }).catch(() => null)
     return usageOf(answer?.usage)
   }
-  const request: SpecAgentJobRequest = { jobId: q.jobId, prompt: q.prompt, maxCostUsd: q.maxCostUsd, timeoutMs: q.timeoutMs, checkout: { repositoryPath: q.repositoryPath, ref: q.ref } }
+  const request: SpecAgentJobRequest = { jobId: q.jobId, prompt: q.prompt, maxCostUsd: q.maxCostUsd, timeoutMs: q.timeoutMs, checkout: { repositoryPath: q.repositoryPath, ref: q.ref, ...(q.commit ? { commit: q.commit } : {}) } }
   const begun = env.runnerCalls.callRunner<SpecAgentJobStart | null>(target, 'specs:runAgentJob', [workspace, request], { ...by, timeoutMs: CHECKOUT_CALL_TIMEOUT_MS })
   begun.catch(() => {})
   try {
@@ -162,7 +173,10 @@ async function put(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { lateMs?: n
       }
       throw new NotWanted()
     }
-    if (first && 'checkout' in first && first.checkout && 'error' in first.checkout) throw new NoAnswer('model', 'checkout_failed', String(first.checkout.error).slice(0, 40))
+    if (first && 'checkout' in first && first.checkout && 'error' in first.checkout) {
+      const error = String(first.checkout.error).slice(0, 40)
+      throw new NoAnswer(error === 'fetch_failed' ? 'host' : 'model', 'checkout_failed', error)
+    }
     const session = first as { sessionId?: unknown; checkout?: { commit?: unknown } } | null
     if (typeof session?.sessionId !== 'string') throw new RunnerCallError('runner_error', 'specs:runAgentJob answered no session', 'no_session')
     await q.began()
@@ -176,6 +190,7 @@ async function put(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { lateMs?: n
     if (result.ok && typeof result.reply === 'string') return { reply: result.reply, commit: result.checkout?.commit ?? (typeof session.checkout?.commit === 'string' ? session.checkout.commit : null), usage }
     const reason = result.error ?? 'turn_failed'
     if (reason === 'cost_limit') throw new NoAnswer('end', reason, result.detail ?? null, usage)
+    if (result.detail === SPEC_AGENT_BUDGET_ENDED) throw new NoAnswer('end', SPEC_AGENT_BUDGET_ENDED, null, usage)
     if (reason === 'timeout') throw new NoAnswer('model', reason, result.detail ?? null, usage)
     throw new NoAnswer('model', 'turn_failed', result.detail ?? reason, usage)
   } catch (err) {

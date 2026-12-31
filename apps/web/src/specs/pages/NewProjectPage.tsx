@@ -60,7 +60,7 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
       client.call(programme ? 'specs.programmes.create' : 'specs.projects.create', { params: { orgId: org.orgId }, body }, { idempotencyKey })),
     [client, org.orgId, programme],
   )
-  const mayCreate = canCreateProject(org.role)
+  const mayCreate = canCreateProject(org)
 
   // The key is checked once it stopped changing; an answer for an older key is dropped
   const key = keyField.value

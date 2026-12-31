@@ -15,7 +15,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { bar, codePath, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
 import { example, makeProject } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, setGaps } from './support/studio.ts'
+import { closeStudio, expectNoSidewaysScroll, noGaps, openStudio, setGaps } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -44,6 +44,7 @@ async function makeFile(page: Page, kind: string, name?: string | ((suggested: s
 const typed = (page: Page) => page.evaluate(() => window.getSelection()?.toString())
 
 test('a new file of each kind lands in its folder, names what the package has, and is saved with the others', async ({ page, org }) => {
+  await noGaps(page.request, org)
   const project = await makeProject(page.request, org, 'Refunds', example('refund'))
   await page.goto(codePath(org, project, REFUND))
   await expect(text(page, REFUND)).toBeVisible()

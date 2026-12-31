@@ -209,7 +209,7 @@ test('given up, cut in another way or taken out in the very moment in which a do
     await bring({ prices: `${PRICES.prices} This is number ${count}.` })
     await readBefore('prices')
     await again()
-    expect(await w.t.store.inArea(AREA, async (tx) => planRereads(tx, (await getBase(tx, base, { holds: true }))!, null, new Date(), 9))).toBe(1)
+    expect(await w.t.store.inArea(AREA, async (tx) => planRereads(tx, (await getBase(tx, base, { holds: true }))!, { settings: null, pages: false }, new Date(), 9))).toBe(1)
   }
   await begin()
   await meanwhile(() => w.searching.stopRebuild(AREA, EDDIE, base))

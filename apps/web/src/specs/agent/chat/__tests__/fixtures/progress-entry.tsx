@@ -39,6 +39,7 @@ function Page() {
         onAskDelete={nothing}
         onDelete={nothing}
         onApply={nothing}
+        withText={chat.messages.some((message) => message.questions?.some((q) => q.why))}
         progress={{ steps: Object.fromEntries(Object.entries(chat.steps).map(([id, items]) => [id, { ...NO_STEPS, items }])), onRead: nothing, onGoOn: nothing, connectingAgain: false }}
       />
     </div>

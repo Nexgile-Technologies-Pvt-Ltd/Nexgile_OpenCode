@@ -7,7 +7,7 @@
  * - The Invite form: the email checked with PLT-13's `Email` before anything is sent, one request at a time (a double click sends one), and a 429's wait keeping Invite disabled.
  * - The words of every refusal by its code (`settingsProblem`), with the field it belongs under.
  */
-import { AUDITOR_ACTIONS, MEMBERSHIP_DAYS_MAX, Email, ORG_ROLES, roleAllows, STUDIO_APPROVER_ACTIONS, type InvitableRole, type InvitationStartRef, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { AUDITOR_ACTIONS, Email, isOwner, mayChangeMember, mayGiveRole, memberAllows, MEMBERSHIP_DAYS_MAX, ORG_ROLES, roleAllows, STUDIO_APPROVER_ACTIONS, type InvitableRole, type InvitationStartRef, type InvitationSummary, type Member, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
 import { folded } from '../../shell/find-words'
@@ -28,27 +28,28 @@ export interface MemberRowControls {
 
 const NONE: MemberRowControls = { roleOptions: [], canRemove: false, canLeave: false, self: false }
 
-/** The controls of one member's row, for a viewer with `viewerRole` and id `viewerId`. */
-export function memberRowControls(viewerRole: OrgRole, viewerId: string, member: Pick<Member, 'userId' | 'role'>): MemberRowControls {
+/** The controls of one member's row, for `who` with the id `viewerId`. The server decides by the same functions. */
+export function memberRowControls(who: MemberStanding, viewerId: string, member: Pick<Member, 'userId' | 'role'>): MemberRowControls {
   const self = member.userId === viewerId
-  const isOwner = viewerRole === 'owner'
-  // Admins never change an owner or make one (PLT-04's owner_protected)
-  const protectedRow = !isOwner && member.role === 'owner'
-  const mayChange = roleAllows(viewerRole, 'member.role.update') && !protectedRow
-  const roleOptions = mayChange ? ORG_ROLES.filter(role => isOwner || role !== 'owner') : []
-  if (self) return { ...NONE, self, roleOptions, canLeave: roleAllows(viewerRole, 'member.leave') }
+  // Admins never change an owner or make one (PLT-04's owner_protected), and nobody gives a role that opens more than they may do (CTL-3)
+  const protectedRow = !mayChangeMember(who, member.role)
+  const roleOptions = memberAllows(who, 'member.role.update') && !protectedRow ? ORG_ROLES.filter(role => role === member.role || mayGiveRole(who, role, member.role)) : []
+  if (self) return { ...NONE, self, roleOptions, canLeave: memberAllows(who, 'member.leave') }
   if (protectedRow) return NONE
-  return { roleOptions, canRemove: roleAllows(viewerRole, 'member.remove'), canLeave: false, self }
+  return { roleOptions, canRemove: memberAllows(who, 'member.remove'), canLeave: false, self }
 }
 
+/** CTL-3: whether the viewer sees what somebody may do and through what: everybody of themselves, of others who gives roles. */
+export const maySeeRightsOf = (who: MemberStanding, viewerId: string, member: Pick<Member, 'userId'>): boolean => member.userId === viewerId || memberAllows(who, 'role.manage') || memberAllows(who, 'member.role.update')
+
 /** Whether the viewer may invite, and so see the Invite button and the pending invitations. */
-export function canInvite(viewerRole: OrgRole): boolean {
-  return roleAllows(viewerRole, 'member.invite')
+export function canInvite(who: MemberStanding): boolean {
+  return memberAllows(who, 'member.invite')
 }
 
 /** SGN-9: whether the viewer passes on what somebody looks after: who may remove people, and for an owner only an owner. */
-export function mayPassOnThings(viewerRole: OrgRole, member?: Pick<Member, 'role'>): boolean {
-  return roleAllows(viewerRole, 'member.remove') && (viewerRole === 'owner' || member?.role !== 'owner')
+export function mayPassOnThings(who: MemberStanding, member?: Pick<Member, 'role'>): boolean {
+  return memberAllows(who, 'member.remove') && (!member || mayChangeMember(who, member.role))
 }
 
 export type EmailFault = 'required' | 'invalid'
@@ -90,8 +91,8 @@ export function lastDayFault(value: string, now: number): 'required' | 'over' | 
 }
 
 /** SGN-10: whether the viewer sets a last day for this member: never an owner's, and whoever may change roles. */
-export function mayEndMembership(viewerRole: OrgRole, member: Pick<Member, 'role'>): boolean {
-  return member.role !== 'owner' && roleAllows(viewerRole, 'member.role.update')
+export function mayEndMembership(who: MemberStanding, member: Pick<Member, 'role'>): boolean {
+  return !isOwner(member.role) && memberAllows(who, 'member.role.update') && mayChangeMember(who, member.role)
 }
 
 /** What owners and admins let a member do on top of the role (docs/cloud/organisations-and-roles.md, "Extra rights"). */
@@ -105,7 +106,7 @@ export function extraRightsFor(member: Pick<Member, 'role'>, studioOn: boolean):
 }
 
 /** Whether the viewer gives and takes them: whoever may change roles. */
-export const mayGiveRights = (viewerRole: OrgRole): boolean => roleAllows(viewerRole, 'member.role.update')
+export const mayGiveRights = (who: MemberStanding): boolean => memberAllows(who, 'member.role.update')
 
 /** The body of the change, with only what is another than before; null: nothing is. */
 export function changedRights(member: Pick<Member, ExtraRight>, has: Readonly<Record<ExtraRight, boolean>>): Partial<Record<ExtraRight, boolean>> | null {

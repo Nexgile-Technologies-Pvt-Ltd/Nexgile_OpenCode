@@ -13,6 +13,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { WrittenFeatureDesign } from '@nexgile/platform-client'
+import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { FEATURE_DESIGN_LIMITS } from '@nexgile/spec-model/feature-design'
 import { ApiError } from '../../http/errors.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
@@ -20,9 +21,11 @@ import { connectedRepositories } from '../agent-jobs/project-repositories.ts'
 import { createAgentJobWith, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { activeJobOfDocument } from '../agent-jobs/store.ts'
 import { FEATURE_UPDATE_RETRY_MS, payloadOf, reasonOfRefusal, type FeatureUpdateReason, type FeatureUpdatesEnv, type UpdateResult } from '../feature-updates.ts'
+import { draftFeatures } from '../one-page/work.ts'
 import { createProjectDoc, lockProject } from '../project-docs.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { DESIGN_UPDATE_JOB, DESIGN_UPDATE_MAX_ATTEMPTS } from './finish.ts'
+import { namesForDesign } from './places.ts'
 import { DESIGN_UPDATE_KIND, finishedSpecs, isNotIn, isQueued, isUnwritten, readDesign, writeNotUpdated, writeStarted, type DesignDocument } from './store.ts'
 
 /** What a job of the kind `design_update` is asked for (never taken from a request body). */
@@ -31,6 +34,8 @@ export interface DesignUpdateAsked {
   specIds: readonly string[]
   /** Nobody has written the design yet: from all finished specs and the code. */
   isFirst: boolean
+  /** DPH-7: nothing of the feature is built, so its design is proposed from its requirements. */
+  isPlanned?: boolean
 }
 
 interface AskFor {
@@ -39,6 +44,15 @@ interface AskFor {
   source: 'person' | 'automation'
   at: Date
   meta?: SpecsChangeActor['meta']
+  /** `specs.full_depth`: a feature has one page, from whose requirements the first design is written while nothing of it is built. */
+  fullDepth?: boolean
+}
+
+/** Whether the design is of a feature of which nothing is built, and whose page has requirements. */
+async function isWrittenDraft(tx: OrgTx, { projectId, featureId }: DesignDocument): Promise<boolean> {
+  if (featureId === null || (await draftFeatures(tx, projectId, [featureId])).size === 0) return false
+  const [feature] = await tx.named('specs.feature_designs.requirements')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${featureId}`
+  return feature !== undefined && casedRequirementsOf(feature.markdown, 'feature').length > 0
 }
 
 /** Starts the job for the design, or null when there is nothing that it could write from. Under the project's lock. */
@@ -46,14 +60,15 @@ async function startJob(tx: OrgTx, design: DesignDocument, ask: AskFor): Promise
   const isFirst = design.scope === 'feature' && (await isUnwritten(tx, design))
   const finished = await finishedSpecs(tx, { designIds: [design.id] })
   const open = isFirst ? finished : finished.filter(isNotIn)
-  if (open.length === 0 && !(isFirst && (await connectedRepositories(tx, design.projectId)).length > 0)) return null
+  const isPlanned = ask.fullDepth === true && isFirst && open.length === 0 && (await isWrittenDraft(tx, design))
+  if (open.length === 0 && !isPlanned && !(isFirst && (await connectedRepositories(tx, design.projectId)).length > 0)) return null
   // the newest ones
   const specIds = open.slice(0, FEATURE_DESIGN_LIMITS.specs).map((spec) => spec.specId)
   const job = await createAgentJobWith(ask.jobs, tx, {
     projectId: design.projectId,
     kind: DESIGN_UPDATE_KIND,
     documentId: design.id,
-    designUpdate: { specIds, isFirst },
+    designUpdate: { specIds, isFirst, ...(isPlanned ? { isPlanned } : {}) },
     requestedBy: ask.requestedBy,
     source: ask.source,
     ...(ask.meta ? { meta: ask.meta } : {}),
@@ -152,19 +167,12 @@ export interface WriteDesignsEnv {
   db: Db
   jobs: () => AgentJobsEnv
   specs: SpecsContext
+  /** `specs.full_depth` is on for the person. */
+  fullDepth?: boolean
 }
 
 /** Refusals that are about one design; every other one holds for the next feature as well. */
 const OF_ONE_DESIGN: ReadonlySet<string> = new Set(['phase_approved', 'document_too_large', 'job_running', 'name_taken', 'export_path_taken'])
-
-/** A name for the design of a feature that no design document of the project has, deleted ones included. */
-async function freeName(tx: OrgTx, projectId: string, wanted: string): Promise<string> {
-  const names = [wanted, ...Array.from({ length: 99 }, (_, i) => `${wanted.slice(0, 60)}-${i + 2}`)]
-  const taken = await tx.named('specs.feature_designs.names_taken')<{ name: string }>`
-    select name from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'system_design' and spec_id is null and name = any(${`{${names.join(',')}}`}::text[])`
-  const used = new Set(taken.map((row) => row.name))
-  return names.find((name) => !used.has(name)) ?? wanted
-}
 
 async function writeDesign(tx: OrgTx, env: WriteDesignsEnv, actor: SpecsChangeActor, projectId: string, featureId: string): Promise<WrittenFeatureDesign> {
   await lockProject(tx, projectId)
@@ -172,14 +180,16 @@ async function writeDesign(tx: OrgTx, env: WriteDesignsEnv, actor: SpecsChangeAc
     select f.name, f.title, d.id as "designId" from spec_documents f left join spec_documents d on d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.id = ${featureId} and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null`
   if (!feature) throw new ApiError('not_found')
-  const documentId = feature.designId ?? (await createProjectDoc(tx, env.specs, actor, projectId, { kind: 'system_design', scope: 'feature', featureId, name: await freeName(tx, projectId, feature.name), title: feature.title })).id
+  const documentId = feature.designId ?? (await createProjectDoc(tx, env.specs, actor, projectId, { kind: 'system_design', scope: 'feature', featureId, name: (await namesForDesign(tx, projectId, { id: featureId, name: feature.name }))[0] ?? feature.name, title: feature.title })).id
   const running = await activeJobOfDocument(tx, documentId)
   if (running) return running.kind === DESIGN_UPDATE_KIND ? { featureId, documentId, jobId: running.id, reason: null } : { featureId, documentId, jobId: null, reason: 'job_running' }
   const design = await readDesign(tx, documentId)
   if (!design) throw new ApiError('not_found')
-  const jobId = await startJob(tx, design, { jobs: env.jobs(), requestedBy: actor.userId, source: 'person', at: new Date(env.specs.now()), meta: actor.meta })
+  const jobId = await startJob(tx, design, { jobs: env.jobs(), requestedBy: actor.userId, source: 'person', at: new Date(env.specs.now()), meta: actor.meta, ...(env.fullDepth ? { fullDepth: true } : {}) })
   if (jobId) return { featureId, documentId, jobId, reason: null }
   if (feature.designId && !(await isUnwritten(tx, design))) return { featureId, documentId, jobId: null, reason: 'up_to_date' }
+  // DPH-7: a feature of which nothing is built has its requirements to be designed from
+  if (env.fullDepth && (await draftFeatures(tx, projectId, [featureId])).size > 0) throw new ApiError('conflict', 'There is nothing to write the design from: the page of the feature has no requirements yet.', { details: { reason: 'no_requirements' } })
   throw new ApiError('conflict', 'There is nothing to write the design from: no finished spec of this feature has a design, and no repository is connected.', { details: { reason: 'nothing_to_write_from' } })
 }
 
@@ -209,10 +219,11 @@ export async function writeDesigns(env: WriteDesignsEnv, orgId: string, actor: S
     } catch (err) {
       if (!(err instanceof ApiError) || chosen.length === 1) throw err
       const reason = (err.details as { reason?: unknown } | undefined)?.reason
-      const isOfThis = OF_ONE_DESIGN.has(err.code) || err.code === 'not_found' || reason === 'nothing_to_write_from'
+      const isNothing = reason === 'nothing_to_write_from' || reason === 'no_requirements'
+      const isOfThis = OF_ONE_DESIGN.has(err.code) || err.code === 'not_found' || isNothing
       if (!isOfThis && !out.some((row) => row.jobId !== null)) throw err
       if (!isOfThis) refusal = err
-      out.push({ featureId, documentId: null, jobId: null, reason: typeof reason === 'string' && reason === 'nothing_to_write_from' ? reason : err.code.slice(0, 40) })
+      out.push({ featureId, documentId: null, jobId: null, reason: isNothing ? reason : err.code.slice(0, 40) })
     }
   }
   return out

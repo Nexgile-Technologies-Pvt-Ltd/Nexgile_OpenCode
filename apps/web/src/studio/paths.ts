@@ -13,7 +13,11 @@
  *   all-runtimes                   what works in all of them, what it costs and who answers (OBS-5); `days` and `search` in the query
  *   all-runtimes/use               the use of all agents for any days (SEE-4); everything that somebody chose in the query
  *   builders                       who builds, for any days (SEE-4); everything that somebody chose in the query
- *   findings                       the mistakes that agents make again and again (EVA-7), of which `?search=`, `?state=`, `?severity=`, `?kind=` and `?project=` find some
+ *   findings                       every agent that does real work, with what goes wrong in it (EVA-8); `?find=`, `?unit=`, `?project=`, `?owner=`, `?severity=`, `?kind=` and `?only=` find some
+ *   findings/all                   the mistakes that agents make again and again (EVA-7), of which `?search=`, `?state=`, `?severity=`, `?kind=`, `?project=`, `?agent=`, `?unit=`, `?owner=` and `?only=` find some
+ *   findings/report                how many were found and repaired, how long it took and what it cost, month by month (EVA-8); `?months=`, `?unit=` and `?project=`
+ *   findings/messages              who hears of findings, and how (EVA-8)
+ *   findings/audit                 the findings of all projects without a word of any of them, for whoever checks the record (EVA-8); `?project=`, `?state=` and `?severity=`
  *   findings/:projectId/:findingId one of them: how bad it is, the change that was tried, its history, and how often the work of its agent is looked at
  *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some, and the filters of `agents/register/filters.ts` (LIB-1)
  *   agents/:projectId/:agent       one of them: who answers for it, where it works, its versions, its tests and its cost (LIB-1)
@@ -49,6 +53,7 @@
  *   units/:unitId                  one of them: what it has, what it may decide itself, and who looks after it
  *   store/:entryId                 one that the organisation put in, in its newest version or in `?version=`
  *   projects/:projectId            a project, seen as a picture (STU-4)
+ *   projects/:projectId/program/:kind/:name   ready code for one `workflow` or one `agent` of it (TLK-3); `?at=` says where it works, `?way=`, `?in=` and `?shell=` which example
  *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6) or the assistant (STU-3)
  *
  * Any other address is the not-found page, without a request.
@@ -60,12 +65,15 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 /** Where a copy of a ready skill stands. */
 export type ReadyCopyAt = { in: 'library'; textId: string } | { in: 'project'; projectId: string; name: string }
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'hostedCopies' } | { page: 'hostedMove' } | { page: 'allRuntimes' } | { page: 'allRuntimesUse' } | { page: 'builders' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'findings' } | { page: 'finding'; projectId: string; findingId: string } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'useIt'; projectId: string; kind: 'workflow' | 'agent'; name: string } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'hostedCopies' } | { page: 'hostedMove' } | { page: 'allRuntimes' } | { page: 'allRuntimesUse' } | { page: 'builders' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'findings' } | { page: 'findingsAll' } | { page: 'findingsReport' } | { page: 'findingsMessages' } | { page: 'findingsAudit' } | { page: 'finding'; projectId: string; findingId: string } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
 /** The id of a ready project or a ready skill, and the name of a skill in a project: the page says whether there is one. */
 const READY_ID = /^[a-z][a-z0-9-]{0,63}$/
+/** The id of a workflow or an agent, as the format says: its page says whether there is one. */
+const PACKAGE_ID = /^[a-z0-9][a-z0-9-]{0,99}$/
+const FINDINGS_PAGES: ReadonlyMap<string, 'findingsAll' | 'findingsReport' | 'findingsMessages' | 'findingsAudit'> = new Map([['all', 'findingsAll'], ['report', 'findingsReport'], ['messages', 'findingsMessages'], ['audit', 'findingsAudit']])
 const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly string[]).includes(name)
 
 export function matchStudioRoute(rest: string): StudioRoute {
@@ -87,6 +95,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (parts[0] === 'findings') {
     const [, projectId, findingId] = parts
     if (parts.length === 1) return { page: 'findings' }
+    if (parts.length === 2) return { page: FINDINGS_PAGES.get(projectId!) ?? 'notFound' }
     return parts.length === 3 && isId(projectId!) && isId(findingId!) ? { page: 'finding', projectId: projectId!.toLowerCase(), findingId: findingId!.toLowerCase() } : { page: 'notFound' }
   }
   if (parts[0] === 'agents') {
@@ -145,6 +154,10 @@ export function matchStudioRoute(rest: string): StudioRoute {
     return { page: 'notFound' }
   }
   const [area, projectId = '', view = PROJECT_VIEWS[0], ...more] = parts
+  if (area === 'projects' && isId(projectId) && view === 'program') {
+    const [kind, name = '', ...left] = more
+    return (kind === 'workflow' || kind === 'agent') && PACKAGE_ID.test(name) && left.length === 0 ? { page: 'useIt', projectId: projectId.toLowerCase(), kind, name } : { page: 'notFound' }
+  }
   if (area === 'projects' && isId(projectId) && isView(view) && more.length === 0) return { page: 'project', projectId: projectId.toLowerCase(), view }
   return { page: 'notFound' }
 }
@@ -169,6 +182,9 @@ export const studioHostedPath = (orgSlug: string): string => `${studioRuntimesPa
 export const studioHostedStatePath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/state`
 export const studioHostedCopiesPath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/copies`
 export const studioHostedMovePath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/move`
+/** Ready code for one workflow or one agent of a project (TLK-3). */
+export const studioUseItPath = (orgSlug: string, projectId: string, { kind, name }: { kind: 'workflow' | 'agent'; name: string }, place: Place = {}): string =>
+  `${studioPath(orgSlug)}/projects/${projectId}/program/${kind}/${encodeURIComponent(name)}${queryOf(place)}`
 export const studioProgramsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/programs`
 
 type Place = Readonly<Record<string, string | null | undefined>>
@@ -188,6 +204,11 @@ export const studioUsePath = (orgSlug: string, place: Place = {}): string => `${
 export const studioBuildersPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/builders${queryOf(place).replaceAll('%2C', ',')}`
 /** `place`: what is searched there. */
 export const studioFindingsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/findings${queryOf(place)}`
+/** `place`: what is searched there. */
+export const studioAllFindingsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/findings/all${queryOf(place)}`
+export const studioFindingsReportPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/findings/report${queryOf(place)}`
+export const studioFindingsMessagesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/findings/messages`
+export const studioFindingsAuditPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/findings/audit${queryOf(place)}`
 export const studioFindingPath = (orgSlug: string, projectId: string, findingId: string): string => `${studioPath(orgSlug)}/findings/${projectId}/${findingId}`
 export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
 export const studioAgentPath = (orgSlug: string, projectId: string, agent: string): string => `${studioAgentsPath(orgSlug)}/${projectId}/${encodeURIComponent(agent)}`

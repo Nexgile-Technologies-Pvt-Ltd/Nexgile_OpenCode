@@ -71,8 +71,8 @@ test('Studio orders them for the newest version of the project, under the id tha
   expect(orders).toHaveLength(1)
   const order = orders[0] as Tests
   expect(order).toMatchObject({ do: 'tests', id: one.id, area: TEST_AREA.id, tests: null, times: 3 })
-  // no word of the area with real work or of its models
-  expect(Object.keys(order).sort()).toEqual(['area', 'before', 'do', 'id', 'link', 'locked', 'tests', 'times'])
+  // no word of the area with real work or of its models. `judged` asks for what a judge could look at in these tests (EVA-5)
+  expect(Object.keys(order).sort()).toEqual(['area', 'before', 'do', 'id', 'judged', 'link', 'locked', 'tests', 'times'])
   expect((await runtime.package(order.id)).status).toBe(200)
   const { files, version } = await r.files(id)
   const report = await reportOf(files, { at: new Date(r.m.w.clock.now), locked: (order.locked ?? []) as never })

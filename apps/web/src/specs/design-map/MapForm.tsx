@@ -58,6 +58,18 @@ export function firstValues(of: MapFormOf): Values {
   return of.what === 'words' ? { ...empty, name: ownNameOf(of.box), line: of.box.line ?? '' } : empty
 }
 
+/** The map has only the beginning of a long sentence: what is written here stands in its document in place of the whole one. */
+export const isLineCut = (of: MapFormOf): boolean => of.what === 'words' && of.box.changes.includes('line') && of.box.line !== null && of.box.line.length > DESIGN_MAP_LIMITS.lineChars / 2 && of.box.line.endsWith('…')
+
+/** What is missing before it is sent. */
+export function faultOf(of: MapFormOf, values: Values): { field: Field; key: string } | null {
+  if (of.what === 'arrow') return values.from && values.to ? null : { field: 'to', key: 'specs.designMap.form.bothEnds' }
+  if (!values.name.trim()) return { field: 'name', key: 'specs.designMap.form.nameRequired' }
+  const line = values.line.trim()
+  if (isLineCut(of) && of.what === 'words' && line !== of.box.line && line.endsWith('…')) return { field: 'line', key: 'specs.designMap.form.lineEnd' }
+  return changeOf(of, values) === null ? { field: 'line', key: 'specs.designMap.form.noChange' } : null
+}
+
 /** What is sent; null when nothing of it would change. */
 export function changeOf(of: MapFormOf, values: Values): DesignMapChangeInput | null {
   const [name, line, word] = [values.name, values.line, values.word].map((v) => v.trim()) as [string, string, string]
@@ -103,10 +115,10 @@ export function MapForm({ of, orgId, projectId, client, system, onClose, onDone 
     event?.preventDefault()
     if (submitter.busy) return
     setProblem(null)
-    if (of.what === 'arrow' ? !values.from || !values.to : !values.name.trim()) return setFault(of.what === 'arrow' ? { field: 'to', key: 'specs.designMap.form.bothEnds' } : { field: 'name', key: 'specs.designMap.form.nameRequired' })
+    const missing = faultOf(of, values)
     const change = changeOf(of, values)
-    if (!change) return setFault({ field: 'line', key: 'specs.designMap.form.noChange' })
-    setFault(null)
+    setFault(missing)
+    if (missing || !change) return
     setSending(true)
     const outcome = await submitter.submit(change)
     if (!isThere.current) return
@@ -174,7 +186,7 @@ export function MapForm({ of, orgId, projectId, client, system, onClose, onDone 
           {(of.what !== 'words' || of.box.changes.includes('name')) && text('name', t('specs.designMap.form.name'), DESIGN_MAP_LIMITS.nameChars)}
           {of.what !== 'words' && choice('kind', t('specs.designMap.form.kind'), (of.what === 'piece' ? PIECE_KINDS : PART_KINDS).map((kind) => ({ value: kind, words: t(KIND_KEYS[kind]) })))}
           {of.what === 'piece' && choice('partOf', t('specs.designMap.form.partOf'), [{ value: '', words: t(values.kind === 'job' ? 'specs.designMap.form.byItself' : 'specs.designMap.form.shared') }, ...parts.map((box) => ({ value: box.id, words: box.name }))])}
-          {(of.what !== 'words' || of.box.changes.includes('line')) && text('line', t('specs.designMap.form.line'), DESIGN_MAP_LIMITS.lineChars, <p className="text-label-sm text-foreground/70">{t('specs.designMap.form.lineHint')}</p>)}
+          {(of.what !== 'words' || of.box.changes.includes('line')) && text('line', t('specs.designMap.form.line'), DESIGN_MAP_LIMITS.lineChars, <p className="text-label-sm text-foreground/70" data-map-form-line-hint={isLineCut(of) ? 'cut' : ''}>{t(isLineCut(of) ? 'specs.designMap.form.lineCut' : 'specs.designMap.form.lineHint')}</p>)}
           {of.what === 'words' && !of.box.changes.includes('line') && errorOf('line')}
         </>
       )}

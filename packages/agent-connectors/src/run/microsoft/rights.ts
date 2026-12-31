@@ -266,7 +266,6 @@ async function named(parts: Reads, thing: Thing, now: State, text: string): Prom
   if (isAddress(text)) {
     const picked = await pickedBy(parts, thing, text)
     if (picked === null) throw new BadInput(`Your company does not know "${text.slice(0, 200)}". "share-file" invites somebody from outside to one file.`)
-    if (picked.kind === 'everybody') throw new KeptClosed('Only a person opens something to everybody.')
     const { all } = await listedAt<Member>(parts, thing.place, `${WEB}/siteusers`, 1, { query: { $filter: `LoginName eq '${inQuotes(picked.login)}'` } })
     return { principal: all[0]?.Id ?? NEW, name: picked.name, mail: text, kind: picked.kind, isGuest: isGuest({ LoginName: picked.login }), members: [], login: picked.login }
   }

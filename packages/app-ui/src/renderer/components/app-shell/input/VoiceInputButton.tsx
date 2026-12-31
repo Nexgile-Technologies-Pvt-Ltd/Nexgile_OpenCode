@@ -8,13 +8,14 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Mic, X } from 'lucide-react'
+import { budgetEndLine } from '@nexgile/shared/budgets'
 import { Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import * as storage from '@/lib/local-storage'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useMemberId } from '@/host'
 import { useVoiceDictation, type VoiceSettings } from './useVoiceDictation'
 
 const DEFAULT_SETTINGS: VoiceSettings = { deviceId: '' }
@@ -45,7 +46,8 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
   /** The chat whose message box gets the focus back when the menu closes. */
   sessionId?: string | null
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const memberId = useMemberId()
   const [settings, setSettings] = React.useState<VoiceSettings>(() => ({ ...DEFAULT_SETTINGS, ...readSettings() }))
   const update = (change: Partial<VoiceSettings>) => {
     setSettings(current => {
@@ -64,6 +66,7 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
     localModel: localSpeechModel,
     sessionId,
     describeError: (key, values) => t(key, values),
+    describeBudgetEnd: end => budgetEndLine(end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && end.person === memberId }),
   })
   const { state } = dictation
   const busy = state !== 'idle'
@@ -178,7 +181,7 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
   }
 
   return (
-    <div className="relative flex shrink-0 items-center" data-testid="voice-input">
+    <div className="relative flex shrink-0 items-center" data-testid="voice-input" data-voice={state}>
       {state === 'transcribing' ? (
         <span className={cn(CHIP, 'gap-1.5 px-2 text-label-sm')} role="status" data-testid="voice-transcribing">
           <Spinner className="size-3.5" />
@@ -209,7 +212,8 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className={cn(CHIP, 'w-6 -ml-1')}
+            // Not on a phone: it has one microphone, or its system chooses, and the row below the text has no room for both
+            className={cn(CHIP, 'w-6 -ml-1 in-data-compact:pointer-coarse:hidden')}
             disabled={disabled || busy}
             aria-label={t('voice.options')}
             data-testid="voice-options"

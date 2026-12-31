@@ -52,6 +52,8 @@ export const SourceCallbackQuery = z.object({
   state: z.string().min(1).max(2048).optional(),
   error: z.string().max(256).optional(),
   error_description: z.string().max(2048).optional(),
+  /** Who answers (RFC 9207), for the sign-in of a person with their own account (CTL-7). */
+  iss: z.string().max(2048).optional(),
 })
 export type SourceCallbackQuery = z.infer<typeof SourceCallbackQuery>
 

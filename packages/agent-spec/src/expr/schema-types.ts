@@ -150,7 +150,7 @@ function commonOf(types: readonly ExprType[]): ExprType {
  * Why a value of this type cannot stand where the schema wants another one, or null. Exact numbers, dates and times are texts in JSON, so
  * they may stand in a field for any text. A whole number may stand in a field for an amount: `writeInto` makes a text of it.
  */
-export function whyNotInto(type: ExprType, schema: DataSchema): string | null {
+export function whyNotInto(type: ExprType, schema: DataSchema, leavesOut = false): string | null {
   const wanted = typeOfData(schema)
   const wrong = (hint = '') => `This has to be ${sayType(wanted)}, and it is ${sayType(type)}.${hint}`
   if (type.kind === 'unknown') return `This has to be ${sayType(wanted)}, and no schema says what it is. Describe it in the schema where it comes from.`
@@ -166,15 +166,18 @@ export function whyNotInto(type: ExprType, schema: DataSchema): string | null {
       return type.kind === 'decimal' || type.kind === 'whole' ? null : wrong(type.kind === 'text' ? ' Write "format: decimal" in the schema where it comes from.' : '')
     case 'list': {
       if (type.kind !== 'list' || schema.type !== 'array') return wrong()
-      const why = whyNotInto(type.of, schema.items)
+      const why = whyNotInto(type.of, schema.items, leavesOut)
       return why && wrong(` Its items do not fit: ${why}`)
     }
     case 'object': {
       if (type.kind !== 'object' || schema.type !== 'object') return wrong()
       for (const name of schema.required ?? []) if (!Object.hasOwn(type.fields, name)) return `The field "${name}" is needed here, and this object does not have it.`
       for (const [name, field] of Object.entries(type.fields)) {
-        if (!Object.hasOwn(schema.properties, name)) return `This object has a field "${name}" that is not known here. Name the fields one by one.`
-        const why = whyNotInto(field.type, schema.properties[name]!)
+        if (!Object.hasOwn(schema.properties, name)) {
+          if (leavesOut) continue
+          return `This object has a field "${name}" that is not known here. Name the fields one by one.`
+        }
+        const why = whyNotInto(field.type, schema.properties[name]!, leavesOut)
         if (why) return `Its field "${name}" does not fit. ${why}`
       }
       return null

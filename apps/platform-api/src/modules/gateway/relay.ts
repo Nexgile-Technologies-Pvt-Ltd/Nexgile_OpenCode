@@ -28,10 +28,10 @@
  */
 import { CLIENT_CONFIRM_DIALOG, CLIENT_OPEN_FILE_DIALOG } from '@nexgile/server-core/transport/client'
 import { REQUEST_TIMEOUT_MS, USER_DIALOG_TIMEOUT_MS } from '@nexgile/shared/protocol'
-import type { CloudRole } from '@nexgile/shared/protocol/cloud-availability'
 import { decideRequest, type ChannelRefusalCode, type ChannelTable } from './channel-policy.ts'
 import { CLOSE } from './close-codes.ts'
 import { parseEnvelope } from './handshake.ts'
+import type { PersonPlace } from '@nexgile/platform-client'
 
 export const REFUSALS_PER_MINUTE = 20
 export const LATE_ANSWER_MS = 60_000
@@ -54,7 +54,8 @@ export type RunnerVerdict =
   | { act: 'close'; code: typeof CLOSE.runnerDisconnected; reason: 'runner_not_json' }
 
 export interface RelayOptions {
-  role: CloudRole
+  /** What the person is in the workspace, with the rights that count for them there. */
+  place: PersonPlace
   /** The capabilities the runner was told about (the filtered `clientCapabilities`). */
   capabilities: Iterable<string>
   now?: () => number
@@ -72,7 +73,7 @@ export interface RelayOptions {
 export const FEATURE_DISABLED_MESSAGE = 'This feature is turned off for now.'
 
 export class Relay {
-  private readonly role: CloudRole
+  private readonly place: PersonPlace
   private readonly capabilities: ReadonlySet<string>
   private readonly now: () => number
   private readonly table: ChannelTable | undefined
@@ -86,7 +87,7 @@ export class Relay {
   private refusals: number[] = []
 
   constructor(o: RelayOptions) {
-    this.role = o.role
+    this.place = o.place
     this.capabilities = new Set(o.capabilities)
     this.now = o.now ?? Date.now
     this.table = o.table
@@ -105,7 +106,7 @@ export class Relay {
     switch (env.type) {
       case 'request': {
         if (typeof env.id !== 'string' || typeof env.channel !== 'string') return { act: 'close', code: CLOSE.protocolViolation, reason: 'bad_request' }
-        const decision = decideRequest(env.channel, this.role, this.table)
+        const decision = decideRequest(env.channel, this.place, Array.isArray(env.args) ? env.args : [], this.table)
         if (decision.allow) {
           const flag = this.disabledBy?.(env.channel) ?? null
           if (flag === null) return { act: 'forward', type: 'request' }

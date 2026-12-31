@@ -28,6 +28,7 @@ import { SECRET_WRITES_PER_ORG_HOUR, SECRET_WRITES_PER_USER_MINUTE } from '../mo
 import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/invitation-counts.ts'
 import { WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/create.ts'
 import { START_STOPS_PER_WORKSPACE_HOUR } from '../modules/runners/handlers.ts'
+import { THREAD_STARTS_PER_WORKSPACE_HOUR } from '../modules/runners/threads/handlers.ts'
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
 import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
@@ -37,7 +38,7 @@ import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
 import { START_MESSAGES, WRONG_ADDRESSES } from '../cowork/task-starts/limits.ts'
 import { ALARM_CALLS, FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, SENDER_FLOOD, SENDER_MESSAGES, TOKEN_POSTS } from '../feedback/limits.ts'
 import { FIGMA_WEBHOOKS_PER_SECOND } from '../specs/frames/webhook.ts'
-import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
+import { EVERYWHERE_PER_PERSON, SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -80,6 +81,7 @@ export type CountedAction =
   | 'webhook_deliveries'
   | 'workspace_creates'
   | 'starts_and_stops'
+  | 'thread_machine_starts'
   | 'billing_sessions'
   | 'git_connection_creates'
   | 'git_token_rotations'
@@ -277,6 +279,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     over: '202 and dropped, and the next reading finds the change; counted once the secret is good',
   },
   {
+    route: 'webhooks.linear',
+    action: 'webhook_deliveries',
+    what: 'messages of the webhook of one team in Linear',
+    key: 'installation',
+    limit: TRACKER_SYNC_LIMITS.webhooksPerSecond,
+    windowSeconds: 1,
+    over: '200 and dropped (Linear takes nothing else for an answer), and the next reading finds the change; counted once the signature is good',
+  },
+  {
     route: 'webhooks.figma',
     action: 'webhook_deliveries',
     what: 'messages of the webhook of one file in Figma',
@@ -322,6 +333,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 3600,
     over: RATE_LIMITED,
   })),
+  { route: 'threadMachines.start', action: 'thread_machine_starts', what: 'starts of the machines of its threads', key: 'workspace', limit: THREAD_STARTS_PER_WORKSPACE_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(
     [
       'sso.domains.create',
@@ -456,6 +468,16 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     route: 'specs.search.query',
     action: 'specs_searches',
     what: 'searches in Specs with one API token or OAuth grant',
+    key: 'token',
+    limit: SEARCHES_PER_TOKEN.limit,
+    windowSeconds: SEARCHES_PER_TOKEN.windowSeconds,
+    over: RATE_LIMITED,
+  },
+  { route: 'specs.search.everywhere', action: 'specs_searches', what: 'searches in Specs by a person on the page with a tab for each kind, where a tab that is opened is a search too', key: 'user', limit: EVERYWHERE_PER_PERSON.limit, windowSeconds: EVERYWHERE_PER_PERSON.windowSeconds, over: RATE_LIMITED },
+  {
+    route: 'specs.search.everywhere',
+    action: 'specs_searches',
+    what: 'the same searches with one API token or OAuth grant, counted together with `specs.search.query`',
     key: 'token',
     limit: SEARCHES_PER_TOKEN.limit,
     windowSeconds: SEARCHES_PER_TOKEN.windowSeconds,

@@ -7,6 +7,9 @@ import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
 
 type Roles = Record<string, string[]>
 
+/** The mode in which every new part is on: `NEXGILE_TEST_PARTS=all` (docs/agents/new-parts.md#tests-with-every-part-on). */
+export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
+
 export class Bench {
   constructor(
     /** Where people open the Runtime, `http://127.0.0.1:…/agents`. */
@@ -21,6 +24,11 @@ export class Bench {
     return response.json()
   }
 
+  /** Until the test is over, these areas have only the parts that the settings of the bench write, also in the mode "all on": for a test that is about a part that is off. */
+  async asWritten(...areas: string[]): Promise<void> {
+    await this.tell('asWritten', { areas })
+  }
+
   /** Signs a new person in, without the way over the sign-in service. */
   async signInAs(context: BrowserContext, name: string, roles: Roles, more: { /** Of the sign-in service. */ groups?: string[]; email?: string } = {}): Promise<{ id: string }> {
     const { id, cookie } = await this.tell('person', { name, roles, ...more })
@@ -32,7 +40,7 @@ export class Bench {
 /** What nginx answers to a request that is larger than its limit, which is 1 MB until somebody raises it. The Runtime hears nothing of it. */
 export const TOO_LARGE_FOR_NGINX = { status: 413, contentType: 'text/html', body: '<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n' }
 
-export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { bench: Bench }>({
+export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegExp | null }, { bench: Bench }>({
   /** With `NEXGILE_E2E_LATE_DRAWING=120` the Console draws each answer that much later, as on a slow computer. */
   browser: [async ({ browser }, use) => use(withLateDrawing(browser, lateDrawing())), { scope: 'worker' }],
   bench: [
@@ -70,6 +78,14 @@ export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { ben
       base.expect(mistakes).toEqual([])
     },
     { auto: true },
+  ],
+  /** In the mode "all on" (docs/agents/new-parts.md), an area has every part from the moment a test names it, until the test is over. */
+  everyPart: [
+    async ({ bench }, use) => {
+      await use()
+      await bench.tell('over', {})
+    },
+    { auto: ALL_ON },
   ],
 })
 export const { expect } = test

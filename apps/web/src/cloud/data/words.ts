@@ -1,0 +1,106 @@
+/** What the page and the panel about the databases of an organisation say about states, names and sizes, and why something was refused (WIS-4). */
+import { DATA_SYSTEM_TITLES, type DataConnection, type DataHidden, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import type { TFunction } from 'i18next'
+import { activeLanguage, formatList, formatNumber, numberFormat } from '../../format'
+import type { SettingsProblem } from '../../settings/settings-errors'
+import { codeOf, detailNumber, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+
+/** The part of the address that says which database is open. */
+export const DATABASE_PART = 'connection'
+export type Tone = 'good' | 'bad' | 'warn' | 'busy' | 'quiet'
+export interface Said {
+  key: string
+  tone: Tone
+}
+
+/** How a connection is, in a few words. */
+export function stateOf({ state, isChecking }: Pick<DataConnection, 'state' | 'isChecking'>): Said {
+  if (state === 'paused') return { key: 'web.data.state.paused', tone: 'quiet' }
+  if (state === 'checking' || (isChecking && state === 'failing')) return { key: 'web.data.state.checking', tone: 'busy' }
+  if (state === 'failing') return { key: 'web.data.state.failing', tone: 'bad' }
+  return state === 'choose' ? { key: 'web.data.state.choose', tone: 'warn' } : { key: 'web.data.state.ready', tone: 'good' }
+}
+
+const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate'])
+/** What became of a question. */
+export function endOf({ state, reason }: Pick<DataQuestion, 'state' | 'reason'>): Said {
+  if (state === 'ok') return { key: 'web.data.end.ok', tone: 'good' }
+  if (state === 'running') return { key: 'web.data.end.running', tone: 'busy' }
+  if (state === 'stopped') return { key: 'web.data.reason.stopped', tone: 'quiet' }
+  const tone = state === 'over_limit' || (reason !== null && OVER.has(reason)) ? 'warn' : 'bad'
+  return { key: reason === null ? 'web.data.end.failed' : `web.data.reason.${reason}`, tone }
+}
+
+const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'] as const
+/** As a warehouse counts and asks its price: a gigabyte has a thousand megabytes. */
+export function sizeOf(bytes: number): string {
+  const at = bytes < 1_000 ? 0 : Math.min(BYTE_UNITS.length - 1, Math.floor(Math.log10(bytes) / 3))
+  return numberFormat(activeLanguage(), { style: 'unit', unit: BYTE_UNITS[at], unitDisplay: at === 0 ? 'long' : 'short', maximumFractionDigits: 1 }).format(bytes / 1_000 ** at)
+}
+
+/** Nobody has connected a real account of these yet (#2294). The others were tried with real servers. */
+export const TRIED_WITH_MADE_UP: ReadonlySet<DataConnection['system']> = new Set(['snowflake', 'bigquery', 'databricks', 'redshift'])
+export const systemTitle = ({ system }: Pick<DataConnection, 'system'>): string => DATA_SYSTEM_TITLES[system]
+export const tableTitle = ({ schema, name }: DataTableName): string => `${schema}.${name}`
+
+/** The first names of a list, and how many more there are. */
+const SHOWN_NAMES = 8
+export function namesOf(names: readonly string[], t: TFunction): string {
+  if (names.length <= SHOWN_NAMES) return names.join(', ')
+  const count = names.length - SHOWN_NAMES
+  return t('web.data.andMore', { names: names.slice(0, SHOWN_NAMES).join(', '), count, number: formatNumber(count) })
+}
+export const seenNames = ({ seen }: Pick<DataConnection, 'seen'>, t: TFunction): string => namesOf([...seen.schemas, ...seen.tables.filter(({ schema }) => !seen.schemas.includes(schema)).map(tableTitle)], t)
+
+/** `customers.email`, or `email` with the words that it is so everywhere. */
+export function ruleTitle({ schema, table, column }: Pick<DataHidden, 'schema' | 'table' | 'column'>, t: TFunction): string {
+  if (table !== null) return `${table}.${column}`
+  return schema === null ? t('web.data.hidden.everywhere', { column }) : t('web.data.hidden.inSchema', { column, schema })
+}
+export const shownWord = (shown: DataShown | 'all', t: TFunction): string => t(`web.data.shown.${shown}`)
+/** What is hidden, for one line: what shows a part says which. */
+export function hiddenNames({ hidden }: Pick<DataConnection, 'hidden'>, t: TFunction): string {
+  return namesOf(hidden.filter(({ shown }) => shown !== 'all').map((rule) => (rule.shown === 'nothing' ? ruleTitle(rule, t) : t('web.data.hidden.part', { column: ruleTitle(rule, t), part: t(`web.data.hidden.only.${rule.shown}`) }))), t)
+}
+export const listOf = (names: readonly string[]): string => formatList(names)
+
+/** Fields whose words about a mistake are their own (`web.data.wrong.<name>`). */
+const WRONG: ReadonlySet<string> = new Set([
+  'relaySystemId', 'host', 'port', 'ca', 'project', 'location', 'warehouse_id', 'account', 'token_url', 'sign_in_url', 'tenant', 'region', 'cluster', 'workgroup', 'role', 'key', 'private_key', 'certificate', 'access_key_id', 'secret_access_key',
+])
+export const wrongKey = (field: string): string => (WRONG.has(field) ? `web.data.wrong.${field}` : 'web.data.wrong.other')
+
+export interface DataProblem extends SettingsProblem {
+  /** What stands on the page is old: somebody else changed it, or it is gone. */
+  isOld?: boolean
+  /** The switch was turned off meanwhile. */
+  isOff?: boolean
+  /** The fields of the form with what is wrong with each. */
+  wrong?: Record<string, string>
+}
+const CONFLICTS: Readonly<Record<string, DataProblem>> = {
+  name_taken: { key: 'web.data.refused.nameTaken', wrong: { name: 'web.data.refused.nameTaken' } },
+  version_conflict: { key: 'web.data.refused.changed', isOld: true },
+  paused: { key: 'web.data.refused.paused', isOld: true },
+}
+
+/** Why it was refused, and what to do. */
+export function dataProblem(error: unknown): DataProblem {
+  if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
+  const [code, status, reason] = [codeOf(error), statusOf(error), reasonOf(error)]
+  if (reason && Object.hasOwn(CONFLICTS, reason)) return CONFLICTS[reason]!
+  if (code === 'feature_disabled') return { key: 'web.flags.disabled', isOff: true }
+  if (code === 'limit_reached') return { key: 'web.data.refused.tooMany', values: { max: formatNumber(detailNumber(error, 'max') ?? 0) } }
+  if (code === 'validation_failed') {
+    const paths = invalidPaths(error)
+    if (paths.some((path) => path.startsWith('audience'))) return { key: 'web.data.refused.people', isOld: true }
+    const wrong = Object.fromEntries(paths.map((path) => path.split('.').at(-1)!).map((field) => [field, field === 'secret' ? 'web.data.wrong.secretAgain' : wrongKey(field)]))
+    return { key: paths.some((path) => /(?:settings|secret)\./.test(path)) ? 'web.data.refused.fields' : paths.some((path) => path.endsWith('secret')) ? 'web.data.wrong.secretAgain' : 'web.data.refused.invalid', wrong }
+  }
+  if (code === 'forbidden' || status === 403) return { key: 'web.data.refused.notAllowed', notAllowed: true }
+  if (code === 'not_found' || status === 404) return { key: 'web.data.refused.gone', gone: true, isOld: true }
+  if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) }, retryAfterSeconds: retryAfterOf(error) }
+  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
+  const requestId = requestIdOf(error)
+  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+}

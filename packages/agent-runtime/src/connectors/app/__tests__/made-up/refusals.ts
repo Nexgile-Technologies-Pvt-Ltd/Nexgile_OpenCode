@@ -39,6 +39,8 @@ const graph = (type: string, message: string): Pick<Refusal, 'status' | 'body'> 
 /** https://linear.app/developers/graphql#error-handling: `userPresentableMessage` is for a person, and `message` for a programmer. */
 const linear = (status: number, code: string, message: string, said: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { data: null, errors: [{ message, extensions: { code, type: code.toLowerCase().replaceAll('_', ' '), userPresentableMessage: said } }] } })
 const clickup = (status: number, ECODE: string, err: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { err, ECODE } })
+const algolia = (status: number, message: string) => ({ status, body: { message, status } })
+const contentful = (status: number, id: string, message: string, details?: Json) => ({ status, body: { requestId: '85f-5fc7-6c80-0a1a-ad3e', sys: { type: 'Error', id }, message, ...(details !== undefined && { details }) } })
 const notion = (status: number, code: string, message: string, more: JsonObject = {}): Pick<Refusal, 'status' | 'body'> => ({ status, body: { object: 'error', status, code, message, ...more } })
 type Means = Refusal['means']
 /** One line of a list: the code, what it means, its status and the words. */
@@ -198,10 +200,13 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://developers.asana.com/docs/errors
   asana: [{ entry: 'codes.unauthorized', status: 401, body: { errors: [{ message: 'Not Authorized', code: 'unauthorized', help: 'For more information on API status codes and how to handle them, read the docs on errors.' }] }, means: 'sign_in_needed' }],
   // https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/ and .../rate-limits/
+  // The last two are in no document of Trello, but in answers that developers show: https://community.developer.atlassian.com/t/75410 and /t/80222
   trello: [
     { entry: 'codes.API_TOKEN_LIMIT_EXCEEDED', status: 429, body: { error: 'API_TOKEN_LIMIT_EXCEEDED', message: 'Rate limit exceeded' }, means: 'too_many_calls' },
     { entry: 'codes.API_KEY_LIMIT_EXCEEDED', status: 429, body: { error: 'API_KEY_LIMIT_EXCEEDED', message: 'Rate limit exceeded' }, means: 'too_many_calls' },
     { entry: 'permission requested', status: 401, body: 'unauthorized card permission requested', means: 'not_allowed' },
+    { entry: 'read-only workspace', status: 401, body: 'Unauthorized for read-only workspace', means: 'not_allowed' },
+    { entry: 'codes.BOARD_TOO_MANY_OPEN_LISTS', status: 401, body: { error: 'BOARD_TOO_MANY_OPEN_LISTS', message: 'Board has too many open lists' }, means: 'server_refused' },
   ],
   // "Token not found": somebody has taken the access back. "Team not authorized": its person has not chosen this workspace. https://developer.clickup.com/docs/common_errors
   clickup: [
@@ -296,6 +301,32 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   ] as const).map(([code, means, status, said, subcode, message]) => ({ entry: `codes.${code}`, status, body: { error: { message, type: 'OAuthException', code: said, ...(subcode !== undefined && { error_subcode: subcode }), fbtrace_id: 'A-made-up' } }, means })).concat([
     { entry: 'not a professional account', status: 400, body: { error: { message: '(#10) The Instagram account is not a professional account.', type: 'OAuthException', code: 10, fbtrace_id: 'A-made-up' } }, means: 'server_refused' } as never,
   ]),
+  // https://www.algolia.com/doc/rest-api/search and /rest-api/analytics: an error has a message and its status, and no code
+  algolia: [
+    { entry: 'codes.402', ...algolia(402, 'Feature not enabled for this application'), means: 'server_refused' },
+    { entry: 'codes.403', ...algolia(403, 'Method not allowed with this API key'), means: 'not_allowed' },
+    { entry: 'codes.404', ...algolia(404, 'Index products does not exist'), means: 'not_found' },
+    { entry: 'codes.429', ...algolia(429, 'Too many requests'), means: 'too_many_calls' },
+    { entry: 'Invalid Application-ID or API key', ...algolia(403, 'Invalid Application-ID or API key'), means: 'sign_in_needed' },
+    { entry: 'replica', ...algolia(403, 'cannot write to a replica index, write to its primary instead'), means: 'server_refused' },
+    { entry: 'quota', ...algolia(403, 'Record quota exceeded. Change plan or delete records.'), means: 'server_refused' },
+  ],
+  // https://www.contentful.com/developers/docs/references/errors/
+  contentful: [
+    { entry: 'codes.AccessTokenInvalid', ...contentful(401, 'AccessTokenInvalid', 'The access token you sent could not be found or is invalid.'), means: 'sign_in_needed' },
+    { entry: 'codes.AccessDenied', ...contentful(403, 'AccessDenied', 'Forbidden'), means: 'not_allowed' },
+    { entry: 'codes.NotFound', ...contentful(404, 'NotFound', 'The resource could not be found.'), means: 'not_found' },
+    { entry: 'codes.VersionMismatch', ...contentful(409, 'VersionMismatch', ''), means: 'version_changed' },
+    { entry: 'codes.ValidationFailed', ...contentful(422, 'ValidationFailed', 'Validation error', { errors: [{ name: 'required', path: ['fields', 'title', 'de-DE'], details: 'The property "title" is required here' }] }), means: 'server_refused' },
+    { entry: 'codes.UnresolvedLinks', ...contentful(422, 'UnresolvedLinks', 'Validation error', { errors: [{ name: 'notResolvable', path: ['fields', 'author', 'en-US'], link: { type: 'Link', linkType: 'Entry', id: 'nobody' } }] }), means: 'server_refused' },
+    { entry: 'codes.InvalidEntry', ...contentful(422, 'InvalidEntry', 'Validation error'), means: 'server_refused' },
+    { entry: 'codes.UnknownField', ...contentful(422, 'UnknownField', 'A field that was sent is unknown.'), means: 'server_refused' },
+    { entry: 'codes.BadRequest', ...contentful(400, 'BadRequest', 'The body of your request must contain a valid JSON object'), means: 'server_refused' },
+    { entry: 'codes.InvalidQuery', ...contentful(400, 'InvalidQuery', 'The query you sent was invalid.'), means: 'server_refused' },
+    { entry: 'codes.RateLimitExceeded', ...contentful(429, 'RateLimitExceeded', 'You have exceeded the rate limit of the Organization this Space belongs to by making too many API requests within a short timespan.'), headers: { 'X-Contentful-RateLimit-Reset': '1' }, means: 'too_many_calls' },
+  ],
+  // https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow: "then `reason` is `review_required` and `versionId` is present"
+  n8n: [{ entry: 'codes.review_required', status: 409, body: { message: 'This version needs a review before it can be published.', reason: 'review_required', versionId: 'e4c4c91a-76d7-4e8a-a15e-02e7822e44c5' }, means: 'server_refused' }],
   // https://developer.instantly.ai/api-reference/campaign/create-campaign: a field that is wrong or does not exist
   instantly: [{ entry: 'codes.FST_ERR_VALIDATION', status: 400, body: { statusCode: 400, code: 'FST_ERR_VALIDATION', error: 'Bad Request', message: 'body/name must NOT have fewer than 1 characters' }, means: 'server_refused' }],
   // https://docs.apollo.io/reference/error-codes, /reference/status-codes, and the examples on the pages of contacts, deals and conversations for what has no code yet

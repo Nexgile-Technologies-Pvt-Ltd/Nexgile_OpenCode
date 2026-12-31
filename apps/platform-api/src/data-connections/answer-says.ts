@@ -1,0 +1,60 @@
+/** WIS-5 (#2367): what an answer that is asked by the clock says in a chat program, and what of it a message in the app and an email hold. English, like the rest of what Nexgile writes into other systems. */
+import { plain } from '@nexgile/agent-runtime/chat'
+import type { DataAnswerCard } from '@nexgile/platform-client'
+import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import type { NotificationPayload } from '../notifications/catalogue.ts'
+import { emailTranslator } from '../notifications/email/templates/layout.ts'
+import type { Missing } from './clock.ts'
+
+/** So many rows of an answer that is no single number stand in a message. */
+export const ROWS_SAID = 10
+const said = (text: string, most = 300): string => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return plain(line.length > most ? `${line.slice(0, most - 1)}…` : line)
+}
+const cut = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most - 1)}…` : text)
+
+/** The first rows of the answer, one after the other. */
+function rowsOf({ points }: Pick<DataAnswerCard, 'points'>): { rows: Array<{ label: string; value: string | null }>; more: number } {
+  if (!points) return { rows: [], more: 0 }
+  const all = points.series.flatMap(({ name, values }) => points.labels.map((label, at) => ({ label: name ? `${label}, ${name}` : label, value: values[at] ?? null })))
+  return { rows: all.slice(0, ROWS_SAID), more: Math.max(0, all.length - ROWS_SAID) }
+}
+
+type AnswerPayload = Omit<NotificationPayload<'data.answer'>, 'pageId' | 'title' | 'timeZone'>
+export function payloadOf(card: DataAnswerCard): AnswerPayload {
+  const { rows, more } = card.kind === 'rows' ? rowsOf(card) : { rows: [], more: 0 }
+  return {
+    connection: card.connection, value: card.value && cut(card.value, 100), unit: card.unit, period: card.period, askedAt: card.askedAt!, change: card.change && { ...card.change, value: cut(card.change.value, 100), label: cut(card.change.label, 200) },
+    rows: rows.map(({ label, value }) => ({ label: cut(label, 200), value: value && cut(value, 100) })), moreRows: more, check: card.check.state, second: card.check.state === 'differs' && card.check.value ? cut(card.check.value, 100) : null,
+  }
+}
+
+const timeIn = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
+const withUnit = (value: string, unit: string | null): string => `**${plain(numberInWords(value, unit, 'en'))}**${unitBeside(unit) ? ` ${said(unitBeside(unit)!, 40)}` : ''}`
+
+export const checkInWords = ({ state, value }: Pick<DataAnswerCard['check'], 'state' | 'value'>, unit: string | null): string =>
+  state === 'same' ? 'Counted in two ways, and both say the same.' : state === 'none' ? 'Counted in one way only.' : value === null ? 'Counted in two ways, and the second one says something else.' : `Counted in two ways that differ: the second one gives ${numberInWords(value, unit, 'en')}.`
+
+export function answerInChat(title: string, card: DataAnswerCard, timeZone: string): string {
+  const change = changeOf(card, 'en')
+  const { rows, more } = card.kind === 'rows' ? rowsOf(card) : { rows: [], more: 0 }
+  const number = card.value === null ? null : `${withUnit(card.value, card.unit)}${change ? `, ${said(String(emailTranslator()(change.key, change.values)))}` : ''}`
+  const list = rows.map(({ label, value }) => `- ${said(label, 100)}: ${value === null ? 'nothing' : withUnit(value, card.unit)}`).join('\n')
+  const facts = [card.period && said(card.period, 120), `asked ${plain(timeIn(card.askedAt!, timeZone))}`].filter(Boolean).join(' · ')
+  return [`**${said(title)}**`, number, list, more > 0 ? `And ${more} more on the page.` : null, facts, plain(checkInWords(card.check, card.unit))].filter(Boolean).join('\n\n')
+}
+
+const SAYS: Readonly<Record<Missing['why'], string>> = {
+  later: 'The database does not answer at the moment. The answer comes later, when it is there again.',
+  left_out: 'The database did not answer, so there is no answer this time. The next one comes at its usual time.',
+  no_rows: 'The database was asked and has no number this time.',
+  no_value: 'The database was asked and has no number this time.',
+  failed: 'There is no answer this time, because the question could not be asked.',
+  no_right: 'A question that was asked here by the clock is not asked any more, because whoever ordered it cannot ask its database now.',
+  no_place: 'This answer has no place to go any more.',
+}
+/** To the person themselves. */
+export const missingInChat = (title: string, missing: Missing): string => [`**${said(title)}**`, plain(SAYS[missing.why]), missing.why === 'failed' ? said(missing.message, 500) : null].filter(Boolean).join('\n\n')
+/** To a channel: not why, which can name tables. */
+export const channelMissing = (title: string | null, missing: Missing): string => [title && `**${said(title)}**`, plain(SAYS[missing.why]), missing.why === 'failed' ? 'Whoever ordered it was told why\\.' : null].filter(Boolean).join('\n\n')

@@ -17,6 +17,16 @@ describe('the form of an answer', () => {
     // what lies in the file is the same again
     expect(readBack(written(both))).toEqual(both)
   })
+  test('is one for all fields that the system has given a number for a name', () => {
+    const document = (...ids: string[]) => ({ headers: Object.fromEntries(ids.map((id) => [id, { headerId: id, content: [] }])), named: { price: { name: 'price' }, 'nexgile_call n1vxpji0 974cd45f-0c0d-5fed-944a-818d8c27dbb0': { name: 'x' } } })
+    const form = written(shapeOf(document('kix.0ffef3bad483', 'kix.b66aabfcfd')))
+    expect(form).toEqual({ headers: { '*?': { headerId: 'text', content: [] } }, named: { price: { name: 'text' }, '*?': { name: 'text' } } })
+    expect(readBack(form)).toEqual(shapeOf(document('kix.1')))
+    // others there, or none
+    expect(apart(readBack(form), document('kix.abcdef'))).toEqual([])
+    expect(apart(readBack(form), { ...document(), named: { price: { name: 'x' } } })).toEqual([])
+    expect(apart(readBack(form), { ...document(), headers: { 'kix.1': { headerId: 7, content: [] } } })).toMatchObject([{ what: 'kind', at: 'headers.*.headerId', ours: 'text', theirs: 'number' }])
+  })
   test('goes no deeper than twelve levels', () => {
     let deep: unknown = 'x'
     for (let at = 0; at < 30; at++) deep = { deep }

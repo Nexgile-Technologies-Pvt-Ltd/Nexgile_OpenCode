@@ -3,6 +3,7 @@
  * the `fetch` of the program, which knows the company's proxy and certificate authorities, and is signed for itself alone.
  */
 import { createHash } from 'node:crypto'
+import { joined } from '../bytes/index.ts'
 import { type AwsCredentials, encoded, encodedPath, encodedQuery, signedForAws } from '../http/aws.ts'
 import { StoreError } from './errors.ts'
 import { assertKey, assertPrefix, checkByWriting, type ObjectStore } from './objects.ts'
@@ -23,6 +24,10 @@ interface Call {
   key: string
   query?: Record<string, string>
   body?: Uint8Array<ArrayBuffer>
+  /** The SHA-256 of the body in hex, when somebody has counted it already. */
+  digest?: string
+  /** With the MD5 of the body (`wantsMd5`). */
+  hasMd5?: boolean
 }
 
 interface Answer {
@@ -54,6 +59,11 @@ export interface BucketOptions {
 class BucketObjects implements ObjectStore {
   private readonly prefix: string
   readonly kind: 's3' | 'azure'
+  /**
+   * A bucket can ask for the MD5 of what it gets, for example one that lets nobody change what was written. It says so with the first refusal. The others
+   * do without: counting it takes longer than all the rest of writing a file, and the line or the signature already sees that nothing was changed on the way.
+   */
+  private wantsMd5 = false
 
   constructor(
     private readonly service: Service,
@@ -67,11 +77,12 @@ class BucketObjects implements ObjectStore {
   private async ask(call: Call, what: string): Promise<Answer> {
     const { name } = this.service
     let again = false
+    let hasMd5 = call.body !== undefined && this.wantsMd5
     for (let attempt = 1; ; attempt++) {
       const last = attempt >= TRIES
       let answer: Answer
       try {
-        answer = await this.once(call, again)
+        answer = await this.once({ ...call, hasMd5 }, again)
       } catch (err) {
         // the reader of an identity says in its own words what is missing, and which setting that is
         if (err instanceof AccessProblem) throw new StoreError('unreachable', `The object store (${name}) cannot be asked: ${err.message}`, { cause: err, objectStore: err.message })
@@ -84,7 +95,17 @@ class BucketObjects implements ObjectStore {
         continue
       }
       const { status, code } = answer
-      if (status < 300 || (status === 404 && code === this.service.missing)) return answer
+      if (status < 300 || (status === 404 && code === this.service.missing)) {
+        this.wantsMd5 ||= hasMd5
+        return answer
+      }
+      if (status === 400 && call.body !== undefined && !hasMd5) {
+        // not one of its tries, and with the same token
+        hasMd5 = true
+        again = false
+        attempt--
+        continue
+      }
       again = status === 401
       if (last || !(again || status === 408 || status === 429 || status >= 500)) {
         const why = code ?? `HTTP ${status}`
@@ -111,7 +132,7 @@ class BucketObjects implements ObjectStore {
         within(this.silenceMs)
         parts.push(part)
       }
-      const bytes = new Uint8Array(Buffer.concat(parts))
+      const bytes = joined(parts)
       return { status: response.status, bytes, code: response.ok ? null : codeOfAnswer(response, bytes) }
     }
     try {
@@ -122,8 +143,8 @@ class BucketObjects implements ObjectStore {
     }
   }
 
-  async put(key: string, bytes: Uint8Array): Promise<void> {
-    await this.ask({ method: 'PUT', key: this.prefix + assertKey(key), body: bytes as Uint8Array<ArrayBuffer> }, 'to write')
+  async put(key: string, bytes: Uint8Array, digest?: string): Promise<void> {
+    await this.ask({ method: 'PUT', key: this.prefix + assertKey(key), body: bytes as Uint8Array<ArrayBuffer>, ...(digest !== undefined && { digest }) }, 'to write')
   }
 
   async get(key: string): Promise<Uint8Array | null> {
@@ -185,7 +206,6 @@ function codeOfFault(err: unknown): string {
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const plain = (xml: string): string => xml.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => ENTITIES[name]!)
 
-/** A bucket or a container can ask for it, for example one that lets nobody change what was written. */
 const md5 = (bytes: Uint8Array): string => createHash('md5').update(bytes).digest('base64')
 
 // ---- S3
@@ -216,10 +236,10 @@ export class S3Objects extends BucketObjects {
         missing: 'NoSuchKey',
         keyElement: 'Key',
         listQuery: (under) => ({ 'list-type': '2', 'max-keys': '1000', prefix: under }),
-        async send({ method, key, query, body }, _again, signal) {
+        async send({ method, key, query, body, digest, hasMd5 }, _again, signal) {
           const path = `${root}/${encodedPath(key)}`
-          const headers: Record<string, string> = body ? { 'content-type': 'application/octet-stream', 'content-md5': md5(body) } : {}
-          const { host: _, ...signed } = signedForAws({ method, host: base.host, path, query, headers, body }, await credentials(), { service: 's3', region, now: now() })
+          const headers: Record<string, string> = body ? { 'content-type': 'application/octet-stream', ...(hasMd5 && { 'content-md5': md5(body) }) } : {}
+          const { host: _, ...signed } = signedForAws({ method, host: base.host, path, query, headers, body, ...(digest !== undefined && { bodyDigest: digest }) }, await credentials(), { service: 's3', region, now: now() })
           return send(`${base.origin}${path}${query ? `?${encodedQuery(query)}` : ''}`, { method, headers: signed, body, redirect: 'manual', signal })
         },
       },
@@ -253,9 +273,9 @@ export class AzureObjects extends BucketObjects {
         missing: 'BlobNotFound',
         keyElement: 'Name',
         listQuery: (under) => ({ restype: 'container', comp: 'list', maxresults: '1000', prefix: under }),
-        async send({ method, key, query, body }, again, signal) {
+        async send({ method, key, query, body, hasMd5 }, again, signal) {
           last = await token(again ? last : null)
-          const headers = { authorization: `Bearer ${last}`, 'x-ms-version': AZURE_VERSION, ...(body ? { 'content-type': 'application/octet-stream', 'content-md5': md5(body), 'x-ms-blob-type': 'BlockBlob' } : {}) }
+          const headers = { authorization: `Bearer ${last}`, 'x-ms-version': AZURE_VERSION, ...(body ? { 'content-type': 'application/octet-stream', ...(hasMd5 && { 'content-md5': md5(body) }), 'x-ms-blob-type': 'BlockBlob' } : {}) }
           return send(`${address.replace(/\/+$/, '')}/${encoded(container)}${key === '' ? '' : `/${encodedPath(key)}`}${query ? `?${encodedQuery(query)}` : ''}`, { method, headers, body, redirect: 'manual', signal })
         },
       },

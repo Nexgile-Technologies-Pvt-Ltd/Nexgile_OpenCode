@@ -20,25 +20,28 @@
  * who may triage select words in the text (or type them) and **Quote in theme**; they remove a quote from the list.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Inbox, Link2, ListChecks, Quote, type LucideIcon } from 'lucide-react'
+import { Inbox, Layers3, Link2, ListChecks, MessageCircleQuestion, MessageSquareReply, Quote, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { formatNumber } from '../../format'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import NotFoundPage from '../../shell/NotFoundPage'
 import { ShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
-import { isBusyElsewhere } from '../../shell/page-heading'
+import { PageBar } from '../components/PageBar'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
+import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION } from '../components/specs-styles'
+import { useSearchAndAgent } from '../components/useSearchAndAgent'
+import { useTitleFocus, WalkNote, WalkSteps } from '../components/walk/WalkSteps'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { WithProject } from '../pages/ProjectHomePage'
-import { feedbackItemPath, themePath } from '../paths'
+import { feedbackItemPath, feedbackPath, themePath, themesPath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { ForgetSender } from './ForgetSender'
@@ -49,14 +52,16 @@ import { FeedbackFiles } from './FeedbackFiles'
 import { FromApplication, KindBadge } from './FromApplication'
 import { FromProduction } from './FromProduction'
 import { mayAddFiles } from './files'
-import { movableItem, type Movable } from './desk/moves'
-import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
-import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
+import { MoveDialog, MoveNotice, movableItem, useMoves, type Movable, type MoveResult } from './desk/moves'
+import { FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
+import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, unsentQuote, useBodySelection } from './quotes'
 import { ThemeOptions } from './ThemeOptions'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { serverNow } from '../../server-clock'
 import { useNow } from '../../shell/use-now'
+import { keepUnsent, useUnsentText } from '../../studio/unsent'
+import { useFeedbackWalk, useOpensNext, useThemes, type FeedbackWalk } from './walk'
 
 export interface FeedbackItemViewProps {
   orgSlug: string
@@ -83,6 +88,10 @@ export interface FeedbackItemViewProps {
   forget?: ReactNode
   /** FDB-2: it stands beside the list, which leads to the other pages. */
   isBeside?: boolean
+  /** EAS-3: a page of its own, gone through from a list: what is done with the message, below its text. */
+  decide?: ReactNode
+  /** EAS-3: in the box where it is sorted. */
+  opensNext?: ReactNode
   /** **Move into a theme…**, beside the list: for a message that is in none. */
   onSort?(): void
   /** The quote just made (its theme's key), or the quote being removed. */
@@ -104,10 +113,12 @@ function Section({ title, children, name, icon: Icon }: { title: string; childre
   )
 }
 
-function DuplicateForm({ busy, onDuplicate }: { busy: boolean; onDuplicate(key: string): void }) {
+const unsentDuplicate = (itemId: string) => `feedback.${itemId}.duplicate`
+
+function DuplicateForm({ itemId, busy, onDuplicate }: { itemId: string; busy: boolean; onDuplicate(key: string): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [key, setKey] = useState('')
+  const [key, setKey] = useUnsentText(unsentDuplicate(itemId))
   const valid = isFeedbackKey(key.trim().toUpperCase())
   return (
     <form
@@ -136,28 +147,46 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
   const filesLeftOut = item.source === 'email' ? Number(item.metadata.filesLeftOut ?? 0) : 0
   const metadata = Object.entries(item.metadata).filter(([key]) => !(filesLeftOut > 0 && key === 'filesLeftOut'))
   const shownThemes = themes.filter((th) => th.status !== 'archived' || th.id === item.theme?.id)
+  const isPage = props.decide !== undefined
+  const inTheme = item.theme && themes.find((th) => th.id === item.theme?.id)?.counts.total
+  const sentWith = metadata.length > 0 && !item.application && (
+    <Section title={t(isPage ? 'specs.feedback.walk.sentWith' : 'specs.feedback.item.metadata')} name="metadata" icon={Inbox}>
+      <table className="w-full max-w-xl border-collapse text-left text-label-sm" data-feedback-metadata="">
+        <thead className="sr-only">
+          <tr><th scope="col">{t('specs.feedback.item.metadataKey')}</th><th scope="col">{t('specs.feedback.item.metadataValue')}</th></tr>
+        </thead>
+        <tbody>
+          {metadata.map(([key, value]) => (
+            <tr key={key} className="border-b border-border align-top">
+              <th scope="row" className="py-1 pr-4 font-mono font-normal text-foreground/70">{key}</th>
+              <td className="break-all py-1">{String(value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Section>
+  )
+  const history = (
+    <p className="text-label-sm text-foreground/70" data-feedback-history="">
+      {t('specs.feedback.item.sent', { who: submitterWords(item.submitter, t), when: relativeTime(item.createdAt, now, i18n.language) ?? item.createdAt })}
+      {item.updatedAt !== item.createdAt && ` ${t('specs.feedback.item.changed', { when: relativeTime(item.updatedAt, now, i18n.language) ?? item.updatedAt })}`}
+      {item.times > 1 && !item.alarm && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
+    </p>
+  )
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-feedback-item={item.key}>
-      {!props.isBeside && <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current={null} />}
       <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-label-sm">
-          {!props.isBeside && <span className="font-mono" data-feedback-key="">{item.key}</span>}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-label-sm">
+          <span className="font-mono text-secondary" data-feedback-key="">{item.key}</span>
           <StatusBadge status={item.status} />
           {item.kind && <KindBadge kind={item.kind} />}
           <span>{t(SOURCE_KEYS[item.source])}</span>
-          {item.theme && (
+          {item.theme && !isPage && (
             <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className="break-words underline-offset-2 hover:underline">{item.theme.title}</ShellLink>
           )}
+          {history}
         </div>
-        <p className="text-label-sm text-foreground/70" data-feedback-history="">
-          {t('specs.feedback.item.sent', { who: submitterWords(item.submitter, t), when: relativeTime(item.createdAt, now, i18n.language) ?? item.createdAt })}
-          {item.updatedAt !== item.createdAt && ` ${t('specs.feedback.item.changed', { when: relativeTime(item.updatedAt, now, i18n.language) ?? item.updatedAt })}`}
-          {item.times > 1 && !item.alarm && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
-        </p>
         {props.forget}
-        {props.onSort && !item.theme && (
-          <p><SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={props.busy} onClick={props.onSort} data-feedback-sort="">{t('specs.feedback.desk.move.into')}</SecondaryButton></p>
-        )}
       </div>
       <div aria-live="polite" className="empty:sr-only">
         {props.conflict && <Notice tone="info">{t('specs.feedback.errors.versionConflict')}</Notice>}
@@ -169,8 +198,33 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
           <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
           <BodyDiagrams body={item.body} />
+          {props.onSort && !item.theme && (
+            <p><SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={props.busy} onClick={props.onSort} data-feedback-sort="">{t('specs.feedback.desk.move.into')}</SecondaryButton></p>
+          )}
+          {item.replies && (
+            <Section title={t('specs.feedback.item.replies')} name="replies" icon={MessageSquareReply}>
+              <ul className="flex min-w-0 flex-col gap-3">
+                {item.replies.map((r) => (
+                  <li key={r.id} className="flex min-w-0 flex-col gap-1" data-feedback-reply={r.id}>
+                    <p dir="auto" className="min-w-0 whitespace-pre-wrap rounded-lg border border-border bg-background px-3 py-2.5 text-label-sm leading-relaxed wrap-anywhere">{r.text}</p>
+                    <p className="text-label-sm text-foreground/70">{t(r.byName ? 'specs.feedback.item.repliedBy' : 'specs.feedback.item.replied', { name: r.byName ?? '', when: relativeTime(r.at, now, i18n.language) ?? r.at })}</p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
           {filesLeftOut > 0 && <p className="text-label-sm text-foreground/70" data-feedback-files-left-out="">{t('specs.feedback.item.filesLeftOut', { count: filesLeftOut })}</p>}
-          <FromApplication item={item} />
+          {!isPage && <FromApplication item={item} />}
+          {isPage && (
+            <div className="flex min-w-0 flex-col gap-1.5" data-feedback-belongs="">
+              <h3 className="text-label font-semibold">{t('specs.feedback.walk.belongs')}</h3>
+              <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm">
+                {item.theme ? <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className={SPECS_LINK_WRAP}>{item.theme.title}</ShellLink> : <span className="text-foreground/70">{t('specs.feedback.filters.noTheme')}</span>}
+                {inTheme !== undefined && inTheme !== null && <span className="text-foreground/70" data-feedback-in-theme="">{t('specs.feedback.walk.inTheme', { count: inTheme, n: formatNumber(inTheme) })}</span>}
+              </p>
+            </div>
+          )}
+          {props.decide}
           {item.application && props.files}
 
           {(item.quotes.length > 0 || props.quoteForm) && (
@@ -190,27 +244,13 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
             </p>
           )}
 
-          {metadata.length > 0 && !item.application && (
-            <Section title={t('specs.feedback.item.metadata')} name="metadata" icon={Inbox}>
-              <table className="w-full max-w-xl border-collapse text-left text-label-sm" data-feedback-metadata="">
-                <thead className="sr-only">
-                  <tr><th scope="col">{t('specs.feedback.item.metadataKey')}</th><th scope="col">{t('specs.feedback.item.metadataValue')}</th></tr>
-                </thead>
-                <tbody>
-                  {metadata.map(([key, value]) => (
-                    <tr key={key} className="border-b border-border align-top">
-                      <th scope="row" className="py-1 pr-4 font-mono font-normal text-foreground/70">{key}</th>
-                      <td className="break-all py-1">{String(value)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Section>
-          )}
+          {!isPage && sentWith}
 
           {!item.application && props.files}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
+          {isPage && <FromApplication item={item} />}
+          {isPage && sentWith}
           {canTriage && (
             <Section title={t('specs.feedback.item.triage')} name="triage" icon={ListChecks}>
               <div className="flex flex-wrap items-end gap-3">
@@ -223,7 +263,8 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
                   <ThemeOptions themes={shownThemes} />
                 </LabelledSelect>
               </div>
-              {item.status !== 'duplicate' && <DuplicateForm busy={Boolean(props.busy)} onDuplicate={props.onDuplicate} />}
+              {item.status !== 'duplicate' && <DuplicateForm key={item.id} itemId={item.id} busy={Boolean(props.busy)} onDuplicate={props.onDuplicate} />}
+              {props.opensNext}
             </Section>
           )}
 
@@ -253,17 +294,24 @@ interface ItemControllerProps {
   /** Asks into which theme it goes, an own one included (FDB-2). */
   onMove?(items: readonly Movable[]): void
   /** Its status or its theme changed here. */
-  onChanged?(): void
+  onChanged?(before: FeedbackItem, after: FeedbackItem): void
   /** Another value: the item was changed beside this page, so it is read again. */
   round?: unknown
+  /** EAS-3: what was read of it beforehand, and the themes of the project: both are there at once, and read again. */
+  first?: FeedbackItem | null
+  firstThemes?: readonly Theme[] | null
+  /** EAS-3: it was read, or changed here. */
+  onItem?(item: FeedbackItem): void
+  decide?(item: FeedbackItem, isBusy: boolean): ReactNode
+  opensNext?: ReactNode
 }
 
-function ItemController({ org, project, itemKey, client, frame, missing, isBeside = false, onMove, onChanged, round }: ItemControllerProps) {
+function ItemController({ org, project, itemKey, client, frame, missing, isBeside = false, onMove, onChanged, round, first = null, firstThemes, onItem, decide, opensNext }: ItemControllerProps) {
   const { t } = useTranslation()
   const canTriage = mayTriage(project)
   const me = useSession().session?.user.id ?? ''
-  const [load, setLoad] = useState<Load>({ status: 'loading' })
-  const [themes, setThemes] = useState<readonly Theme[]>([])
+  const [load, setLoad] = useState<Load>(first ? { status: 'ready', item: first } : { status: 'loading' })
+  const [themes, setThemes] = useState<readonly Theme[]>(firstThemes ?? [])
   const [busy, setBusy] = useState(false)
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
@@ -278,13 +326,15 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const { picked, isTranslated, clear: clearPicked } = useBodySelection(bodyRef, load.status === 'ready' ? load.item.body : '')
 
   const order = useAnswerOrder()
+  const known = useRef(first?.id ?? null)
   const read = useCallback(async () => {
     const counts = order.ask()
     try {
-      const found = await findItemByKey(client, org.orgId, project.id, itemKey)
-      if (!found) return counts() ? setLoad({ status: 'notFound' }) : undefined
-      const answer = await client.call('specs.feedback.get', { params: { orgId: org.orgId, itemId: found.id } })
+      const itemId = known.current ?? (await findItemByKey(client, org.orgId, project.id, itemKey))?.id
+      if (!itemId) return counts() ? setLoad({ status: 'notFound' }) : undefined
+      const answer = await client.call('specs.feedback.get', { params: { orgId: org.orgId, itemId } })
       if (!counts()) return
+      known.current = itemId
       setLoad({ status: 'ready', item: answer.item })
       setNow(serverNow())
     } catch (error) {
@@ -299,6 +349,11 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     void read()
   }, [read])
   useAppliedFeedback(org.orgId, () => void read())
+  const told = useRef(onItem)
+  useEffect(() => void (told.current = onItem))
+  useEffect(() => {
+    if (load.status === 'ready') told.current?.(load.item)
+  }, [load])
   const follow = () => {
     if (load.status !== 'ready') return
     const seen = load.item
@@ -344,7 +399,8 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
       const answer = await client.call('specs.feedback.update', { params: { orgId: org.orgId, itemId: item.id }, body: { ...body, updatedAt: item.updatedAt } })
       order.changed()
       setLoad({ status: 'ready', item: answer.item })
-      onChanged?.()
+      if (body.duplicateOf) keepUnsent(unsentDuplicate(item.id), null)
+      onChanged?.(item, answer.item)
     } catch (error) {
       const found = feedbackProblem(error)
       const current = detailsOf(error)?.current as FeedbackItem | undefined
@@ -394,6 +450,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
       const quotes = [...others, answer.quote].sort((a, b) => a.start - b.start || a.end - b.end || a.theme.key.localeCompare(b.theme.key))
       setLoad({ status: 'ready', item: { ...item, quotes } })
       setQuoted(answer.quote.theme.key)
+      keepUnsent(unsentQuote(item.id), null)
       clearPicked()
       setQuoteForms((n) => n + 1)
       document.getSelection?.()?.removeAllRanges()
@@ -428,6 +485,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     item.title,
       <FeedbackItemView
         isBeside={isBeside}
+        {...(decide ? { decide: decide(item, busy), opensNext } : {})}
         {...(canTriage && onMove && item.status !== 'duplicate' && item.status !== 'declined' ? { onSort: () => onMove([movableItem(item)]) } : {})}
         orgSlug={org.slug}
         projectKey={project.key}
@@ -439,12 +497,12 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         problem={problem}
         conflict={conflict}
         linkBusy={linkBusy}
-        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
+        addLink={canTriage ? <AddFeedbackLink key={item.id} client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={!project.switchedOff && mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}
-        quoteForm={canQuote ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} isTranslated={isTranslated} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
+        quoteForm={canQuote ? <QuoteForm key={quoteForms} itemId={item.id} body={item.body} themes={themes} picked={picked} isTranslated={isTranslated} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}
         quoteBusy={quoteBusy}
         onRemoveQuote={(quoteId) => void unquote(quoteId)}
@@ -464,7 +522,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
 }
 
 /** FDB-2: the item beside the list of themes and new messages. */
-export function FeedbackItemPane({ org, project, client, itemKey, round, onMove, onChanged, onTitle, takesFocus }: Pick<ItemControllerProps, 'org' | 'project' | 'client' | 'itemKey' | 'round'> & { onMove(items: readonly Movable[]): void; onChanged(): void; onTitle(title: string | null): void; takesFocus: boolean }) {
+export function FeedbackItemPane({ org, project, client, itemKey, round, onMove, onChanged, onTitle, takesFocus, walk, themes }: Pick<ItemControllerProps, 'org' | 'project' | 'client' | 'itemKey' | 'round'> & { onMove(items: readonly Movable[]): void; onChanged(): void; onTitle(title: string | null): void; takesFocus: boolean; walk: FeedbackWalk; themes: readonly Theme[] | null }) {
   const { t } = useTranslation()
   return (
     <ItemController
@@ -476,28 +534,133 @@ export function FeedbackItemPane({ org, project, client, itemKey, round, onMove,
       round={round}
       onMove={onMove}
       onChanged={onChanged}
+      first={walk.walk.take(itemKey)}
+      firstThemes={themes}
+      onItem={walk.onItem}
       missing={<p className="p-4 text-label" role="status" data-desk-missing="">{t('specs.feedback.desk.missing', { key: itemKey })}</p>}
-      frame={(title, children) => <ItemFrame itemKey={itemKey} title={title} onTitle={onTitle} takesFocus={takesFocus}>{children}</ItemFrame>}
+      frame={(title, children) => <ItemFrame title={title} onTitle={onTitle} takesFocus={takesFocus}>{children}</ItemFrame>}
     />
   )
 }
 
-function ItemFrame({ itemKey, title, onTitle, takesFocus, children }: { itemKey: string; title: string | null; onTitle(title: string | null): void; takesFocus: boolean; children: ReactNode }) {
-  const { t } = useTranslation()
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => onTitle(title), [title, onTitle])
+function ItemFrame({ title, onTitle, takesFocus, children }: { title: string | null; onTitle(title: string | null): void; takesFocus: boolean; children: ReactNode }) {
   const isThere = title !== null
-  useEffect(() => {
-    // the agent beside it can be what took the list's room, with a question in its box
-    if (isThere && takesFocus && !isBusyElsewhere(heading.current)) heading.current?.focus({ preventScroll: true })
-  }, [isThere, takesFocus])
+  // the agent beside it can be what took the list's room, with a question in its box
+  const heading = useTitleFocus<HTMLHeadingElement>(isThere && takesFocus)
+  useEffect(() => onTitle(title), [title, onTitle])
   return (
-    <article className="flex min-w-0 flex-col gap-4" aria-labelledby={isThere ? 'desk-item-title' : undefined}>
+    <article className="flex min-w-0 flex-col gap-2" aria-labelledby={isThere ? 'desk-item-title' : undefined}>
       {isThere && (
-        <header className="flex min-w-0 flex-col gap-0.5">
-          <p className="text-label-sm text-secondary">{t('specs.feedback.desk.item', { key: itemKey })}</p>
-          <h2 id="desk-item-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto">{title}</h2>
-        </header>
+        <h2 id="desk-item-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto">{title}</h2>
+      )}
+      {children}
+    </article>
+  )
+}
+
+/** EAS-3: a message as a page of its own, gone through from the list of all feedback, with the filters of that list. */
+function WalkedItem({ org, project, itemKey, client }: { org: CurrentOrg; project: SpecProjectDetail; itemKey: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const canTriage = mayTriage(project)
+  const search = useShellSearch()
+  const [connect, agent] = useSearchAndAgent(org, project)
+  const [title, setTitle] = useState<string | null>(null)
+  const [round, setRound] = useState(0)
+  const themes = useThemes(client, org.orgId, project.id, round)
+  const walked = useFeedbackWalk({ org, project, client, itemKey, search, themes })
+  const { walk, state, back, name } = walked
+  const [opensNext, setOpensNext] = useOpensNext()
+  const [moving, setMoving] = useState<readonly Movable[] | null>(null)
+  const again = useCallback(() => {
+    setRound((n) => n + 1)
+    void walk.look()
+  }, [walk])
+  const moves = useMoves(client, org.orgId, again)
+  useProjectEvents(org.orgId, project.id, again)
+  useAppliedFeedback(org.orgId, again)
+
+  /** A button decided it: with the switch on the next one opens, whatever the list is of. */
+  const decided = async (what: Promise<MoveResult | null>) => {
+    const result = await what
+    if (opensNext && result?.moved === 1) await walk.decided(true)
+  }
+  const changed = async (before: FeedbackItem, after: FeedbackItem) => {
+    setRound((n) => n + 1)
+    if (!opensNext) return void walk.look()
+    if (await walk.decided()) moves.tell(movableItem(before), after.updatedAt)
+  }
+  const decide = (item: FeedbackItem, isBusy: boolean) => {
+    if (!canTriage) return null
+    const [one, isLocked] = [[movableItem(item)], isBusy || moves.saving.size > 0]
+    const isOpen = item.status !== 'done' && item.status !== 'declined' && item.status !== 'duplicate'
+    return (
+      <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label={t('specs.feedback.walk.decide')} data-feedback-decide="">
+        <PrimaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={isLocked} onClick={() => setMoving(one)} data-decide="theme">{t(opensNext ? 'specs.feedback.walk.themeNext' : item.theme ? 'specs.feedback.desk.move.other' : 'specs.feedback.desk.move.into')}</PrimaryButton>
+        {isOpen && <SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={isLocked} title={t('specs.feedback.walk.closeSays')} onClick={() => void decided(moves.close(one))} data-decide="close">{t(opensNext ? 'specs.feedback.walk.closeNext' : 'specs.feedback.walk.close')}</SecondaryButton>}
+        {isOpen && <SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={isLocked} onClick={() => void decided(moves.decline(one))} data-decide="decline">{t(opensNext ? 'specs.feedback.walk.declineNext' : 'specs.feedback.desk.move.decline')}</SecondaryButton>}
+      </div>
+    )
+  }
+  const bar = (
+    <PageBar
+      title={name}
+      back={back}
+      walk={<WalkSteps state={state} label={name} title={title} onPress={(way) => walk.press(way)} />}
+      actions={[agent]}
+      menu={[{ id: 'places', entries: [connect, { id: 'desk', label: t('specs.feedback.desk.nav'), icon: MessageCircleQuestion, href: feedbackPath(org.slug, project.key) }, { id: 'all-themes', label: t('specs.feedback.desk.menu.allThemes'), icon: Layers3, href: themesPath(org.slug, project.key) }] }]}
+    />
+  )
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={title ?? itemKey} bar={bar}>
+      <ShownAs name={title} />
+      <WalkNote state={state} onPress={(way) => walk.press(way)} onLook={() => void walk.look()} list={<ShellLink href={back} className={SPECS_LINK}>{t('specs.walk.back')}</ShellLink>} />
+      <ItemController
+        key={itemKey}
+        org={org}
+        project={project}
+        itemKey={itemKey}
+        client={client}
+        first={walk.take(itemKey)}
+        firstThemes={themes}
+        round={round}
+        onItem={walked.onItem}
+        onChanged={(before, after) => void changed(before, after)}
+        decide={decide}
+        opensNext={canTriage && (
+          <label className="flex min-w-0 items-start gap-2 text-label-sm pointer-coarse:min-h-11 pointer-coarse:items-center">
+            <input type="checkbox" role="switch" className="mt-0.5 size-4 shrink-0 pointer-coarse:mt-0" checked={opensNext} onChange={(event) => setOpensNext(event.target.checked)} data-opens-next="" />
+            <span className="min-w-0">{t('specs.feedback.walk.opensNext')}</span>
+          </label>
+        )}
+        missing={<p className="text-label" role="status" data-walk-missing="">{t('specs.feedback.desk.missing', { key: itemKey })}</p>}
+        frame={(is, children) => <WalkedFrame title={is} onTitle={setTitle}>{children}</WalkedFrame>}
+      />
+      <div aria-live="polite" className="pointer-events-none sticky bottom-3 z-10 flex justify-center"><MoveNotice moves={moves} /></div>
+      {moving && (
+        <MoveDialog
+          items={moving}
+          themes={themes ?? []}
+          client={client}
+          orgId={org.orgId}
+          projectId={project.id}
+          onClose={() => setMoving(null)}
+          onMove={(to) => {
+            setMoving(null)
+            void decided(moves.move(moving, to))
+          }}
+        />
+      )}
+    </ProjectFrame>
+  )
+}
+
+function WalkedFrame({ title, onTitle, children }: { title: string | null; onTitle(title: string | null): void; children: ReactNode }) {
+  const heading = useTitleFocus<HTMLHeadingElement>(title !== null)
+  useEffect(() => onTitle(title), [title, onTitle])
+  return (
+    <article className="flex min-w-0 flex-col gap-2" aria-labelledby={title === null ? undefined : 'walked-title'}>
+      {title !== null && (
+        <h1 id="walked-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto" data-names-page="">{title}</h1>
       )}
       {children}
     </article>
@@ -505,21 +668,5 @@ function ItemFrame({ itemKey, title, onTitle, takesFocus, children }: { itemKey:
 }
 
 export default function FeedbackItemPage({ projectKey, itemKey, client = platform }: { projectKey: string; itemKey: string; client?: SpecsClient }) {
-  return (
-    <WithProject
-      projectKey={projectKey}
-      client={client}
-      render={(org, project) => (
-        <ItemController
-          key={`${org.orgId}:${project.id}:${itemKey}`}
-          org={org}
-          project={project}
-          itemKey={itemKey}
-          client={client}
-          missing={<NotFoundPage />}
-          frame={(title, children) => <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={title ?? itemKey}><ShownAs name={title} />{children}</ProjectFrame>}
-        />
-      )}
-    />
-  )
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <WalkedItem key={`${org.orgId}:${project.id}`} org={org} project={project} itemKey={itemKey} client={client} />} />
 }

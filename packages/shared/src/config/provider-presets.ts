@@ -72,11 +72,25 @@ export const API_KEY_PRESETS: ProviderPreset[] = [
 ].filter(preset => !isProviderExcludedInEdition(preset.key))
 
 /**
+ * Makers of models that only the AI page of an organisation offers, for its shared connections, while the switch `studio.gaps.mdl` is on (BLD-1). Together with those
+ * above they are the makers that the Console of a Runtime has ready to choose too (docs/agents/models.md). The engine knows the models of Nvidia and Together. Cohere
+ * answers like OpenAI, so its models are listed by the organisation.
+ */
+export const ORG_MAKER_PRESETS: ProviderPreset[] = [
+  { key: 'nvidia', label: 'Nvidia NIM', url: 'https://integrate.api.nvidia.com/v1', placeholder: 'nvapi-...', piOnly: true },
+  { key: 'cohere', label: 'Cohere', url: 'https://api.cohere.ai/compatibility/v1', placeholder: 'Paste your key here...', piOnly: true },
+  { key: 'together', label: 'Together', url: 'https://api.together.ai/v1', placeholder: 'Paste your key here...', piOnly: true },
+]
+
+/** Every preset that a shared connection of an organisation can have, on the page or from before a switch was turned off. */
+export const ORG_PRESETS: ProviderPreset[] = [...API_KEY_PRESETS, ...ORG_MAKER_PRESETS]
+
+/**
  * Presets without a Pi SDK provider entry that nonetheless expose a known
  * OpenAI-compatible protocol. They behave like 'custom' on submit (customEndpoint
  * gets pinned to openai-completions) but stay branded in the dropdown.
  */
-export const OPENAI_COMPAT_CUSTOM_URL_PRESETS: ReadonlySet<string> = new Set(['manifest', 'opencode-go'])
+export const OPENAI_COMPAT_CUSTOM_URL_PRESETS: ReadonlySet<string> = new Set(['manifest', 'opencode-go', 'cohere'])
 
 // OpenAI provider presets - for Codex backend
 // Only direct OpenAI is supported; 3PP providers (OpenRouter, Vercel, Ollama) should be

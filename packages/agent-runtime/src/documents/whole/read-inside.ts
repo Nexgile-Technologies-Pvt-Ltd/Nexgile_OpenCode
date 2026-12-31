@@ -4,7 +4,7 @@
  */
 import { type Cutting, MOST_CHARACTERS, MOST_PARTS, type Part, type Unreadable, unreadable } from '@nexgile/agent-spec/documents'
 import { isOldOfficeType, isMessageType } from '@nexgile/file-readers/file-types'
-import type { WorksOnBytes } from '../../own-process/index.ts'
+import type { GivenBytes, OwnProcess } from '../../own-process/index.ts'
 import type { FilesInside, InsideOrder, Listed } from './look-inside.ts'
 import type { Paper } from './papers.ts'
 import type { AboutFile, WholeFile } from './read-whole.ts'
@@ -31,7 +31,7 @@ const GROUPS: ReadonlyArray<{ code: NoteCode; why: Unreadable | null; of: Readon
 const DAMAGED = GROUPS.find(({ code }) => code === 'files_damaged')!
 
 /** What is in it. Null: the process could not say it. */
-export async function filesInside(reader: WorksOnBytes, type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<FilesInside | null> {
+export async function filesInside(reader: OwnProcess, type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<FilesInside | null> {
   const answer = await reader.run(bytes, { args: ['list', type], ...(signal && { signal }) })
   return answer.ok ? (JSON.parse(answer.said) as FilesInside) : null
 }
@@ -48,7 +48,7 @@ export function papersIn(type: string, files: readonly Listed[], scans: (index: 
 }
 
 /** `own`: what the file itself says, when it is an email. */
-export async function readInside(reader: WorksOnBytes, type: string, bytes: Uint8Array, own: WholeFile | null, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile> {
+export async function readInside(reader: OwnProcess, type: string, bytes: GivenBytes, own: WholeFile | null, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile> {
   const list = await filesInside(reader, type, bytes, signal)
   if (list === null) return own ?? not('too_much')
   if ('refused' in list) return own && list.refused === 'damaged' ? own : not(list.refused)

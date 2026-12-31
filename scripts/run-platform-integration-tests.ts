@@ -37,7 +37,7 @@ import { createTestDatabase, NOT_REACHABLE_MESSAGE, testDatabaseReachable } from
 import { databasePassword } from '../packages/db/src/url.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dr', 'infra/load/agents', 'scripts/deploy']
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/specs', 'scripts/deploy']
 
 export const ROOT = resolve(import.meta.dir, '..')
 
@@ -72,6 +72,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/platform-api/test/guest-project-routes.integration.ts': 1055,
   'apps/platform-api/test/area-routes.integration.ts': 769,
   'apps/platform-api/src/specs/__tests__/api.integration.ts': 712,
+  'infra/load/agents/monday.integration.ts': 610,
   'apps/agent-runtime/src/__tests__/every-route.integration.ts': 560,
   'apps/agent-runtime/src/__tests__/google-killed.integration.ts': 364,
   'apps/platform-api/src/studio/runtimes/__tests__/real-runtime.integration.ts': 362,
@@ -82,6 +83,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/schedules-killed.integration.ts': 305,
   'infra/load/agents/agents.integration.ts': 299,
   'apps/platform-api/test/guest-routes.integration.ts': 284,
+  'infra/load/specs/walk.integration.ts': 280,
   'apps/agent-runtime/src/__tests__/test-command.integration.ts': 270,
   'apps/platform-api/test/other-team-routes.integration.ts': 263,
   'apps/agent-runtime/src/__tests__/microsoft-killed.integration.ts': 240,

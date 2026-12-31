@@ -7,7 +7,7 @@ import type { TaskPartProps } from './AddressPart'
 import type { HostTaskStarts } from '@/host/types'
 import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
-import { taskPageStore, type TasksClient } from './task-page'
+import { taskPageStore, useTaskPage, type TasksClient } from './task-page'
 
 const Nothing: ComponentType<object> = () => null
 const AddressPart = lazy<ComponentType<TaskPartProps>>(() => import('./AddressPart').then((module) => ({ default: module.AddressPart }), () => ({ default: Nothing })))
@@ -20,6 +20,11 @@ export function hostTaskStarts({ orgId, workspaceId, client = platform }: { orgI
   }, [taskId])
   return {
     useOn: () => useSetFlag('cloud.task_starts', orgId),
+    useOutside(taskId) {
+      const { overview } = useTaskPage(usePart(taskId).store)
+      const [skipped, waiting, hasAddress] = [overview?.skipped, overview?.waiting?.count ?? 0, !!overview?.address]
+      return useMemo(() => (skipped === undefined ? null : { skipped, waiting, hasAddress }), [skipped, waiting, hasAddress])
+    },
     Address({ taskId }) {
       const part = usePart(taskId)
       return <Suspense fallback={null}><AddressPart key={taskId} {...part} /></Suspense>

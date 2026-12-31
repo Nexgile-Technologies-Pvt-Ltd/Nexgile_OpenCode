@@ -323,7 +323,7 @@ describe('into the repository', () => {
     const repo = await x.written(FILES)
     const answers = await Promise.all([bring(repo.id), bring(repo.id, x.P.owner), bring(repo.id, x.P.admin)])
     expect(answers.filter((res) => res.status === 200 && res.body.isNew).length).toBe(1)
-    expect(answers.filter((res) => res.status !== 200).every((res) => res.status === 409 && res.body.error.details.reason === 'busy')).toBe(true)
+    expect(answers.filter((res) => res.status !== 200).every((res) => res.status === 409 && res.body.error.details.reason === 'being_brought')).toBe(true)
     expect(repo.host.pulls.length).toBe(1)
   })
 

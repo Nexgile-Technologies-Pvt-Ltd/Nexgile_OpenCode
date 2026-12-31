@@ -35,12 +35,13 @@ import { SETUP_STEP_PATH } from '../setup-step/steps'
 import { accountDeletedNoticeOf, withoutAccountDeleted } from '../privacy/account-deleted'
 import { formatDateTime } from '../settings/format'
 import { platform } from '../shell/platform'
-import { safeReturnTo } from '../shell/return-to'
+import { safeReturnTo, signInPathFor } from '../shell/return-to'
 import { withKeptHash } from '../shell/kept-hash'
 import { navigateShell } from '../shell/router'
 import { pendingLink } from '../shell/invite-token'
 import { hasKeptTyping } from '../shell/kept-typing'
 import { useKnownSession, useSession } from '../shell/session'
+import { filesWait } from '../shell/unsent-files'
 import { AuthCard } from './AuthCard'
 import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
 import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
@@ -220,7 +221,12 @@ export default function SignInPage() {
       {errorKey && !isLater && <Notice>{t(errorKey)}</Notice>}
       {notInBeta && !isLater && <WaitlistForm />}
       {again && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
-      {ended && !again && !isLater && !errorKey && <Notice tone="info">{t(hasKeptTyping() ? 'web.signIn.endedKept' : 'web.signIn.ended')}</Notice>}
+      {ended && !again && !isLater && !errorKey && (
+        <Notice tone="info">
+          {t(hasKeptTyping() ? 'web.signIn.endedKept' : 'web.signIn.ended')}
+          {filesWait() && <p className="mt-2" data-files-wait="">{t('web.signIn.endedFiles')} <a href={signInPathFor(returnTo)} target="_blank" rel="noopener" className="font-medium text-accent underline underline-offset-2">{t('web.signIn.endedFilesOpen')}</a></p>}
+        </Notice>
+      )}
       {invited && !isLater && !errorKey && from.status !== 'loading' && (
         <Notice tone="info">
           {sender ? <><strong className="block wrap-anywhere" data-sent-by="">{t(sender.key, sender.values)}</strong>{t(INVITED_KEYS[invited].opens)}</> : t(INVITED_KEYS[invited].hint)}

@@ -17,6 +17,7 @@ import { ApiError } from '../../http/errors.ts'
 import { sourcesOfPieces } from '../agent-chat/page-pieces.ts'
 import { firstDocumentKind, type DocumentProposal, type ProposalSource } from '../agent-chat/proposals.ts'
 import { notifyAnswer, readMessage } from '../agent-chat/store.ts'
+import { flagsOfProposal, heldPlaces } from '../flags/stored.ts'
 import type { readLiveDocument } from '../collab/service.ts'
 import { checkSourceTarget, SourceRefused, textWithAccepted, type CheckedSource as PlacedSource } from '../requirement-sources.ts'
 import { blocksWriter, createWrittenSuggestion, offerWriter, type SuggestionActor, type SuggestionWriter, type SuggestionsEnv } from '../suggestions.ts'
@@ -50,13 +51,18 @@ export async function waitingOf(tx: OrgTx, documentId: string): Promise<string[]
   return rows.map((r) => r.id)
 }
 
+const ASKED_MAX = 60
+const ASKED_CHARS = 600
+
+/** What the writer of a card asked with it: its open flags, which become comments once the card is taken over. */
+const askedWith = (card: Card): string[] => flagsOfProposal(card).flatMap((f) => (f.question ? [f.question.slice(0, ASKED_CHARS)] : [])).slice(0, ASKED_MAX)
+
 /** What people ask about a page: the first words of its open comments. */
-async function askedOn(tx: OrgTx, documentId: string): Promise<string[]> {
-  const rows = await tx.named('specs.depth_check.comments')<{ body: string }>`
-    select left(c.body, 600) as body from spec_comment_threads t
+export async function askedOn(tx: OrgTx, documentId: string): Promise<Array<{ threadId: string; body: string; isOurs: boolean }>> {
+  return tx.named('specs.depth_check.comments')<{ threadId: string; body: string; isOurs: boolean }>`
+    select t.id as "threadId", left(c.body, ${ASKED_CHARS}::int) as body, coalesce(t.raised_from like 'depth:%', false) as "isOurs" from spec_comment_threads t
       join lateral (select body from spec_comments where org_id = t.org_id and thread_id = t.id and deleted_at is null order by created_at, id limit 1) c on true
-    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'open' and not t.members_only order by t.created_at, t.id limit 60`
-  return rows.map((r) => r.body)
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'open' and not t.members_only order by t.created_at, t.id limit ${ASKED_MAX}`
 }
 
 /** The cases that people said are not needed, by their requirement. */
@@ -93,13 +99,13 @@ export async function readPage(env: PagesEnv, orgId: string, check: DepthCheckRo
   if (page.documentId === null) {
     const card = await env.db.withOrg(orgId, async (tx) => (await readMessage(tx, check.messageId!))?.proposals.find((p) => isCard(p, page.key)) as Card | undefined, { name: 'specs.depth_check.card' })
     const kind = card && kindOfCard(card)
-    return kind ? { key: page.key, title: card.title, kind, markdown: card.markdown, mayChange: true, questions: [], toLook: look, settled: new Map() } : null
+    return kind ? { key: page.key, title: card.title, kind, markdown: card.markdown, mayChange: true, questions: askedWith(card), toLook: look, settled: new Map() } : null
   }
   const documentId = page.documentId
   const read = await env.db.withOrg(orgId, async (tx) => ({ document: await documentRow(tx, documentId), waiting: await waitingOf(tx, documentId), questions: await askedOn(tx, documentId), settled: await settledIn(tx, documentId) }), { name: 'specs.depth_check.document' })
   if (!read.document || !hasCases(read.document.kind)) return null
   const markdown = await env.readLive(orgId, documentId, ({ doc, adapter, kind }) => textWithAccepted(doc, adapter, kind, read.waiting))
-  return markdown === null ? null : { key: page.key, title: read.document.title, kind: read.document.kind, markdown, mayChange: false, questions: read.questions, toLook: look, settled: read.settled }
+  return markdown === null ? null : { key: page.key, title: read.document.title, kind: read.document.kind, markdown, mayChange: false, questions: read.questions.map((q) => q.body), ours: new Set(read.questions.flatMap((q) => (q.isOurs ? [q.body] : []))), toLook: look, settled: read.settled }
 }
 
 export interface Writing {
@@ -142,7 +148,10 @@ async function writeCard(env: PagesEnv, w: Writing, edits: readonly RequirementE
       if (!message || !card || !kind || card.applied) return 0
       const titles = new Map(casedRequirementsOf(card.markdown, kind).map((r) => [r.anchor, r.title]))
       const fits = edits.filter((e) => titles.get(e.requirement.anchor) === e.requirement.title)
-      const markdown = withCriteria(card.markdown, kind, fits.map((e) => ({ requirement: e.requirement.anchor, add: e.add.map((a) => a.text), change: e.change })), w.language)
+      // WHL-4: what a person decided at a flag of the page is theirs
+      const held = heldPlaces(card.flags)
+      const change = (e: RequirementEdit) => new Map([...e.change].filter(([anchor]) => !held.has(anchor)))
+      const markdown = withCriteria(card.markdown, kind, fits.map((e) => ({ requirement: e.requirement.anchor, add: e.add.map((a) => a.text), change: change(e) })), w.language)
       if (markdown === card.markdown || markdown.length > AGENT_CHAT_LIMITS.pageMarkdownChars) return 0
       const before = card.sources ?? []
       const moved = followRememberedAnchors(before.map((s) => ({ anchor: s.anchor, text: s.anchorText, gone: false })), sourceAnchorsOf(card.markdown, kind), sourceAnchorsOf(markdown, kind))

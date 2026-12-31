@@ -155,6 +155,7 @@ export function startWeaviate({ port, key = 'made-up-weaviate-key', isOld = fals
   }
 
   const answer = ({ method, steps, query, body }: Asked): Reply => {
+    if (steps[1] === 'meta' && method === 'GET') return { status: 200, body: { hostname: 'http://[::]:8080', modules: {}, version: '1.34.0' } }
     const [, area, name = '', how = ''] = steps
     const ok = (value: unknown): Reply => ({ status: 200, body: value })
     switch (`${method} ${area}`) {

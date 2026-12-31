@@ -1,7 +1,9 @@
 /** What an agent did in a browser, in the words for people who cannot see the film (CWK-5). */
 import { describe, expect, it } from 'bun:test'
 import { captionForBrowserCommand } from '@nexgile/protocol'
-import { filmSteps } from '../try-film'
+import { COMPUTER_USE_DEEDS } from '../../computer-use/types'
+import { filmSteps, screenFilmSteps } from '../try-film'
+import { TRY_DEEDS } from '../try-out'
 
 const NAMES: Record<string, string> = { '@e1': 'Delete all', '@e2': 'Password', '@e3': 'He said “yes”' }
 const step = (second: number, command: string, browser?: string) => {
@@ -37,5 +39,11 @@ describe('the text of a film', () => {
   it('keeps a name that holds quotes, says nothing of an element without a name, and ends after 200', () => {
     expect(filmSteps([step(1, 'click @e3'), step(2, 'click @e9')])).toEqual([{ second: 1, did: 'click', what: 'He said “yes”' }, { second: 2, did: 'click' }])
     expect(filmSteps(Array.from({ length: 900 }, (_, i) => step(i, i % 2 ? 'click @e1' : 'scroll up')))).toHaveLength(200)
+  })
+
+  it('has the same words for a program on the screen, whose window is named when it opens (MCH-7)', () => {
+    expect(screenFilmSteps([{ did: 'open', app: 'Till', second: 0 }, { did: 'double_click', what: 'New sale', app: 'Till', second: 3 }, { did: 'type', app: 'Till' }]))
+      .toEqual([{ second: 0, did: 'open', what: 'Till' }, { second: 3, did: 'click', what: 'New sale' }, { second: 0, did: 'fill' }])
+    for (const { did } of screenFilmSteps(COMPUTER_USE_DEEDS.map(did => ({ did })))) expect(TRY_DEEDS).toContain(did)
   })
 })

@@ -1,0 +1,37 @@
+id: make-board-in-trello
+title: Make the board in Trello
+description: With its five lists. Only the account sees it at first.
+object: board
+connection: trello
+call: { action: make-board, version: "1" }
+input:
+  type: object
+  properties:
+    name: { type: string, title: Name of the board, minLength: 1, maxLength: 200 }
+    about: { type: string, title: What it is about, maxLength: 1000 }
+    lists: { type: array, title: Its lists, minItems: 1, maxItems: 10, items: { type: string, maxLength: 100 } }
+    seenBy: { type: string, title: Who sees it, enum: [people] }
+  required: [name, about, lists, seenBy]
+output:
+  type: object
+  properties:
+    board: { type: string, title: Its number }
+    link: { type: string, title: Its address, format: uri }
+    lists: { type: array, title: Its lists, items: { type: object, properties: { list: { type: string }, name: { type: string } }, required: [list, name] } }
+  required: [board, link, lists]
+effect: reversible
+undo: put-away-in-trello
+key_sent_as: connection
+# The number of the order stands in what the board is about, so an order gets one board
+key: ["${input.about}"]
+check: 
+  read: boards-in-trello
+  with: { words: "${input.name}" }
+  expect: 'len(where(${output}, "about", "==", ${input.about})) > 0'
+  times: 'len(where(${output}, "about", "==", ${input.about}))'
+limit: { count_of: actions, max: 50, per: day, for: workflow }
+approval: { when: never, reason: "Only we see the board at first, and it can be closed again." }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: "One order, one project", quote: "Each order gets one project, in Asana or in Trello." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

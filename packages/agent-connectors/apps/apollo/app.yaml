@@ -352,8 +352,8 @@ actions:
       en: "One person that your team has saved, also with the lists and the sequences. It costs no credits."
       de: "Eine Person, die Ihr Team gespeichert hat, auch mit den Listen und Sequenzen. Es kostet keine Credits."
     words:
-      en: [read a contact, details of a contact, in which sequence is this person, which lists]
-      de: [Kontakt lesen, Einzelheiten eines Kontakts, in welcher Sequenz ist diese Person, welche Listen]
+      en: [read a contact, details of a contact, in which sequence is this person, which lists, everything about a contact]
+      de: [Kontakt lesen, Einzelheiten eines Kontakts, in welcher Sequenz ist diese Person, welche Listen, alles über einen Kontakt]
     docs: https://docs.apollo.io/reference/view-a-contact
     changes: false
     right: [api/v1/contacts/show, api/v1/contact_stages/index, api/v1/users/search, api/v1/labels/index]
@@ -430,8 +430,8 @@ actions:
       en: "Only what is given changes, and nothing with null in it stays. Apollo takes the lists as a whole: name all that the person should stand in afterwards."
       de: "Nur was angegeben ist, ändert sich, und null leert ein Feld. Listen nimmt Apollo als Ganzes: Nennen Sie alle, in denen die Person danach stehen soll."
     words:
-      en: [update a contact, move a contact to another stage, new job title, put into a list, correct a mail address]
-      de: [Kontakt aktualisieren, Kontakt in eine andere Phase schieben, neue Stelle, in eine Liste aufnehmen, Mailadresse berichtigen]
+      en: [update a contact, move a contact to another stage, new job title, put into a list, correct a mail address, change a phone number]
+      de: [Kontakt aktualisieren, Kontakt in eine andere Phase schieben, neue Stelle, in eine Liste aufnehmen, Mailadresse berichtigen, Telefonnummer ändern]
     docs: https://docs.apollo.io/reference/update-a-contact
     changes: true
     undo: null
@@ -764,8 +764,8 @@ actions:
     added: 2026-12-30
     title: { en: Read a deal, de: Einen Deal lesen }
     words:
-      en: [details of a deal, stage of a deal, amount of a deal, read an opportunity]
-      de: [Einzelheiten eines Deals, Phase eines Deals, Betrag eines Deals, Verkaufschance lesen]
+      en: [details of a deal, stage of a deal, amount of a deal, read an opportunity, how much is a deal worth]
+      de: [Einzelheiten eines Deals, Phase eines Deals, Betrag eines Deals, Verkaufschance lesen, wie viel ist ein Deal wert]
     docs: https://docs.apollo.io/reference/view-deal
     changes: false
     right: [deals/api/v1/opportunities/show, deals/api/v1/opportunity_stages/index, api/v1/users/search]
@@ -784,8 +784,8 @@ actions:
       en: "The amount counts in the currency that is set in your Apollo, and Apollo takes no other. It cannot be deleted by a program: close it as lost to take it back."
       de: "Der Betrag zählt in der Währung, die in Ihrem Apollo eingestellt ist. Programme können ihn nicht löschen: Zum Zurücknehmen als verloren abschließen."
     words:
-      en: [create a deal, new opportunity, start a sale]
-      de: [Deal erstellen, neue Verkaufschance, Verkauf beginnen]
+      en: [create a deal, new opportunity, start a sale, open a deal]
+      de: [Deal erstellen, neue Verkaufschance, Verkauf beginnen, Deal eröffnen]
     docs: https://docs.apollo.io/reference/create-deal
     changes: true
     undo: null

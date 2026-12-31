@@ -17,16 +17,18 @@ import { navigateShell } from '../../shell/router'
 import { copyText } from '../components/copy-text'
 import { KIND_LOOK, KindChip } from '../components/KindChip'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
+import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { goToPlace } from '../sources/useRequirementSources'
-import { takeOverPath } from '../paths'
+import { runReportPath, takeOverPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { flagWords, isSamePage, madePath, mayReadPage, nextWaiting, pageKey, textMark, typeWords, waits, type OwnWords, type PageRef, type PagesOf } from './model'
+import { changeWords, flagWords, isSamePage, isSentHere, madePath, mayReadPage, maySend, nextWaiting, pageKey, textMark, typeWords, waits, type OwnWords, type PageRef, type PagesOf } from './model'
+import { ChangeText } from './ChangeText'
 import { keepWords, wordsOf } from './kept-words'
-import { PageFacts, SaidLine, WhoMay, type PagePlace } from './parts'
+import { SaidLine, SentLine, SentWords, WhoMay, type PagePlace } from './parts'
 import type { Pages } from './use-pages'
+import type { SendPages } from './use-send'
 import { WrittenPage } from './WrittenPage'
 
 /** How long after the last letter the words are read and kept. */
@@ -43,11 +45,14 @@ function usePageText(client: SpecsClient, orgId: string, projectId: string, of: 
   const { chatId, messageId, proposalId } = page
   // WHL-3: a page of a run that works for somebody else is read by the run, not by a chat that only they have
   const runId = page.mayRead && 'run' in of ? of.run : null
+  const isSent = isSentHere(page)
   // what a run found out about a rule, what a second agent added, a source that is gone, somebody who was faster: the row in the list says so
   const stands = JSON.stringify([page.state, page.flags, page.flag, page.checking, page.isLookedAt, page.criteria, page.sources, page.code])
   useEffect(() => {
     const reading =
-      runId !== null
+      isSent
+        ? client.call('specs.sentPages.get', { params: { orgId, projectId, messageId, proposalId } })
+        : runId !== null
         ? client.call('specs.pagesToTake.getOfRun', { params: { orgId, projectId, runId, messageId, proposalId } })
         : chatId !== null && client.call('specs.pagesToTake.get', { params: { orgId, chatId, messageId, proposalId } })
     if (!reading) return
@@ -59,7 +64,7 @@ function usePageText(client: SpecsClient, orgId: string, projectId: string, of: 
     return () => {
       isOver = true
     }
-  }, [client, orgId, projectId, runId, chatId, messageId, proposalId, stands, round])
+  }, [client, orgId, projectId, isSent, runId, chatId, messageId, proposalId, stands, round])
   return {
     state,
     retry: () => {
@@ -79,6 +84,9 @@ interface ReaderProps {
   place: PagePlace
   owner: string
   pages: Pages
+  sending: SendPages
+  /** Opens **Send to somebody** for these. */
+  onAsk(pages: readonly PageToTake[]): void
 }
 
 export function PageReader(props: ReaderProps) {
@@ -96,7 +104,8 @@ export function PageReader(props: ReaderProps) {
             {t('specs.takeOver.allPages', { count: list.items.length, n: formatNumber(list.items.length) })}
           </ShellLink>
           <SaidLine said={props.pages.said} place={place} />
-          {page ? <OnePage key={pageKey(page)} {...props} page={page} /> : <p className="text-label-sm" data-take-over-missing="">{t('specs.takeOver.missing')}</p>}
+          <SentLine said={props.sending.said} />
+          {page ? <OnePage key={pageKey(page)} {...props} page={page} /> : <p className="text-label-sm" data-take-over-missing="">{'sent' in props.of ? t('specs.takeOver.send.notHere') : t('specs.takeOver.missing')}</p>}
         </div>
       </div>
     </div>
@@ -150,7 +159,7 @@ function PagesBeside({ list, of, at, place, owner }: Pick<ReaderProps, 'list' | 
   )
 }
 
-function OnePage({ client, orgId, projectId, list, of, page, place, owner, pages }: ReaderProps & { page: PageToTake }) {
+function OnePage({ client, orgId, projectId, list, of, page, place, owner, pages, sending, onAsk }: ReaderProps & { page: PageToTake }) {
   const { t } = useTranslation()
   const id = useId()
   const key = pageKey(page)
@@ -166,6 +175,7 @@ function OnePage({ client, orgId, projectId, list, of, page, place, owner, pages
   const [before, after] = [list.items[at - 1], list.items[at + 1]]
   const facts = [
     page.under ? t('specs.takeOver.under', { type: typeWords(page, t), parent: page.under }) : typeWords(page, t),
+    ...(page.change ? [changeWords(page, t)!] : []),
     ...(page.requirements > 0 ? [t('specs.takeOver.requirements', { count: page.requirements, n: formatNumber(page.requirements) })] : []),
     ...(page.criteria > 0 ? [t('specs.takeOver.criteria', { count: page.criteria, n: formatNumber(page.criteria) })] : []),
     ...(page.sources > 0 ? [t('specs.takeOver.sources', { count: page.sources, n: formatNumber(page.sources) })] : []),
@@ -179,11 +189,13 @@ function OnePage({ client, orgId, projectId, list, of, page, place, owner, pages
         <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-facts="">{facts.join(' · ')}</p>
       </header>
       <WhoMay pages={list} />
-      {page.state === 'taken' && <Standing words={t('specs.takeOver.isThere')} href={href} open={t('specs.takeOver.open')} name={t('specs.takeOver.openOf', { title: page.title })} state="taken" />}
-      {page.state === 'gone' && <Standing words={t('specs.takeOver.isGone')} href={null} open="" name="" state="gone" />}
+      <SentWords page={page} isBusy={sending.busy.has(key)} onTakeBack={list.mayTake && maySend(page) ? (p) => void sending.takeBack(p) : null} />
+      {sending.problem?.key === key && <SpecsProblemNotice problem={sending.problem.problem} />}
+      {page.state === 'taken' && <Standing words={t(page.change ? 'specs.takeOver.change.isThere' : 'specs.takeOver.isThere')} href={href} open={t('specs.takeOver.open')} name={t('specs.takeOver.openOf', { title: page.title })} state="taken" />}
+      {page.state === 'gone' && <Standing words={t(page.change ? 'specs.takeOver.change.isGone' : 'specs.takeOver.isGone')} href={null} open="" name="" state="gone" />}
       {!canRead && page.state !== 'gone' && page.state !== 'taken' && <Standing words={page.of?.name ? t('specs.takeOver.notYours', { name: page.of.name }) : t('specs.takeOver.notYoursGone')} href={href} open={t('specs.takeOver.open')} name={t('specs.takeOver.openOf', { title: page.title })} state="not_yours" />}
       {!isOpen && <LeftWords owner={owner} page={page} />}
-      {isOpen && <PageText {...{ client, orgId, projectId, list, of, page, place, owner, pages, before, after }} />}
+      {isOpen && <PageText {...{ client, orgId, projectId, list, of, page, place, owner, pages, sending, onAsk, before, after }} />}
       {!isOpen && <Foot {...{ of, place, before, after }} />}
     </article>
   )
@@ -238,10 +250,10 @@ function Foot({ of, place, before, after, children, words }: FootProps) {
   return (
     <div className="@container sticky bottom-0 z-10 -mx-1 flex min-w-0 flex-col gap-2 border-t border-border bg-background px-1 py-3" data-page-foot="">
       {words}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-end gap-2">
         {step(before, t('specs.takeOver.before'), t('specs.takeOver.beforeOf', { title: before?.title ?? '' }), <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />, 'before')}
         {step(after, t('specs.takeOver.after'), t('specs.takeOver.afterOf', { title: after?.title ?? '' }), <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />, 'after')}
-        <div className="ms-auto flex min-w-0 items-center gap-2">{children}</div>
+        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</div>
       </div>
     </div>
   )
@@ -249,7 +261,7 @@ function Foot({ of, place, before, after, children, words }: FootProps) {
 
 const NO_LEFT: readonly string[] = []
 
-function PageText({ client, orgId, projectId, list, of, page, place, owner, pages, before, after }: Omit<ReaderProps, 'at'> & { page: PageToTake; before: PageToTake | undefined; after: PageToTake | undefined }) {
+function PageText({ client, orgId, projectId, list, of, page, place, owner, pages, onAsk, before, after }: Omit<ReaderProps, 'at'> & { page: PageToTake; before: PageToTake | undefined; after: PageToTake | undefined }) {
   const { t } = useTranslation()
   const hint = useId()
   const key = pageKey(page)
@@ -263,7 +275,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
   const editor = useRef<Editor | null>(null)
   const setEditor = useCallback((now: Editor | null) => void (editor.current = now), [])
   const text = state.status === 'ready' ? state.text : null
-  const canWrite = list.mayTake && page.state === 'waits'
+  const canWrite = list.mayTake && page.state === 'waits' && !page.change
   const agents = text?.markdown ?? ''
   /** The agent's text that the editor began with. */
   const begun = useRef<string | null>(null)
@@ -358,7 +370,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
     <>
       {page.state === 'not_yours' && <Notice tone="info">{page.of?.name ? t('specs.takeOver.readOnly', { name: page.of.name }) : t('specs.takeOver.readOnlyGone')}</Notice>}
       {page.state === 'writing' && <Notice tone="info">{t('specs.takeOver.stillWriting')}</Notice>}
-      {page.state === 'text_waits' && <Notice tone="info">{t('specs.takeOver.textWaitsLong')}</Notice>}
+      {page.state === 'text_waits' && <Notice tone="info">{t(page.change ? 'specs.takeOver.change.textWaits' : 'specs.takeOver.textWaitsLong')}</Notice>}
       {flags.length > 0 && (
         <section aria-label={t('specs.takeOver.flagsLabel')} className={`${SPECS_PANEL} px-4 sm:px-5`} data-page-flags={flags.length}>
           <ul className="divide-y divide-border">
@@ -366,7 +378,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
               <li key={i} className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 py-2.5 text-label-sm" data-flag={flag.kind} data-flag-reason={flag.reason}>
                 <KindChip kind={flag.kind} />
                 <span className="min-w-0 flex-1 basis-48 wrap-anywhere" dir="auto">{flagWords(flag, t)}</span>
-                {flag.anchor !== null && (
+                {flag.anchor !== null && !page.change && (
                   <button type="button" className={`${SPECS_LINK_ACTION} text-accent pointer-coarse:min-h-11`} onClick={() => !goToPlace(editor.current, text.kind, flag.anchor!) && setSaid(t('specs.takeOver.placeGone'))} data-flag-place={flag.anchor}>
                     {t('specs.takeOver.showPlace', { place: flag.anchor.replace(/^#/, '') })}
                   </button>
@@ -374,6 +386,11 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
               </li>
             ))}
           </ul>
+          {'run' in of && list.mayTake && waits(page) && !page.change && flags.some((f) => f.reason === 'said') && (
+            <p className="border-t border-border py-2.5 text-label-sm" data-page-decide="">
+              {t('specs.takeOver.decideFirst')} <ShellLink href={runReportPath(place.orgSlug, place.projectKey, of.run)} className={SPECS_LINK}>{t('specs.takeOver.toReport')}</ShellLink>
+            </p>
+          )}
         </section>
       )}
       {page.checking > 0 && <p className="text-label-sm text-foreground/70" data-page-checking={page.checking}>{t('specs.takeOver.checkingLong', { count: page.checking, n: formatNumber(page.checking) })}</p>}
@@ -391,7 +408,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
         </div>
       )}
       {canWrite && <p id={hint} className="text-label-sm text-foreground/70">{t(page.requirements > 0 ? 'specs.takeOver.hintLeave' : 'specs.takeOver.hint')}</p>}
-      <div className={`${SPECS_PANEL} min-w-0`}>
+      {page.change ? <ChangeText changes={text.changes} href={madePath(place.orgSlug, place.projectKey, page)} title={page.title} /> : <div className={`${SPECS_PANEL} min-w-0`}>
         <WrittenPage
           key={round}
           orgId={orgId}
@@ -408,7 +425,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
           onSay={(sentence) => setSaid(t(sentence))}
           onEditor={setEditor}
         />
-      </div>
+      </div>}
       <Foot
         of={of}
         place={place}
@@ -432,9 +449,10 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
           </div>
         }
       >
+        {list.mayTake && maySend(page) && <SecondaryButton className="px-3 pointer-coarse:min-h-11" onClick={() => onAsk([page])} data-page-send="">{t('specs.takeOver.send.button')}</SecondaryButton>}
         {list.mayTake && waits(page) && (
           <PrimaryButton className="pointer-coarse:min-h-11" disabled={isBusy} onClick={() => void press()} data-page-accept="">
-            {t(isBusy ? 'specs.takeOver.accepting' : page.flags > 0 ? 'specs.takeOver.acceptFlag' : 'specs.takeOver.acceptPage')}
+            {t(isBusy ? 'specs.takeOver.accepting' : page.flags > 0 ? 'specs.takeOver.acceptFlag' : page.change ? 'specs.takeOver.change.accept' : 'specs.takeOver.acceptPage')}
           </PrimaryButton>
         )}
       </Foot>

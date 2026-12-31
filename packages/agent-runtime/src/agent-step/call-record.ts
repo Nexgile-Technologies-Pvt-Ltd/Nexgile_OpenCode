@@ -1,6 +1,6 @@
 /** What a step writes down about its calls of a model: what they used, and what the rules of the area found in what went there. */
 import { type Actor, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type ModelAnswer, type ModelRequest, RunCanceled, type RunEvent, type RunRecord, type RunScope } from '../contracts/index.ts'
-import { type ContentNote, saysSomething } from '../content-checks/note.ts'
+import { type ContentNote, keptNote, saysSomething } from '../content-checks/note.ts'
 import { thoughtOf } from '../models/messages.ts'
 import type { CallsAtWork, NamedEvent } from './calls-at-work.ts'
 import { checkAnswer } from './content-step.ts'
@@ -61,12 +61,13 @@ export class CallRecord {
     const { step } = this.of
     const { role } = request
     const events: RunEvent[] = []
-    const { verdict, found, harms, checks, marks, gaps, raisesApproval } = note
-    const noted = JSON.stringify([verdict, found, harms ?? [], checks ?? [], marks, gaps, raisesApproval])
+    // each call of the model that judges has a cost of its own
+    const { judging, ...said } = keptNote(note)
+    const noted = JSON.stringify([said, (judging?.calls ?? 0) > 0 ? judging : null])
     if (saysSomething(note) && noted !== this.noted) {
       this.noted = noted
       const place = 'to_model'
-      events.push({ type: 'content.checked', v: 1, step, requestKey: null, place, verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval })
+      events.push({ type: 'content.checked', v: 1, step, requestKey: null, place, ...keptNote(note) })
     }
     for (const one of shown) {
       if (this.notedShown.get(one.file) === JSON.stringify(one)) continue

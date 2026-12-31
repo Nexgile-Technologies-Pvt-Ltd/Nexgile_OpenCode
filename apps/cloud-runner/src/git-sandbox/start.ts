@@ -41,6 +41,8 @@ export interface StartRunnerGitSandboxOptions {
   cfg: Pick<RunnerConfig, 'dataDir' | 'configDir' | 'homeDir' | 'workspaceRoot'>
   /** The credential socket RUN-03 will listen on (bound into each sandbox once it exists). */
   gitCredentialSocket?: string
+  /** The one of the runner's own Git, where RUN-03 listens on both. */
+  ownGitSocket?: string
   /** The runner's token files: hidden from every Git command. */
   tokenFiles: string[]
   /** RUN-09's `limit-run` prefix. */
@@ -87,6 +89,7 @@ export async function startRunnerGitSandbox(opts: StartRunnerGitSandboxOptions):
     homeDir: opts.cfg.homeDir,
     workspaceRoot: opts.cfg.workspaceRoot,
     ...(opts.gitCredentialSocket ? { gitCredentialSocket: opts.gitCredentialSocket, sessionGitDir: sessionGitDirOf(opts.gitCredentialSocket) } : {}),
+    ...(opts.ownGitSocket ? { ownGitSocket: opts.ownGitSocket } : {}),
     tokenFiles: opts.tokenFiles,
   }
   mkdirSync(dir, { recursive: true, mode: 0o700 })

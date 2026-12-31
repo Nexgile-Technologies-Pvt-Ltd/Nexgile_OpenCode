@@ -2,9 +2,9 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { idOf, newName } from '../../schedules/form.ts'
+import { idOf, newName } from '../../schedules/names.ts'
 import { SHARED_CHOICE } from '../../secrets/shared.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { type SettingButtonProps, useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
@@ -31,9 +31,12 @@ import { nameOf } from '../words.ts'
 import { MappingPart } from './MappingPart.tsx'
 import { SecretPart } from './SecretPart.tsx'
 import { SendExample, type Sent } from './SendExample.tsx'
-import { SignFields } from './SignFields.tsx'
+import { PLACES, SignFields } from './SignFields.tsx'
 import { type Tried, TryWith, usePlaces } from './TryWith.tsx'
 import { useLook } from './use-look.ts'
+
+/** Loaded for a workflow that has something to choose: most have nothing. */
+const CHOOSE = { path: 'addresses/choose', load: async () => (await withLateTexts(import('./ChoicePart.tsx'), 'addresses', 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChoicePart }
 
 export const ADDRESS_HEADING = 'address-heading'
 
@@ -87,15 +90,16 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
 
   const draft = edit?.draft ?? saved
   const input = inputOf(draft.workflow)
+  const connections = choices.workflows.find((it) => `${it.package}/${it.workflow}` === draft.workflow)?.connections
   const number = setting?.change?.number ?? null
-  const isChanged = edit !== null && !isSame(saved, draft, input, isOwn)
+  const isChanged = edit !== null && !isSame(saved, draft, input, isOwn, connections)
 
   // the name of a new one is made here once, so the same request sent again makes no second one
   const names = useRef(new Map<string, string>())
   if (address === null && draft.workflow !== '' && !names.current.has(draft.workflow)) names.current.set(draft.workflow, newName(draft.workflow))
   const name = address?.name ?? names.current.get(draft.workflow) ?? ''
 
-  const found = read(draft, input, isOwn)
+  const found = read(draft, input, isOwn, connections)
   // what the package says is the standard way, and a new one can be looked at before it has a title
   const toLookAt: AddressValue | undefined = name === '' || draft.form === '' ? undefined : found.value === null ? { sign: { form: 'standard' } } : found.value.title === '' ? { ...found.value, title: '-' } : found.value
   const { look, isNow } = useLook(area.id, name, toLookAt, tried.message)
@@ -182,6 +186,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
   const wrongOf = (field: string): ReactNode => wrong.get(field) ?? null
   const inInput = [...wrong].filter(([field]) => field.startsWith('input.')).map(([field, text]) => [field.slice('input.'.length), text] as const)
   const shared = { draft, wrongOf, set }
+  const shownEvent = tried.message !== null && look?.events?.[0]?.isTaken ? look.events[0] : null
   return (
     <div ref={box} className="space-y-4">
       {waits && one?.waits && (
@@ -199,7 +204,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
             chosen={draft.workflow}
             error={wrongOf('workflow')}
             // the title of the workflow, as long as nobody has written another one. Its fields are others
-            onChoose={(workflow, title, before) => set('workflow', { workflow, fields: {}, ...((draft.title.trim() === '' || draft.title === before) && { title }) })}
+            onChoose={(workflow, title, before) => set('workflow', { workflow, fields: {}, connections: {}, ...((draft.title.trim() === '' || draft.title === before) && { title }) })}
           />
           <Title {...shared} />
         </>
@@ -220,7 +225,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
         <MappingPart
           input={input}
           draft={draft}
-          event={tried.message !== null && look?.events?.[0]?.isTaken ? look.events[0] : null}
+          event={shownEvent}
           isShape={tried.isShape}
           wrong={new Map(inInput)}
           wrongText={new Map(inInput.map(([field, text]) => [field, typeof text === 'string' ? text : t('schedules.wrong.value')]))}
@@ -230,6 +235,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
           <TryWith tried={tried} look={look} isOnly={draft.isOnly} notReady={isNow && look ? notReady(look.problems) : null} />
         </MappingPart>
       )}
+      {draft.workflow !== '' && ((connections ?? []).length > 0 || Object.keys(draft.connections).length > 0) && <OpenPage page={CHOOSE} {...shared} all={connections ?? []} event={shownEvent} places={PLACES} />}
       <Limits {...shared} choices={choices} isOwn={isOwn} />
       {address !== null && isOwn && <Title {...shared} />}
       <div role="alert" className="empty:hidden">
@@ -316,7 +322,7 @@ const FIELDS = ':is(input, select, textarea)'
 /** In a row with several fields, the one that says it is wrong, and else the first. */
 function firstWrong(box: HTMLElement): HTMLElement | null {
   const first = box.querySelector(`[aria-invalid="true"]${FIELDS}, [data-wrong]`)
-  return first?.matches('[data-wrong]') ? first.querySelector<HTMLElement>(`[aria-invalid="true"]${FIELDS}`) ?? first.querySelector<HTMLElement>(FIELDS) : (first as HTMLElement | null)
+  return first?.matches('[data-wrong]') ? first.querySelector<HTMLElement>(`[aria-invalid="true"]${FIELDS}`) ?? first.querySelector<HTMLElement>(FIELDS) ?? first.querySelector<HTMLElement>('button') : (first as HTMLElement | null)
 }
 const asSentence = (message: string): string => `${/^[a-z]/.test(message) ? 'This ' : ''}${message}${/[.!?]$/.test(message) ? '' : '.'}`
 

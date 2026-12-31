@@ -4,7 +4,7 @@ import i18n, { type TFunction } from 'i18next'
 import type { DesignMap, DesignMapBox, DesignMapShow, DesignMapWork } from '@nexgile/platform-client'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { firstOf, lineId, linesOf } from '../map-first'
-import { inOrder, shownMap } from '../map-model'
+import { inOrder, itemOf, shownMap } from '../map-model'
 import { sceneOfMap } from '../map-scene'
 import { legendOf, workBeside } from '../map-states'
 import { boxWords, spokenWords } from '../map-words'
@@ -18,7 +18,7 @@ const LOOKED = '2026-12-20T10:00:00.000Z'
 const code = [{ repository: null, path: 'src/a.ts' }]
 const work = (n: number, more: Partial<DesignMapWork> = {}): DesignMapWork => ({ id: `0193c0de-0000-7000-8000-00000000000${n}`, key: `SHOP-${n}`, title: `Item ${n}`, status: 'in_progress', run: null, ...more })
 const says = (one: Partial<DesignMapBox>, show: DesignMapShow = 'state', failed: DesignMap['failed'] = []) => {
-  const { state } = boxWords(t, { is: 'box', id: 'name:a', box: box('A', one), place: box('A').place, inside: null, marks: 0 }, { show, failed })
+  const { state } = boxWords(t, itemOf(box('A', one)), { show, failed })
   return state && [state.is, state.words]
 }
 

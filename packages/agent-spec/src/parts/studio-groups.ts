@@ -41,7 +41,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   cnx: {
     title: 'Connect systems',
-    does: 'A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command.',
+    does: 'A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command. A model proposes better texts for their tools.',
     needs: A_RUNTIME, parts: ['connections', 'mcp', 'web', 'settings'],
     leaves: 'The names of fields come from the Runtime to Studio, where an administrator of the Runtime allows it. No key and no record does.',
     tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up services that refuse what the documents of the vendors refuse. Not with a real account yet.' },
@@ -58,10 +58,10 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   mdl: {
     title: 'More models',
-    does: 'Choose between the models of more makers by price and by your own tests, and say which one steps in when another is away.',
-    needs: A_RUNTIME, parts: ['models'],
-    tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet.' },
-    off: 'No form offers what an agent does when a model is away, and the page of a Runtime no longer leads to a chat that compares two models.',
+    does: 'Choose between the models of more makers by price and by your own tests, let Studio propose one for an agent, and say which one steps in when another is away. In the settings, eleven makers stand ready to choose, each with where your data goes.',
+    needs: A_RUNTIME, parts: ['models', 'model_choice'],
+    tried: { with: 'made_up', on: '2026-12-31', how: 'With made-up vendors that fail in each way that the real ones document, and with made-up models of different strength. Not with two real accounts yet.' },
+    off: 'No form offers what an agent does when a model is away or proposes a model for it, and the page of a Runtime no longer leads to a chat that compares two models. The settings of AI list the providers as before, without Nvidia NIM, Cohere and Together.',
     guide: 'models',
   },
   saf: {
@@ -74,7 +74,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   qua: {
     title: 'Judges and simulated users',
-    does: 'Marks for what agents write, before a release and in real work, simulated users that talk with an agent, and proposals for what to improve.',
+    does: 'Marks for what agents write, before a release and in real work, simulated users that talk with an agent, proposals for what to improve, looks at the real work that begin by themselves, and one page for the findings of all agents with messages about them.',
     needs: A_RUNTIME, parts: ['quality'],
     leaves: 'A test out of a real case comes to Studio only where an administrator of the Runtime allows it, without the names of people.',
     tried: { with: 'account', on: '2026-12-29', how: 'The judges, the simulated users and the proposals with two models of a vendor, over a real account.' },
@@ -83,7 +83,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   obs: {
     title: 'All Runtimes on one page',
-    does: 'What all your agents do and cost, who answers for each one, and an email on Monday for whoever wants it.',
+    does: 'What all your agents do and cost, who answers for each one, who builds them, and an email on Monday for whoever wants it.',
     needs: A_RUNTIME, parts: ['runs', 'usage', 'alerts'],
     leaves: 'Numbers and names of agents come from the Runtimes to Studio. No text of a case does.',
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and real Runtimes on one machine.' },
@@ -100,7 +100,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   opn: {
     title: 'Open for programs',
-    does: 'Tokens with exact rights for your build server and your scripts, and agents that work with agents of other makers.',
+    does: 'Tokens with exact rights for your build server and your scripts, ready code for each agent and workflow, and agents that work with agents of other makers.',
     parts: ['a2a', 'programs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With programs in four languages, and with agents that were made with the kits of the protocol. No agent of another company was asked yet.' },
     off: 'Your build server and your scripts no longer reach Studio, and nobody makes a token for it.',
@@ -124,7 +124,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   lib: {
     title: 'Library',
-    does: 'Find every agent with its owner, share skills and texts between projects, begin with ready skills and with ready projects of your industry, and work on several branches of a project.',
+    does: 'Find every agent with its owner and the notes of your organisation, share skills and texts between projects, begin with ready skills and with ready projects of your industry, and work on several branches of a project.',
     parts: ['tours', 'signs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and the real Runtime. The ready projects work with made-up business systems, and repositories were made on made-up Git servers.' },
     off: 'The page Agents has no owners, folders and agents of other platforms any more. Nobody writes or approves a skill, and the store has no ready projects for industries. The branches of a project stay, and nobody makes one or a repository.',

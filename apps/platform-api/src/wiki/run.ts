@@ -17,12 +17,12 @@ import { isDbUnavailable, throughOutage } from '@nexgile/db'
 import type { WikiProblem } from '@nexgile/platform-client'
 import { fileOutline } from '@nexgile/shared/codebase-index/file-outline'
 import type { Logger } from '../observability/logger.ts'
-import { chooseFiles, READ_LIMITS, rolesOf, type RepoFile } from './choose.ts'
+import { chooseFiles, folderOf, READ_LIMITS, rolesOf, type RepoFile } from './choose.ts'
 import { changesOf, isToWrite, shortSha, type KeptPage, type PageChange } from './changes.ts'
 import type { LineRange } from './lines.ts'
 import { atCommit, partsAnew, wholeAnew, type FreshSection, type MergeSection } from './merge.ts'
 import { ModelRefused, type ModelAnswer, type WikiModel, type WikiModels } from './model.ts'
-import { objectIn, PLAN_LIMITS, planPages, proposedPages, sizesFor, slugOf, treeOf, USUAL_SLUGS, freeSlug, FileFinder, type PlannedPage } from './plan.ts'
+import { objectIn, PLAN_LIMITS, planPages, productsIn, proposedPages, sizesFor, slugOf, treeOf, USUAL_SLUGS, freeSlug, FileFinder, type PlannedPage } from './plan.ts'
 import { againQuestion, morePagesQuestion, pageQuestion, planQuestion, type Question } from './prompts.ts'
 import { excerptsOf, saysSecret, withoutSecrets, type ReadFile } from './reading.ts'
 import { effectiveSettings, filesForWiki, settingsAt, type Effective } from './settings.ts'
@@ -307,11 +307,11 @@ class Slice {
 
   private model(): Promise<WikiModel> {
     return (this.asked ??= (async () => {
-      const wanted = await this.tx('run.model', async (tx) => {
+      const { wanted, repositoryIds } = await this.tx('run.model', async (tx) => {
         const run = await store.runById(tx, this.runId)
-        return run ? ((await store.wikiById(tx, run.repositoryId))?.model ?? null) : null
+        return { wanted: run ? ((await store.wikiById(tx, run.repositoryId))?.model ?? null) : null, repositoryIds: run ? [run.repositoryId] : [] }
       })
-      const model = await this.env.models.of(this.orgId, wanted)
+      const model = await this.env.models.of(this.orgId, wanted, { repositoryIds })
       if (!model) throw new RunEnds('no_model')
       return model
     })())
@@ -542,7 +542,7 @@ class Slice {
       if (read.length === 0) return this.pageEnds(place, 'none', snapshot)
       const seen = { files: read, excerpts: excerptsOf(read, this.limits.pageChars) }
       const byHand = (snapshot?.sections ?? []).filter((section) => section.byHand).map((section) => ({ heading: section.heading, text: section.isRemoved ? '(taken away: say nothing about it)' : section.body }))
-      fresh = await writtenBy(this.ask, (complaint) => pageQuestion({ repository: repository.fullName, reader: settings.reader, page, others: titles, files: seen.excerpts, byHand, ...(complaint ? { complaint } : {}) }), seen, settings.reader.language)
+      fresh = await writtenBy(this.ask, (complaint) => pageQuestion({ repository: repository.fullName, reader: settings.reader, page, others: titles, files: seen.excerpts, byHand, ...(complaint ? { complaint } : {}) }), seen, settings.reader.language, page.kind === 'overview' ? { mustName: productsIn(read).map(folderOf) } : undefined)
     } else if (isToWrite(change!)) {
       isAsked = true
       fresh = await this.partsOf(repository, source, files, settings, page, snapshot!, change!)
@@ -611,7 +611,7 @@ class Slice {
         repository: repository.fullName, reader: settings.reader, page, text, newFiles: change.newFiles, files: seen.excerpts,
         again: again.map((one) => ({ heading: one.section.heading, changed: one.change.changed, isByHand: one.section.byHand })), ...(complaint ? { complaint } : {}),
       })
-    const fresh = await writtenBy(this.ask, question, seen, settings.reader.language)
+    const fresh = await writtenBy(this.ask, question, seen, settings.reader.language, page.kind === 'overview' ? { mustName: [] } : undefined)
     if (fresh !== null || again.length === 0) return fresh
     // "nothing": believed when the code is gone, or when only a person's part is concerned
     if (isGone || again.every((one) => one.section.byHand)) return []

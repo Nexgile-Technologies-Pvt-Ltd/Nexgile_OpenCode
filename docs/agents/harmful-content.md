@@ -79,7 +79,7 @@ no model is asked, and the people of `tell` have an email.
 
 ## The small models
 
-They are part of the Runtime and run in the same process of its own as the one for [names](personal-data.md#the-small-model): no key, no
+They are part of the Runtime and run in the same process of its own as the one for [names](personal-data.md#the-small-models): no key, no
 address of the database and no network in its environment.
 
 **What stands around a sentence is taken away first**: the tags of HTML, the names and signs of JSON, the cells of a table or of CSV, a name and

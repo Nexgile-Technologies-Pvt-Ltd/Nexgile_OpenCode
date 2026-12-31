@@ -34,6 +34,6 @@ test('the document stands at its own address, names the page that people come ba
 })
 
 test('without the switch in any area it is not there', async () => {
-  const program = await t.start()
+  const program = await t.start({}, t.settings(undefined, 'as-written'))
   expect((await call(program, NOBODY, 'GET', PATH)).status).toBe(404)
 })

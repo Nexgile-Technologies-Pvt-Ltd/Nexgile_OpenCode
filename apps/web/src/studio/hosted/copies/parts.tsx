@@ -6,7 +6,7 @@ export function Rows({ children }: { children: ReactNode }) {
 }
 export function Row({ name, label, children }: { name: string; label: string; children: ReactNode }) {
   return (
-    <div className="grid min-w-0 gap-x-4 gap-y-1 border-b border-border py-2.5 first:pt-0 last:border-b-0 sm:grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)]" data-hosted-row={name}>
+    <div className="grid min-w-0 gap-x-4 gap-y-1 border-b border-border py-2.5 first:pt-0 last:border-b-0 sm:grid-cols-[minmax(6.5rem,8.5rem)_minmax(0,1fr)]" data-hosted-row={name}>
       <dt className="text-label-sm font-medium sm:pt-0.5">{label}</dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">{children}</dd>
     </div>

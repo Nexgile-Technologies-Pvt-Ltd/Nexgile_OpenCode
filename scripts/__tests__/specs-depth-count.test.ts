@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claimsOf, codeNameIn, countByRules, runKeys } from '../specs-depth/count.ts'
+import { claimsOf, concludedOn, codeNameIn, countByRules, runKeys } from '../specs-depth/count.ts'
 import { speaksToJudge } from '../specs-depth/orders.ts'
 import { openMarksOf, requirementsOf, statementsOf } from '../specs-depth/read-page.ts'
 import { parseExport, parseSheet, readExport, readSheet, ShapeError, type RunExport } from '../specs-depth/shape.ts'
@@ -133,6 +133,14 @@ describe('questions, comments, sources, names, requests', () => {
     const [read] = run({ pages: [{ id: 'p', name: 'P', kind: 'requirements', markdown, sources: [{ place: '1.1', kind: 'open_point', name: 'OP-3' }] }] }).pages
     expect(countByRules([run({ pages: [read!] })]).numbers.criteriaWithSource).toMatchObject({ n: 0, of: 2 })
     expect(claimsOf(read!).map((s) => s.text)).toEqual(['THE system SHALL wait for 6 minutes.'])
+  })
+
+  test('DPH-4: a mark "concluded" is no source either, and what it marks stays a claim', () => {
+    const markdown = '## Requirements\n### REQ-A-001: A\n#### Acceptance Criteria\n1. THE system SHALL wait for 5 minutes.\n2. THE system SHALL wait for 6 minutes.\n\n## Rules\n- THE system SHALL keep it for 7 years.\n'
+    const sources = [{ place: 'AC-A-001.1', kind: 'conclusion', words: 'The agent named no source for it.' }, { place: 'AC-A-001.2', kind: 'knowledge', name: 'brief.md' }, { place: 'THE system SHALL keep it for 7 years.', kind: 'conclusion' }]
+    const [read] = run({ pages: [{ id: 'p', name: 'P', kind: 'feature', markdown, sources }] }).pages
+    expect(countByRules([run({ pages: [read!] })]).numbers.criteriaWithSource).toMatchObject({ n: 1, of: 3 })
+    expect(claimsOf(read!).map((s) => [s.text, concludedOn(read!)(s)])).toEqual([['THE system SHALL wait for 5 minutes.', true], ['THE system SHALL wait for 6 minutes.', false], ['THE system SHALL keep it for 7 years.', true]])
   })
 
   test('pages with the same name, and a change with three tabs is one page', () => {

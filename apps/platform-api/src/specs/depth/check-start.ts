@@ -7,27 +7,35 @@
 import type { OrgTx } from '@nexgile/db'
 import type { DepthCheckBegan, DepthCheckReason } from '@nexgile/platform-client'
 import { depthPageParts } from '@nexgile/spec-model/depth-page'
-import { hasCases } from '@nexgile/spec-model/cased-requirements'
+import { hasCases, type CasedRequirement } from '@nexgile/spec-model/cased-requirements'
+import { wordsOf } from '@nexgile/spec-model/source-anchors'
 import { ApiError } from '../../http/errors.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
+import { filesLeftOut } from '../recovery/left-out.ts'
 import { modelsOfRun, type WorkModel } from '../recovery/step-models.ts'
+import { costsOfWords } from '../recovery/run-estimate.ts'
 import { readRun, type RunRow } from '../recovery/store.ts'
 import { readJobs } from '../recovery/work-store.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
 import { lookKey } from './check-course.ts'
 import type { DepthCheckEnv } from './check-env.ts'
 import { documentRow, kindOfCard, textsOf } from './check-pages.ts'
-import { changeCheck, checksOfRun, insertCheck, isOver, NO_COUNTS, readCheck, type CheckedPage, type DepthCheckRow } from './check-store.ts'
+import { changeCheck, CHECK_LEAST_USD, checksOfRun, insertCheck, isOver, NO_COUNTS, readCheck, type CheckedPage, type DepthCheckRow } from './check-store.ts'
 
 export const DEPTH_KIND = 'check_depth'
-/** What a check may cost: this part of what its answer cost, but never less than this, or than this for each requirement. */
+/** What a check may cost: this part of what its answer cost, but never less than `CHECK_LEAST_USD`, or than this for each requirement. */
 const PART_OF_WRITING = 0.6
-const LEAST_USD = 0.3
 const PER_REQUIREMENT_USD = 0.1
+/**
+ * TIM-3: and in a run never less than so many times what the look at its requirements usually costs with the model of its word: a strong one costs
+ * several times as much. The person agreed to the budget of the run, so that is the limit then, and not what any single job may cost: a check that
+ * ends in the middle of its first questions has nothing to show for its money.
+ */
+const TIMES_USUAL = 2
 /** With less than this left in the budget of a run nothing begins. */
 const RUN_LEAST_USD = 0.05
 
@@ -90,32 +98,39 @@ const rowOf = (want: Wanted, more: Pick<DepthCheckRow, 'agentJobId' | 'maxCostUs
 async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boolean): Promise<DepthCheckRow> {
   const jobs = env.jobs()
   const run = want.runId === null ? null : await readRun(tx, want.runId, { lock: true })
-  const room = run ? await roomInRun(tx, run) : Infinity
+  const room = run ? await roomInRun(tx, run, want, new Date(env.now())) : Infinity
   if (room < RUN_LEAST_USD) return notBegun(env, tx, want, 'cost_limit')
-  const share = want.writingUsd === null ? PER_REQUIREMENT_USD * want.requirements : PART_OF_WRITING * want.writingUsd
-  const maxCostUsd = usd(Math.min(jobs.config.jobMaxCostUsd, Math.max(LEAST_USD, share), room))
   const ready = isAsked ? null : await refuseWhenNotReady(tx, want.projectId, env.hostedModel)
   // TIM-3: in a run its word says which model looks; one that is away is not replaced in silence
   const chosen = run && ready ? (await modelsOfRun(tx, run, { switchOn: jobs.flagEnabled, hosted: ready.hostedModel, at: new Date(env.now()) }))('complete', run) : null
   if (chosen && 'away' in chosen) return notBegun(env, tx, want, 'not_answered')
+  const share = want.writingUsd === null ? PER_REQUIREMENT_USD * want.requirements : PART_OF_WRITING * want.writingUsd
+  const inRun = run && chosen?.model ? TIMES_USUAL * (await costsOfWords(tx, run)).usd[chosen.model.word].look * want.requirements : 0
+  const mostUsd = Math.max(jobs.config.jobMaxCostUsd, inRun)
+  const maxCostUsd = usd(Math.min(mostUsd, Math.max(CHECK_LEAST_USD, share, inRun), room))
   const check = rowOf(want, { agentJobId: null, maxCostUsd, model: chosen?.model ?? null })
   const job = await createAgentJobWith(jobs, tx, {
-    projectId: want.projectId, kind: DEPTH_KIND, requestedBy: want.userId, source: isAsked ? 'person' : 'automation', maxCostUsd,
-    depthCheck: { checkId: check.id, documentId: want.documentId, requirements: want.requirements },
+      projectId: want.projectId, kind: DEPTH_KIND, requestedBy: want.userId, source: isAsked ? 'person' : 'automation', maxCostUsd, leftOutFiles: await filesLeftOut(tx, run),
+      depthCheck: { checkId: check.id, documentId: want.documentId, requirements: want.requirements, mostUsd },
   })
   if (!(await insertCheck(tx, { ...check, agentJobId: job.id }, new Date(env.now())))) throw new AtWork()
   return shown(tx, check.id)
 }
 
-/** What the run may still spend, without what works for it now may cost. Its row is held. */
-async function roomInRun(tx: OrgTx, run: RunRow): Promise<number> {
+/**
+ * What the run may still spend, without what works for it now may cost. Its row is held. The answer that wrote these pages is over, and the run
+ * may not have seen it yet: it holds what it cost and not what it might have cost. The answers of a run hold nearly all of its budget between
+ * them, so otherwise what this one left is given to the next branch, and nobody looks whether its pages are complete.
+ */
+async function roomInRun(tx: OrgTx, run: RunRow, { messageId, writingUsd }: Pick<Wanted, 'messageId' | 'writingUsd'>, at: Date): Promise<number> {
   if (run.budgetUsd === null) return Infinity
   const areas = await readJobs(tx, run.id, { state: 'running' })
-  return run.budgetUsd - run.spentUsd - areas.reduce((n, j) => n + j.maxCostUsd, 0) - (await checksOfRun(tx, run.id)).reservedUsd
+  const held = areas.reduce((n, j) => n + (j.messageId === messageId && writingUsd !== null ? Math.min(j.maxCostUsd, writingUsd) : j.maxCostUsd), 0)
+  return run.budgetUsd - run.spentUsd - held - (await checksOfRun(tx, run.id, at, messageId)).reservedUsd
 }
 
 async function notBegun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, reason: DepthCheckReason): Promise<DepthCheckRow> {
-  const check = rowOf(want, { agentJobId: null, maxCostUsd: LEAST_USD })
+  const check = rowOf(want, { agentJobId: null, maxCostUsd: CHECK_LEAST_USD })
   const at = new Date(env.now())
   if (!(await insertCheck(tx, check, at))) throw new AtWork()
   return changeCheck(tx, await shown(tx, check.id), { state: 'failed', reason, endedAt: at })
@@ -163,6 +178,43 @@ export async function startForAnswer(env: DepthCheckEnv, orgId: string, messageI
 
 // ── a document ──────────────────────────────────────────────────────────────
 
+/** Agent jobs that only say again what stands there: their words are read by who asked for them. */
+export const SAME_AGAIN: readonly string[] = ['requirement_form', 'reword_rules', DEPTH_KIND]
+/** A check begins within seconds after a suggestion, also when many others wait for a place. */
+const AT_ONCE_MS = 2 * 60_000
+
+interface Taken {
+  text: string
+  /** What stood before and behind it */
+  prefix: string
+  suffix: string
+}
+
+/** What agents suggested since then and somebody has accepted already. */
+const takenAtOnce = (tx: OrgTx, documentId: string, since: Date): Promise<Taken[]> =>
+  tx.named('specs.depth_check.taken')<Taken>`
+    select coalesce(s.accepted_text, s.after_text) as text, coalesce(s.anchor -> 'quote' ->> 'prefix', '') as prefix, coalesce(s.anchor -> 'quote' ->> 'suffix', '') as suffix from spec_suggestions s
+      left join agent_jobs j on j.org_id = s.org_id and j.id = (case when s.source_ref ->> 'agentRunId' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then (s.source_ref ->> 'agentRunId')::uuid end)
+    where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = 'accepted' and s.source in ('agent', 'automation') and s.created_at >= ${since}
+      and (j.kind is null or j.kind not in (select jsonb_array_elements_text((${{ v: SAME_AGAIN }}::jsonb) -> 'v')))`
+
+/** Words with a space before and behind each, so that one text can be looked for in another */
+const spaced = (words: readonly string[]) => ` ${words.join(' ')} `
+const LINE_WORDS = 4
+const NEAR_WORDS = 3
+
+/** Whether one of these texts is in the requirement: a whole line of it, or a few words in a line of it. */
+function saysOneOf(r: Pick<CasedRequirement, 'title' | 'story' | 'criteria'>, taken: readonly Taken[]): boolean {
+  const lines = [r.title, ...r.story.split('\n'), ...r.criteria.map((c) => c.text)].map(wordsOf)
+  return taken.some(({ text, prefix, suffix }) => {
+    const all = spaced(wordsOf(text))
+    if (lines.some((line) => line.length >= LINE_WORDS && all.includes(spaced(line)))) return true
+    if (text.includes('\n')) return false
+    const near = spaced([...wordsOf(prefix.split('\n').at(-1)!).slice(-NEAR_WORDS), ...wordsOf(text), ...wordsOf(suffix.split('\n')[0]!).slice(0, NEAR_WORDS)])
+    return near.trim() !== '' && lines.some((line) => spaced(line).includes(near))
+  })
+}
+
 /** Has a document looked at: what agents changed in it (`job`), or all of it (`person`). Null when there is nothing to look at. */
 export async function startForDocument(env: DepthCheckEnv, orgId: string, asked: { documentId: string; userId: string; began: 'job' | 'person' }): Promise<DepthCheckRow | null> {
   const { documentId, userId, began } = asked
@@ -179,7 +231,9 @@ export async function startForDocument(env: DepthCheckEnv, orgId: string, asked:
   if (!document || !texts) return null
   const all = depthPageParts(texts.withWaiting, document.kind).requirements
   const before = new Set(depthPageParts(texts.written, document.kind).requirements.map(requirementSha))
-  const some = began === 'person' ? all : all.filter((r) => !before.has(requirementSha(r)))
+  // somebody may press Accept before the check begins: what was suggested a moment ago is looked at all the same
+  const taken = began === 'person' ? [] : await env.db.withOrg(orgId, (tx) => takenAtOnce(tx, documentId, new Date(env.now() - AT_ONCE_MS)), { name: 'specs.depth_check.taken' })
+  const some = began === 'person' ? all : all.filter((r) => !before.has(requirementSha(r)) || saysOneOf(r, taken))
   if (some.length === 0) return null
   const page: CheckedPage = { key: documentId, documentId, title: document.title, look: some.length === all.length ? null : [...new Set(some.map(lookKey))] }
   return beginCheck(env, orgId, { projectId: document.projectId, messageId: null, documentId, began, userId, runId: null, pages: [page], requirements: some.length, writingUsd: null }, began === 'person')

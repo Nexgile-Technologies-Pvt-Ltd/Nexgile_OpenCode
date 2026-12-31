@@ -13,7 +13,7 @@ import { studioRuntimesPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { dollars, endOf, isUsedUp, longDate, PARTS, PROBLEMS, type StepWords, stepsOf, tagOf } from './trial-words'
 
-export const TAG = 'inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-label-sm font-medium'
+export const TAG = 'inline-flex max-w-full shrink-0 items-center rounded-full border px-2.5 py-0.5 text-label-sm font-medium'
 
 /** Into the Console of the trial. The service makes the address, with a code that works once. */
 export const enterHref = (orgId: string, to = '/areas/trial'): string => `/api/v1/orgs/${encodeURIComponent(orgId)}/studio/trial/enter?${new URLSearchParams({ to })}`

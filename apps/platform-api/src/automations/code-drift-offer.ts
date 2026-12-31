@@ -33,7 +33,7 @@ import { FIRST_RUN_DOCUMENT_KINDS, type RecommendedAutomationEntry } from '@nexg
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../specs/activity.ts'
-import type { SpecsActor } from '../specs/authz.ts'
+import { ownsProjectRow, runsProjectRow, type SpecsActor } from '../specs/authz.ts'
 import { documentsLinkingInto } from '../specs/design-docs/linking.ts'
 import { automationActionsOf, projectRoleOf } from './authz.ts'
 import type { RecommendedCatalogue } from './recommended-catalogue.ts'
@@ -181,7 +181,7 @@ export async function whoMayTurnOn(tx: OrgTx, projectId: string, roles: readonly
     join memberships m on m.org_id = p.org_id and m.user_id = p.user_id
     join users u on u.id = p.user_id and u.deleted_at is null
     where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.role = any(array(select jsonb_array_elements_text((${{ roles: [...roles] }}::jsonb) -> 'roles'))) and nullif(trim(u.display_name), '') is not null
-    order by case p.role when 'owner' then 0 when 'admin' then 1 else 2 end, p.created_at, u.id limit 3`
+    order by ${ownsProjectRow(tx, tx.fragment`p`)} desc, ${runsProjectRow(tx, tx.fragment`p`)} desc, p.created_at, u.id limit 3`
   return rows.map((r) => r.name)
 }
 

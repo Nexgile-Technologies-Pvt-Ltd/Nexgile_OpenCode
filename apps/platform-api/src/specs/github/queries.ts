@@ -184,7 +184,7 @@ export function splitRepo(repo: string): { owner: string; name: string } {
 const graphqlErrorText = (e: { type?: string; message?: string; path?: unknown[] }): string => `${e.message ?? e.type ?? 'unknown'}${e.path?.length ? ` (${e.path.join('.')})` : ''}`
 
 /** Runs one query; GraphQL errors other than NOT_FOUND throw (RATE_LIMITED as a rate limit, the rest retryable). */
-async function graphql<T>(client: GitHubClient, endpoint: string, token: string, query: string, variables: Record<string, unknown>, rateLimitKey?: string): Promise<T | null> {
+export async function graphql<T>(client: GitHubClient, endpoint: string, token: string, query: string, variables: Record<string, unknown>, rateLimitKey?: string): Promise<T | null> {
   const res = await client.request<GraphQLAnswer<T>>({ endpoint, method: 'POST', path: graphqlUrl(client.apiUrl), auth: { kind: 'token', token }, json: { query, variables }, ...(rateLimitKey ? { rateLimitKey } : {}) })
   const errors = res.data?.errors ?? []
   if (errors.some((e) => e.type === 'RATE_LIMITED')) {

@@ -115,6 +115,8 @@ export interface RunnerCallOptions {
   startingMs?: number
   /** Ends that wait: the call rejects with `disconnected` (`stopped`). */
   signal?: AbortSignal
+  /** Such calls come several times in a second: one that succeeded is counted, and gets no line in the log (MCH-2). */
+  isOften?: boolean
 }
 
 export interface SubscribeRunnerOptions extends Omit<RunnerCallOptions, 'timeoutMs' | 'startingMs'> {
@@ -269,8 +271,9 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     return { service: entry ? service : 'unknown', channel: known ? channel : 'other', outcome }
   }
 
-  function record(target: RunnerCallTarget, service: string, channel: string, actSub: string | null, runnerInstanceId: string | null, started: number, outcome: string, detail: string | null, count = true): void {
+  function record(target: RunnerCallTarget, service: string, channel: string, actSub: string | null, runnerInstanceId: string | null, started: number, outcome: string, detail: string | null, count = true, isLogged = true): void {
     if (count) o.metrics.runnerPlatformCalls.inc(metricLabels(service, channel, outcome))
+    if (!isLogged) return
     const fields = {
       event: 'runner.platform_call',
       platform_service: service.slice(0, 64),
@@ -425,6 +428,15 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
   const warmingUp = (running: RunningRunner): boolean => running.readyAt !== null && now() - running.readyAt.getTime() < warmupMs
 
   /**
+   * A workspace that starts again soon may stand at the address of the start before. The runner there refuses a token that names the other one, which says
+   * nothing about its version.
+   */
+  async function isReplaced(target: RunnerCallTarget, called: RunningRunner): Promise<boolean> {
+    const there = await o.runners.runningEndpoint(target.orgId, target.workspaceId).catch(() => called)
+    return there?.runnerInstanceId !== called.runnerInstanceId
+  }
+
+  /**
    * `open`, then the handshake. While the instance is warming up, a connection refused before the handshake (nothing
    * listening yet: `disconnected` `network`) is opened again with a backoff of 100 ms doubling to 1 s, until the
    * warm-up ends or the caller's time is up; any other failure is final.
@@ -438,6 +450,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
         return conn
       } catch (err) {
         const e = runnerCallErrorOf(err, 'the connection')
+        if (e.detail === 'handshake_refused' && await isReplaced(target, running)) throw new RunnerCallError('disconnected', 'The workspace was started again while it was called', 'runner_replaced', { cause: e })
         if (e.reason !== 'disconnected' || e.detail !== 'network' || !warmingUp(running) || expired()) throw e
       }
       await new Promise((resolve) => setTimeout(resolve, delay))
@@ -515,7 +528,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
           release(conn)
         }
       })
-      record(target, service, channel, actSub, runnerInstanceId, started, 'ok', null)
+      record(target, service, channel, actSub, runnerInstanceId, started, 'ok', null, true, !opts.isOften)
       return result
     } catch (err) {
       const failed = runnerCallErrorOf(err, channel)
@@ -618,18 +631,26 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
           }
         }
 
+        const nextPush = async (): Promise<IteratorResult<unknown>> => {
+          opened ??= listenFrom(target, service, checked.actSub, start())
+          await opened
+          if (queue.length > 0) return { value: queue.shift(), done: false }
+          if (ended) {
+            if (ended.error) throw ended.error
+            return { value: undefined, done: true }
+          }
+          return new Promise((resolve, reject) => {
+            waiting = { resolve, reject }
+          })
+        }
+
         return {
-          async next(): Promise<IteratorResult<unknown>> {
-            opened ??= listenFrom(target, service, checked.actSub, start())
-            await opened
-            if (queue.length > 0) return { value: queue.shift(), done: false }
-            if (ended) {
-              if (ended.error) throw ended.error
-              return { value: undefined, done: true }
-            }
-            return new Promise((resolve, reject) => {
-              waiting = { resolve, reject }
-            })
+          next(): Promise<IteratorResult<unknown>> {
+            const push = nextPush()
+            // Who reads writes the push before this one down first, and the connection may be lost meanwhile: they hear it when they look. Without
+            // this the failure had nobody yet, and Bun ends the process for that.
+            push.catch(() => {})
+            return push
           },
           async return(): Promise<IteratorResult<unknown>> {
             finish(null)

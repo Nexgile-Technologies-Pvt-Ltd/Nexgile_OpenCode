@@ -27,6 +27,8 @@ import {
   COMMENT_LIMITS,
   normalizeExternalUrl,
   TICKET_KIND_NAMES,
+  ticketKindOf,
+  ticketRef,
   trackerName,
   WORK_ITEM_ACTOR_SOURCES,
   WORK_ITEM_LIMITS,
@@ -76,6 +78,7 @@ import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
 import { unpair } from '../../trackers/sync/store.ts'
 import { countingStates, isBlockedByProgram, type LinkedRequestState } from '../github/status-rules.ts'
+import { ofToday } from '../past-work/today.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
 export interface WorkItemsContext extends SpecsEventContext {
@@ -400,7 +403,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
     returning next_item_number - 1 as number`
   const number = taken[0]?.number
   if (!number) throw new ApiError('not_found')
-  const [{ n }] = (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId}`)) as [{ n: number }]
+  const [{ n }] = (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')}`)) as [{ n: number }]
   const max = limitsOf(c).itemsPerProject
   if (n >= max) throw limitReached(c, 'work_items_per_project', max)
 
@@ -678,7 +681,7 @@ function refuseTicketOwned(row: WorkItemRow, owned: ReadonlySet<WorkItemField>, 
   const fields = [...owned].filter((f) => wanted[f])
   if (fields.length === 0) return
   const { key, url } = ticket
-  throw new ApiError('set_in_tracker', `${TICKET_KIND_NAMES[ticket.kind]} sets this field. Change it in ${key}.`, { details: { fields, key, url } })
+  throw new ApiError('set_in_tracker', `${TICKET_KIND_NAMES[ticket.kind]} sets this field. Change it in ${key}.`, { details: { fields, key, url, tracker: ticket.kind } })
 }
 
 /**
@@ -774,7 +777,7 @@ export const blockedThere = (kind: string, key: string) => `Blocked in ${tracker
 
 /**
  * Applies what the item's ticket `key` says (trackers/sync): one history event of source `tracker` a field, with the
- * ticket's key as `source_ref` and no actor, the activity and audit row, a new version, and the task line's checkbox
+ * ticket as `source_ref` (`ticketRef`) and no actor, the activity and audit row, a new version, and the task line's checkbox
  * written back. The tracker's rules are not ours: Done needs no merged pull request here and nobody claims anything. Nobody is
  * notified, because the tracker tells its people itself. `labeledBy` says who put these labels on there, when that is known
  * (CWK-6), and null for a label that the ticket had before the item followed its labels: nobody put that one on now. Answers
@@ -823,9 +826,10 @@ export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkI
     if (row.status === 'canceled') await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
     await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
   }
-  await writeEvents(tx, row, 'tracker', null, changes, at, key)
+  const ref = ticketRef(ticketKindOf(row.ticket?.kind ?? ''), key)
+  await writeEvents(tx, row, 'tracker', null, changes, at, ref)
   const after = (await readItem(tx, row.id)) as WorkItemRow
-  await writeStatusEvent(tx, row, after, 'tracker', null, at, key)
+  await writeStatusEvent(tx, row, after, 'tracker', null, at, ref)
   const verb: ItemVerb = !statusChanged ? 'specs.work_item.updated' : to === 'canceled' ? 'specs.work_item.canceled' : row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
   const added = after.labels.filter((l) => !row.labels.some((b) => b.id === l.id))
   const who = added.length > 0 ? ((await labeledBy?.(added.map((l) => l.name))) ?? added.map(() => 'unknown')) : []
@@ -850,10 +854,10 @@ export async function recordTicketChange(tx: OrgTx, c: WorkItemsContext, item: W
 }
 
 /**
- * JSY-2.2: the link by which an item has the ticket `key` at `url`: the one that is there, or a new one that nobody made
+ * JSY-2.2: the link by which an item has the ticket `ref` (`ticketRef`) at `url`: the one that is there, or a new one that nobody made
  * by hand. Null when the item has all the links it can have. The caller holds the item's row.
  */
-export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, url: string, key: string): Promise<LinkRow | null> {
+export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, url: string, ticket: string): Promise<LinkRow | null> {
   const ref = { url, title: null }
   const there = await sameLink(tx, item.id, 'external', ref)
   if (there) return there
@@ -865,7 +869,7 @@ export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemR
   }
   const link: LinkRow = { id: Bun.randomUUIDv7(), itemId: item.id, kind: 'external', ref, origin: 'mention', createdBy: null, createdAt: new Date(c.now()) }
   await insertLink(tx, item, link)
-  await writeEvents(tx, item, 'tracker', null, [{ field: 'links', old: null, new: linkSummary(link) }], link.createdAt, key)
+  await writeEvents(tx, item, 'tracker', null, [{ field: 'links', old: null, new: linkSummary(link) }], link.createdAt, ticket)
   await recordSpecsEvent(tx, c, {
     projectId: item.projectId,
     verb: 'specs.work_item.linked',
@@ -881,7 +885,7 @@ export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemR
 /** JSY-2.2: somebody changed these fields in the ticket `key`, and Nexgile put them right there: the history says what they were. A text is not kept. */
 export async function recordPutRight(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, fields: ReadonlyArray<{ field: WorkItemTicketField; from: string | null; to: string | null }>, key: string): Promise<void> {
   const said = (field: WorkItemTicketField, value: string | null) => ({ field, value: historyValue(field, value) })
-  await writeEvents(tx, item, 'tracker', null, fields.map(({ field, from, to }) => ({ field: 'putRight', old: said(field, from), new: said(field, to) })), new Date(c.now()), key)
+  await writeEvents(tx, item, 'tracker', null, fields.map(({ field, from, to }) => ({ field: 'putRight', old: said(field, from), new: said(field, to) })), new Date(c.now()), ticketRef(ticketKindOf(item.ticket?.kind ?? ''), key))
 }
 
 // ---- pull requests (SPC-12) ----

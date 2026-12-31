@@ -34,6 +34,8 @@ export interface JudgeListProps {
   /** The judge whose switch was pressed, until the project has it. */
   busy: string | null
   onSwitch(name: string, isOn: boolean): void
+  /** Judges that are a program of one's own can be written here (EVA-5). */
+  hasPrograms: boolean
 }
 
 /** So many lines are drawn at a time. */
@@ -66,7 +68,7 @@ interface Line {
 
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
-export function JudgeList({ heading, orgName, library, ofProject, proposal, files, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch }: JudgeListProps) {
+export function JudgeList({ heading, orgName, library, ofProject, proposal, files, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch, hasPrograms }: JudgeListProps) {
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
@@ -78,7 +80,10 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
       ...(has.tests > 0 ? [t('studio.judges.has.tests', { count: has.tests, number: formatNumber(has.tests) })] : []),
     ]
     /** What stands in its columns. `id`: of one that comes with the program. */
-    const columns = (id: string | undefined, counts: StudioJudgeInfo['counts'], looks: readonly string[]): Pick<Line, 'isProgram' | 'group' | 'looks'> => ({ isProgram: counts.kind === 'program', group: READY_ONES.get(id ?? '')?.group ?? groupOf(counts.kind === 'program', looks), looks: looksWords(t, looks, id) })
+    const columns = (id: string | undefined, { counts, language }: Pick<StudioJudgeInfo, 'counts' | 'language'>, looks: readonly string[]): Pick<Line, 'isProgram' | 'group' | 'looks'> => ({ isProgram: counts.kind === 'program' || language !== null, group: READY_ONES.get(id ?? '')?.group ?? groupOf(counts.kind === 'program' || language !== null, looks), looks: looksWords(t, looks, id) })
+    /** A program says the same every time, whoever wrote it. */
+    const agreesOf = (language: StudioJudgeInfo['language'], counts: StudioJudgeInfo['counts'], agreement: StudioJudgeInfo['agreement']) => (language === null ? agreesWords(t, counts, agreement) : t('studio.judges.agrees.program'))
+    const ofLibrary = ({ waiting, state, version }: StudioJudgeInfo): string[] => (waiting !== null ? [t('studio.judges.has.waits', { version: waiting })] : state === 'refused' ? [t('studio.judges.has.refused', { version })] : [])
     if (isProject) {
       const byId = new Map(library.map((one) => [one.id as string, one]))
       return ofProject.map((has) => {
@@ -88,9 +93,9 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
         const file = isAsThere || !Object.hasOwn(files, has.name) ? null : readFile(files[has.name]!)
         const agreement = isAsThere && has.of!.version === info.version ? info.agreement : null
         return {
-          key: has.name, to: info ? { judge: info.id } : { file: has.name }, title: has.title ?? has.name, about: info?.about ?? '', badge: has.of ? null : t('studio.judges.list.projectOnly'),
-          ...(has.counts ? columns(isAsThere && info.isReady ? info.id : undefined, has.counts, isAsThere ? info.looksAt : file ? looksAt(file) : []) : { isProgram: false, group: null, looks: t('studio.judges.kind.broken') }),
-          agrees: has.counts ? agreesWords(t, has.counts, agreement) : '', never: null, notes: notesOf(has), toggle: has.counts ? { name: has.name, isOn: has.isOn } : null,
+          key: has.name, to: info && has.language === null ? { judge: info.id } : { file: has.name }, title: has.title ?? has.name, about: info?.about ?? '', badge: has.of ? null : t('studio.judges.list.projectOnly'),
+          ...(has.counts ? columns(isAsThere && info.isReady ? info.id : undefined, { counts: has.counts, language: has.language }, isAsThere ? info.looksAt : file ? looksAt(file) : []) : { isProgram: false, group: null, looks: t('studio.judges.kind.broken') }),
+          agrees: has.counts ? agreesOf(has.language, has.counts, agreement) : '', never: null, notes: [...(has.of?.state === 'waits' ? [t('studio.judges.has.waits', { version: has.of.version })] : has.of?.state === 'refused' ? [t('studio.judges.has.refused', { version: has.of.version })] : []), ...notesOf(has)], toggle: has.counts ? { name: has.name, isOn: has.isOn } : null,
         }
       })
     }
@@ -99,9 +104,10 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
     return library.map((info) => {
       const has = uses.get(info.id) ?? []
       return {
-        key: info.id, to: { judge: info.id }, title: info.title, about: info.about, badge: info.isReady ? null : t('studio.judges.list.ofOrg', { org: orgName }), ...columns(info.isReady ? info.id : undefined, info.counts, info.looksAt), never: (info.isReady && nothing.get(info.id)) || null, agrees: agreesWords(t, info.counts, info.agreement),
-        notes: NEEDS_KNOWN.has(info.id) && has.length < 2 ? [t('studio.judges.has.known'), ...has.flatMap(notesOf)] : has.length > 1 ? [t('studio.judges.has.several', { count: has.length, number: formatNumber(has.length) })] : has.flatMap(notesOf),
-        toggle: has.length > 1 ? null : has[0] ? { name: has[0].name, isOn: has[0].isOn } : { name: info.name, isOn: false },
+        key: info.id, to: { judge: info.id }, title: info.title, about: info.about, badge: info.isReady ? null : t('studio.judges.list.ofOrg', { org: orgName }), ...columns(info.isReady ? info.id : undefined, info, info.looksAt), never: (info.isReady && nothing.get(info.id)) || null, agrees: agreesOf(info.language, info.counts, info.agreement),
+        notes: [...ofLibrary(info), ...(NEEDS_KNOWN.has(info.id) && has.length < 2 ? [t('studio.judges.has.known'), ...has.flatMap(notesOf)] : has.length > 1 ? [t('studio.judges.has.several', { count: has.length, number: formatNumber(has.length) })] : has.flatMap(notesOf))],
+        // nobody else has read its program yet, so no project can take it
+        toggle: has.length > 1 || (has.length === 0 && info.state !== 'open') ? null : has[0] ? { name: has[0].name, isOn: has[0].isOn } : { name: info.name, isOn: false },
       }
     })
   }, [t, library, ofProject, proposal, files, isProject, orgName])
@@ -190,6 +196,17 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
                 <td className="min-w-0 py-3 pe-3">
                   <ShellLink href={hrefOf({ judge: 'program' })} onClick={onMove} aria-current={open === 'program' ? 'true' : undefined} className="rounded-sm font-semibold hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-judge="program">{t('studio.judges.list.program')}</ShellLink>
                   <p className="mt-0.5 text-label-sm text-secondary">{t('studio.judges.list.programAbout')}</p>
+                </td>
+                <td className="py-3 pe-3 max-sm:hidden">{t('studio.judges.looksAt.answer')}</td>
+                <td className="py-3 max-sm:hidden">{t('studio.judges.agrees.program')}</td>
+              </tr>
+            )}
+            {hasPrograms && !isProject && wanted === '' && (group === 'all' || group === 'program') && most >= found.length && mayEdit && (
+              <tr className="align-top" data-judge="code">
+                <td className="py-3 ps-1" />
+                <td className="min-w-0 py-3 pe-3">
+                  <ShellLink href={hrefOf({ judge: 'code' })} onClick={onMove} className="rounded-sm font-semibold hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-judge="code">{t('studio.judges.list.code')}</ShellLink>
+                  <p className="mt-0.5 text-label-sm text-secondary">{t('studio.judges.list.codeAbout')}</p>
                 </td>
                 <td className="py-3 pe-3 max-sm:hidden">{t('studio.judges.looksAt.answer')}</td>
                 <td className="py-3 max-sm:hidden">{t('studio.judges.agrees.program')}</td>

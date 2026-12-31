@@ -13,7 +13,7 @@ import { git, gitEnv } from '../../../infra/dev/fake-github/repos.ts'
 import type { RunnerPrincipal } from '../src/http/context.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { watching } from '../src/modules/git/person/proxy.ts'
-import { signPushToken } from '../src/modules/git/person/push-token.ts'
+import { signAccess } from '../src/modules/git/person/access.ts'
 import { PersonGit, PERSON_COMMITS_FLAG } from '../src/modules/git/person/service.ts'
 import type { RunnerControl } from '../src/modules/runners/control.ts'
 import { githubWorld, type GitHubWorld } from './helpers/github-world.ts'
@@ -113,7 +113,7 @@ function runnerApp(): WorldApp {
           if (!m) throw new ApiError('unauthenticated', 'The runner credential was refused.', { details: { reason: 'token_invalid' } })
           const place = `${m[1]}:${m[2]}`
           if (!instances.has(place)) instances.set(place, Bun.randomUUIDv7())
-          return { kind: 'runner', runnerInstanceId: instances.get(place)!, orgId: m[1]!, workspaceId: m[2]!, credentialId: `c-${place}`, credential: 'session' } satisfies RunnerPrincipal
+          return { kind: 'runner', runnerInstanceId: instances.get(place)!, orgId: m[1]!, workspaceId: m[2]!, homeWorkspaceId: m[2]!, credentialId: `c-${place}`, credential: 'session' } satisfies RunnerPrincipal
         },
       }
     },
@@ -465,7 +465,7 @@ describe('the address of pushes', () => {
   test('a token for somebody who is not there, made with our own key, opens nothing', async () => {
     await link(eddie)
     const claims = { orgId: g.org.id, workspaceId, userId: g.members.owner.userId, repositoryId }
-    const { token } = await signPushToken(g.w.deps.keys, g.w.deps.config.publicUrl, claims, g.w.clock.now)
+    const { token } = await signAccess(g.w.deps.keys, g.w.deps.config.publicUrl, 'push', claims, g.w.clock.now)
     expect((await get(`${repositoryId}.git/${LOOK}`, token)).status).toBe(403)
   })
 })

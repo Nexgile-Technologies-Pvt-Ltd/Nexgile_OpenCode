@@ -5,6 +5,7 @@
  * Words that nobody sees, such as white on white, stand between the marks of `unseen.ts` (`xlsx-unseen.ts`, SRC-16).
  */
 import { columnIndex, richText, shownNumber, storedCells, unescapeXml, xmlAttribute, type StoredCell } from '@nexgile/sheet-cells'
+import { type FileBytes } from './bytes.ts'
 import { readInPieces } from './office-package.ts'
 import { MAX_FORMULA_LINES, SheetFormulas } from './xlsx-formulas.ts'
 import { allLines, areaOf, areasOf, isOn, oneLine, openWorkbook, type Area, type Remark, type WorkbookFacts, type WorkbookParts } from './xlsx-workbook.ts'
@@ -70,7 +71,7 @@ export interface Workbook extends WorkbookFacts {
  * Hands on each element of the names, whole and without a prefix (`x:row` is `row`), while the part is unpacked. None
  * of the names may stand inside another one.
  */
-export function eachElement(bytes: Uint8Array, path: string, names: string[], onElement: (name: string, xml: string) => void): boolean {
+export function eachElement(bytes: FileBytes, path: string, names: string[], onElement: (name: string, xml: string) => void): boolean {
   const begin = new RegExp(`<((?:[\\w.-]+:)?)(${names.join('|')})(?=[\\s/>])`, 'g')
   let text = ''
   /** The end of an element that is longer than what was unpacked so far, the pieces in which it did not come, and the last characters of them. */
@@ -158,7 +159,7 @@ function valueOf({ type, style, value, formula }: StoredCell, { formats, since19
  * `lines`: a cell of several lines keeps them, instead of having them as one. `unseen`: words that nobody sees stand
  * between their marks, for a caller that hands the text to `leaveOut`; for all others they are words as any other.
  */
-export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { lines = false, unseen = false }: { lines?: boolean; unseen?: boolean } = {}): Workbook {
+export function readWorkbook(bytes: FileBytes, maxCells = MAX_FILLED_CELLS, { lines = false, unseen = false }: { lines?: boolean; unseen?: boolean } = {}): Workbook {
   const workbook = openWorkbook(bytes)
   const words = lines ? allLines : oneLine
   /** The cells that wait for a shared string, by the string's place. */
@@ -206,7 +207,6 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { l
         if (column < 0 || ('text' in value && value.text === '')) continue
         const cell: Cell = 'text' in value ? { column, ...value, style: stored.style } : { column, text: '', kind: 'text', style: stored.style }
         cells.push(cell)
-        if (unseen && cell.kind === 'text') looks.set(cell, { style: stored.style, row: number, coloured })
         if ('string' in value) places.push([value.string, cell])
       }
       if (cells.length === 0 && formulas.length === 0) return
@@ -217,6 +217,8 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { l
         return
       }
       filled += cells.length
+      // only now: what is left out may be millions of cells
+      if (unseen) for (const cell of cells) if (cell.kind === 'text') looks.set(cell, { style: cell.style!, row: number, coloured })
       if (cells.length > 0) sheet.rows.push({ number, hidden: isOn(xmlAttribute(tag, 'hidden') ?? ''), cells })
       for (const [at, stored] of formulas) sheet.formulas.add(number, at, stored.formula!, isCalculated(stored), areaOf(stored.formula!.range ?? ''))
       for (const [place, cell] of places) {

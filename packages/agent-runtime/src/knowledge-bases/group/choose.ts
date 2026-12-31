@@ -17,10 +17,10 @@ export interface AboutBase {
 
 /** A group with no more bases than these is asked as a whole. */
 export const ALL_ASKED = 4
-/** Of a large group more are asked: a third of them, and never more than these. */
+/** Of a larger group half and one more are asked, and never more than these. One that is asked in vain costs little, and one that is left out can be the right one. */
 export const MOST_ASKED = 8
 /** So many of a group are asked for one question. */
-export const askedOf = (bases: number): number => (bases <= ALL_ASKED ? bases : Math.min(MOST_ASKED, Math.max(ALL_ASKED, Math.ceil(bases / 3))))
+export const askedOf = (bases: number): number => (bases <= ALL_ASKED ? bases : Math.min(MOST_ASKED, Math.max(ALL_ASKED, Math.floor(bases / 2) + 1)))
 /** So many when nothing says which ones fit. */
 export const MOST_AT_ONCE = 20
 

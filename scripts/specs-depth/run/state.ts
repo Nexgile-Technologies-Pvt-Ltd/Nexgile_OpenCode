@@ -45,6 +45,8 @@ export interface PartState {
   /** The conversation that the part is in, and the long run */
   chatId: string | null
   recoveryId: string | null
+  /** WHL-7: the person chose "All features in one go", so a long run writes the product */
+  inOneGo?: true
   requests: RunRequest[]
   /** What the agent asked on a card, with what it was told */
   questions: RunExport['questions']

@@ -48,12 +48,14 @@
  * number 1, and this file has to read them for ever.
  */
 import { z } from 'zod'
+import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { ID_PATTERN } from '../schema/text.ts'
 import { GroupsOrderSchema, GroupsProgressSchema, ImproveOrderSchema, ImproveProgressSchema } from '../improve/orders.ts'
 import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
 import { FieldsWork, SystemWithFields } from './fields.ts'
 import { KeptBackOfDay, StudioLinkQuality, Usd } from './numbers.ts'
 import { TryPins } from './pins.ts'
+import { StudioLinkJudgedRuns } from './judged-runs.ts'
 import { known } from './known.ts'
 import { StudioLinkMailDesigns, StudioLinkMailDesignsHeard } from './mail-designs.ts'
 import { STUDIO_LINK_RULE_LIMITS, StudioLinkLimitNow, StudioLinkRules, StudioLinkShare } from './rules.ts'
@@ -63,6 +65,8 @@ import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from '../file-places/index.ts'
 export * from './fields.ts'
+export * from './judged-runs.ts'
+export * from './run-of-try.ts'
 export * from './mail-designs.ts'
 export * from './numbers.ts'
 export * from './proofs.ts'
@@ -71,10 +75,11 @@ export * from './pins.ts'
 export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
+export * from './way.ts'
 export * from './use.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). 14: a look at one agent and at more signs, and what a change can say of a tool (EVA-7). */
-export const STUDIO_LINK_VERSION = 14
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). 14: a look at one agent and at more signs, and what a change can say of a tool (EVA-7). 15: a judge that is a program, with its text and what it sees as data (EVA-5). */
+export const STUDIO_LINK_VERSION = 15
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -129,6 +134,8 @@ export const STUDIO_LINK_LIMITS = {
   /** Answers of one order `judge`, and how often each of them is judged. */
   judgeAnswers: 500,
   judgeTimes: 10,
+  /** Characters of what a judge that is a program printed for one answer, of its beginning and of its end. */
+  judgePrinted: 4_000,
   /** Cases of one order `classify`. */
   classCases: 500,
 } as const
@@ -199,6 +206,30 @@ const ROLES_OF_SEARCH: ReadonlySet<string> = new Set(['embedding', 'search-sorti
 export const writingModels = (models: ReadonlyArray<{ role: string; model: string; writes?: boolean }>): Array<{ role: string; model: string }> =>
   models.filter(({ role, writes }) => writes ?? !ROLES_OF_SEARCH.has(role)).map(({ role, model }) => ({ role, model }))
 
+/** US dollars for a million tokens, as somebody wrote it: "0.25". */
+const PriceOfMillion = z.string().max(20).regex(/^\d{1,9}(?:\.\d{1,9})?$/)
+/**
+ * What an area for tests knows of one of its models, so that Studio can propose a model for a new agent (BLD-2, docs/agents/models.md#studio-proposes-one). It comes only when an
+ * administrator has turned on the part `model_choice` there. What nobody has said is left out. No address, no key and no name of a connection is in it.
+ */
+export const StudioLinkModelFacts = z.object({
+  price: z.object({ input: PriceOfMillion, output: PriceOfMillion }).optional(),
+  /** The most tokens that it reads at once, and that it writes in one answer. */
+  reads: Count.optional(),
+  answers: Count.optional(),
+  tools: z.boolean().optional(),
+  pictures: z.boolean().optional(),
+  /** What an administrator says of its connection, such as `eu`. */
+  labels: z.array(Id).max(20),
+  /** Models with the same number work through the same connection. */
+  line: z.int().min(0).max(1_000),
+  /** The day on which its maker turns it off. */
+  ends: z.iso.date().optional(),
+  /** The time until the first word, half of the calls of the last 30 days. */
+  firstWordMs: Count.optional(),
+})
+export type StudioLinkModelFacts = z.infer<typeof StudioLinkModelFacts>
+
 export const StudioLinkArea = z.object({
   id: AreaId,
   /** The settings mark it as an area for tests. */
@@ -207,7 +238,9 @@ export const StudioLinkArea = z.object({
   open: Count,
   active: z.array(z.object({ package: Id, version: PackageVersion, digest: Digest })).max(L.packages),
   /** The models of an area for tests, by the role that a package names. The first programs do not say it. */
-  models: z.array(z.object({ role: Id, model: z.string().max(2_048), /** False: it makes vectors or pictures, or sorts what a search found, so no agent answers with it. Not there: it writes, or the program does not say it yet. */ writes: z.boolean().optional() })).max(L.models).optional(),
+  models: z.array(z.object({ role: Id, model: z.string().max(2_048), /** False: it makes vectors or pictures, or sorts what a search found, so no agent answers with it. Not there: it writes, or the program does not say it yet. */ writes: z.boolean().optional(), /** Left out: no administrator of the area lets Studio know it. */ facts: StudioLinkModelFacts.optional() })).max(L.models).optional(),
+  /** What one of another currency is in US dollars, as the budgets of its agents are counted. With `facts` of its models (BLD-2). */
+  rates: z.record(z.string().regex(/^[A-Z]{3}$/), PriceOfMillion).optional(),
   /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
   files: z.boolean().optional(),
   /** Somebody can talk with an agent of a draft there: the area has the part `chat`. Only of an area for tests. */
@@ -312,7 +345,17 @@ export type StudioLinkTold = z.infer<typeof StudioLinkTold>
  * One agent on one day. A run counts for each agent that worked in it, once, on the day on which it ended first after that; one that fails, once
  * too. What the models cost counts on the day of each answer, also that of the questions of `StudioLinkAgent.asked`.
  */
-export const StudioLinkAgentDay = z.object({ day: z.iso.date(), area: AreaId, package: Id, agent: Id, runs: Count, failed: Count, costUsd: StudioLinkDay.shape.costUsd })
+export const StudioLinkAgentDay = z.object({
+  day: z.iso.date(),
+  area: AreaId,
+  package: Id,
+  agent: Id,
+  runs: Count,
+  failed: Count,
+  costUsd: StudioLinkDay.shape.costUsd,
+  /** As in `StudioLinkDay`, of the runs of this agent. Null: kept back. Not there: the program is from before it told this. */
+  quality: StudioLinkQuality.nullable().optional(),
+})
 export type StudioLinkAgentDay = z.infer<typeof StudioLinkAgentDay>
 
 const Moment = z.iso.datetime({ offset: true })
@@ -327,6 +370,11 @@ export const StudioLinkAgent = z.object({
   problem: z.string().max(60).regex(/^[a-z][a-z0-9_]*$/).nullable(),
   /** How many of its answers got a low mark from a judge that no look at what goes wrong has read yet (EVA-7). Only of an area whose work may be used to improve agents. */
   lowWaiting: Count.optional(),
+  /**
+   * How people reach it there beside the Console and the page for employees (BLD-3): `channel` in a chat program that the area has, `public`
+   * without an account. Studio passes over a word that it does not know. Left out by a Runtime that does not tell it.
+   */
+  doors: z.array(z.string().max(40).regex(/^[a-z][a-z_]*$/)).max(10).optional(),
 })
 export type StudioLinkAgent = z.infer<typeof StudioLinkAgent>
 /**
@@ -494,6 +542,10 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     do: z.literal('tests'), ...order, tests: z.array(Id).max(10_000).nullable(), times: z.int().min(1).max(20),
     locked: z.array(z.record(z.string(), z.unknown())).max(10_000).optional(),
     before: StudioLinkRelease.pick({ version: true, digest: true, file: true }).optional(),
+    /** Only with the first model of each role (BLD-2): not once more with those that step in, with the levels of a role, or with one agent in the place of a team. A program that does not know it does these too. */
+    alone: z.boolean().optional(),
+    /** What judges could look at in these runs comes with the report. A program that does not know it sends the report alone. */
+    judged: z.boolean().optional(),
   }),
   /**
    * What a judge says about answers that people have marked (QUA-1). `judge` is a file of `judges/`. Nobody runs a package for it, so there is
@@ -502,6 +554,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
    */
   z.object({
     do: z.literal('judge'), ...order, judge: z.record(z.string(), z.unknown()), times: z.int().min(1).max(L.judgeTimes),
+    /** The text of the program, when the judge is one (`code`). It runs in the sealed box of the area, and no model is asked. From the number 15 on. */
+    program: z.string().min(1).max(PACKAGE_LIMITS.scriptText).optional(),
     answers: z.array(z.object({
       /** Studio's own name for it. It comes back with the result. */
       id: z.string().min(1).max(100),
@@ -513,6 +567,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
       known: z.string().optional(),
       /** What a judge of the work sees beside the answer, as texts: what is known of the case, the conversation, the calls of tools, and what the searches found. From the number 12 on. */
       seen: z.object({ facts: z.string().optional(), talk: z.string().optional(), calls: z.string().optional(), searches: z.string().optional() }).optional(),
+      /** What a program sees, as its function gets it (`judges/code.ts`). Without it, it gets the texts. */
+      data: z.record(z.string(), z.unknown()).optional(),
     })).min(1).max(L.judgeAnswers),
   }),
   /** What is in a test database, for the entries of the business map about its tables (DAT-4). Nobody runs a package for it. */
@@ -618,7 +674,7 @@ export const StudioLinkAnswer = z.union([
 export type StudioLinkAnswer = z.infer<typeof StudioLinkAnswer>
 
 /** What `tests` brings: the text of the report (docs/agents/test-report.md), also when the tests failed. */
-export const StudioLinkTested = z.object({ report: z.string().min(1) })
+export const StudioLinkTested = z.object({ report: z.string().min(1), /** When the order asks for it. */ judged: StudioLinkJudgedRuns.optional() })
 export type StudioLinkTested = z.infer<typeof StudioLinkTested>
 
 /** What `text` brings: a `TriedText` (`../content-rules/tried.ts`), locked for the request that waits for it. */
@@ -637,6 +693,8 @@ export const StudioLinkJudged = z.object({
       /** On the scale of the judge. Null: there is no result, and the reason says why. */
       result: z.int().min(0).max(100).nullable(),
       reason: z.string().max(L.messageChars),
+      /** Only of a program: the line of its file where it failed, what it printed, and how long it took, by itself and with the box around it. */
+      ran: z.object({ line: z.int().min(1).nullable(), printed: z.string().max(2 * L.judgePrinted + 200), ms: z.number().min(0).nullable(), aroundMs: z.number().min(0).nullable() }).optional(),
     })).min(1).max(L.judgeTimes),
   })).max(L.judgeAnswers),
 })

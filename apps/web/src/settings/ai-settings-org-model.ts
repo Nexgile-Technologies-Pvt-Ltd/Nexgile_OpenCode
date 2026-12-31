@@ -12,34 +12,7 @@
  * The form never keeps a key beyond its dialog: the bodies are built when Save is pressed and the dialog empties its
  * field after it.
  */
-import {
-  AI_API_KEY_MAX,
-  AI_API_KEY_MIN,
-  AI_CONNECTION_MODELS_MAX,
-  AI_CONNECTION_WORKSPACES_MAX,
-  AI_CONNECTIONS_PER_ORG,
-  AI_MODEL_CONTEXT_MIN,
-  AI_MODEL_OUTPUT_MIN,
-  AI_MODEL_PRICE_MAX,
-  AI_MODEL_TOKENS_MAX,
-  AI_PERMISSION_MODES,
-  AI_POLICY_GLOB_MAX,
-  AI_POLICY_LIST_MAX,
-  HOSTED_CONNECTION_SLUG,
-  roleAllows,
-  type AiConnection,
-  type AiConnectionErrorCode,
-  type AiConnectionLastError,
-  type AiModelDetails,
-  type AiPermissionMode,
-  type AiPolicy,
-  type AiProviderType,
-  type AiWorkspaceScope,
-  type CreateAiConnectionBody,
-  type OrgRole,
-  type PutAiPolicyBody,
-  type UpdateAiConnectionBody,
-} from '@nexgile/platform-client'
+import { AI_API_KEY_MAX, AI_API_KEY_MIN, AI_CONNECTION_MODELS_MAX, AI_CONNECTION_WORKSPACES_MAX, AI_CONNECTIONS_PER_ORG, AI_MODEL_CONTEXT_MIN, AI_MODEL_OUTPUT_MIN, AI_MODEL_PRICE_MAX, AI_MODEL_TOKENS_MAX, AI_PERMISSION_MODES, AI_POLICY_GLOB_MAX, AI_POLICY_LIST_MAX, HOSTED_CONNECTION_SLUG, memberAllows, type AiConnection, type AiConnectionErrorCode, type AiConnectionLastError, type AiModelDetails, type AiPermissionMode, type AiPolicy, type AiProviderType, type AiWorkspaceScope, type CreateAiConnectionBody, type MemberStanding, type PutAiPolicyBody, type UpdateAiConnectionBody } from '@nexgile/platform-client'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import {
   ORG_CONNECTION_SLUG_PREFIX,
@@ -50,13 +23,14 @@ import {
   orgConnectionProviderTypes,
   orgConnectionTakesModelDetails,
 } from '@nexgile/shared/config/org-ai-connections'
-import { API_KEY_PRESETS } from '@nexgile/shared/config/provider-presets'
+import { API_KEY_PRESETS, ORG_PRESETS } from '@nexgile/shared/config/provider-presets'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { PI_PREFERRED_DEFAULTS } from '@nexgile/shared/config/preferred-models'
 import { toPiProviderId } from '@nexgile/shared/config/pi-provider-ids'
 import { codeOf, detailString, reasonOf, statusOf } from '../shell/errors'
 import { keepEdits, mergeLists } from './keep-edits'
 import { typedNumber } from '../format'
+import { COHERE_MODELS } from './makers'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -71,8 +45,8 @@ export interface AiPageControls {
 }
 
 /** Every member reads the page; owners and admins change it (the server answers 403 to the others). */
-export function aiPageControls(role: OrgRole): AiPageControls {
-  return { manageConnections: roleAllows(role, 'secret.org.manage'), editPolicy: roleAllows(role, 'org.update') }
+export function aiPageControls(who: MemberStanding): AiPageControls {
+  return { manageConnections: memberAllows(who, 'secret.org.manage'), editPolicy: memberAllows(who, 'org.update') }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -103,15 +77,17 @@ function knownModelsOf(presetId: string): readonly string[] {
   if (catalog) return catalog.models.kind === 'static' ? catalog.models.models.map(model => model.id) : []
   // Azure's are the customer's own deployment names
   if (presetId === 'azure-openai-responses') return []
+  if (presetId === 'cohere') return COHERE_MODELS
   return (PI_PREFERRED_DEFAULTS[toPiProviderId(presetId)] ?? []).slice(0, MOST_PREFERRED)
 }
 
 /**
  * The setup screen's API-key presets (`API_KEY_PRESETS`, in its order), the ones an organisation can share first; the
  * others keep the reason the form shows when one is picked (a sign-in is not an API-key preset, so it is not listed).
+ * `offers`: with the makers that only `studio.gaps.mdl` offers. A connection that has one is named and checked either way.
  */
-export function orgPresetOptions(): OrgPresetOption[] {
-  const options = API_KEY_PRESETS.map((preset): OrgPresetOption => ({
+export function orgPresetOptions({ offers = true }: { offers?: boolean } = {}): OrgPresetOption[] {
+  const options = (offers ? ORG_PRESETS : API_KEY_PRESETS).map((preset): OrgPresetOption => ({
     id: preset.key,
     label: preset.label,
     url: preset.url,
@@ -271,18 +247,36 @@ export function takesModelDetails(form: Pick<ConnectionForm, 'presetId' | 'baseU
   return orgConnectionTakesModelDetails({ presetId: form.presetId, baseUrl: form.baseUrl.trim() || null }) && linesOf(form.models).length > 0
 }
 
-/** What the form says about its listed models, without the models it says nothing about. */
-export function modelDetailsOf(form: Pick<ConnectionForm, 'presetId' | 'baseUrl' | 'models' | 'modelDetails'>): Record<string, AiModelDetails> {
-  if (!takesModelDetails(form)) return {}
+/** CTL-1: while budgets in money are on, the form of a provider's own models asks what the organisation's contract says that they cost. */
+export interface DetailOptions {
+  prices?: boolean
+}
+
+export const MODEL_PRICES = MODEL_DETAIL_NUMBERS.filter(isPrice)
+
+/** Whether the form asks for the prices of a contract with a provider whose models are known by their names. */
+export const takesContractPrices = (form: Pick<ConnectionForm, 'presetId' | 'baseUrl'>, { prices = false }: DetailOptions): boolean =>
+  prices && !orgConnectionTakesModelDetails({ presetId: form.presetId, baseUrl: form.baseUrl.trim() || null })
+
+/** The models that the form holds details of: those it lists; of a provider without a list, which offers all of its models, those that were given a price. */
+const modelsWithDetails = (form: Pick<ConnectionForm, 'models' | 'modelDetails'>, isContract: boolean): string[] => {
+  const listed = linesOf(form.models)
+  return isContract && listed.length === 0 ? Object.keys(form.modelDetails) : listed
+}
+
+/** What the form says about its models, without the models it says nothing about. */
+export function modelDetailsOf(form: Pick<ConnectionForm, 'presetId' | 'baseUrl' | 'models' | 'modelDetails'>, options: DetailOptions = {}): Record<string, AiModelDetails> {
+  const isContract = takesContractPrices(form, options)
+  if (!isContract && !takesModelDetails(form)) return {}
   const found: Record<string, AiModelDetails> = {}
-  for (const model of linesOf(form.models)) {
+  for (const model of modelsWithDetails(form, isContract)) {
     const typed = form.modelDetails[model]
     if (!typed) continue
-    const numbers = MODEL_DETAIL_NUMBERS.flatMap(field => {
+    const numbers = (isContract ? MODEL_PRICES : MODEL_DETAIL_NUMBERS).flatMap(field => {
       const value = modelDetailNumber(field, typed[field])
       return value === null ? [] : [[field, value] as const]
     })
-    const details: AiModelDetails = { ...Object.fromEntries(numbers), ...(typed.readsImages ? { readsImages: true } : {}) }
+    const details: AiModelDetails = { ...Object.fromEntries(numbers), ...(typed.readsImages && !isContract ? { readsImages: true } : {}) }
     if (Object.keys(details).length > 0) found[model] = details
   }
   return found
@@ -307,7 +301,7 @@ export function apiKeyProblem(apiKey: string): FieldProblem | null {
   return null
 }
 
-export interface ConnectionCheckOptions {
+export interface ConnectionCheckOptions extends DetailOptions {
   mode: 'add' | 'edit'
   /** RUN-11's development exception (the local stack's fake model), as the server gets it in development and test. */
   allowHosts?: readonly string[]
@@ -339,10 +333,11 @@ export function connectionProblems(form: ConnectionForm, opts: ConnectionCheckOp
       if (bad !== undefined) problems.models = { key: 'web.settings.ai.modelInvalid', values: { model: shorten(bad) } }
     }
   }
-  if (takesModelDetails(form)) {
-    for (const model of models) {
+  const isContract = takesContractPrices(form, opts)
+  if (isContract || takesModelDetails(form)) {
+    for (const model of modelsWithDetails(form, isContract)) {
       const typed = form.modelDetails[model]
-      if (typed && MODEL_DETAIL_NUMBERS.some(field => modelDetailProblem(field, typed[field]))) {
+      if (typed && (isContract ? MODEL_PRICES : MODEL_DETAIL_NUMBERS).some(field => modelDetailProblem(field, typed[field]))) {
         problems.modelDetails = { key: 'web.settings.ai.modelDetailsInvalid', values: { model: shorten(model) } }
         break
       }
@@ -425,10 +420,10 @@ export function connectionChoiceName(connection: Pick<AiConnection, 'slug' | 'na
 }
 
 /** The body of Add connection. */
-export function createBody(form: ConnectionForm, taken: readonly string[]): CreateAiConnectionBody {
+export function createBody(form: ConnectionForm, taken: readonly string[], options: DetailOptions = {}): CreateAiConnectionBody {
   const models = linesOf(form.models)
   const baseUrl = form.baseUrl.trim()
-  const modelDetails = modelDetailsOf(form)
+  const modelDetails = modelDetailsOf(form, options)
   return {
     slug: slugFromName(form.name, taken),
     name: form.name.trim(),
@@ -449,7 +444,7 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /** The body of Edit: only what changed, with the version the page read; null when nothing changed. */
-export function updateBody(form: ConnectionForm, stored: AiConnection): UpdateAiConnectionBody | null {
+export function updateBody(form: ConnectionForm, stored: AiConnection, options: DetailOptions = {}): UpdateAiConnectionBody | null {
   const body: UpdateAiConnectionBody = { expectedVersion: stored.version }
   const name = form.name.trim()
   if (name !== stored.name) body.name = name
@@ -461,8 +456,10 @@ export function updateBody(form: ConnectionForm, stored: AiConnection): UpdateAi
   if (!sameList(models, stored.models)) body.models = models
   const defaultModel = form.defaultModel || null
   if (defaultModel !== stored.defaultModel) body.defaultModel = defaultModel
-  const modelDetails = modelDetailsOf(form)
-  if (!sameDetails(modelDetails, stored.modelDetails)) body.modelDetails = modelDetails
+  const modelDetails = modelDetailsOf(form, options)
+  // prices of a contract that this form does not show (the switch is off again) stay as they are
+  const isShown = takesContractPrices(form, options) || orgConnectionTakesModelDetails(form) || orgConnectionTakesModelDetails(stored)
+  if (isShown && !sameDetails(modelDetails, stored.modelDetails)) body.modelDetails = modelDetails
   if (form.scope !== stored.workspaceScope) body.workspaceScope = form.scope
   const ids = form.scope === 'selected' ? [...form.workspaceIds].sort() : []
   if (!sameList(ids, [...stored.workspaceIds].sort()) || body.workspaceScope) body.workspaceIds = ids

@@ -6,6 +6,7 @@
  */
 
 import type { PrDetails, PrEntry, PrSummary } from '@nexgile/protocol/pr-watch'
+import { requestHostOf, requestName } from '../threads/pull-requests.ts'
 
 /**
  * The card footer's one action slot, by priority:
@@ -111,11 +112,15 @@ export function pinnedCheckoutPreface(summary: PrSummary): string {
 export function fixChecksMessage(summary: PrSummary, details: PrDetails | undefined): string {
   const failing = details?.checks.filter(check => check.status === 'failure') ?? []
   const list = failing.map(check => `- ${check.name}${check.url ? ` (${check.url})` : ''}`)
+  const isElsewhere = requestHostOf(summary.url) !== undefined
   return [
-    `Fix the failing CI checks on pull request #${summary.number} (${summary.url})${failing.length ? ':' : '.'}`,
+    `Fix the failing CI checks on ${isElsewhere ? requestName(summary.url, summary.number) : `pull request #${summary.number}`} (${summary.url})${failing.length ? ':' : '.'}`,
     ...list,
     '',
-    `1. Read why they failed with the GitHub CLI: \`gh pr checks ${summary.url}\`, then \`gh run view <run-id> --log-failed\` for each failed run.`,
+    // PRQ-8: the logs of GitLab, Azure DevOps and Bitbucket
+    isElsewhere
+      ? '1. Read why they failed with the tool `failed_checks`: it lists the failed jobs, and with `job` it gives the part of a log around the failure.'
+      : `1. Read why they failed with the GitHub CLI: \`gh pr checks ${summary.url}\`, then \`gh run view <run-id> --log-failed\` for each failed run.`,
     `2. Reproduce each failure locally on \`${summary.headRef}\` and fix the cause, not the symptom. If a failure is flaky or unrelated to this branch, say so instead of changing code.`,
     '3. Run the same checks locally until they pass.',
     '4. Summarize the cause and the fix for each check.',

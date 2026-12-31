@@ -4,14 +4,16 @@
  *
  * The rows come as JSON that the server writes, because the driver would turn amounts into numbers that lose digits.
  */
+import type { Socket } from 'node:net'
 import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-ontology/from-sql'
 import type { Connection } from 'tedious'
-import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { fitting, fittingId } from './fit.ts'
 import { connectionLost, guarded, openedInTime, tooLarge } from './guard.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { personSettingOf, type SettingsOf } from './settings.ts'
+import { sqlServerBytes, sqlServerScans } from './stated.ts'
 import { notLetIn, type Proof, proofOf, signInWithKerberos } from './sqlserver-access.ts'
 import { numberText, type SimpleKind } from './values.ts'
 
@@ -160,7 +162,10 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
   const selected = columns.map(([, column], index) => {
     const type = typeOf(column)
     // a file is not carried here only to be left out
-    const value = kindOf(type) === 'binary' ? `case when ${quoted(column)} is null then null else 1 end` : type === 'sql_variant' ? `cast(${quoted(column)} as nvarchar(4000))` : own(column)
+    const value = kindOf(type) === 'binary' ? `case when ${quoted(column)} is null then null else 1 end`
+      : type === 'sql_variant' ? `cast(${quoted(column)} as nvarchar(4000))`
+        // JSON of SQL Server has 16 digits of it, and 17 say which number it is
+        : type === 'float' ? `convert(nvarchar(60), ${quoted(column)}, 3)` : own(column)
     return `${value} as c${index}`
   })
   /** Alone, a name such as "c0" would mean the column of the answer. An empty value stands at the end in both directions. */
@@ -234,7 +239,7 @@ export async function openSqlServer(settings: Settings, secret: DatabaseSecret, 
   }
 }
 
-async function openWith(settings: Settings, proof: Proof, signal: AbortSignal, { now }: Around): Promise<Session> {
+async function openWith(settings: Settings, proof: Proof, signal: AbortSignal, { now, connect }: Around): Promise<Session> {
   // only who reads a SQL Server loads its driver
   const driver = await import('tedious')
   const connection = new driver.Connection({
@@ -247,6 +252,8 @@ async function openWith(settings: Settings, proof: Proof, signal: AbortSignal, {
       trustServerCertificate: false,
       ...(settings.ca !== undefined && { cryptoCredentialsDetails: { ca: settings.ca } }),
       connectTimeout: CONNECT_MS,
+      // also when Azure sends it on to another machine
+      ...(connect && { connector: ((place: { host: string; port: number }) => connect({ host: place.host, port: place.port }, AbortSignal.any([signal, AbortSignal.timeout(CONNECT_MS)]))) as unknown as () => Promise<Socket> }),
       // the session has its own clock
       requestTimeout: 0,
       appName: 'nexgile-agent',
@@ -312,6 +319,40 @@ class SqlServerSession implements Session {
     })
   }
 
+  /** With the right SHOWPLAN by the plan of the query, and else the whole of each table that it reads. */
+  estimate(question: Extract<Question, { kind: 'query' }>, tables: readonly TablePath[], signal: AbortSignal): Promise<number | null> {
+    return this.guarded(signal, MAX_READ_MS, async () => {
+      const { text } = queryText(question)
+      // says what is wrong with it, and in the words of a read
+      await this.describeText(text, '')
+      const plan = await this.planOf(text)
+      const scans = plan === null ? null : sqlServerScans(plan)
+      const names = scans?.map(({ table }) => table) ?? tables.map((path) => path.map(quoted).join('.'))
+      const sizes = new Map<string, number>()
+      for (const name of new Set(names)) {
+        const [row] = await this.run('select cast(sum(a.used_pages) * 8192 as float) as bytes from sys.partitions p join sys.allocation_units a on a.container_id = case when a.type = 2 then p.partition_id else p.hobt_id end where p.object_id = object_id(@p1) and p.index_id in (0, 1)', [name])
+        // a view has no size of its own
+        if (typeof row?.bytes === 'number') sizes.set(name, row.bytes)
+        else if (!scans) return null
+      }
+      return scans ? sqlServerBytes(scans, sizes) : names.reduce((sum, name) => sum + sizes.get(name)!, 0)
+    })
+  }
+
+  /** The plan as XML, without running the query. Null: the account may not see plans. */
+  private async planOf(text: string): Promise<string | null> {
+    try {
+      await this.run('set showplan_xml on', [], true)
+      const [row] = await this.run(text, [], true)
+      return row ? String(Object.values(row)[0]) : null
+    } catch (error) {
+      if ([...errorsIn(error)].some(({ number }) => number === 262)) return null
+      throw error
+    } finally {
+      await this.run('set showplan_xml off', [], true)
+    }
+  }
+
   inspect(signal: AbortSignal): Promise<AccountReport> {
     return this.guarded(signal, CONNECT_MS, async () => {
       const [row] = await this.run(`
@@ -344,6 +385,10 @@ class SqlServerSession implements Session {
         throw error
       }
     })
+  }
+
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.guarded(signal, MAX_CHANGE_MS, async () => { await this.run(statement, [], true) })
   }
 
   catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = MAX_READ_MS): Promise<Array<Record<string, unknown>>> {
@@ -516,6 +561,8 @@ const BUSY = new Set([40197, 40501, 40613, 49918, 49919, 49920, 10928, 10929])
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
 function connectFailure(error: unknown, numbers: readonly number[], notLetIn: () => string): Error {
   const all = [...errorsIn(error)]
+  const own = all.find((one) => one instanceof SqlFailure)
+  if (own) return own
   const codes = all.map(({ code }) => code ?? '')
   const said = all.map(({ message }) => message).join(' ')
   if (codes.includes('ELOGIN')) {

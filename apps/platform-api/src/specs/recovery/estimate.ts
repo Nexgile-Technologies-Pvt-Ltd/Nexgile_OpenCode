@@ -85,6 +85,9 @@ const MINUTE_MS = 60_000
 /** A running area is never quite over before it is. */
 const RUNNING_LEAST = 0.1
 
+/** A rule that is wrong is written again and looked at once more. */
+const CHECK_RANGE = { low: 0.8, high: 1.5 } as const
+
 /** An area as the time counts it: how long its answers worked until now, all of its tries. */
 export interface TimedArea {
   repositoryId: string | null
@@ -105,9 +108,11 @@ export interface TimedArea {
  *
  * `atOnce`: of a run with a tree (WHL-3), how many branches write at the same time, also in one repository, and then as many of its pages.
  *
+ * `checksMs`: how long the rules take that wait for their check, and those of the areas to come. They are checked while the others write, and after them.
+ *
  * `money`: what the areas that are left will cost (as a range), what the limit of a day leaves today, and what a whole day has.
  */
-export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; pagesToCome?: number; atOnce?: number; money: { lowUsd: number; highUsd: number; todayUsd: number; dayUsd: number; limitUsd: number } }): RecoveryTimeLeft | null {
+export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; pagesToCome?: number; atOnce?: number; checksMs?: number; money: { lowUsd: number; highUsd: number; todayUsd: number; dayUsd: number; limitUsd: number } }): RecoveryTimeLeft | null {
   const { money, now } = o
   const isOpen = (a: TimedArea) => a.state === 'waiting' || a.state === 'running'
   const hasEnded = (a: TimedArea) => (a.state === 'done' || a.state === 'failed') && a.workedMs > 0
@@ -118,7 +123,9 @@ export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; pagesT
   const pagesLeft = [...pages.filter(isOpen).map((p) => p.workedMs), ...Array.from({ length: o.pagesToCome ?? 0 }, () => 0)]
   const pagesEnded = pages.filter(hasEnded).map((p) => p.workedMs)
   const isMeasured = ended.length >= MEASURED_FROM && areas.filter((a) => a.state === 'done').length >= MEASURED_FROM
-  if (left.length + pagesLeft.length === 0 || !(isMeasured || (left.length === 0 && pagesEnded.length >= MEASURED_FROM))) return null
+  const checksMs = o.checksMs ?? 0
+  const isWritten = left.length + pagesLeft.length === 0
+  if (isWritten ? checksMs === 0 : !(isMeasured || (left.length === 0 && pagesEnded.length >= MEASURED_FROM))) return null
   const { rate, low, high } = left.length > 0 ? measured(ended.map((a) => ({ files: a.files, took: a.workedMs })), left.length) : { rate: 0, low: 0, high: 0 }
   const atOnce = o.atOnce ?? RECOVERY_LIMITS.areasAtOnce
   const chains = new Map<string | number | null, number>()
@@ -140,9 +147,11 @@ export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; pagesT
     return Math.max(ms, untilTomorrow + (nights - 1) * DAY_MS + (ms * (more - (nights - 1) * money.dayUsd)) / usd)
   }
   const minutes = (ms: number) => Math.max(1, Math.round(ms / MINUTE_MS))
+  // half of the writing goes on beside the checks
+  const withChecks = (writing: number, checks: number) => writing + Math.max(0, checks - writing / 2)
   return {
-    lowMinutes: minutes(withNights(middle * low + ofPages * PAGE_RANGE.low, money.lowUsd)),
-    highMinutes: minutes(withNights(middle * high + ofPages * PAGE_RANGE.high, money.highUsd)),
+    lowMinutes: minutes(withNights(withChecks(middle * low + ofPages * PAGE_RANGE.low, checksMs * CHECK_RANGE.low), money.lowUsd)),
+    highMinutes: minutes(withNights(withChecks(middle * high + ofPages * PAGE_RANGE.high, checksMs * CHECK_RANGE.high), money.highUsd)),
     areas: left.length > 0 || pagesEnded.length === 0 ? ended.length : pagesEnded.length,
     dailyLimitUsd: money.highUsd > money.todayUsd ? money.limitUsd : null,
   }

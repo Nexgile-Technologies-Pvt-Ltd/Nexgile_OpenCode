@@ -21,10 +21,12 @@ import { forgetStepsInBases } from './knowledge-from-runs.ts'
 import { deleteWrongCases } from './wrong.ts'
 import { forgetScores } from './quality.ts'
 import { forgetLeaving } from './leaving.ts'
+import { forgetPagePieces } from './page-pieces.ts'
 import { forgetReadPages } from './read-pages.ts'
 import { forgetComputers } from './computers.ts'
 import { forgetWorkbenches } from './workbenches.ts'
 import { forgetFileLinks } from './file-links.ts'
+import { forgetScheduleCalls } from './schedule-calls.ts'
 import { forgetRunFiles } from './run-files.ts'
 import { forgetKeptChanges, forgetKeptOfTry } from './kept-values.ts'
 import { forgetNotes } from './source-answers.ts'
@@ -73,7 +75,9 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetNotes(tx, runIds)
   await forgetLeaving(tx, runIds)
   await forgetReadPages(tx, runIds)
+  await forgetPagePieces(tx, runIds)
   await forgetFileLinks(tx, runIds)
+  await forgetScheduleCalls(tx, runIds)
   await forgetRunFiles(tx, runIds)
   await forgetComputers(tx, runIds)
   await forgetWorkbenches(tx, runIds)
@@ -109,7 +113,7 @@ export async function listRunsDeletedBy(tx: AreaTx, areaEvent: number): Promise<
  * Deletes the key and every value of a case. Its runs; `open` when one of them is not over; `held` when it has to stay for a legal case; null when there is no such case.
  * What it has put into knowledge bases stays, and nothing there leads to the case any more. With `erase` (now) it goes too: `erased` says how much.
  */
-export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: { erase?: Date | null } = {}): Promise<{ runs: string[]; wasForgotten: boolean; erased: Array<{ base: string; texts: number }> } | 'open' | 'held' | null> {
+export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at = null }: { erase?: Date | null; at?: Date | null } = {}): Promise<{ runs: string[]; wasForgotten: boolean; erased: Array<{ base: string; texts: number }> } | 'open' | 'held' | null> {
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean; key: string }>`select data_key_destroyed_at is not null as was, key from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
@@ -131,7 +135,9 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
   await forgetNotes(tx, runs)
   await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
+  await forgetPagePieces(tx, runs)
   await forgetFileLinks(tx, runs)
+  await forgetScheduleCalls(tx, runs)
   await forgetRunFiles(tx, runs)
   await forgetComputers(tx, runs)
   await forgetWorkbenches(tx, runs)
@@ -139,7 +145,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
   await forgetSetRuns(tx, runs)
-  await forgetMemoryOf(tx, caseId, runs, before.key)
+  await forgetMemoryOf(tx, caseId, runs, { caseKey: before.key, at })
   await forgetKeptChanges(tx, runs)
   await forgetKeptOfTry(tx, caseId)
   const erased = erase === null ? [] : await eraseDocumentsOfCase(tx, caseId, erase)
@@ -151,7 +157,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
  * Deletes the values of some runs of a case that goes on, such as the oldest messages of a conversation. The key of the case stays for the others.
  * Gives those of them that are of this case. Null: one of them is not over, or the case has to stay for a legal case, and nothing was deleted. The caller holds the conversation.
  */
-export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[]): Promise<string[] | null> {
+export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[], at: Date | null = null): Promise<string[] | null> {
   const sql = sqlOf(tx)
   // before their runs, as everybody who settles one
   await sql`select id from action_attempts where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) order by id for update`
@@ -168,7 +174,9 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetNotes(tx, runs)
   await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
+  await forgetPagePieces(tx, runs)
   await forgetFileLinks(tx, runs)
+  await forgetScheduleCalls(tx, runs)
   await forgetRunFiles(tx, runs)
   await forgetComputers(tx, runs)
   await forgetWorkbenches(tx, runs)
@@ -176,7 +184,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
   await forgetSetRuns(tx, runs)
-  await forgetMemoryOf(tx, caseId, runs)
+  await forgetMemoryOf(tx, caseId, runs, { at })
   await forgetStepsInBases(tx, runs)
   return runs
 }

@@ -61,6 +61,10 @@ export interface RunnerConfig {
   devDataKeyFile?: string
   /** Development and test only: multiplies the volume lease and key-fetch times (`NEXGILE_RUNNER_TEST_TIME_SCALE`). */
   timeScale: number
+  /** SHW-6: another place for the programs that a workspace fetches when somebody asks for them (`layers/layer.ts`). */
+  layersUrl?: string
+  /** SHW-6: another store for the extensions of the editor in the browser than Open VSX, in the same form. */
+  extensionStoreUrl?: string
   configDir: string
   homeDir: string
   workspaceRoot: string
@@ -348,6 +352,15 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     else if (!(n >= 0.001 && n <= 1)) problems.push('NEXGILE_RUNNER_TEST_TIME_SCALE must be a number from 0.001 to 1')
     else timeScale = n
   }
+  // SHW-6: a mirror of the layers' publishers
+  const httpsAddress = (key: string): string | undefined => {
+    const value = get(key)
+    const protocol = value === undefined ? undefined : URL.parse(value)?.protocol ?? ''
+    if (protocol !== undefined && protocol !== 'https:' && (deployed || protocol !== 'http:')) problems.push(`${key} must be an https address`)
+    return value?.endsWith('/') ? value.slice(0, -1) : value
+  }
+  const layersUrl = httpsAddress('NEXGILE_RUNNER_LAYERS_URL')
+  const extensionStoreUrl = httpsAddress('NEXGILE_RUNNER_EXTENSION_STORE_URL')
   // RUN-09: the runner's own allow-list follows the gateway's rules (RUN-16's per-command proxy reads it);
   // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
   if (environment) problems.push(...readEgressRules({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'runner').problems)
@@ -431,6 +444,8 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     ...(volumeFrom ? { volumeFrom } : {}),
     ...(devDataKeyFile ? { devDataKeyFile } : {}),
     timeScale,
+    ...(layersUrl ? { layersUrl } : {}),
+    ...(extensionStoreUrl ? { extensionStoreUrl } : {}),
     configDir: configDir!,
     homeDir: homeDir!,
     workspaceRoot: workspaceRoot!,

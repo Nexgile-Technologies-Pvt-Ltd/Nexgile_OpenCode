@@ -37,6 +37,8 @@ export {
   isUnwatchedSession,
   setSessionForSpecsAgent,
   isSpecsAgentSession,
+  mistakeLimitOf,
+  SPECS_AGENT_MISTAKE_LIMIT,
   setSessionKeptApart,
   isSessionKeptApart,
   setSessionPromptOnly,

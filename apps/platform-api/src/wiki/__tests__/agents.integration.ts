@@ -47,18 +47,18 @@ beforeAll(async () => {
 afterAll(() => x?.close(), 60_000)
 
 const instances = new Map<string, string>()
-/** Runners sign in as `runner-session:<orgId>:<workspaceId>` (their real credential is tried in the tests of the runner's routes). */
+/** Runners sign in as `runner-session:<orgId>:<workspaceId>`, that of a thread's machine with `:<machineId>` behind it (their real credential is tried in the tests of the runner's routes). */
 function runnerApp(): WorldApp {
   const runnerControl = new Proxy(x.w.deps.runnerControl, {
     get(target, key) {
       if (key !== 'authenticator') return Reflect.get(target, key)
       return {
         async authenticate({ request }: { request: Request }) {
-          const m = /^Bearer runner-session:([0-9a-f-]{36}):([0-9a-f-]{36})$/.exec(request.headers.get('authorization') ?? '')
+          const m = /^Bearer runner-session:([0-9a-f-]{36}):([0-9a-f-]{36})(?::([0-9a-f-]{36}))?$/.exec(request.headers.get('authorization') ?? '')
           if (!m) throw new ApiError('unauthenticated', 'The runner credential was refused.', { details: { reason: 'token_invalid' } })
           const place = `${m[1]}:${m[2]}`
           if (!instances.has(place)) instances.set(place, Bun.randomUUIDv7())
-          return { kind: 'runner', runnerInstanceId: instances.get(place)!, orgId: m[1]!, workspaceId: m[2]!, credentialId: `c-${place}`, credential: 'session' } satisfies RunnerPrincipal
+          return { kind: 'runner', runnerInstanceId: instances.get(place)!, orgId: m[1]!, workspaceId: m[3] ?? m[2]!, homeWorkspaceId: m[2]!, credentialId: `c-${place}`, credential: 'session' } satisfies RunnerPrincipal
         },
       }
     },
@@ -106,6 +106,13 @@ describe('a chat in a workspace', () => {
     expect(found.pages).toEqual([])
     expect(found.hits!.map((hit) => hit.page)).toContain('start-and-test-it')
     expect((await ask(ws, { query: 'zebra crossing 100%' })).hits).toEqual([])
+  })
+
+  test("the machine of a thread reads what its workspace reads: the repositories are the workspace's (MCH-1)", async () => {
+    const ws = await workspace([shop.id])
+    const first = await ask(ws)
+    expect(first.wikis).toHaveLength(1)
+    expect(await ask(`${ws}:${Bun.randomUUIDv7()}`)).toEqual(first)
   })
 
   test('what a person wrote says so, and what they took out is not there', async () => {

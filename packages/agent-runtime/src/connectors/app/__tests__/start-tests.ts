@@ -336,7 +336,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         if (event.account !== undefined && person !== undefined) {
           // the start works in one name, and nobody has to ask the system for it
           const settings = (...people: string[]) => ({ ...ourSettings(), sign_in: { service_account: { acts_for: people } } })
-          const { name } = examples.account
+          const name = examples.account.name!
           const began = expect.objectContaining({ kind: 'proven', found: [expect.objectContaining({ trigger: 'p.w.t' })] })
           const by = (chosen: JsonObject, ...people: string[]) => read(body, { settings: settings(...people), account: null }, [{ ...waiting, chosen }])
           const { [person]: _, ...unnamed } = waiting.chosen

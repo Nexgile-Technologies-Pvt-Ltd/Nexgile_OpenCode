@@ -6,6 +6,9 @@
  * an error or an answer.
  */
 import type { PullRequestHost } from '@nexgile/platform-client'
+import type { RunnerPersonPull } from '@nexgile/platform-client/internal'
+import type { HostRefusal } from './host-git.ts'
+import type { PersonRepository } from './workspace.ts'
 
 /** A person's access at a Git server. Times are ISO texts, so that it is stored as it is; null: the server names none. */
 export interface HostAccess {
@@ -34,6 +37,8 @@ export interface PersonHost {
   provider: PullRequestHost
   /** The server's address, without a slash at its end. */
   baseUrl: string
+  /** Our application there. An access works with this one only. */
+  clientId: string
   /** Where the person signs in and allows it. */
   signInUrl(request: SignInRequest): string
   /** The access for the code that the person came back with. */
@@ -45,6 +50,49 @@ export interface PersonHost {
   person(token: string): Promise<HostPerson>
 }
 
+/** A server where an Owner or Admin registered the application. */
+export interface RegisteredHost extends PersonHost {
+  /** Asks the server whether it knows the application and its secret; throws `HostSaidNo` with `app`, or `HostAway`. */
+  check(): Promise<void>
+}
+
+/** A server's name as people know it: `gitlab.com`, `dev.azure.com/contoso`. */
+export function serverName(baseUrl: string): string {
+  const { host, pathname } = new URL(baseUrl)
+  return `${host}${pathname.replace(/\/+$/, '')}`
+}
+
+export interface NewPull {
+  title: string
+  body: string
+  head: string
+  base: string
+  draft: boolean
+}
+
+/** What an address in the server's API needs of a repository. */
+export type AtServer = Pick<PersonRepository, 'baseUrl' | 'fullName'>
+
+/** One request to the server as a person: about which repository, with their access. */
+export interface AsPerson {
+  repository: PersonRepository
+  token: string
+  /** Of the person at this server. */
+  login: string
+  signal: AbortSignal
+}
+
+/** What is done at a server with a person's access, besides Git itself. None of it needs our application there. */
+export interface PersonWork {
+  /**
+   * Why nothing is pushed to these in a person's name, or null: what the person could pass by there and an agent may not. Throws
+   * `HostAway` when the server does not say.
+   */
+  guard(as: AsPerson, changed: { branches: readonly string[]; tags: readonly string[] }): Promise<string | null>
+  /** Throws `HostRefused` or `HostAway`. */
+  openPull(as: AsPerson, pull: NewPull): Promise<RunnerPersonPull>
+}
+
 /** The server did not answer usefully: trying again later may help. */
 export class HostAway extends Error {
   override readonly name = 'HostAway'
@@ -52,13 +100,24 @@ export class HostAway extends Error {
 
 /**
  * The server said no. `code`: the person's code is used, too old or not for us. `ended`: their access is over, and they sign in
- * again. `app`: it does not know our application, which is a matter of the settings.
+ * again. `app`: it does not know our application, which is a matter of the settings. `stranger`: their account may do nothing there.
  */
 export class HostSaidNo extends Error {
   override readonly name = 'HostSaidNo'
   constructor(
-    readonly reason: 'code' | 'ended' | 'app',
+    readonly reason: 'code' | 'ended' | 'app' | 'stranger',
     message: string,
+  ) {
+    super(message)
+  }
+}
+
+/** The server refused what was asked as a person: what that means for them, or (`words`) what it said about the request itself. */
+export class HostRefused extends Error {
+  override readonly name = 'HostRefused'
+  constructor(
+    readonly refusal: HostRefusal | 'words',
+    message = '',
   ) {
     super(message)
   }

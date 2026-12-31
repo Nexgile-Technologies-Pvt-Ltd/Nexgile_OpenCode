@@ -16,6 +16,8 @@ import { CalculateRow } from './CalculateRow'
 import { WorkbenchRow } from './WorkbenchRow'
 import { WriteFilesRow } from './WriteFilesRow'
 import { WebRows } from './WebRow'
+import { GitRow } from './GitRow'
+import { gitToolsOf } from './git-tools'
 import { webToolsOf } from './web-tools'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { TemplateFor } from './NewTemplateDialog'
@@ -64,6 +66,8 @@ const isCompared = (at: StepPath): boolean => at.join('.') === 'expect.alike.com
 /** The switch of the row says it. */
 const isSwitch = (at: StepPath): boolean => at.at(-1) === 'every_sentence'
 const SITES = ['sites'] as const
+const APPROVAL: StepPath = ['approval']
+const WHO = ['by', 'stand_in', 'deadline'] as const
 const isNotSites = (at: StepPath): boolean => at.length === 3 && at[2] !== 'sites'
 const NO_TITLES: ReadonlyMap<string, string> = new Map()
 const kindIn = (value: FormField['value']): unknown => (typeof value === 'object' && value !== null ? (value as { kind?: unknown }).kind : undefined)
@@ -113,8 +117,9 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   // The two lists of its texts are one row, unless somebody has written something else there by hand
   const texts = agent && (groupsOn.has('lib') || agent.always_read !== undefined) ? textsKnown(agent) : null
   const web = agent ? webToolsOf(files, partOfPath(file)!.id!) : null
+  const git = agent ? gitToolsOf(files, partOfPath(file)!.id!) : null
   /** Places in the list of the tools for which a switch stands. */
-  const switched = new Set(web ? [...web.search.has, ...web.browse.has].map(({ index }) => index) : [])
+  const switched = new Set([...(web ? Object.values(web).flatMap(({ has }) => has) : []), ...(git?.has ?? [])].map(({ index }) => index))
   const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (
@@ -141,6 +146,11 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
         />
       )}
     </WebRows>
+  )
+  const gitRow = () => git && ((groupsOn.has('sbx') && groupsOn.has('cnx')) || git.isOn) && (
+    <GitRow editing={editing} file={file} title={title} now={git} onOpen={(action) => onOpen('actions', action)}>
+      {(action) => <ThingForm editing={editing} file={filePath('actions', action)} path={APPROVAL} title={titleOfThing(files, { part: 'actions', id: action })} opened={WHO} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />}
+    </GitRow>
   )
   const sourcesAt = [...path, 'sources']
   // Nothing else beside the switch says that it has nothing to do here
@@ -177,10 +187,10 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (test) return place === 'expect' && groupsRow()
     if (!agent) return null
     if (place === 'skills') return knowsTexts && sourcesRow()
-    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
+    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{gitRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
   }
   /** What writes a file has a template or a text with places, and below it stands what they need. */
-  const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && (at.at(-1) === 'template' || at.at(-1) === 'content')) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))
+  const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && ['template', 'content', 'blocks'].includes(String(at.at(-1)))) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))
   const placesBelow = (at: StepPath) => {
     const holder = at.slice(0, -1)
     return (

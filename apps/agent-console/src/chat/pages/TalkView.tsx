@@ -29,7 +29,7 @@ import { useSheets } from './use-sheets.tsx'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
-const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'sentences')).SourcePanel }
+const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'onPaper', 'sentences')).SourcePanel }
 /** Loaded with the first chart, table or document that opens beside a conversation. */
 const SHEET = { path: 'chat/sheet', load: async () => (await withLateTexts(import('./SheetPanel.tsx'), 'figures', 'sheet')).SheetPanel }
 const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'inbox.problem')).SummaryWindow }
@@ -99,6 +99,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   return (
     <div className={`grow ${hasPane ? `grid gap-6 ${source ? 'grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] print:block'}` : 'flex flex-col'}`}>
       <div className="flex min-w-0 grow flex-col gap-6">
+        {about.connections && <p className="max-w-4xl text-label text-secondary wrap-anywhere">{about.connections.map(({ name, nameTitle, key, title }) => t('chat.choice', { name: visible(nameTitle ?? name), choice: visible(title ?? key) })).join(' · ')}</p>}
         {about.outside && <AlsoAt outside={about.outside} />}
         {deleted > 0 && !hasEarlier && <p className="text-label text-secondary">{t('chat.deleted', { count: deleted })}</p>}
         {hasEarlier && (
@@ -254,7 +255,7 @@ const failedAt = ({ state, at }: AnswerMessage): string | null => (state === 'fa
  * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out. An answer is no aside of what the
  * person has just done: it can come in the same moment as "You said yes", and is what they wait for.
  */
-function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
+export function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
   const texts = useTexts()
   const { voice } = useConsole()
   const known = useRef<Map<number, { isOver: boolean; failedAt: string | null; heard: string; asked: Set<string> }> | null>(null)

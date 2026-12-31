@@ -120,9 +120,13 @@ const CATALOGUE = `${SAID}
       case when s.said like 'NUMBER%' then substring(s.said from ',(\\d+)')::numeric(38, 0) end as "NUMERIC_SCALE", case when a.attidentity <> '' then 'YES' else 'NO' end as "IS_IDENTITY", col_description(c.oid, a.attnum) as "COMMENT"
     from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped cross join lateral (select wh.said_of(c.oid, a.attnum, a.atttypid, a.atttypmod) as said) s
     where c.relkind in ('r', 'v', 'm') and n.nspname like '%.%' and split_part(n.nspname, '.', 1) = current_setting('wh.database') and ${SEES};
+  -- https://docs.snowflake.com/en/sql-reference/info-schema/views
+  create view wh_snowflake."IS_VIEWS" as
+    select split_part(n.nspname, '.', 1) as "TABLE_CATALOG", substr(n.nspname, strpos(n.nspname, '.') + 1) as "TABLE_SCHEMA", c.relname::text as "TABLE_NAME", m.text as "VIEW_DEFINITION", 'NO' as "IS_SECURE", obj_description(c.oid, 'pg_class') as "COMMENT"
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace left join wh.made m on m.rel = c.oid where c.relkind = 'v' and n.nspname like '%.%' and split_part(n.nspname, '.', 1) = current_setting('wh.database') and ${SEES};
   create view wh_snowflake."IS_SCHEMATA" as select split_part(n.nspname, '.', 1) as "CATALOG_NAME", substr(n.nspname, strpos(n.nspname, '.') + 1) as "SCHEMA_NAME" from pg_namespace n where split_part(n.nspname, '.', 1) = current_setting('wh.database') and n.nspname like '%.%';
   grant select on all tables in schema wh_snowflake to public;`
-const VIEWS = new Set(['TABLES', 'COLUMNS', 'SCHEMATA'])
+const VIEWS = new Set(['TABLES', 'COLUMNS', 'VIEWS', 'SCHEMATA'])
 
 /** The rights that a role has by itself, as SHOW GRANTS lists them. */
 const GRANTS = `
@@ -459,7 +463,8 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
     const statement = begin(id, text, signed.user.name, tag ?? '', requestId)
     const isAsync = call.query.get('async') === 'true'
     try {
-      const said = await command(text, role, as, schema, isText(tag) ? tag : '')
+      // whoever administers the account makes places and gives rights over the same line
+      const said = isAdmin(role) && /^\s*(?:create|drop|grant|insert)\b/i.test(text) ? (await run(text), texts(['status'], [['Statement executed successfully.']])) : await command(text, role, as, schema, isText(tag) ? tag : '')
       if (said) {
         finished(statement, said[0], said[1])
         over(statement, 'done')
@@ -614,8 +619,8 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
   async function oneOf(line: string, values: ReadonlyArray<string | number | null>): Promise<Array<Record<string, unknown>>> {
     let found = new RegExp(`^create schema ${PATH}$`, 'i').exec(line)
     if (found) return await store.query(`create schema ${quotedName(`${database}.${namesOf(found[1]!).at(-1)}`)}`)
-    found = new RegExp(`^drop schema ${PATH} cascade$`, 'i').exec(line)
-    if (found) return await store.query(`drop schema ${quotedName(`${database}.${namesOf(found[1]!).at(-1)}`)} cascade`)
+    found = new RegExp(`^drop schema (?:if exists )?${PATH} cascade$`, 'i').exec(line)
+    if (found) return await store.query(`drop schema if exists ${quotedName(`${database}.${namesOf(found[1]!).at(-1)}`)} cascade`)
     found = /^create role "?(\w+)"?$/i.exec(line)
     if (found) {
       roles.set(up(found[1]!), new Set())
@@ -687,12 +692,12 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
       ofDatabase.add(up(found[2]!))
       return []
     }
-    found = new RegExp(`^grant select on (all|future) (tables|views) in schema ${PATH} to role (\\w+)$`, 'i').exec(line)
+    found = new RegExp(`^grant select on (all|future) (tables|views) in schema ${PATH} to role "?(\\w+)"?$`, 'i').exec(line)
     if (found) {
       const [schema, role] = [quotedName(`${database}.${namesOf(found[3]!).at(-1)}`), quotedName(store.roleOf(up(found[4]!)))]
       return await store.query(found[1]!.toLowerCase() === 'all' ? `grant select on all tables in schema ${schema} to ${role}` : `alter default privileges in schema ${schema} grant select on tables to ${role}`)
     }
-    found = new RegExp(`^grant ([\\w, ]+) on (?:(table|view|schema) )?${PATH} to role (\\w+)$`, 'i').exec(line)
+    found = new RegExp(`^grant ([\\w, ]+) on (?:(table|view|schema) )?${PATH} to role "?(\\w+)"?$`, 'i').exec(line)
     if (found) {
       const [, rights, on = 'table', path, to] = found as unknown as [string, string, string | undefined, string, string]
       const role = quotedName(store.roleOf(up(to)))

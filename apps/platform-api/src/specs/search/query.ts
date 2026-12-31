@@ -29,7 +29,6 @@ import {
   parseSpecsSearchQuery,
   SPECS_SEARCH_LIMITS,
   SPECS_SEARCH_OBJECT_TYPES,
-  type OrgRole,
   type SpecsSearchAnchor,
   type SpecsSearchCursor,
   type SpecsSearchDocumentKind,
@@ -42,6 +41,7 @@ import {
 import { NOT_YET } from '@nexgile/spec-model/places'
 import { parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
+import type { Who } from '../../authz/own-roles.ts'
 import { viewableProjectCondition, wholeProjectCondition } from '../authz.ts'
 import { placeProject, statesInPlace } from '../places/store.ts'
 import { findMarks, markedSnippet } from '../../text-search/highlight.ts'
@@ -55,7 +55,7 @@ import { canBeName, mayHold, namesSpec, plainName } from './names.ts'
 /** Who searches: a person (their project roles count), or a service token (`userId` null: its organisation role only). */
 export interface SpecsSearchViewer {
   userId: string | null
-  orgRole: OrgRole
+  who: Who
 }
 
 /** The object types whose own switch is off for the caller: the search answers none of them. */
@@ -107,18 +107,18 @@ export class SpecsSearchNotFound extends Error {
   override readonly name = 'SpecsSearchNotFound'
 }
 
-const ITEM_KEY = /^[A-Za-z][A-Za-z0-9]{1,5}-\d{1,6}$/
+export const ITEM_KEY = /^[A-Za-z][A-Za-z0-9]{1,5}-\d{1,6}$/
 /** The key of an item, a test case or an open point as people also type it: `SHOP 5`. */
 const SPACED_KEY = /^([A-Za-z][A-Za-z0-9]{1,5}) ([1-9]\d{0,5})$/
-const SPEC_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
+export const SPEC_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** A PostgreSQL array literal of ids (each checked) or of plain words (each quoted). */
-const uuids = (ids: readonly string[]): string => {
+export const uuids = (ids: readonly string[]): string => {
   for (const id of ids) if (!UUID.test(id)) throw new TypeError('spec search: not an id')
   return `{${ids.join(',')}}`
 }
-const texts = (values: readonly string[]): string => `{${values.map((v) => `"${v.replace(/["\\]/g, (c) => `\\${c}`)}"`).join(',')}}`
+export const texts = (values: readonly string[]): string => `{${values.map((v) => `"${v.replace(/["\\]/g, (c) => `\\${c}`)}"`).join(',')}}`
 
 /** The object types left once the `type` parameter and every filter that implies one are applied. */
 export function searchTypes(type: SpecsSearchObjectType | undefined, f: SpecsSearchFilters): SpecsSearchObjectType[] {
@@ -142,7 +142,7 @@ export function documentKindsOf(kinds: readonly SpecsSearchDocumentKind[]): Spec
   return [...new Set(kinds.flatMap((kind): SpecsSearchDocumentKind[] => (kind === 'design' ? ['design', 'system_design'] : [kind])))]
 }
 
-interface ProjectRow {
+export interface ProjectRow {
   id: string
   key: string
   name: string
@@ -152,7 +152,7 @@ interface ProjectRow {
   whole: boolean
 }
 
-interface HitRow {
+export interface HitRow {
   id: string
   objectType: SpecsSearchObjectType
   objectId: string
@@ -253,18 +253,21 @@ interface Passages {
   some?: () => Promise<SpecsSearchAnswer | null>
 }
 
-async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: SpecsSearchInput, options: SpecsSearchOptions): Promise<Passages> {
-  const limit = Math.max(1, Math.min(SPECS_SEARCH_LIMITS.pageMax, Math.trunc(input.limit ?? SPECS_SEARCH_LIMITS.pageDefault)))
-  const page = input.cursor?.page ?? 1
-  const offset = input.cursor?.offset ?? 0
-  const { text: words, filters } = parseSpecsSearchQuery(input.q)
-
-  // The projects the viewer can view: the only ones searched. A project asked for by id must be one of them.
+/**
+ * The projects the viewer can view, and those of them that are searched: the only ones. A project or a place asked for by id must be
+ * one of them.
+ */
+export async function searchedProjects(
+  tx: OrgTx,
+  viewer: SpecsSearchViewer,
+  input: Pick<SpecsSearchInput, 'projectId' | 'placeId'>,
+  filters: SpecsSearchFilters,
+): Promise<{ projects: ProjectRow[]; scope: ProjectRow[] }> {
   const projects = await tx.named('specs.search.projects')<ProjectRow>`
-    select p.id, p.key, p.name, p.kind, p.updated_at as "updatedAt", ${wholeProjectCondition(tx, viewer.orgRole)} as whole
+    select p.id, p.key, p.name, p.kind, p.updated_at as "updatedAt", ${wholeProjectCondition(tx, viewer.who)} as whole
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}::uuid
-    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, viewer.orgRole)}`
+    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, viewer.who)}`
   let scope = projects
   if (input.projectId !== undefined) {
     scope = projects.filter((p) => p.id === input.projectId)
@@ -276,6 +279,16 @@ async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: Specs
     if (scope.length === 0) throw new SpecsSearchNotFound('no such place')
   }
   if (filters.projectKeys) scope = scope.filter((p) => filters.projectKeys!.includes(p.key))
+  return { projects, scope }
+}
+
+async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: SpecsSearchInput, options: SpecsSearchOptions): Promise<Passages> {
+  const limit = Math.max(1, Math.min(SPECS_SEARCH_LIMITS.pageMax, Math.trunc(input.limit ?? SPECS_SEARCH_LIMITS.pageDefault)))
+  const page = input.cursor?.page ?? 1
+  const offset = input.cursor?.offset ?? 0
+  const { text: words, filters } = parseSpecsSearchQuery(input.q)
+
+  const { projects, scope } = await searchedProjects(tx, viewer, input, filters)
   const text = words.trim()
   const of = (answer: SpecsSearchAnswer): Passages => ({ answer, scope, text, filters })
   const types = searchTypes(input.type, filters).filter((t) => !input.without?.includes(t))
@@ -411,7 +424,7 @@ async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: Specs
 }
 
 /** The passages without those of the skills that every project is given from the catalogue. */
-async function withoutGiven(tx: OrgTx, hits: HitRow[]): Promise<HitRow[]> {
+export async function withoutGiven(tx: OrgTx, hits: HitRow[]): Promise<HitRow[]> {
   const ids = [...new Set(hits.flatMap((h) => (h.objectType === 'document' && h.documentId ? [h.documentId] : [])))]
   if (ids.length === 0) return hits
   const given = await tx.named('specs.search.given')<{ id: string }>`
@@ -421,13 +434,13 @@ async function withoutGiven(tx: OrgTx, hits: HitRow[]): Promise<HitRow[]> {
 }
 
 /** The time for what holds only some of the words, beside the time of the search itself. */
-const SOME_WORDS_MS = 1_500
+export const SOME_WORDS_MS = 1_500
 
 /**
  * `ts_headline` marks the words with the letters that were asked for. A passage found by the same word with other accents
  * ("Café" for "cafe", text-search/accents.ts) has no mark then: it is read whole, and marked as `markedSnippet` does.
  */
-async function readUnmarked(tx: OrgTx, hits: HitRow[], marks: Question['marks']): Promise<void> {
+export async function readUnmarked(tx: OrgTx, hits: HitRow[], marks: Question['marks']): Promise<void> {
   const unmarked = hits.filter((h) => !h.whole && !(h.snippet ?? '').includes(MARK_START))
   if (unmarked.length === 0) return
   const read = await tx.named('specs.search.unmarked')<{ id: string; text: string }>`
@@ -442,16 +455,16 @@ async function readUnmarked(tx: OrgTx, hits: HitRow[], marks: Question['marks'])
 }
 
 /** How many documents of a programme a search for its name puts first. */
-const PROGRAMME_LEAD = 5
+export const PROGRAMME_LEAD = 5
 
 /** The programmes among `scope` whose whole name is what was typed. */
-function programmesNamed(scope: readonly ProjectRow[], text: string): string[] {
+export function programmesNamed(scope: readonly ProjectRow[], text: string): string[] {
   const typed = plainName(text)
   return scope.filter((p) => p.kind === 'programme' && plainName(p.name) === typed).map((p) => p.id)
 }
 
 /** The first passage of the documents of these programmes that changed last; its skills are for the agent, and are none of what it shares. */
-async function programmeDocuments(tx: OrgTx, projectIds: readonly string[], max: number): Promise<HitRow[]> {
+export async function programmeDocuments(tx: OrgTx, projectIds: readonly string[], max: number): Promise<HitRow[]> {
   if (max < 1) return []
   return tx.named('specs.search.programme_documents')<HitRow>`
     select c.id::text as id, c.object_type as "objectType", c.object_id as "objectId", c.project_id as "projectId", c.document_id as "documentId", c.spec_id as "specId",
@@ -462,7 +475,7 @@ async function programmeDocuments(tx: OrgTx, projectIds: readonly string[], max:
 }
 
 /** The number of a criterion, typed alone: as it is written, or without its `AC-`. */
-function criterionTyped(text: string): { id: string; requirementId: string } | null {
+export function criterionTyped(text: string): { id: string; requirementId: string } | null {
   const id = text.toUpperCase().replace(/^(?!AC-)/, 'AC-')
   const read = parseStableCriterionId(id)
   return read && { id, requirementId: read.requirementId }
@@ -475,7 +488,7 @@ const CRITERION_DOCUMENTS = 5
  * DPH-1: the criterion `id` in the documents of `hits`, the passages that name its requirement. Its number is counted and stands in no text, so
  * the words of a passage never hold it.
  */
-async function criterionPlaces(tx: OrgTx, hits: readonly HitRow[], id: string): Promise<HitRow[]> {
+export async function criterionPlaces(tx: OrgTx, hits: readonly HitRow[], id: string): Promise<HitRow[]> {
   const of = new Map<string, HitRow>()
   for (const h of hits) if (h.objectType === 'document' && h.documentId && !of.has(h.documentId)) of.set(h.documentId, h)
   if (of.size === 0) return []
@@ -502,7 +515,7 @@ const NAMES_READ = 50
  * when `kinds` asks for skills. With `kinds`, only documents of these kinds with a name of their own: a spec's name is
  * not that of its design.
  */
-async function documentsNamed(tx: OrgTx, projectIds: readonly string[], text: string, kinds: readonly SpecsSearchDocumentKind[] | null): Promise<HitRow[]> {
+export async function documentsNamed(tx: OrgTx, projectIds: readonly string[], text: string, kinds: readonly SpecsSearchDocumentKind[] | null): Promise<HitRow[]> {
   const typed = plainName(text)
   if (!canBeName(typed)) return []
   const named = await tx.named('specs.search.names')<{ id: string; ofSpec: boolean; title: string; slug: string }>`
@@ -533,15 +546,19 @@ async function documentsNamed(tx: OrgTx, projectIds: readonly string[], text: st
 }
 
 /** Each result of a feature document with the feature's state in the place. */
-async function withPlace(tx: OrgTx, items: SpecsSearchResult[], placeId: string): Promise<SpecsSearchResult[]> {
+export async function withPlace(tx: OrgTx, items: SpecsSearchResult[], placeId: string): Promise<SpecsSearchResult[]> {
   const ofFeature = (r: SpecsSearchResult) => r.documentKind === 'feature' && r.documentId !== undefined && r.specSlug === undefined
   const cells = await statesInPlace(tx, placeId, [...new Set(items.filter(ofFeature).map((r) => r.documentId!))])
   return items.map((r) => (ofFeature(r) ? { ...r, place: cells.get(r.documentId!) ?? NOT_YET } : r))
 }
 
 /** The page's rows with what a result shows: titles, slugs, kinds and the web address (a row whose source went is left out). */
-async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string, ProjectRow>, marks: Question['marks']): Promise<SpecsSearchResult[]> {
-  if (hits.length === 0) return []
+export const resultsOf = async (tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string, ProjectRow>, marks: Question['marks']): Promise<SpecsSearchResult[]> =>
+  [...(await resultsByRow(tx, hits, projects, marks)).values()]
+
+/** The same by the id of its row, in the order of the rows. */
+export async function resultsByRow(tx: OrgTx, hits: readonly HitRow[], projects: ReadonlyMap<string, ProjectRow>, marks: Question['marks']): Promise<Map<string, SpecsSearchResult>> {
+  if (hits.length === 0) return new Map()
   const docIds = [...new Set(hits.flatMap((h) => (h.documentId ? [h.documentId] : [])))]
   const itemIds = [...new Set(hits.filter((h) => h.objectType === 'work_item').map((h) => h.objectId))]
   const caseIds = [...new Set(hits.filter((h) => h.objectType === 'test_case').map((h) => h.objectId))]
@@ -575,7 +592,7 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
   const specById = new Map(specs.map((s) => [s.id, s]))
   const itemById = new Map(items.map((i) => [i.id, i]))
   const orgSlug = org?.slug ?? ''
-  const out: SpecsSearchResult[] = []
+  const out = new Map<string, SpecsSearchResult>()
   for (const h of hits) {
     const project = projects.get(h.projectId)
     if (!project) continue
@@ -587,20 +604,20 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
       const item = itemById.get(h.objectId)
       const itemKey = h.anchor.key
       if (!item || !itemKey) continue
-      out.push({ ...base, title: item.title, anchor: { key: itemKey }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/items/${enc(itemKey)}` })
+      out.set(h.id, { ...base, title: item.title, anchor: { key: itemKey }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/items/${enc(itemKey)}` })
       continue
     }
     if (h.objectType === 'test_case') {
       const found = caseById.get(h.objectId)
       if (!found) continue
-      out.push({ ...base, title: found.title, anchor: { key: `TC-${found.number}` }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/tests/cases/${found.number}` })
+      out.set(h.id, { ...base, title: found.title, anchor: { key: `TC-${found.number}` }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/tests/cases/${found.number}` })
       continue
     }
     if (h.objectType === 'open_point') {
       const point = pointById.get(h.objectId)
       if (!point) continue
       const key = openPointKey(point.number)
-      out.push({ ...base, title: point.title, anchor: { key }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/open-points/${key}` })
+      out.set(h.id, { ...base, title: point.title, anchor: { key }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/open-points/${key}` })
       continue
     }
     const doc = h.documentId ? docById.get(h.documentId) : undefined
@@ -620,7 +637,7 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
             ...(typeof h.anchor.route === 'string' ? { route: h.anchor.route } : {}),
             ...(typeof h.anchor.component === 'string' ? { component: h.anchor.component } : {}),
           }
-    out.push({
+    out.set(h.id, {
       ...base,
       documentId: doc.id,
       documentKind: doc.kind,

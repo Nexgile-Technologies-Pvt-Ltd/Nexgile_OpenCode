@@ -27,6 +27,7 @@ import { WsRpcClient, type TransportConnectionState } from '@nexgile/app-ui/tran
 import { RoutedClient } from '@nexgile/app-ui/transport/routed-client'
 import { cloudWorkspaceRpcUrl } from '@nexgile/shared/cloud/config'
 import type { CloudGatewayToken } from '@nexgile/shared/cloud/types'
+import { isDictationLanguagesEnabled } from '@nexgile/shared/feature-flags'
 import type { CloudWorkspaceTarget } from '@nexgile/core/types'
 import { RPC_CHANNELS, type ConnectionMember } from '@nexgile/shared/protocol'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
@@ -427,6 +428,9 @@ if (process.platform === 'darwin') (api as ElectronAPI).crafty = crafty
   vcredistMissing: process.env.NEXGILE_VCREDIST_MISSING === '1',
   downloadUrl: process.env.NEXGILE_VCREDIST_URL,
 })
+
+// EVR-3: a switch of this computer, off by itself
+;(api as ElectronAPI).isDictationOn = isDictationLanguagesEnabled()
 
 // Native window material, passed by the main process as a launch argument (window-manager.ts).
 // Read synchronously so the first paint already knows whether the canvas may be translucent.

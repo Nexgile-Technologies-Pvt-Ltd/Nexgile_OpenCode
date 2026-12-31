@@ -2,7 +2,7 @@
  * KNW-6: the words and rules of the meetings that arrive by themselves (docs/specs/meetings-arrive.md), with no React so that the tests read
  * them directly: why nothing comes from a place, what a choice brings, what became of a meeting, and what a form may send.
  */
-import { ARRIVING_MEETING_LIMITS as L, type ArrivingMeeting, type ArrivingMeetingPlace, type ArrivingMeetingRefusal, type ArrivingMeetings, type MeetingChoice, type MeetingChoiceBody, type MeetingChoiceKind, type MeetingConnectionKind } from '@nexgile/platform-client'
+import { ARRIVING_MEETING_LIMITS as L, type ArrivingMeeting, type ArrivingMeetingPlace, type ArrivingMeetingRefusal, type ArrivingMeetings, type ArrivingPlaceProblem, type MeetingChoice, type MeetingChoiceBody, type MeetingChoiceKind, type MeetingConnectionKind } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../../format'
 import { codeOf, detailNumber, invalidPaths, reasonOf } from '../../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../../specs-errors'
@@ -20,17 +20,31 @@ export const placeOfKind = (kind: MeetingConnectionKind): string => PLACES[kind]
 
 // ── a place ─────────────────────────────────────────────────────────────────
 
+/** SWI-3: what the reader, or somebody they know, can do about the last look at the place that did not work. */
+const PLACE_PROBLEMS: Readonly<Record<ArrivingPlaceProblem, string>> = {
+  unreachable: 'specs.knowledge.arrivals.place.failing',
+  too_many_requests: 'specs.knowledge.arrivals.place.tooFast',
+  rights_missing: 'specs.knowledge.arrivals.place.rightsMissing',
+  policy_blocked: 'specs.knowledge.arrivals.place.policyBlocked',
+  api_disabled: 'specs.knowledge.arrivals.place.apiDisabled',
+  account_lacks: 'specs.knowledge.arrivals.place.accountLacks',
+  app_refused: 'specs.knowledge.arrivals.place.appRefused',
+}
+/** To sign in once more, with all the rights or with another account, is what mends it. */
+const SIGN_IN_MENDS: ReadonlySet<string> = new Set<ArrivingPlaceProblem>(['rights_missing', 'account_lacks'])
+
 /** Why nothing comes from there for the reader now; null when something can. */
-export function placeTrouble({ state, signIn }: Pick<ArrivingMeetingPlace, 'state' | 'signIn'>): string | null {
+export function placeTrouble({ state, signIn, problem }: Pick<ArrivingMeetingPlace, 'state' | 'signIn' | 'problem'>): string | null {
   if (state === 'paused') return 'specs.knowledge.arrivals.place.paused'
   if (state === 'expired') return 'specs.knowledge.arrivals.place.expired'
   if (signIn === 'needed') return 'specs.knowledge.arrivals.place.signInNeeded'
   if (signIn === 'ended') return 'specs.knowledge.arrivals.place.signInEnded'
+  if (problem) return PLACE_PROBLEMS[problem]
   return state === 'failing' ? 'specs.knowledge.arrivals.place.failing' : null
 }
 
 /** What the reader can do at a place. A paused one asks nobody to sign in; to end everything is always possible. */
-export const canSignIn = (place: Pick<ArrivingMeetingPlace, 'state' | 'signIn'>, isOn: boolean): boolean => isOn && place.signIn !== 'done' && place.state !== 'paused'
+export const canSignIn = (place: Pick<ArrivingMeetingPlace, 'state' | 'signIn' | 'problem'>, isOn: boolean): boolean => isOn && (place.signIn !== 'done' || SIGN_IN_MENDS.has(place.problem ?? '')) && place.state !== 'paused'
 export const canChoose = (place: Pick<ArrivingMeetingPlace, 'state' | 'signIn'>, isOn: boolean): boolean => isOn && place.signIn === 'done' && place.state !== 'paused'
 export const canDisconnect = (place: Pick<ArrivingMeetingPlace, 'signIn' | 'choices'>): boolean => place.signIn !== 'needed' || place.choices > 0
 
@@ -98,6 +112,8 @@ const REFUSED: Readonly<Record<ArrivingMeetingRefusal, string>> = {
   gone: 'specs.knowledge.arrivals.refused.gone',
   connection_paused: 'specs.knowledge.arrivals.refused.connectionPaused',
   not_allowed_there: 'specs.knowledge.arrivals.refused.notAllowedThere',
+  closed_there: 'specs.knowledge.arrivals.refused.closedThere',
+  unreadable: 'specs.knowledge.arrivals.refused.unreadable',
 }
 
 /** What became of a meeting that no longer waits for the reader. */

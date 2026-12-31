@@ -27,7 +27,7 @@ import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { attachedFileName } from './attached-file-name'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
-import { useToggleChatReaction } from '@/components/reactions/use-session-reactions'
+import { useMayReact, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
 import { useMemberId, useWorkspaceAccessOrOwner } from '@/host'
 import { otherAuthor } from '@/lib/message-author'
 
@@ -54,6 +54,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   const [busy, setBusy] = useState(false)
   // Emoji reactions: the person's own, and the coordinator's
   const toggleReaction = useToggleChatReaction(workspaceId, projectSlug)
+  const mayReact = useMayReact()
   const memberId = useMemberId()
   const addReaction = (emoji: string) => (personGave(entry.reactions, emoji, memberId) ? undefined : toggleReaction(entry.id, emoji))
   const replier = React.useContext(ChatReplyContext)
@@ -150,11 +151,11 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
         edited={!!entry.editedAt}
         edit={other ? undefined : edit}
         bubbleFooter={bubbleFooter}
-        leadingActions={<ReactButton onPick={addReaction} align="end" />}
+        leadingActions={mayReact ? <ReactButton onPick={addReaction} align="end" /> : undefined}
         reactions={entry.reactions?.length ? (
           <ReactionBar
             reactions={entry.reactions}
-            onToggle={emoji => toggleReaction(entry.id, emoji)}
+            onToggle={mayReact ? emoji => toggleReaction(entry.id, emoji) : undefined}
             otherName={t('threads.chat.coordinator')}
             align="end"
           />

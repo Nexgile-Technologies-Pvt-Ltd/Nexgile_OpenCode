@@ -82,6 +82,20 @@ test('over all systems, a task in the words of an office finds an action that do
     ['wer hat uns heute erwähnt', ['x/read-mentions']], ['how did our post do', ['x/read-numbers-of-post', 'instagram/read-numbers']], ['answer a tweet', ['x/write-post']], ['Direktnachricht auf Twitter schreiben', ['x/write-message']],
     ['put a film on YouTube', ['youtube/upload-video']], ['Video auf YouTube hochladen', ['youtube/upload-video']], ['make a video public', ['youtube/change-video']], ['Video veröffentlichen', ['youtube/change-video']], ['transcript of a video', ['youtube/read-captions']],
     ['was wird im Video gesagt', ['youtube/read-captions']], ['what do people say below the video', ['youtube/read-comments']], ['wie liefen unsere Videos', ['youtube/read-numbers']], ['remove an insulting comment', ['youtube/hide-comment']], ['how many subscribers do we have', ['youtube/read-channel']],
+    // automation
+    ['run an automation', ['n8n/start-workflow']], ['einen Workflow in n8n starten', ['n8n/start-workflow']], ['hand it over to n8n', ['n8n/start-workflow']], ['is the automation done', ['n8n/read-run']], ['auf das Ende eines Workflows warten', ['n8n/read-run']],
+    ['which workflows failed today', ['n8n/list-runs']], ['fehlgeschlagene Läufe', ['n8n/list-runs']], ['which automations are there', ['n8n/list-workflows']], ['welche Automatisierungen gibt es', ['n8n/list-workflows']],
+    ['what does this automation do', ['n8n/read-workflow']], ['switch an automation off', ['n8n/turn-off']], ['Automatisierung einschalten', ['n8n/turn-on']],
+    // contents of a website
+    ['correct a text on our website', ['contentful/change-entry']], ['Text auf der Website berichtigen', ['contentful/change-entry']], ['publish a blog post in Contentful', ['contentful/publish-entry']], ['which translation is missing', ['contentful/read-entry']],
+    ['draft a news item for the website', ['contentful/make-entry']], ['Bild in die Medienbibliothek legen', ['contentful/put-asset']], ['take a page of the website offline', ['contentful/take-back-entry']], ['Seite der Website finden', ['contentful/find-entries']],
+    // the search of a shop or of a website
+    ['look something up in the search index', ['algolia/find']], ['im Suchindex nachsehen', ['algolia/find']], ['put a product into the search', ['algolia/add-records']], ['Preis im Suchindex ändern', ['algolia/change-records']],
+    ['searches of visitors without a result', ['algolia/read-numbers-of-search']], ['Suchen ohne Treffer', ['algolia/read-numbers-of-search']], ['take a product out of the search', ['algolia/delete-records']], ['which fields can be filtered in the search', ['algolia/read-settings-of-index']],
+    // research
+    ['find papers about agents', ['arxiv/find-papers']], ['wissenschaftliche Artikel suchen', ['arxiv/find-papers']], ['read a paper as text', ['arxiv/read-paper']], ['was ist neu auf arXiv', ['arxiv/newest-papers']], ['newest papers in a subject', ['arxiv/newest-papers']],
+    ['who wrote this paper', ['arxiv/read-paper-facts']], ['Fachgebiete von arXiv', ['arxiv/list-subjects']], ['top stories on Hacker News', ['hacker-news/top-stories']], ['Kommentare auf Hacker News lesen', ['hacker-news/read-story']],
+    ['what do developers discuss today', ['hacker-news/top-stories', 'hacker-news/new-stories', 'hacker-news/find-stories']], ['Beiträge auf Hacker News suchen', ['hacker-news/find-stories']],
     ['post a picture on Instagram', ['instagram/write-post']], ['ein Bild auf Instagram posten', ['instagram/write-post']], ['answer a direct message on Instagram', ['instagram/answer-message']], ['Kommentar auf Instagram verbergen', ['instagram/hide-comment']], ['publish a reel', ['instagram/write-post']],
     ['make a cold mail campaign', ['instantly/make-campaign']], ['eine Mailkampagne anlegen', ['instantly/make-campaign']], ['stop the campaign', ['instantly/pause-campaign']], ['Kampagne starten', ['instantly/start-campaign']], ['how does our mail campaign do', ['instantly/read-numbers-of-campaign']],
     ['wer hat auf die Kampagne geantwortet', ['instantly/find-mails']], ['put these leads into the campaign', ['instantly/add-leads', 'salesforce/add-to-campaign']], ['Leads in die Kampagne aufnehmen', ['instantly/add-leads']], ['does this mail address exist', ['instantly/check-address']], ['which mailboxes send', ['instantly/list-senders']],
@@ -271,5 +285,39 @@ describe('rights', () => {
     expect(needed(both, ['one'])).toEqual(['a'])
     expect(missingRights(both, ['b'], ['a'])).toEqual([])
     expect(missingRights(both, ['c'], ['a'])).toEqual(['c'])
+  })
+})
+
+describe('on the page of one system', () => {
+  const inOne = (app: string, text: string): string[] =>
+    new CatalogueSearch([SUMMARIES.find(({ id }) => id === app)!]).find(text, { most: Infinity, inOne: true }).flatMap(({ id }) => (id === null ? [] : [id]))
+
+  test('a word that the system says of itself finds only what is about it: "sprint" is a word of Jira, and not each of its actions ends one', () => {
+    for (const words of ['sprint', 'finish the sprint', 'Sprint beenden']) {
+      const found = inOne('jira', words)
+      expect(found, words).toContain('close-sprint')
+      for (const other of ['find-people', 'write-comment', 'make-project']) expect(found, words).not.toContain(other)
+    }
+    expect(inOne('jira', 'finish the sprint')[0]).toBe('close-sprint')
+  })
+  test('for each system, few of its own words find everything, and none of them finds nothing', () => {
+    let [words, everything] = [0, 0]
+    for (const app of SUMMARIES) {
+      const search = new CatalogueSearch([app])
+      for (const word of new Set([...app.words.en, ...app.words.de])) {
+        // "to do" has only words that stand in every sentence
+        if (wordsIn(word).length === 0) continue
+        const found = search.find(word, { most: Infinity, inOne: true }).filter(({ kind }) => kind !== 'app').length
+        expect(found, `${app.id}: ${word}`).toBeGreaterThan(0)
+        words++
+        if (found === app.actions.length + app.starts.length) everything++
+      }
+    }
+    expect(everything / words).toBeLessThan(1 / 3)
+  })
+  test('its name finds everything that it can do, and a word that nobody says finds nothing', () => {
+    const jira = SUMMARIES.find(({ id }) => id === 'jira')!
+    expect(inOne('jira', 'Jira')).toHaveLength(jira.actions.length + jira.starts.length)
+    expect(inOne('jira', 'umbrella')).toEqual([])
   })
 })

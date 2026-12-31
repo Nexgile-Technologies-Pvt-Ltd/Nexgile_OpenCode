@@ -4,12 +4,14 @@
  * dialog says once the copy answered, the form as it renders, and the activity sentence of a copied project.
  */
 import { describe, expect, test } from 'bun:test'
-import { PROJECT_COPY_PARTS, type ProjectCopy } from '@nexgile/platform-client'
+import { COPY_INTERRUPTED, PROJECT_COPY_PARTS, type ProjectCopy } from '@nexgile/platform-client'
 import { activityWords } from '../components/ActivityList'
-import { CopyProjectFields, CopyResult } from '../components/CopyProjectDialog'
+import { CopyProjectFields, CopyResult, LeftOut } from '../components/CopyProjectDialog'
+import { madeMeanwhile, mayBeMade } from '../components/use-project-copy'
+import type { SpecsClient } from '../hooks/useSpecsProject'
 import { checkCopy, copiedOf, copyBody, copyDefaults, copyKey, copyName, copyOutcome, copyProblem, COPY_PART_KEYS, toggledParts, type CopyValues } from '../project-copy'
 import { PROJECT_NAME_MAX } from '../project-form'
-import { en, render, textOf } from './fixtures'
+import { en, ORG_ID, project, render, textOf } from './fixtures'
 
 const named = (name: string) => en('specs.project.copy.defaultName', { name })
 const SOURCE = { name: 'Nexgile Checkout', key: 'NC', description: 'Payments for the shop', visibility: 'organisation' as const }
@@ -130,19 +132,72 @@ describe('copyBody', () => {
 
 describe('copyOutcome', () => {
   test('done, with the automations left out counted', () => {
-    expect(copyOutcome(record())).toEqual({ status: 'done', part: null, reasonKey: null, skipped: 0 })
+    expect(copyOutcome(record())).toEqual({ status: 'done', part: null, reasonKey: null, skipped: 0, stayed: 0 })
     expect(copyOutcome(record({ counts: [{ part: 'automations', copied: 1, skipped: 2 }] })).skipped).toBe(2)
   })
 
   test('a copy that stopped names its part and the sentence of its code (an unknown code: the generic one)', () => {
-    expect(copyOutcome(record({ status: 'failed', failedPart: 'product', error: 'limit_reached', done: [] }))).toEqual({ status: 'failed', part: 'product', reasonKey: 'specs.project.errors.limitReached', skipped: 0 })
+    expect(copyOutcome(record({ status: 'failed', failedPart: 'product', error: 'limit_reached', done: [] }))).toEqual({ status: 'failed', part: 'product', reasonKey: 'specs.project.errors.limitReached', skipped: 0, stayed: 0 })
     expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: 'internal' })).reasonKey).toBe('specs.project.errors.unexpected')
     expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: null })).reasonKey).toBe('specs.project.errors.unexpected')
     // #1287: no room for the files of the documents, before the copy or while it ran
     expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: 'quota_exceeded' })).reasonKey).toBe('specs.project.copy.noRoom')
     expect([copyProblem({ status: 402, code: 'quota_exceeded' }), copyProblem({ status: 422, code: 'limit_reached' })].map((p) => p.key)).toEqual(['specs.project.copy.noRoom', 'specs.project.errors.limitReached'])
+    // #2408: the server went away in the middle
+    expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: COPY_INTERRUPTED })).reasonKey).toBe('specs.project.copy.interrupted')
     // a code that is an Object property name is not a sentence
     expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: 'constructor' })).reasonKey).toBe('specs.project.errors.unexpected')
+  })
+})
+
+describe('#2408: a copy whose answer was lost', () => {
+  test('what the new project had already is counted apart from the automations left out', () => {
+    const outcome = copyOutcome(record({ counts: [{ part: 'product', copied: 1, skipped: 3 }, { part: 'labels', copied: 7, skipped: 1 }, { part: 'automations', copied: 1, skipped: 2 }] }))
+    expect(outcome).toEqual({ status: 'done', part: null, reasonKey: null, skipped: 2, stayed: 4 })
+    const text = textOf(render(<LeftOut outcome={outcome} />))
+    expect(text).toContain(en('specs.project.copy.skipped', { count: 2 }))
+    expect(text).toContain(en('specs.project.copy.stayed', { count: 4 }))
+    expect(render(<LeftOut outcome={{ skipped: 0, stayed: 0 }} />)).toBe('')
+  })
+
+  test('a copy that nobody can say of whether it goes on is not called ready, and not failed', () => {
+    const copy = record({ status: 'running', done: ['product'] })
+    expect(copyOutcome(copy).status).toBe('running')
+    const html = render(<CopyResult projectKey="NCC" copy={copy} />)
+    expect(html).toContain('data-copy-result="running"')
+    expect(textOf(html)).toBe(en('specs.project.copy.cutOff', { key: 'NCC' }))
+  })
+
+  test('the form looks for the project after a failure that may hide it, and after no other', () => {
+    const conflict = (reason: string) => ({ status: 409, code: 'conflict', details: { reason } })
+    for (const error of [new TypeError('Failed to fetch'), { status: 502 }, { status: 503, code: 'unavailable' }, { status: 409, code: 'key_taken' }, conflict('idempotency_in_progress')]) expect(mayBeMade(error)).toBe(true)
+    for (const error of [{ status: 403, code: 'forbidden' }, { status: 404, code: 'not_found' }, { status: 422, code: 'limit_reached' }, { status: 402, code: 'quota_exceeded' }, { status: 429, code: 'rate_limited' }, conflict('slug_taken')]) expect(mayBeMade(error)).toBe(false)
+  })
+
+  test('it is the project of this form only when this person made it from this project since the form was sent', async () => {
+    const made = project({ id: record().projectId, key: 'NCC' })
+    const asked: string[] = []
+    const clientWith = (copy: ProjectCopy | null): SpecsClient => ({
+      call: async (id: string, input: { params: Record<string, string> }) => {
+        asked.push(`${id} ${input.params.key ?? input.params.projectId}`)
+        if (id === 'specs.projects.getByKey') return made
+        if (copy === null) throw Object.assign(new Error('gone'), { status: 404 })
+        return copy
+      },
+    }) as unknown as SpecsClient
+    const since = Date.parse('2026-12-19T10:00:00.000Z')
+    const wanted = { sourceId: record().sourceProjectId, key: 'NCC', userId: 'me', since }
+    const mine = record({ createdBy: 'me', status: 'running', done: ['product'] })
+    expect(await madeMeanwhile(clientWith(mine), ORG_ID, wanted)).toEqual({ project: made, copy: mine })
+    expect(asked).toEqual(['specs.projects.getByKey NCC', `specs.projects.copyRecord ${made.id}`])
+    // the server's clock is told in whole seconds
+    expect(await madeMeanwhile(clientWith(mine), ORG_ID, { ...wanted, since: since + 4_000 })).not.toBeNull()
+    // made before, by somebody else, by nobody known, from another project, or no copy at all
+    expect(await madeMeanwhile(clientWith(mine), ORG_ID, { ...wanted, since: since + 60_000 })).toBeNull()
+    expect(await madeMeanwhile(clientWith(record({ createdBy: 'you' })), ORG_ID, wanted)).toBeNull()
+    expect(await madeMeanwhile(clientWith(record()), ORG_ID, { ...wanted, userId: null })).toBeNull()
+    expect(await madeMeanwhile(clientWith(mine), ORG_ID, { ...wanted, sourceId: made.id })).toBeNull()
+    expect(await madeMeanwhile(clientWith(null), ORG_ID, wanted)).toBeNull()
   })
 })
 
@@ -239,5 +294,15 @@ describe('activity', () => {
     const entry = { id: '1', verb: 'specs.project.copied', objectType: 'spec_project', objectId: 'p', source: 'person' as const, sourceRef: null, chainDepth: 0, actorUserId: 'u', data: { source_project_id: 'x', parts: ['labels'], status: 'done' }, at: '2026-12-19T10:00:00.000Z' }
     const words = activityWords(entry, { person: () => 'Alice', spec: () => null }, key => en(key))
     expect(en(words.key, words.values)).toBe('Alice made the project as a copy of another project')
+  })
+
+  test('#2408: what became of a copy that had stopped: the rest came, it stopped again, or somebody kept it as it is', () => {
+    const said = (data: Record<string, unknown>) =>
+      activityWords({ id: '1', verb: 'specs.project.copied', objectType: 'spec_project', objectId: 'p', source: 'person' as const, sourceRef: null, chainDepth: 0, actorUserId: 'u', data: { source_project_id: 'x', parts: ['labels'], ...data }, at: '2026-12-19T10:00:00.000Z' }, { person: () => 'Alice', spec: () => null }, key => en(key)).key
+    expect(said({ status: 'done' })).toBe('specs.project.activity.projectCopied')
+    expect(said({ status: 'failed' })).toBe('specs.project.activity.projectCopied')
+    expect(said({ status: 'done', rest: true })).toBe('specs.project.activity.projectCopyRest')
+    expect(said({ status: 'failed', rest: true })).toBe('specs.project.activity.projectCopyRestStopped')
+    expect(said({ status: 'kept' })).toBe('specs.project.activity.projectCopyKept')
   })
 })

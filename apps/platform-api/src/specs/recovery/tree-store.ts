@@ -36,13 +36,21 @@ type RunRef = Pick<RunRow, 'id' | 'projectId'>
 
 const FEATURE = (tx: OrgTx) => tx.fragment`
   f.id, f.parent_id as "parentId", f.position, f.code, f.name, f.sentence, f.places, f.sources, f.differences, f.files, f.requirements, f.later, f.idea, f.state, f.reason, f.left_with as "leftWith",
-  (select d.id from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null) as "documentId", f.changed, f.changed_by as "changedBy", f.approved_at as "approvedAt", f.version`
+  f.document_id as "documentId", f.changed, f.changed_by as "changedBy", f.approved_at as "approvedAt", f.version`
+
+/** Which of these documents are there. Asked for all of them at once: asked beside each row, a table that grew since it was counted last is gone through once for every feature. */
+async function documentsThere(tx: OrgTx, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await tx.named('specs.recovery.features_documents')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) and deleted_at is null`
+  return new Set(rows.map((r) => r.id))
+}
 
 /** The features of a run, each after the one it is under. */
 export async function readFeatures(tx: OrgTx, runId: string): Promise<ProductFeature[]> {
   const rows = await tx.named('specs.recovery.features')<Omit<ProductFeature, 'approvedAt' | 'later' | 'idea'> & { approvedAt: Date | null; later: boolean; idea: string | null }>`
     select ${FEATURE(tx)} from recovery_features f where f.org_id = ${tx.orgId} and f.run_id = ${runId}`
-  return inOrder(rows.map(({ later, idea, ...f }): ProductFeature => ({ ...f, approvedAt: f.approvedAt?.toISOString() ?? null, ...(later ? { later: true } : {}), ...(idea === null ? {} : { idea }) }))).map((o) => o.feature)
+  const there = await documentsThere(tx, [...new Set(rows.flatMap((f) => f.documentId ?? []))])
+  return inOrder(rows.map(({ later, idea, ...f }): ProductFeature => ({ ...f, documentId: f.documentId !== null && there.has(f.documentId) ? f.documentId : null, approvedAt: f.approvedAt?.toISOString() ?? null, ...(later ? { later: true } : {}), ...(idea === null ? {} : { idea }) }))).map((o) => o.feature)
 }
 
 export async function readBeside(tx: OrgTx, runId: string): Promise<TreeBeside> {
@@ -55,6 +63,15 @@ export async function readBeside(tx: OrgTx, runId: string): Promise<TreeBeside> 
 export async function writeQuestions(tx: OrgTx, runId: string, questions: readonly TreeQuestionRow[], at: Date): Promise<void> {
   await tx.named('specs.recovery.tree_questions')`
     update recovery_runs set tree = jsonb_set(tree, '{questions}', (${{ v: questions }}::jsonb) -> 'v'), updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId} and tree is not null`
+}
+
+/** WLK-2: whether a file that an agent took for one about another product is read all the same. False: it is none of these, or it is so already. The caller holds the run's row. */
+export async function writeFileUse(tx: OrgTx, runId: string, fileId: string, isUsed: boolean, at: Date): Promise<boolean> {
+  const { read } = await readBeside(tx, runId)
+  if (!read.some((r) => r.id === fileId && r.otherProduct && r.otherProduct.isUsed !== isUsed)) return false
+  const now = read.map((r) => (r.id === fileId && r.otherProduct ? { ...r, otherProduct: { ...r.otherProduct, isUsed } } : r))
+  await tx.named('specs.recovery.tree_file_use')`update recovery_runs set tree = jsonb_set(tree, '{read}', (${{ v: now }}::jsonb) -> 'v'), updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
+  return true
 }
 
 /** What was read and what is left out, as the plan of a reading knows it before anybody made a tree (WHL-1): the run has no version of a tree yet. */

@@ -17,11 +17,14 @@ import {
   aboutOfMemory, addMemoryEntry, addMemoryWords, type AreaTx, findMemoryEntryOfCall, findProgramMemories, forgetHiddenValues, getCase, holdMemory, isRunMarked, isSaveable, isTryCase, listMemoryEntries, type MemoryEntryRow, type MemoryOwner, noteMemoryUse, objectedAmong, ownerField,
   ownerOfField, releaseOfRun, restsOnPerson, sha256, type Store,
 } from '../store/index.ts'
-import { chosenEntries, type Meanings } from './choose.ts'
+import { noteCalls } from './calls.ts'
+import { type Chosen, chosenEntries, type Meanings } from './choose.ts'
+import { kindByWords, kindsOfArea, mayHave } from './kinds.ts'
 import { type MemoryRules, programFieldsOf, spelledFor } from './owners.ts'
 import { type KnownBefore, Proposals, type ProposedAs, type ProposeFacts } from './propose.ts'
 import type { Asked, MemorySearch, OnlyWords } from './search.ts'
 import type { Looked, MemoryServices } from './service/services.ts'
+import { type Score, type Weight, weightOf } from './weight.ts'
 
 /** The most that one look gives. */
 export const MOST_RECALLED = 20
@@ -74,8 +77,31 @@ export interface HowFound {
   model: string | null
 }
 
+/** An entry that a look would give, and why it stands where it stands. */
+export interface TriedEntry extends RecalledEntry {
+  memory: string
+  kind: string | null
+  /** How it was found. Null: nothing in it says that the question is about it. */
+  by: FoundBy | null
+  score: Score
+  weight: Weight
+}
+
+/** What an agent would get at this moment. */
+export interface Tried {
+  /** In the order in which the agent gets them. */
+  entries: TriedEntry[]
+  /** How many there are that the agent may read. */
+  all: number
+  how?: HowFound
+  /** What the agent does not get, because it may not have entries of this kind. */
+  leftOut: Array<{ kind: string; entries: number }>
+}
+
 export interface Remember {
   text: string
+  /** What the entry is, one of the kinds of the area. Null: the agent has not said it. */
+  kind?: string | null
   replaces: { number: number; version: number } | null
   keepMs: number
   requestKey: string
@@ -95,8 +121,10 @@ export type Remembered =
 
 /** What an agent step needs. */
 export interface AgentMemory {
-  /** Reads. Without words, the newest entries. */
-  recall(place: MemoryPlace, words: string | null, signal?: AbortSignal): Promise<Recalled>
+  /** Reads. Without words, the newest entries. `requestKey`: the same call of a run counts once in the list of what was done. */
+  recall(place: MemoryPlace, words: string | null, how?: { requestKey?: string; signal?: AbortSignal }): Promise<Recalled>
+  /** What an entry of this agent can be. Null: in this area entries have no kinds. */
+  kindsFor(place: Pick<MemoryPlace, 'package' | 'agent'> & { scope: Pick<RunScope, 'areaId'> }): readonly string[] | null
   /** The same call writes once, however often it comes. */
   remember(place: MemoryPlace, what: Remember): Promise<Remembered>
   /** What a model has to know before it proposes something out of the case. */
@@ -109,6 +137,7 @@ export interface AgentMemory {
 export interface OwnerFinder {
   ownerOf(tx: AreaTx, place: MemoryPlace, subject: Subject | null): Promise<MemoryOwner>
   subjectOf(place: MemoryPlace): Promise<Subject | null>
+  kindsFor: AgentMemory['kindsFor']
 }
 
 export interface AgentMemoryOptions {
@@ -153,6 +182,18 @@ interface ReadMemory {
   isOfTry: boolean
 }
 
+type LookedUpEntry = MemoryEntryRow & { of: ReadMemory; as: string }
+interface LookedUp {
+  memories: ReadMemory[]
+  chosen: Array<Chosen<LookedUpEntry>>
+  /** How many entries the agent may read. */
+  all: number
+  leftOut: Tried['leftOut']
+}
+
+/** A call of an agent in a run. */
+export const ofAgent = ({ scope: { runId }, package: name, agent }: MemoryPlace, requestKey: string | null = null) => ({ by: 'agent', package: name, agent, run: { id: runId, requestKey } }) as const
+
 const numberIn = ({ as, of }: { as: string; of: ReadMemory }): number => Number(as.slice(of.name.length))
 const recalledOf = (entry: MemoryEntryRow & { of: ReadMemory; as: string }): RecalledEntry => ({
   number: numberIn(entry), version: entry.version, text: entry.text, at: (entry.saidAt ?? entry.at).toISOString(),
@@ -185,35 +226,84 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
     return subject
   }
 
+  kindsFor({ scope, package: name, agent }: Parameters<AgentMemory['kindsFor']>[0]): readonly string[] | null {
+    const rules = this.options.rulesOf?.(scope.areaId) ?? null
+    return rules && kindsOfArea(rules).filter((kind) => mayHave(rules, kind, { package: name, agent }))
+  }
+
   /** The agent's own memory, and what programs have written about the same owner, the case and the area. A try has its own memory alone. Those that are not there are left out. */
-  private async readFrom(tx: AreaTx, place: MemoryPlace, subject: Subject | null): Promise<ReadMemory[]> {
-    const { areaId, caseId } = place.scope
-    const owner = await this.ownerOf(tx, place, subject)
+  private async readFrom(tx: AreaTx, owner: MemoryOwner, subject: Subject | null, caseKey: string | null): Promise<ReadMemory[]> {
+    const areaId = tx.area
     const isOfTry = owner.tryCase !== null
     const own = await holdMemory(tx, owner, null)
     const found: ReadMemory[] = own ? [{ id: own.id, name: '', isOfTry }] : []
     const rules = isOfTry ? null : (this.options.rulesOf?.(areaId) ?? null)
     if (!rules) return found
-    const key = (await getCase(tx, caseId))?.key
     const asked = [
-      ...(place.about === null ? [] : programFieldsOf(rules, place.about.field).map((field) => ({ field, subjects: subjectsOf(this.sealer, areaId, field, { ...subject!, value: spelledFor(field, subject!.value) }) }))),
-      ...(key === undefined ? [] : [{ field: ownerField('case'), subjects: subjectsOf(this.sealer, areaId, ownerField('case'), { value: key, isHidden: false }) }]),
+      ...(owner.field === null ? [] : programFieldsOf(rules, owner.field).map((field) => ({ field, subjects: subjectsOf(this.sealer, areaId, field, { ...subject!, value: spelledFor(field, subject!.value) }) }))),
+      ...(caseKey === null ? [] : [{ field: ownerField('case'), subjects: subjectsOf(this.sealer, areaId, ownerField('case'), { value: caseKey, isHidden: false }) }]),
       { field: ownerField('area'), subjects: [''] },
     ]
     for (const { id, field } of await findProgramMemories(tx, asked)) found.push({ id, name: `${ownerOfField(field!)}-`, isOfTry })
     return found
   }
 
-  async recall(place: MemoryPlace, words: string | null, signal?: AbortSignal): Promise<Recalled> {
-    const { store, clock, search, services } = this.options
-    const { areaId } = place.scope
+  async recall(place: MemoryPlace, words: string | null, { requestKey, signal }: { requestKey?: string; signal?: AbortSignal } = {}): Promise<Recalled> {
+    const { areaId, runId, caseId } = place.scope
     const subject = await this.subjectOf(place)
+    const { options } = this
+    let isTry = false
+    const found = await this.look(areaId, place, words, {
+      ...(signal && { signal }),
+      releaseOf: (tx) => releaseOfRun(tx, runId),
+      readFrom: async (tx) => {
+        const owner = await this.ownerOf(tx, place, subject)
+        isTry = owner.tryCase !== null
+        return this.readFrom(tx, owner, subject, (await getCase(tx, caseId))?.key ?? null)
+      },
+      async note(tx, { memories, chosen }, now) {
+        for (const { id } of memories) await noteMemoryUse(tx, id, chosen.flatMap(({ entry }) => (entry.of.id === id ? [numberIn(entry)] : [])), now)
+        const entries = chosen.map(({ entry }) => ({ memory: entry.of.id, number: numberIn(entry), version: entry.version }))
+        if (!isTry) await noteCalls(options, tx, [{ ...ofAgent(place, requestKey), memory: memories.find(({ name }) => name === '')?.id ?? null, did: 'read', count: entries.length, entries }])
+      },
+    })
+    if (!found) return { memory: null, entries: [], all: 0 }
+    const { memories, chosen, all, how } = found
+    return { memory: memories.find(({ name }) => name === '')?.id ?? null, entries: chosen.map(({ entry }) => recalledOf(entry)), all, ...(how && { how }) }
+  }
+
+  /**
+   * What this agent would get at this moment for a case about this subject, by the same way as in a run. Nothing is noted, so an entry does not count as
+   * read by it. `caseKey`: what programs have written about this one case comes to it.
+   */
+  async tryOut(areaId: string, { about, release, caseKey, ...of }: Pick<MemoryPlace, 'package' | 'agent' | 'about'> & { release: string | null; caseKey: string | null }, words: string | null, signal?: AbortSignal): Promise<Tried> {
+    const { clock, rulesOf } = this.options
+    const subject = about && (await subjectOutside(this.options, areaId, about.value))
+    const owner: MemoryOwner = { ...of, field: about?.field ?? null, subjects: about === null ? [''] : subjectsOf(this.sealer, areaId, about.field, subject!), tryCase: null }
+    const found = await this.look(areaId, of, words, { ...(signal && { signal }), releaseOf: async () => release, readFrom: (tx) => this.readFrom(tx, owner, subject, caseKey) })
+    if (!found) return { entries: [], all: 0, leftOut: [] }
+    const { chosen, all, how, leftOut } = found
+    const [rules, now] = [rulesOf?.(areaId) ?? null, clock.now()]
+    return {
+      all, leftOut, ...(how && { how }),
+      entries: rules === null ? [] : chosen.map(({ entry, by, score }) => ({ ...recalledOf(entry), memory: entry.of.id, kind: entry.kind, by, score: score!, weight: weightOf(entry, rules, now) })),
+    }
+  }
+
+  /** One look into the memories that an agent reads. Null: there is none. `note` writes down in the same transaction what was given. */
+  private async look(
+    areaId: string, who: Pick<MemoryPlace, 'package' | 'agent'>, words: string | null,
+    { releaseOf, readFrom, note, signal }: { releaseOf(tx: AreaTx): Promise<string | null>; readFrom(tx: AreaTx): Promise<ReadMemory[]>; note?(tx: AreaTx, found: LookedUp, now: Date): Promise<void>; signal?: AbortSignal },
+  ): Promise<(LookedUp & { how?: HowFound }) | null> {
+    const { store, clock, search, services } = this.options
+    const rules = this.options.rulesOf?.(areaId) ?? null
+    const isFor = ({ kind }: { kind: string | null }): boolean => rules === null || mayHave(rules, kind, who)
     const isByMeaning = words !== null && search?.isOn(areaId) === true
     // a model or a service can take seconds, so it is asked before the memory is held, and not at all for an empty one or for the few entries of a try
     const asker = isByMeaning || services?.isOn(areaId) ? await store.inArea(areaId, async (tx) => {
       const now = clock.now()
       const filled: string[] = []
-      for (const { id, isOfTry } of await this.readFrom(tx, place, subject)) if (!isOfTry && (await listMemoryEntries(tx, id, now)).length > 0) filled.push(id)
+      for (const { id, isOfTry } of await readFrom(tx)) if (!isOfTry && (await listMemoryEntries(tx, id, now)).some(isFor)) filled.push(id)
       if (filled.length === 0) return null
       const open = (await services?.used(tx, areaId)) ?? null
       const outside = []
@@ -221,32 +311,42 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
         const about = await aboutOfMemory(tx, memory)
         if (about !== null) outside.push({ memory, about })
       }
-      return { areaId, forRelease: (await releaseOfRun(tx, place.scope.runId)) ?? undefined, open, outside }
+      return { areaId, forRelease: (await releaseOf(tx)) ?? undefined, open, outside }
     }, 'memory.has_some') : null
     const looked = new Map<string, Looked | 'service_away'>()
     let asked: Asked | null = null
     if (asker?.open && services) {
       const { open, outside, forRelease } = asker
       await Promise.all(outside.map(async (one) => looked.set(one.memory, await services.look(areaId, open, one, words, { ...(forRelease !== undefined && { release: forRelease }), ...(signal && { signal }) }))))
-    } else if (asker && isByMeaning && search) asked = await search.asked({ areaId, forRelease: asker.forRelease }, words, signal)
-    const found = await store.inArea(areaId, async (tx) => {
-      const memories = await this.readFrom(tx, place, subject)
-      if (memories.length === 0) return null
+    }
+    // a service that cannot find leaves that to this database, which has a copy of every text
+    if (asker && isByMeaning && search && !asker.open?.service.find) asked = await search.asked({ areaId, forRelease: asker.forRelease }, words, signal)
+    return store.inArea(areaId, async (tx) => {
+      const memories = await readFrom(tx)
       const now = clock.now()
+      if (memories.length === 0) {
+        await note?.(tx, { memories, chosen: [], all: 0, leftOut: [] }, now)
+        return null
+      }
       // the entries of several memories are compared together, each with a number of its own for it
-      const rows: Array<MemoryEntryRow & { of: ReadMemory; as: string }> = []
+      const rows: LookedUpEntry[] = []
       const parts: Array<Meanings | { without: OnlyWords }> = []
       const likeness = new Map<number, number>()
+      const without = new Map<string, number>()
       for (const of of memories) {
         const all = await listMemoryEntries(tx, of.id, now)
         const outside = (await services?.standing(tx, of.id, looked.get(of.id) ?? null, new Map(all.map(({ number, text }) => [number, text])))) ?? null
         const numbers = new Map<number, number>()
         for (const row of all) {
           if (outside?.not.has(row.number)) continue
+          if (!isFor(row)) {
+            without.set(row.kind!, (without.get(row.kind!) ?? 0) + 1)
+            continue
+          }
           numbers.set(row.number, rows.length)
           rows.push({ ...row, number: rows.length, of, as: `${of.name}${row.number}` })
         }
-        const meanings = outside?.meanings ?? (asked && search && numbers.size > 0 ? await search.meaningsIn(tx, of.id, asked) : null)
+        const meanings = asked && search ? (numbers.size > 0 ? await search.meaningsIn(tx, of.id, asked) : null) : (outside?.meanings ?? null)
         if (!meanings) continue
         parts.push(meanings)
         if ('likeness' in meanings) for (const [number, like] of meanings.likeness) if (numbers.has(number)) likeness.set(numbers.get(number)!, like)
@@ -254,50 +354,68 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
       // where one memory has no meanings yet, its entries are found by their words
       const known = parts.filter((part) => 'likeness' in part)
       const meanings = known.length > 0 ? { likeness, least: Math.max(...known.map(({ least }) => least)) } : (parts[0] ?? null)
-      const chosen = chosenEntries(rows, words, MOST_RECALLED, meanings !== null && 'likeness' in meanings ? meanings : null)
-      for (const { id } of memories) await noteMemoryUse(tx, id, chosen.flatMap(({ entry }) => (entry.of.id === id ? [numberIn(entry)] : [])), now)
+      const chosen = chosenEntries(rows, words, MOST_RECALLED, meanings !== null && 'likeness' in meanings ? meanings : null, rules && ((row) => weightOf(row, rules, now)))
       const model = asked && ('model' in asked ? asked.model.name : asked.named)
-      const own = memories.find(({ name }) => name === '')
-      return { memory: own?.id ?? null, entries: chosen.map(({ entry }) => recalledOf(entry)), all: rows.length, ...(meanings && words !== null && { how: howFound(chosen, meanings, asker?.open ? asker.open.title : model) }) }
+      const found = { memories, chosen, all: rows.length, leftOut: [...without].map(([kind, entries]) => ({ kind, entries })) }
+      await note?.(tx, found, now)
+      return { ...found, ...(meanings && words !== null && { how: howFound(chosen, meanings, asker?.open?.service.find ? asker.open.title : model) }) }
     }, 'memory.recall')
-    return found ?? { memory: null, entries: [], all: 0 }
   }
 
-  async remember(place: MemoryPlace, { text, replaces, keepMs, requestKey, observationIds, personalReads }: Remember): Promise<Remembered> {
-    const { store, clock, content } = this.options
-    const { scope } = place
-    const { areaId, runId, caseId } = scope
-    if (signsIn(text).length > 0) return { kind: 'refused', why: 'hidden' }
-    // a value that nobody has seen yet, such as one that the model has put together: its sign would hold only in this case
-    const checked = await content.check({ areaId, caseId, place: 'input', value: text })
-    if (heldHarms(checked).length > 0) return { kind: 'refused', why: 'harmful' }
-    if (checked.raisesApproval) return { kind: 'refused', why: 'marked' }
-    if (checked.verdict !== 'pass' || checked.value !== text) return { kind: 'refused', why: 'hidden' }
-    const subject = await this.subjectOf(place)
+  async remember(place: MemoryPlace, what: Remember): Promise<Remembered> {
+    const { store } = this.options
+    const { areaId, caseId } = place.scope
+    const why = await this.whyNotKept(place, what.text)
+    const subject = why === null ? await this.subjectOf(place) : null
     const done = await store.inArea(areaId, async (tx): Promise<Remembered> => {
-      const before = await findMemoryEntryOfCall(tx, runId, requestKey)
-      if (before) return { kind: 'kept', memory: before.memoryId, number: before.number, version: before.version }
-      if (await isRunMarked(tx, runId)) return { kind: 'refused', why: 'marked' }
-      if (await restsOnPerson(tx, scope, personalReads, observationIds)) return { kind: 'refused', why: 'of_a_person' }
-      const owner = await this.ownerOf(tx, place, subject)
-      if (await hasObjected(tx, owner)) return { kind: 'refused', why: 'objected' }
-      const { id } = (await holdMemory(tx, owner, newMemoryId()))!
-      const now = clock.now()
-      const rows = await listMemoryEntries(tx, id, now)
-      const entry = { text, by: { runId, requestKey }, at: now, until: new Date(now.getTime() + keepMs) }
-      if (replaces === null) {
-        const same = rows.find((row) => spelled(row.text) === spelled(text))
-        if (same) return { kind: 'known', memory: id, number: same.number, version: same.version }
-        if (rows.length >= MOST_ENTRIES) return { kind: 'refused', why: 'full' }
-        return { kind: 'kept', memory: id, ...(await writeEntry(tx, id, entry, null)) }
-      }
-      const old = rows.find(({ number }) => number === replaces.number)
-      if (!old) return { kind: 'refused', why: 'not_there' }
-      if (old.version !== replaces.version) return { kind: 'changed', memory: id, now: entryOf(old) }
-      return { kind: 'kept', memory: id, ...(await writeEntry(tx, id, entry, old)) }
+      const became: Remembered = why === null ? await this.keep(tx, place, subject, what) : { kind: 'refused', why }
+      const entry = became.kind === 'kept' || became.kind === 'known' ? { memory: became.memory, number: became.number, version: became.version } : null
+      const did = became.kind === 'kept' ? (became.version > 1 ? 'changed' : 'kept') : became.kind === 'known' ? 'known' : 'refused'
+      if (!(await isTryCase(tx, caseId))) await noteCalls(this.options, tx, [{
+        ...ofAgent(place, what.requestKey), memory: became.kind === 'refused' ? null : became.memory, did, count: 1, entries: entry ? [entry] : [], ...(did === 'refused' && { why: became.kind === 'refused' ? became.why : 'changed' }),
+      }])
+      return became
     }, 'memory.remember')
     if (done.kind === 'kept') this.options.onWritten?.(areaId)
     return done
+  }
+
+  /** What the text itself speaks against. */
+  private async whyNotKept({ scope: { areaId, caseId } }: MemoryPlace, text: string): Promise<'hidden' | 'harmful' | 'marked' | null> {
+    if (signsIn(text).length > 0) return 'hidden'
+    // a value that nobody has seen yet, such as one that the model has put together: its sign would hold only in this case
+    const checked = await this.options.content.check({ areaId, caseId, place: 'input', value: text })
+    if (heldHarms(checked).length > 0) return 'harmful'
+    if (checked.raisesApproval) return 'marked'
+    return checked.verdict !== 'pass' || checked.value !== text ? 'hidden' : null
+  }
+
+  private async keep(tx: AreaTx, place: MemoryPlace, subject: Subject | null, { text, kind = null, replaces, keepMs, requestKey, observationIds, personalReads }: Remember): Promise<Remembered> {
+    const { scope } = place
+    const { areaId, runId } = scope
+    const before = await findMemoryEntryOfCall(tx, runId, requestKey)
+    if (before) return { kind: 'kept', memory: before.memoryId, number: before.number, version: before.version }
+    if (await isRunMarked(tx, runId)) return { kind: 'refused', why: 'marked' }
+    if (await restsOnPerson(tx, scope, personalReads, observationIds)) return { kind: 'refused', why: 'of_a_person' }
+    const owner = await this.ownerOf(tx, place, subject)
+    if (await hasObjected(tx, owner)) return { kind: 'refused', why: 'objected' }
+    const { id } = (await holdMemory(tx, owner, newMemoryId()))!
+    const now = this.options.clock.now()
+    const rules = this.options.rulesOf?.(areaId) ?? null
+    const rows = await listMemoryEntries(tx, id, now)
+    const entry = { text, ...kindOf(rules, text, kind, place), by: { runId, requestKey }, at: now, until: new Date(now.getTime() + keepMs) }
+    if (replaces === null) {
+      const same = rows.find((row) => spelled(row.text) === spelled(text))
+      if (same) return { kind: 'known', memory: id, number: same.number, version: same.version }
+      if (rows.length >= MOST_ENTRIES) return { kind: 'refused', why: 'full' }
+      return { kind: 'kept', memory: id, ...(await writeEntry(tx, id, entry, null)) }
+    }
+    const old = rows.find(({ number }) => number === replaces.number)
+    if (!old || (rules && !mayHave(rules, old.kind, place))) return { kind: 'refused', why: 'not_there' }
+    if (old.version !== replaces.version) return { kind: 'changed', memory: id, now: entryOf(old) }
+    // a word in the new text is no reason to change what the entry was
+    const { kind: said, isByRule, ...rest } = entry
+    return { kind: 'kept', memory: id, ...(await writeEntry(tx, id, isByRule && old.kind !== null ? rest : { ...rest, ...(said !== undefined && { kind: said }), ...(isByRule && { isByRule }) }, old)) }
   }
 
   knownBefore(...[place, seen]: Parameters<AgentMemory['knownBefore']>): Promise<KnownBefore> {
@@ -307,6 +425,14 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
   propose(place: MemoryPlace, what: ProposeFacts): ReturnType<AgentMemory['propose']> {
     return this.proposals.propose(place, what)
   }
+}
+
+/** What a new entry is: what its writer says, when this is a kind of the area that the writer may have, and otherwise what a word in the text says. */
+export function kindOf(rules: MemoryRules | null, text: string, said: string | null, who: Pick<MemoryPlace, 'package' | 'agent'>): { kind?: string; isByRule?: boolean } {
+  if (rules === null) return {}
+  if (said !== null && kindsOfArea(rules).includes(said) && mayHave(rules, said, who)) return { kind: said }
+  const byRule = kindByWords(text, rules)
+  return byRule === null ? {} : { kind: byRule, isByRule: true }
 }
 
 /** Whether whoever this memory is about wants nothing more remembered about them. */

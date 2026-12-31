@@ -7,6 +7,8 @@ import { CLIENTS, madeFiles, madeNow, oldFiles, readMade } from '../agent-client
 import type { OpenApi, Wanted } from '../agent-clients/model.ts'
 import { differs, filled } from '../agent-clients/match.ts'
 import type { TestList } from '../agent-clients/run.ts'
+import { portsForAll } from '../agent-clients/world.ts'
+import { AGENTS_PORTS, agentsPorts, type PortName, portsOf } from '../agents-dev.ts'
 
 const read = (file: string): string => readFileSync(join(CLIENTS, file), 'utf8')
 const api = (): OpenApi => JSON.parse(readFileSync(join(import.meta.dir, '../../docs/agents/runtime-openapi.json'), 'utf8')) as OpenApi
@@ -14,6 +16,31 @@ const wanted = JSON.parse(read('api.json')) as Wanted
 const SOURCES = { python: 'python/src/nexgile_runtime', typescript: 'typescript/src', java: 'java/src/main/java/com/nexgile/runtime', csharp: 'csharp/src' }
 const MADE = /^(api\.py|api\.ts|Api\.java|Api\.cs)$/
 const HANDS = { python: 'python/tests/hand.py', typescript: 'typescript/tests/hand.ts', java: 'java/src/test/java/com/nexgile/runtime/Hand.java', csharp: 'csharp/tests/Hand.cs' }
+
+describe('the ports of agents:dev for the tests of the libraries', () => {
+  const read = (ports: Awaited<ReturnType<typeof portsForAll>>) => agentsPorts(Object.fromEntries(Object.entries(ports).map(([name, port]) => [AGENTS_PORTS[name as PortName], String(port)])))
+
+  test('are apart also where the system gives one free port after the other, as macOS does', async () => {
+    let last = 49_464
+    const ports = await portsForAll(async () => ++last, async () => true)
+    expect(read(ports)).toEqual(ports)
+  })
+
+  test('are none that somebody has, also behind the first one of a part, and none above the last one there is', async () => {
+    const [taken, given] = [new Set([50_003, 50_020, 50_021]), [50_020, ...Array.from({ length: 20 }, (_, n) => 65_535 - n), 50_000]]
+    let last = 50_021
+    const ports = await portsForAll(async () => given.shift() ?? ++last, async (port) => !taken.has(port))
+    expect(read(ports)).toEqual(ports)
+    const all = Object.keys(ports).flatMap((name) => portsOf(name as PortName, ports))
+    expect(all.filter((port) => taken.has(port) || port > 65_535)).toEqual([])
+    await expect(portsForAll(async () => 50_020, async () => false)).rejects.toThrow('no free ports')
+  })
+
+  test('are free on this machine', async () => {
+    const ports = await portsForAll()
+    expect(read(ports)).toEqual(ports)
+  })
+})
 
 describe('the made part of the four libraries', () => {
   test('is what the description of the API says', () => {
@@ -47,9 +74,9 @@ describe('each library', () => {
     return all + code.split('\n').filter((line) => line.trim() !== '').length
   }, 0)
 
-  // 800 for runs, files and conversations, and 100 for what agents remember (REM-4)
-  test.each(Object.entries(SOURCES))('is small: %s has less than 900 lines, and less than 100 of them for the memory', (_, folder) => {
-    expect(lines(folder, /./)).toBeLessThan(900)
+  // 800 for runs, files and conversations, 100 for what agents remember (REM-4), and 100 for answers in pieces and tasks that call back (TLK-3)
+  test.each(Object.entries(SOURCES))('is small: %s has less than 1,000 lines, and less than 100 of them for the memory', (_, folder) => {
+    expect(lines(folder, /./)).toBeLessThan(1_000)
     expect(lines(folder, /^(memory|remembered)\./i)).toBeLessThan(100)
   })
 
@@ -137,6 +164,11 @@ describe('what the guides show', () => {
     expect(memoryExample(library).trimEnd().split('\n').length).toBeLessThanOrEqual(12)
     expect(inOne(memoryExample(library, 'my-area'))).toBe(inOne(memoryExample(library)).replace(/(area|Area)\((["'])finance/, '$1($2my-area'))
     if (library === 'python') expect(memoryExample(library)).toContain(memoryCall())
+  })
+
+  test('the short example of it has a kind that the area knows', () => {
+    expect(memoryCall(['person', 'agreement', 'warranty'])).toBe(memoryCall())
+    expect(memoryCall(['the "best" crates', 'warranty'])).toBe(memoryCall().replace('"agreement"', '"the \\"best\\" crates"').replace('30 days to pay', 'What your program knows'))
   })
 
   // the program itself runs against a real Runtime with `bun run test:clients`

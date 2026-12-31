@@ -16,7 +16,7 @@ import { asked as askedBase, at as placeOf, BasePath, type Context, limit, Maker
 const feature = 'knowledge_facts' as const
 const FACTS = `${ONE}/facts`
 
-const CODES: Record<FactRefusal, HttpErrorCode> = { changed: 'conflict', person_only: 'forbidden', no_kinds: 'conflict', bad_kinds: 'bad_request', is_reading: 'conflict', nothing_to_read: 'conflict', not_paused: 'conflict', too_little: 'bad_request', full: 'conflict' }
+const CODES: Record<FactRefusal, HttpErrorCode> = { changed: 'conflict', person_only: 'forbidden', no_kinds: 'conflict', bad_kinds: 'bad_request', is_reading: 'conflict', nothing_to_read: 'conflict', not_paused: 'conflict', too_little: 'bad_request', full: 'conflict', too_slow: 'unavailable' }
 export async function asked<T>(work: Promise<T>): Promise<T> {
   try {
     return await askedBase(work)
@@ -44,6 +44,7 @@ export const cursor = <T>(schema: z.ZodType<T>) =>
 export const nextOf = (at: object | null): string | null => at && Buffer.from(JSON.stringify(at)).toString('base64url')
 
 export const Number = z.string().regex(/^[1-9]\d{0,17}$/, 'is not the number of something in this list')
+export const FACTS_PATH = FACTS
 const Kind = KindSchema
 const Link = LinkKindSchema
 const Thing = z.object({ id: z.string(), kind: z.string(), name: z.string(), /** Every other name that a person has said to mean the same. */ also: z.array(z.string()) })
@@ -63,6 +64,9 @@ export const Fact = z.object({
   state: State,
   /** Whoever has approved or refused it. Null: nobody yet. */
   decided: z.object({ by: Maker, at: Time, /** The rule for trusted sources has approved it, and this person has made the rule. */ byRule: z.boolean() }).nullable(),
+  /** In percent: how sure the model was that has read it, as it says itself. Null: nobody knows. */
+  sure: z.int().nullable(),
+  foundAt: Time,
   document: z.object({ name: z.string(), title: z.string(), version: z.int(), /** Where the original stands, at this place. Null: only here. */ address: z.string().nullable() }),
   /** Another approved fact says something that cannot be true at the same time. */
   contradicts: z.boolean(),
@@ -72,6 +76,7 @@ const Shown = z.record(z.string(), z.string())
 /** A fact on the way to an answer. One that stands in a graph of the customer has no document, and names that graph in its place. */
 const FactOfAnswer = Fact.extend({
   document: Fact.shape.document.nullable(),
+  foundAt: Time.nullable(),
   /** Of the path, from 1. Null: it says otherwise than one that lies on the way. */
   step: z.int().nullable(),
   graph: z.object({ /** Such as `Neo4j, database "plant"`. */ title: z.string(), from: Shown, to: Shown, link: Shown }).nullable(),
@@ -107,7 +112,7 @@ const Reading = z.object({
 })
 const Step = z.object({ from: Kind, link: Link, /** It is gone the other way round. */ isBack: z.boolean(), to: Kind })
 const Named = z.object({ id: z.string(), kind: z.string(), name: z.string() })
-const NotAsked = z.array(z.string())
+export const NotAsked = z.array(z.string())
 /** `empty`: no link is approved yet. `begins`, `fills`: the facts are being written there. `goes`: they are taken away there. */
 export const GraphState = z.enum(['empty', 'begins', 'fills', 'ready', 'goes'])
 const View = z.object({
@@ -143,16 +148,16 @@ const View = z.object({
   graph: z.object({ title: z.string(), /** `ready`: questions are answered there. Until then they are answered here. */ state: GraphState, /** So many of ours were changed over there, and wait for a person. */ differences: z.int() }).nullable(),
 })
 
-type Factual = Omit<FactRow, 'document'> & { document: FactRow['document'] | null; contradicts?: boolean }
+type Factual = Omit<FactRow, 'document' | 'foundAt'> & { document: FactRow['document'] | null; foundAt: Date | null; contradicts?: boolean }
 const sideOf = ({ id, kind, name, main }: FactRow['from']): z.input<typeof Side> => ({ id, kind, name: main, written: name })
 const documentOf = ({ name, title, version, about }: FactRow['document'], place: string): z.input<typeof Fact>['document'] => ({ name, title, version, address: addressOfPart(about, place) })
 export async function factsOf(ctx: Pick<Context, 'runtime' | 'area'>, all: ReadonlyArray<FactRow & { contradicts?: boolean }>): Promise<Array<z.input<typeof Fact>>> {
-  return (await allFactsOf(ctx, all)).map((one, i) => ({ ...one, document: documentOf(all[i]!.document, one.place) }))
+  return (await allFactsOf(ctx, all)).map((one, i) => ({ ...one, foundAt: all[i]!.foundAt, document: documentOf(all[i]!.document, one.place) }))
 }
 async function allFactsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly Factual[]): Promise<Array<Omit<z.input<typeof FactOfAnswer>, 'step' | 'graph'>>> {
   const maker = await makersIn(runtime, area, all.map(({ decidedBy }) => (decidedBy === null ? null : { kind: 'person', id: decidedBy })))
-  return all.map(({ id, from, link, to, words, place, part, state, decidedBy, decidedAt, byRule, document, contradicts = false }) => ({
-    id, from: sideOf(from), link, to: sideOf(to), words, place, part, state, contradicts, decided: decidedBy === null ? null : { by: maker({ kind: 'person', id: decidedBy }), at: decidedAt!, byRule },
+  return all.map(({ id, from, link, to, words, place, part, state, decidedBy, decidedAt, byRule, sure, foundAt, document, contradicts = false }) => ({
+    id, from: sideOf(from), link, to: sideOf(to), words, place, part, state, sure, foundAt, contradicts, decided: decidedBy === null ? null : { by: maker({ kind: 'person', id: decidedBy }), at: decidedAt!, byRule },
     document: document && documentOf(document, place),
   }))
 }

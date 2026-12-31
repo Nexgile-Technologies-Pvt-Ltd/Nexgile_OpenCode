@@ -62,7 +62,9 @@ function PageList({ area, page }: { area: AreaOfMe; page: string }) {
   const id = useId()
   const pages = PAGES.filter((one) => isInNavigation(one, area))
   const groups = PAGE_GROUPS.filter((group) => pages.some((one) => one.group === group))
-  const here = pages.find(({ path }) => path === page)
+  const from = PAGES.find(({ path }) => path === page)?.isByLink
+  const now = typeof from === 'string' ? from : page
+  const here = pages.find(({ path }) => path === now)
   const close = () => setOpen(false)
   return (
     <nav aria-label={t('shell.pages')} className="border-b border-subtle bg-sunken p-2 print:hidden md:w-56 md:shrink-0 md:border-e md:border-b-0 md:p-3 md:py-5">
@@ -84,7 +86,7 @@ function PageList({ area, page }: { area: AreaOfMe; page: string }) {
                 .filter((one) => one.group === group)
                 .map(({ path, title }) => (
                   <li key={path}>
-                    <Link to={areaPath(area.id, path)} aria-current={path === page ? 'page' : undefined} onClick={close} className={`${ENTRY} aria-[current=page]:bg-accent-tint aria-[current=page]:font-semibold aria-[current=page]:text-accent`}>
+                    <Link to={areaPath(area.id, path)} aria-current={path === now ? 'page' : undefined} onClick={close} className={`${ENTRY} aria-[current=page]:bg-accent-tint aria-[current=page]:font-semibold aria-[current=page]:text-accent`}>
                       {t(title)}
                     </Link>
                   </li>

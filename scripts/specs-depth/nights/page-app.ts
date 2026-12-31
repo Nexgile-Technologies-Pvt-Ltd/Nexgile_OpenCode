@@ -168,10 +168,12 @@ function madeOf(id: NumberId, n: NightNumber, night: Night): string {
     case 'criteria':
       return products(id)
     case 'casesAnswered':
+    case 'casesSettled':
       return `${among(n)} places where one of the 13 cases applies`
     case 'mistakesFound':
       return n.of === n.n ? 'All of them' : `${n.of! - n.n} not found: open the list`
     case 'unsupported':
+    case 'guessedAsFact':
       return `A second model read ${n.of} of them`
     case 'customerNames':
       return 'No folder and no file as a name'
@@ -332,8 +334,10 @@ function sentence(e: Evidence, isHere: boolean): HTMLElement {
 /** The two sides of a share, in words. A count has one side. */
 const SIDES: Partial<Record<NumberId, [string, string]>> = {
   casesAnswered: ['Not answered', 'Answered or asked'],
+  casesSettled: ['Not answered', 'Answered, asked or left out for a reason'],
   mistakesFound: ['Not found', 'Found'],
   unsupported: ['Without a source', 'With a source'],
+  guessedAsFact: ['A guess, and nothing says so', 'With a source, or marked as concluded'],
   criteriaForErrors: ['Others', 'For errors'],
   criteriaForLimits: ['Others', 'For limits'],
   criteriaWithSource: ['Without a source', 'With a source'],
@@ -342,7 +346,7 @@ const SIDES: Partial<Record<NumberId, [string, string]>> = {
   wrongStatements: ['Right or not said', 'Wrong'],
 }
 /** Of these, what counts is what is wrong */
-const COUNTS_AGAINST: readonly NumberId[] = ['unsupported', 'requestsWithoutResult', 'wrongStatements', 'sameNames']
+const COUNTS_AGAINST: readonly NumberId[] = ['unsupported', 'guessedAsFact', 'requestsWithoutResult', 'wrongStatements', 'sameNames']
 
 async function fill(night: Night, id: NumberId, here: number | null): Promise<void> {
   const n = night.numbers[id]

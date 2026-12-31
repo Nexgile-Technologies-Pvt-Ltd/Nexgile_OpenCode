@@ -259,8 +259,12 @@ export function formatList(items: readonly string[], options: Pick<FormatOptions
 }
 
 /** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */
-export function formatLanguageName(code: string, options: Pick<FormatOptions, 'locale'> = {}): string {
-  const type = { type: 'language' } as const
+export const formatLanguageName = (code: string, options: Pick<FormatOptions, 'locale'> = {}): string => nameOfCode(code, { type: 'language' }, options)
+
+/** The name of the country `code` in the person's language ("Portugal" for `PT`); the code where `Intl` has no name. */
+export const formatCountryName = (code: string, options: Pick<FormatOptions, 'locale'> = {}): string => nameOfCode(code, { type: 'region' }, options)
+
+function nameOfCode(code: string, type: Intl.DisplayNamesOptions, options: Pick<FormatOptions, 'locale'>): string {
   try {
     return cached(caches.names, options.locale ?? activeLanguage(), type, l => new Intl.DisplayNames(l, type)).of(code) ?? code
   } catch {

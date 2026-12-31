@@ -20,7 +20,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ToldValue, ToldValues } from '../components/ToldValues'
 import { saveBlobAs } from '../audit-export'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isThroughRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, TRACKER_NEXT_KEYS, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { signInWords, ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, isLinearApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isThroughRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, TRACKER_NEXT_KEYS, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { relayedSpaceProblem } from './publish-model'
 import { SERVER_KIND_KEYS } from './relay-git-model'
 import { connectedAs, isAwayRelay, trackersOf } from './relayed-systems'
@@ -125,7 +125,7 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
             {notStarted ? t('web.settings.connections.relay.notStartedHelp') : c.lastErrorCode === 'relay_away' && c.relay?.lastSeenAt ? t('web.settings.connections.relay.awaySince', { time: formatShortDateTime(c.relay.lastSeenAt, locale) }) : t(problemKey(c.lastErrorCode, c.kind, c.through !== undefined))}
           </Finding>
         )}
-        {c.signIn && c.state !== 'paused' && c.signIn.mine !== 'done' && <Finding tone="note" name="sign-in">{t(c.signIn.mine === 'ended' ? 'web.settings.connections.mcp.signInEnded' : (c.tools ?? []).length === 0 ? 'web.settings.connections.mcp.signInFirst' : 'web.settings.connections.mcp.signInNeeded')}</Finding>}
+        {c.signIn && c.state !== 'paused' && c.signIn.mine !== 'done' && <Finding tone="note" name="sign-in">{t(signInWords(c.kind)[c.signIn.mine === 'ended' ? 'ended' : (c.tools ?? []).length === 0 ? 'first' : 'needed'])}</Finding>}
         {c.relay && c.state !== 'paused' && <RelayFindings relay={c.relay} locale={locale} />}
         {c.state !== 'paused' && c.accessEndedAt && <EndedFinding kind={c.kind} since={c.accessEndedAt} closes={c.filesCloseAt ?? null} locale={locale} now={now} />}
         {c.missingRights.length > 0 && (
@@ -710,10 +710,10 @@ export function MeetingsRedirect({ origin }: { origin: string }) {
 export type FormFieldsProps = FieldsOf<ConnectionForm, ConnectionField>
 
 /** `relays`: whether a relay can be connected (SRC-10), `chats`: whether threads can be saved from a chat (SRC-13), `systems`: whether another system can be asked over MCP, `meetings`: whether meetings can arrive (KNW-6); false while that is switched off. */
-/** `arrives`: whether a chat or a place of meetings is on, which each is by itself. */
-export function KindChoice({ kind, busy, relays, systems, arrives, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; systems: boolean; arrives(kind: KnowledgeConnectionKind): boolean; onPick(kind: KnowledgeConnectionKind): void }) {
+/** `arrives`: whether a chat or a place of meetings is on, which each is by itself. `linear`: whether that is connected as a tracker (DOR-8). */
+export function KindChoice({ kind, busy, relays, systems, linear, arrives, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; systems: boolean; linear: boolean; arrives(kind: KnowledgeConnectionKind): boolean; onPick(kind: KnowledgeConnectionKind): void }) {
   const { t } = useTranslation()
-  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => (value !== 'relay' || relays) && (value !== 'mcp' || systems) && (!(isChatKind(value) || isMeetingKind(value)) || arrives(value))).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
+  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => (value !== 'relay' || relays) && (value !== 'mcp' || systems) && (value !== 'linear' || linear) && (!(isChatKind(value) || isMeetingKind(value)) || arrives(value))).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
 }
 
 export function NameField(props: FormFieldsProps) {
@@ -722,7 +722,7 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t(props.form.kind === 'mcp' ? 'web.settings.connections.mcp.nameHint' : isTrackerKind(props.form.kind) ? 'web.settings.connections.form.nameHintTickets' : 'web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint and Teams the app in it; nothing for Google Drive, Notion, Figma and Slack, which have one address, and for a relay, which knows its own; for the meetings of Teams the tenant. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
+/** Where the system is, and for SharePoint and Teams the app in it; nothing for Google Drive, Notion, Linear, Figma and Slack, which have one address, and for a relay, which knows its own; for the meetings of Teams the tenant. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
@@ -781,6 +781,20 @@ function MeetingsClient({ kind, ...props }: FormFieldsProps & { kind: MeetingCon
   )
 }
 
+/** An app of Linear, which the company made in its own workspace. */
+function LinearAppFields(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  const field = useLine(props)
+  return (
+    <>
+      {field('clientId', t(LINEAR_APP_LABELS.clientId), { mono: true, maxLength: KNOWLEDGE_CONNECTION_LIMITS.clientIdChars, hint: t('web.settings.connections.linear.clientIdHint') })}
+      {field('secret', t(LINEAR_APP_LABELS.secret), { type: 'password', mono: true, hint: t('web.settings.connections.linear.secretHint') })}
+    </>
+  )
+}
+/** What Linear calls them; the credential of a person is a key there. */
+export const LINEAR_APP_LABELS = { clientId: 'web.settings.connections.meetings.clientId', secret: 'web.settings.connections.meetings.clientSecret', token: 'web.settings.connections.linear.key' } as const
+
 /** The app's id. */
 export function ClientIdField(props: FormFieldsProps) {
   const { t } = useTranslation()
@@ -834,6 +848,11 @@ const PROOF_KEYS: Readonly<Record<Proof, { label: string; long: string; hint: st
   people: { label: 'web.settings.connections.credential.people', long: 'web.settings.connections.mcp.method.people', hint: 'web.settings.connections.mcp.method.peopleHint' },
 }
 /** The same for an MCP server, where the token is one account's. */
+/** And for Linear, whose app only the company's own workspace has. */
+const LINEAR_KEYS: Partial<typeof PROOF_KEYS> = {
+  secret: { label: 'web.settings.connections.credential.secret', long: 'web.settings.connections.linear.method.app', hint: 'web.settings.connections.linear.method.appHint' },
+  token: { label: 'web.settings.connections.credential.token', long: 'web.settings.connections.linear.method.key', hint: 'web.settings.connections.linear.method.keyHint' },
+}
 const MCP_TOKEN_KEYS = { label: 'web.settings.connections.credential.token', long: 'web.settings.connections.mcp.method.token', hint: 'web.settings.connections.mcp.method.tokenHint' } as const
 
 /**
@@ -876,7 +895,8 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
   const all = PROOFS_OF[form.kind] ?? []
   const isMcp = form.kind === 'mcp'
   const proofs = keeps === undefined || isMcp ? all : all.filter(proof => (proof === 'token') === (keeps === 'token'))
-  const keysOf = (proof: Proof) => (isMcp && proof === 'token' ? MCP_TOKEN_KEYS : PROOF_KEYS[proof])
+  const isLinear = form.kind === 'linear'
+  const keysOf = (proof: Proof) => (isMcp && proof === 'token' ? MCP_TOKEN_KEYS : ((isLinear && LINEAR_KEYS[proof]) || PROOF_KEYS[proof]))
   const long = proofs.includes('token')
   return (
     <>
@@ -894,10 +914,11 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
       {isMeetingKind(form.kind) && <MeetingsClient {...props} kind={form.kind} />}
       {isMcp && way === 'people' && <RegisteredClient {...props} origin={props.origin ?? ''} />}
       {way === 'key' && <KeyFileField {...props} />}
-      {way === 'token' && field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })}
+      {isLinearApp(form) && <LinearAppFields {...props} />}
+      {way === 'token' && field('token', t(isLinear ? LINEAR_APP_LABELS.token : 'web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })}
       {form.kind === 'slack' && field('signingSecret', t('web.settings.connections.slack.signingSecret'), { type: 'password', mono: true, hint: t('web.settings.connections.slack.signingSecretHint') })}
       {isMcp && way === 'token' && field('header', t('web.settings.connections.mcp.header'), { mono: true, placeholder: 'Authorization', maxLength: 64, hint: t('web.settings.connections.mcp.headerHint') })}
-      {way === 'secret' && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
+      {way === 'secret' && !isLinear && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
       {/* it finds the people who read a page: an account that only publishes (SRC-17) needs none */}
       {form.kind === 'confluence_cloud' && !props.toPublish && field('organisationKey', t('web.settings.connections.form.organisationKey'), { type: 'password', mono: true, hint: t('web.settings.connections.form.organisationKeyHint') })}
       {way === 'certificate' && (

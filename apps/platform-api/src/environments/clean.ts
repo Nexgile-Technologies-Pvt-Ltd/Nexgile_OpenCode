@@ -1,12 +1,12 @@
 /**
  * What nobody needs any more goes (MCH-3): the copies of older builds, the records and logs of builds after 30 days, and environments that somebody
- * deleted, with everything of theirs. Runs every few minutes, and does nothing twice.
+ * deleted, with everything of theirs; also the proposals that are over for 30 days, unless their pull request is still open. Runs every few minutes, and does nothing twice.
  *
  * A copy stays while a workspace that began with it may still need it: until its machine has started, and on Docker as long as its volume is there
  * (`neededUntil`, the provider refuses then). So a row that waits for that is looked at again and again, and nothing is forgotten.
  */
 import type { Db } from '@nexgile/db'
-import { ENVIRONMENTS_LIMITS } from '@nexgile/platform-client'
+import { ENVIRONMENT_PROPOSAL_LIMITS, ENVIRONMENTS_LIMITS } from '@nexgile/platform-client'
 import { VolumeCopyError } from '../modules/runners/volume-copies.ts'
 import type { EnvironmentsEnv } from './env.ts'
 
@@ -14,7 +14,7 @@ const DAY_MS = 86_400_000
 /** Copies that one look deletes at most. */
 const PER_LOOK = 200
 
-export async function cleanEnvironments(env: EnvironmentsEnv): Promise<{ copies: number; builds: number; environments: number }> {
+export async function cleanEnvironments(env: EnvironmentsEnv): Promise<{ copies: number; builds: number; environments: number; proposals: number }> {
   const { db, machines } = env
   const at = new Date(env.now())
   // Of an environment that is deleted, every copy goes once nothing of it runs
@@ -50,9 +50,15 @@ export async function cleanEnvironments(env: EnvironmentsEnv): Promise<{ copies:
       copies++
     }
   }
-  const { builds, environments } = await db.system(
+  const { builds, environments, proposals } = await db.system(
     'environments',
     async (tx) => {
+      const old = await tx.named('environments.old_proposals')`
+        delete from environment_proposals where ended_at < ${new Date(at.getTime() - ENVIRONMENT_PROPOSAL_LIMITS.keptDays * DAY_MS)} and (state <> 'proposed' or pr_state <> 'open' or look_at is null) returning id`
+      // A hidden environment goes with its proposal, also when the repository was taken out and its rows with it
+      await tx.named('environments.trials_left')`
+        update environments e set deleted_at = ${at} where e.is_trial and e.deleted_at is null and not exists (select 1 from environment_proposals p where p.org_id = e.org_id and p.environment_id = e.id)
+          and not exists (select 1 from environment_builds b where b.org_id = e.org_id and b.environment_id = e.id and b.is_active)`
       const oldBuilds = await tx.named('environments.old_builds')`
         delete from environment_builds b where b.ended_at < ${new Date(at.getTime() - ENVIRONMENTS_LIMITS.recordDays * DAY_MS)} and (b.copy_state is null or b.copy_state = 'gone')
           and b.number < (select max(n.number) from environment_builds n where n.org_id = b.org_id and n.environment_id = b.environment_id)
@@ -60,11 +66,11 @@ export async function cleanEnvironments(env: EnvironmentsEnv): Promise<{ copies:
       const gone = await tx.named('environments.gone')`
         delete from environments e where e.deleted_at is not null and not exists (
           select 1 from environment_builds b where b.org_id = e.org_id and b.environment_id = e.id and (b.is_active or b.copy_state in ('making', 'kept', 'going'))) returning e.id`
-      return { builds: oldBuilds.length, environments: gone.length }
+      return { builds: oldBuilds.length, environments: gone.length, proposals: old.length }
     },
     { name: 'environments.clean' },
   )
-  return { copies, builds, environments }
+  return { copies, builds, environments, proposals }
 }
 
 /** The copies that a build still names (copies-sweep.ts). */

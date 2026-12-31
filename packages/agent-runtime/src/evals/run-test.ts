@@ -1,13 +1,16 @@
 /** One case from its start to its result. */
+import type { JudgedRun } from '@nexgile/agent-spec/judges'
+import { overVariants } from '@nexgile/agent-spec/make-tests'
 import { type AgentPackage, byPlace, durationMs, type EventInTest, modelLabelsOf, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
+import { couldNotBe, ofAllVariants } from './each-variant.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
 import { askedKept, checkKept } from './kept.ts'
-import { judgeRun } from './judges.ts'
+import { judgedRun, judgeRun } from './judges.ts'
 import { sayingWhatIsMissing } from './no-answer.ts'
 import { recordedConnections } from './recorded.ts'
 import { outputOfTalk, talk } from './talks.ts'
@@ -26,6 +29,8 @@ export interface CaseAtEnd {
   /** The step of every question to a person, also of those that nobody answered. */
   asked: readonly string[]
   evidence(): Promise<Evidence>
+  /** What a judge could look at here, whatever it asks for. Null: no agent has worked. */
+  judged(): Promise<JudgedRun | null>
 }
 
 const LONGEST_MS = 5 * 60_000
@@ -34,7 +39,20 @@ const LOOK_MS = [2, 5, 10, 20, 50] as const
 
 type Answer = NonNullable<PackageTest['answers']>[number]
 
-export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
+/** A test of a decision table over several of its variants is a case for each of them, one after the other. */
+export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest, options: RunTestOptions = {}): Promise<TestResult> {
+  const rule = test.rule === undefined ? undefined : pkg.rules[test.rule]
+  const each = rule ? overVariants(rule, test) : null
+  if (!each) return await runCase(bench, pkg, test, options)
+  const all: Array<{ in: (typeof each)[number]; result: TestResult }> = []
+  for (const one of each) {
+    options.signal?.throwIfAborted()
+    all.push({ in: one, result: typeof one.test === 'string' ? couldNotBe({ test: test.id, title: test.title, must: test.must ?? true }, one.test) : await runCase(bench, pkg, one.test, options) })
+  }
+  return ofAllVariants(all)
+}
+
+async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
   const began = performance.now()
   const { test, files } = withNumbers(pkg, written)
   const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }
@@ -93,7 +111,8 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       result.notes.push(...judged.notes)
       result.costUsd = sum([result.costUsd, judged.costUsd])
     }
-    if (atEnd) await atEnd({ facts, asked: people.asked, evidence: () => room!.evidence(result.runId!) })
+    const evidence = () => room!.evidence(result.runId!)
+    if (atEnd) await atEnd({ facts, asked: people.asked, evidence, judged: async () => judgedRun(pkg, test, files, room!, result.runId!, facts, await evidence()) })
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
   } catch (error) {

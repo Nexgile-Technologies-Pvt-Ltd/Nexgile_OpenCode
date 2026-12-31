@@ -25,7 +25,7 @@ import { EDDIE, TEAM, VICTOR } from './support/connections-shop.ts'
 import { box, drawn, expectSound, faults, list, map, named, outOfSight, query, row, sheet, show, view, way } from './support/design-map.ts'
 import { designs, designShop } from './support/design-shop.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, testBefore as test } from './support/specs-fixtures.ts'
 import { closeGuests, letIn, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
 import { signInNew } from '../support/people.ts'
 
@@ -468,6 +468,9 @@ test.describe('the map of a system', () => {
       expect((await drawn(commenter)).boxes.find((b) => b.name === 'Web shop')!.line).toBe('Pages of the shop')
       await said(commenter).locator('[data-map-said-document]').click()
       await expect(commenter).toHaveURL(/\/design\/web-shop/)
+      // the words of today and the suggested ones stand below each other with one name: that is no name given twice (WLK-6)
+      await expect(commenter.locator('.spec-design-block').nth(1)).toBeVisible({ timeout: 30_000 })
+      await expect(commenter.locator('.spec-design-block-warning:visible')).toHaveCount(0)
     })
     await test.step('an editor: another name and line are in the document and on the map', async () => {
       const editor = team.people[EDDIE]!.page
@@ -749,6 +752,33 @@ test.describe('the map of a system', () => {
       await steady(() => asked.boundingBox(), 1_000)
       await expect(asked).toBeInViewport({ ratio: 1 })
     })
+  })
+
+  test('WLK-1: features have designs and no part is described yet: the designs are named, and the agent puts their parts together', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const team = await specsTeam(browser, TEAM)
+    await connectModel(team)
+    const system = await designs(team, [], { key: 'NEW', name: 'Invoice approval' })
+    const make = (body: { kind: 'feature' | 'system_design'; name: string; title: string; scope?: 'feature'; featureId?: string }) => clientOf(team).call('specs.projectDocs.create', { params: system.at, body: body as never })
+    for (const [name, title] of [['deputy', 'Naming a deputy'], ['limits', 'Approval limits']] as const) {
+      const feature = await make({ kind: 'feature', name, title })
+      await make({ kind: 'system_design', name: `${name}-inside`, title: `${title} design`, scope: 'feature', featureId: feature.id })
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, system.url(), page.locator('[data-map-empty]'))
+    await expect(page.locator('[data-map-empty] h2')).toHaveText(m('empty.title'))
+    await expect(page.locator('[data-map-start]').first()).toContainText(m('empty.designsHint_other', { count: 2 }))
+    await expectNoSeriousViolations(page, { include: 'main' })
+    await test.step('a reader finds the designs too, and nothing to begin', async () => {
+      const viewer = team.people[VICTOR]!.page
+      await openShown(viewer, team, system.url(), viewer.locator('[data-map-empty]'))
+      await expect(viewer.locator('[data-map-empty]')).toContainText(m('empty.introReader'))
+      await expect(viewer.locator('[data-map-start]')).toHaveCount(1)
+      await viewer.locator('[data-map-start="text"]').click()
+      await expect(viewer.locator('main').getByText('Naming a deputy design').first()).toBeVisible()
+    })
+    await page.locator('[data-map-start="designs"]').click()
+    await expect(page.getByRole('textbox', { name: en('specs.agent.chat.questionLabel') })).toHaveValue(m('empty.designsRequest'))
   })
 
   test('a system on a mainframe, from its code: what each job is for, every file one press away, and a part without words says so', async ({ page, browser, specsTeam, fakeGithub }) => {

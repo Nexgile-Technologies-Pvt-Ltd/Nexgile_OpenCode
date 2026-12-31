@@ -121,10 +121,12 @@ export function connectedGraph(c: Connected, t: Translate, statusOf: (item: Conn
       node(`D${i}`, graphLabel(t('specs.features.connected.design.of', { spec: d.specTitle })))
       lines.push(`  ${specIds.get(d.specId)} --> D${i}`)
     })
-  const items = c.workItems.filter((w) => specIds.has(w.specId))
+  // DPH-7: an item that was made from the page has no spec, and hangs on the feature itself
+  const from = (w: Connected['workItems'][number]) => (w.specId === null ? 'F' : specIds.get(w.specId))
+  const items = c.workItems.filter((w) => from(w) !== undefined)
   items.slice(0, GRAPH_PER_GROUP).forEach((w, i) => {
     node(`W${i}`, graphLabel(`${w.key} ${w.title} · ${statusOf(w)}`))
-    lines.push(`  ${specIds.get(w.specId)} --> W${i}`)
+    lines.push(`  ${from(w)} --> W${i}`)
   })
   more('WM', c.counts.workItems - Math.min(items.length, GRAPH_PER_GROUP), 'F')
   c.systemDesigns.slice(0, GRAPH_PER_GROUP).forEach((d, i) => {

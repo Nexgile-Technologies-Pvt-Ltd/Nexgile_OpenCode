@@ -24,7 +24,7 @@ const REPOS = [
   { id: '0193a000-0000-7000-8000-0000000000b1', full_name: 'acme-dev/hello-world', installation_id: INST, provider: 'github' },
   { id: '0193a000-0000-7000-8000-0000000000b2', full_name: 'acme-dev/web', installation_id: INST, provider: 'github' },
 ]
-const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: '0193a000-0000-7000-8000-000000000004', orgId: ORG, workspaceId: WS, credentialId: 'c1', credential: 'session' }
+const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: '0193a000-0000-7000-8000-000000000004', orgId: ORG, workspaceId: WS, homeWorkspaceId: WS, credentialId: 'c1', credential: 'session' }
 
 function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerProvider | null; app?: boolean; botFails?: boolean; repositories?: typeof REPOS; refuse?: Record<string, Error> }) {
   const asked: InstallationTokenRequest[] = []

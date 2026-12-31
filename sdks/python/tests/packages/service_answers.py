@@ -158,7 +158,11 @@ package = agent_package(
             at="2027-02-01T09:00:00Z",
             start={
                 "service": [
-                    {"base": "repairs", "title": "Repairs of printers", "text": "A printer that is offline is switched off for ten seconds."},
+                    {
+                        "base": "repairs",
+                        "title": "Repairs of printers",
+                        "text": "A printer that is offline is switched off for ten seconds.",
+                    },
                     {
                         "base": "refund-rules",
                         "title": "Rules for refunds",

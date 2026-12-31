@@ -238,8 +238,14 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
   const runNow = async (task: AutomationListItem) => {
     setRunning(prev => ({ ...prev, [task.id]: true }))
     try {
-      const { threadId, sessionId, skipped } = await window.electronAPI.runScheduleNow(workspaceId, task.id)
-      if (skipped) {
+      const { threadId, sessionId, skipped, limit } = await window.electronAPI.runScheduleNow(workspaceId, task.id)
+      if (limit) {
+        // AUT-5: a limit of the task holds it back
+        toast.info(t(limit.waits ? 'projectSchedules.runWaits' : 'projectSchedules.runSkipped', { name: task.name }), {
+          description: t(`automations.limits.full.${limit.until === null && !limit.waits && limit.by !== 'unknown' ? 'zero' : limit.by}`),
+          action: { label: t('projectSchedules.openLimits'), onClick: () => navigate(routes.view.automationsScheduled(task.id)) },
+        })
+      } else if (skipped) {
         // THR-20: the run could not start (the previous run is still going, the project is paused, the Daily cap).
         toast.info(t('projectSchedules.runSkipped', { name: task.name }), { description: t('projectSchedules.result.skipped', { reason: skipped }) })
       } else if (threadId && openThread) {

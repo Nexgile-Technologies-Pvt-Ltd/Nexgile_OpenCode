@@ -23,7 +23,7 @@ export const waitsOf = (line: WorkspaceLine, entry: WaitingWork): Waits => ({
   running: line.running,
   max: line.max,
 })
-export const waitsAt = (place: WorkspacePlace): Waits => ({ place: place.place, waiting: place.waiting, aboutSeconds: place.aboutSeconds, reason: null, running: null, max: null })
+export const waitsAt = (place: WorkspacePlace): Waits => ({ place: place.place, waiting: place.waiting, aboutSeconds: place.aboutSeconds, reason: place.aboutSeconds === null ? 'machine' : null, running: null, max: null })
 
 /** `request`: a question of the person. `other`: something that they asked for elsewhere. `work`: what the page is about. `workspace`: a workspace in Cowork. */
 export type WaitingOf = 'request' | 'other' | 'work' | 'workspace'
@@ -43,6 +43,7 @@ export function titleWords(of: WaitingOf, waits: Waits | null, t: Translate, loc
 export function whyWords(waits: Waits | null, t: Translate, locale: string): string {
   if (waits?.reason === 'capacity') return t('cloud.line.why.machines')
   if (waits?.reason === 'turn') return t('cloud.line.why.turn')
+  if (waits?.reason === 'machine') return t('cloud.line.why.ownMachine')
   if (waits === null || waits.running === null || waits.max === null) return t('cloud.line.why.all')
   const n = { running: formatNumber(waits.running, { locale }), max: formatNumber(waits.max, { locale }) }
   // the plan was lowered while they ran
@@ -80,9 +81,10 @@ const KINDS: Readonly<Record<WorkspaceWorkKind, string>> = {
   cowork: 'cloud.line.kind.cowork',
   reading: 'cloud.line.kind.reading',
   pull_request: 'cloud.line.kind.pullRequest',
+  search: 'cloud.line.kind.search',
 }
-/** What a newer platform names and this page has no words for is work of an agent. */
-export const kindWords = (kind: WorkspaceWorkKind, t: Translate): string => t(KINDS[kind] ?? 'cloud.line.kind.other')
+/** What a newer platform names and this page has no words for is work of an agent. A thread that wants a machine of its own asks as a workspace in Cowork does. */
+export const kindWords = (kind: WorkspaceWorkKind, t: Translate, work: WorkspaceWorkRef | null = null): string => t(work?.type === 'thread_machine' ? 'cloud.line.kind.thread' : (KINDS[kind] ?? 'cloud.line.kind.other'))
 
 /** How long something runs already. */
 export function sinceWords(since: string, now: number, t: Translate, locale: string): string {
@@ -100,6 +102,7 @@ export function workPlace(work: Pick<WorkspaceWork, 'project' | 'person' | 'mine
 export function workspaceWords(workspace: Pick<BusyWorkspace, 'of' | 'state' | 'name' | 'project'>, t: Translate): string {
   if (workspace.of === 'person') return workspace.name ?? t('cloud.line.busy.somebodys')
   if (workspace.of === 'build') return t('cloud.line.busy.build')
+  if (workspace.of === 'thread') return workspace.name ? t('cloud.line.busy.threadIn', { name: apart(workspace.name) }) : t('cloud.line.busy.thread')
   if (workspace.state !== 'works') return t(workspace.of === 'studio' ? 'cloud.line.busy.studioAgent' : 'cloud.line.busy.agent')
   return t(workspace.of === 'studio' ? 'cloud.line.busy.studioWorks' : 'cloud.line.busy.agentWorks')
 }

@@ -4,10 +4,10 @@
  * every text again. Numbers of customers and orders go by the names of their fields, and all dates move together (`dates.ts`).
  */
 import type { Reading } from '@nexgile/agent-spec/orders'
-import type { Json } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, type Json } from '../contracts/index.ts'
 import { datesIn, type Day, dayNumber, movedBy, type Order } from './dates.ts'
 import type { Finder } from './finder.ts'
-import { cardLike, ibanLike, ipLike, macLike, madeHouse, madeStreet, madePhone, madeTown, numberLike, partsOfAddress, phoneAs, placeLike, ssnLike, uuidLike } from './made-up.ts'
+import { cardLike, ibanLike, ipLike, macLike, madeHouse, madeStreet, madePhone, madeTown, madeWord, numberLike, partsOfAddress, phoneAs, placeLike, ssnLike, uuidLike } from './made-up.ts'
 import { mapTexts, type Piece, type Place, placesOf, plainText, type ReplacedKind, withPlaces } from './marks.ts'
 import { casedAs, DESKS, MadeUpNames, nameInMailbox, wordsOfName } from './names.ts'
 import { asRead } from './as-read.ts'
@@ -72,6 +72,7 @@ const BEFORE_A_WORD = /(?<!\p{L})(?:the|an?|this|that|these|my|your|our|no|der|d
 const THING = /^(?:article|artikel|product|produkt|material|model|modell|category|kategorie|tariff|tarif|plan|currency|country|status|brand|marke|department|abteilung|warehouse|lager|unit|color|colour|farbe)s?$/
 /** What stands there alone is one: `Lamp`. In `Sofa for Petra Klein` somebody is named. */
 const SAYS_WHAT_IT_IS = /^(?:description|beschreibung|bezeichnung|designation|descripcion|descrizione|omschrijving)$/
+const isMeaning = (kind: ReplacedKind): boolean => (CONTENT_MEANINGS as readonly ReplacedKind[]).includes(kind)
 const isThingAlone = (fields: readonly string[], text: string): boolean => /^\s*[\p{L}\p{M}-]+\s*$/u.test(text) && SAYS_WHAT_IT_IS.test(wordsOfField(fields.at(-1) ?? '').at(-1) ?? '')
 const isNameOfThing = (fields: readonly string[]): boolean => fields.some((field) => wordsOfField(field).some((word) => THING.test(word)))
 const isFamilyName = (fields: readonly string[]): boolean => /(?:last|family|sur|second|nach|familien|zu)[ _-]?name|^nom(?:_de_famille)?$|^apellidos?$|^cognome$|^achternaam$/i.test(fields.at(-1) ?? '')
@@ -138,6 +139,7 @@ export class CaseReplacer {
     for (const [index, { kind, real, made }] of this.pieces.entries()) {
       this.places.set(`${kind}\n${real}`, index)
       this.owners.set(`${kind}\n${made}`, keyOf(kind, real))
+      if (kind === 'id') this.shared.forms.learn(real)
       if (kind === 'id' && WHOLE.test(real)) {
         this.inOrder.set(real, made)
         this.shared.inOrder.set(real, made)
@@ -190,7 +192,7 @@ export class CaseReplacer {
     const found: Array<Looked['found'][number]> = []
     mapTexts(checked.value, (text) => {
       const { as, fields, real } = texts[found.length]!
-      const all = valuesIn(as.read, text, checked.values).filter(({ kind }) => !((kind === 'name' || kind === 'user_name' || kind === 'address') && (isNameOfThing(fields) || isThingAlone(fields, real))))
+      const all = valuesIn(as.read, text, checked.values).filter(({ kind }) => !(isMeaning(kind) && (isNameOfThing(fields) || isThingAlone(fields, real))))
       found.push(all.map((one) => ({ ...one, read: as.read.slice(one.start, one.end), start: as.startOf(one.start), end: as.endOf(one.end) })))
       return text
     }, (n) => (found.push([]), n))
@@ -234,7 +236,9 @@ export class CaseReplacer {
       return places.length === 0 && isNumber ? Number(real) : withPlaces(real, places)
     }
     const marked = mapTexts(checked.value, withFound, withFound)
-    return { marked, numbers: this.wholeNumbers(marked, this.isOpen(madeUp)) }
+    const isOpen = this.isOpen(madeUp)
+    this.learnForms(marked, isOpen)
+    return { marked, numbers: this.wholeNumbers(marked, isOpen) }
   }
 
   /** Whether a text that looks like a number can be one of a case. */
@@ -316,8 +320,11 @@ export class CaseReplacer {
       case 'name': return this.names.write(real)
       case 'email': return this.emailFor(real)
       case 'address': return this.addressFor(real)
+      case 'town': return this.townFor(real)
       case 'user_name': return this.names.mailbox(real) ?? `${real.startsWith('@') ? '@' : ''}user${this.count('user_name', real.toLowerCase())}`
       case 'birth_date': case 'date': return this.dayFor(real)
+      // nobody is known by these alone, and a test has to say the same as the case
+      case 'time': case 'age': return real
       case 'secret': return `(key left out ${this.count('secret', real)})`
       case 'own': return `(left out ${this.count('own', real.toLowerCase())})`
       case 'by_hand': return this.byHandFor(real)
@@ -402,6 +409,17 @@ export class CaseReplacer {
 
   // ── the numbers of customers, orders and letters ──────────────────────────
 
+  /** What a field or a word in front says about one number, it says about all that look the same, in every case of the set. */
+  private learnForms(value: Json, isOpen: (text: string) => boolean): void {
+    const learn = (number: string): void => void (isOpen(number) && this.shared.forms.learn(number))
+    mapTexts(value, (text, fields, isKey) => {
+      if (!isKey && isNumberField(fields, text)) learn(text)
+      // with a blank in it, as in `order LX 2000`, the letters can be a word of its own
+      else for (const number of numbersIn(text).map(({ start, end }) => text.slice(start, end))) if (!/\s/.test(number)) learn(number)
+      return text
+    })
+  }
+
   private wholeNumbers(value: Json, isOpen: (text: string) => boolean): string[] {
     const found = new Set<string>()
     const look = (text: string, fields: readonly string[]): string => {
@@ -420,7 +438,7 @@ export class CaseReplacer {
       const isFree = (start: number, end: number): boolean => !places.some((place) => place.start < end && start < place.end)
       const before = places.length
       for (const { start, end } of passwordsIn(real)) if (isFree(start, end)) places.push({ start, end, piece: this.piece('secret', real.slice(start, end)) })
-      for (const { start, end } of numbersIn(real)) if (isFree(start, end) && isOpen(real.slice(start, end))) places.push({ start, end, piece: this.piece('id', real.slice(start, end)) })
+      for (const { start, end } of [...numbersIn(real), ...this.shared.forms.in(real)]) if (isFree(start, end) && isOpen(real.slice(start, end))) places.push({ start, end, piece: this.piece('id', real.slice(start, end)) })
       if (places.length === before) return text
       return withPlaces(real, places.toSorted((a, b) => a.start - b.start))
     }, (n, fields) => {
@@ -485,8 +503,8 @@ export class CaseReplacer {
       case 'name': return this.lookForName(value)
       case 'address': return this.lookForAddress(value)
       case 'email': return this.lookForEmail(value)
-      // they move with all others
-      case 'birth_date': case 'date': return
+      // days move with all others, and the rest stays as it is
+      case 'birth_date': case 'date': case 'time': case 'age': return
       case 'phone': {
         const phone = phoneOf(value)
         if (phone.national.length < 5) return
@@ -494,12 +512,17 @@ export class CaseReplacer {
         // the number of a country is no secret
         return this.add('phone', phone.national, `${NOT_IN_A_NUMBER[0]}${phonePattern(phone)}${NOT_IN_A_NUMBER[1]}`, (text) => this.piece('phone', text, false, phone.national), { rest: (text) => this.pieceOf('phone', text, () => (text.length < 4 ? text : numberLike(text, n, 0))) })
       }
-      case 'user_name': case 'secret': case 'own': case 'by_hand': case 'location': case 'ip_address': {
+      case 'user_name': case 'secret': case 'own': case 'by_hand': case 'location': case 'ip_address': case 'link': {
         const text = value.trim()
         if (kind === 'by_hand' && !/\d/.test(text) && wordsOfName(text).length > 0) return this.lookForName(text, 'by_hand')
         if (text.length < 4) return
         const isWord = [/^[\p{L}\p{N}]/u.test(text) ? NO_LETTER_BEFORE : '', /[\p{L}\p{N}]$/u.test(text) ? NO_LETTER_BEHIND : '']
         return this.add(kind, squashed(text), `${isWord[0]}${text.split(/\s+/).map(quoted).join('\\s+')}${isWord[1]}`, (one) => this.piece(kind, one))
+      }
+      case 'town': case 'country': case 'region': case 'organisation': case 'job': {
+        // `essen` is a meal, and `Essen` a town: only the same letters are the same word
+        const words = value.trim().split(/\s+/).map(quoted).join('\\s+')
+        return this.add(kind, squashed(value), `${NO_LETTER_BEFORE}${words}${NO_LETTER_BEHIND}`, (one) => this.piece(kind, one), { flags: 'gu' })
       }
       default: return this.lookForNumber(kind, value)
     }
@@ -704,8 +727,11 @@ function keyOf(kind: ReplacedKind, value: string): string {
 
 type Maker = (real: string, count: number) => string
 const byForm: Maker = (real, count) => numberLike(real, count, 0)
-const MAKERS: Readonly<Record<Exclude<ReplacedKind, 'name' | 'email' | 'phone' | 'address' | 'user_name' | 'birth_date' | 'date' | 'secret' | 'own' | 'by_hand' | 'id'>, Maker>> = {
+const MAKERS: Readonly<Record<Exclude<ReplacedKind, 'name' | 'email' | 'phone' | 'address' | 'town' | 'user_name' | 'birth_date' | 'date' | 'time' | 'age' | 'secret' | 'own' | 'by_hand' | 'id'>, Maker>> = {
   card: cardLike, iban: ibanLike, us_ssn: ssnLike,
   tax_id: byForm, national_id: byForm, health_id: byForm, passport: byForm, driving_licence: byForm, number_plate: byForm, bank_code: byForm,
-  ip_address: ipLike, mac_address: macLike, location: placeLike,
+  ip_address: ipLike, mac_address: macLike, location: placeLike, device_number: byForm,
+  country: (_, count) => madeWord('country', count), region: (_, count) => madeWord('region', count), organisation: (_, count) => madeWord('organisation', count), job: (_, count) => madeWord('job', count),
+  // the part of a link that names a person keeps its form, and a whole one leads nowhere
+  link: (real, count) => (/^\w+:|[/.]/.test(real) ? `https://example.test/${count}` : numberLike(real, count, 0)),
 }

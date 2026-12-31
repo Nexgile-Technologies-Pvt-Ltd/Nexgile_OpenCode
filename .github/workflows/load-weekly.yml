@@ -14,6 +14,10 @@ name: Load weekly
 # (and 5 ms or more), when 20 percent fewer cases go through in an hour, or when a payment is lost or doubled. Its results are
 # the artifacts `load-weekly-agents-results`.
 #
+# The third job is A8 (END-4): the Monday of a large company, small, with everything on. It is updated from the last version and goes back,
+# 20 things break, and the database goes back to a copy. It fails when anything is lost or done twice, or when something is not normal again
+# within two minutes. Everything that it needs runs in containers on the runner. Its results are the artifacts `load-weekly-agents-monday-results`.
+#
 # It runs only on the default branch's own code (schedule and workflow_dispatch, no pull request), installs the
 # dependencies without their install scripts, and gives the token only to the two steps that call GitHub's API (the
 # download of the earlier results and the issue), never to the step that runs the load.
@@ -197,4 +201,76 @@ jobs:
           if [ ! -s load-ticket.md ]; then echo "The weekly run of A1 gave no result. The log of the run says why." > load-ticket.md; fi
           printf '%s\n\nWorkflow run: %s\n' "$(cat load-ticket.md)" "$RUN_URL" > load-issue.md
           gh api "repos/$REPO/issues" -f title="Load regression of the Agent Runtime in the weekly run ($(date -u +%Y-%m-%d))" -F body=@load-issue.md --jq .html_url
+          exit 1
+
+  agents_monday:
+    name: The Monday of the Agent Runtime, with 20 breaks, an update and a way back
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # for the customers' programs in Python; Node, Java and .NET are on the machine
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Download the last four weekly results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p load-history
+          gh api "repos/$REPO/actions/artifacts?name=load-weekly-agents-monday-results&per_page=4" --jq '.artifacts[] | select(.expired == false) | .id' |
+            while read -r id; do
+              gh api "repos/$REPO/actions/artifacts/$id/zip" > "load-history/$id.zip"
+              unzip -q -o "load-history/$id.zip" -d load-history
+              rm "load-history/$id.zip"
+            done
+          ls load-history
+
+      - name: Run A8 and compare
+        id: weekly
+        env:
+          # what the machine of CI bears beside everything else
+          AGENTS_LOAD_PARTS: "50000"
+        run: |
+          set +e
+          touch load-history/.started
+          bun infra/load/weekly.ts --env local --scenarios A8 --scale 0.05 --duration 45m --history load-history --ticket load-ticket.md
+          code=$?
+          mkdir -p load-new
+          find load-history -maxdepth 1 -newer load-history/.started -name '*-A8.*' -exec cp {} load-new/ \;
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" != 0 ] && [ "$code" != 1 ]; then exit "$code"; fi
+
+      - name: Keep this run's results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-weekly-agents-monday-results
+          path: load-new/
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - name: Open the regression issue
+        if: steps.weekly.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ ! -s load-ticket.md ]; then echo "The weekly run of A8 gave no result. The log of the run says why." > load-ticket.md; fi
+          printf '%s\n\nWorkflow run: %s\n' "$(cat load-ticket.md)" "$RUN_URL" > load-issue.md
+          gh api "repos/$REPO/issues" -f title="The Monday of the Agent Runtime went wrong in the weekly run ($(date -u +%Y-%m-%d))" -F body=@load-issue.md --jq .html_url
           exit 1

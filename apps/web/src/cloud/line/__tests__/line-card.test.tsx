@@ -73,6 +73,17 @@ describe('who is busy', () => {
     expect(guest).toContain('data-line-mine')
   })
 
+  test('the machine of a thread says whose workspace it is in; only its own people stop it', async () => {
+    const machine = busy({ of: 'thread', name: 'checkout', owner: { userId: AT, displayName: 'Mia' } as never, threadOf: AT, mine: true, work: [] })
+    expect(plain(await listed(lineOf({ busy: [machine], waiting: 0 })))).toContain('Machine of a thread in checkout You · ')
+    expect(await listed(lineOf({ busy: [machine] }))).toContain('data-line-stop')
+    const others = await listed(lineOf({ busy: [busy({ of: 'thread', work: [], canAsk: true })] }))
+    expect(plain(others)).toContain("Machine of a thread in somebody's workspace")
+    expect(others).not.toContain('data-line-stop')
+    expect(others).toContain('data-line-ask')
+    expect(plain(await listed(lineOf({ mine: [waiting({ kind: 'cowork', title: 'checkout', project: null, work: { type: 'thread_machine', workspaceId: AT, machineId: AT } })] })))).toContain('Machine of a thread: checkout')
+  })
+
   test('nothing runs, no limit, more than a page, and names of 300 letters or with markup', async () => {
     expect(plain(await listed(lineOf({ running: 0, waiting: 0 })))).toBe('0 of 3 workspaces are busy. Nobody waits. Busy now No workspace runs now.')
     expect(plain(await listed(lineOf({ running: 1, max: null, waiting: 0 })))).toContain('1 workspace is busy. Nobody waits.')

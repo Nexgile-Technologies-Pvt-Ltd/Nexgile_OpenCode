@@ -2,7 +2,7 @@
  * CWK-4: the instructions of the agent that tries a change out in the running application (`threads/try-out.ts`). It works in a hidden mode of
  * its own, with the browser and nothing else: no code, no commands of its own choice, no other agents.
  */
-export const TRY_OUT_TOOLS = ['browser_tool', 'browser_handle_dialog', 'try_result', 'try_command', 'attempt_completion'] as const
+export const TRY_OUT_TOOLS = ['browser_tool', 'browser_handle_dialog', 'computer_use', 'try_result', 'try_command', 'attempt_completion'] as const
 
 /** Offered in every mode otherwise: this agent leaves nothing behind but its results. */
 export const TRY_OUT_DISALLOWED_TOOLS = [

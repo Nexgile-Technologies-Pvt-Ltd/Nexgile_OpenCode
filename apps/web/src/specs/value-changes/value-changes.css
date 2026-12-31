@@ -26,6 +26,20 @@
   & blockquote { padding-inline-start: .625rem; border-inline-start: 2px solid var(--border-strong); overflow-wrap: anywhere; }
 }
 
+.value-change-rule {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .25rem .625rem;
+  padding-inline-start: .625rem;
+  border-inline-start: 2px solid var(--border-strong);
+
+  & > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+  & dt { color: var(--text-secondary); }
+  & dd { overflow-wrap: anywhere; }
+  & [data-value-rule=now] dd { font-weight: 600; }
+}
+
 .value-change-others {
   display: flex;
   flex-direction: column;
@@ -115,6 +129,12 @@
 
 .value-change-note { color: var(--text-secondary); overflow-wrap: anywhere; }
 
+.value-change-files {
+  display: grid;
+  gap: .5rem;
+
+  & b { color: var(--foreground); }
+}
 .value-change-code {
   display: flex;
   min-width: 0;

@@ -34,6 +34,24 @@ export function commitPage(repo: HostedRepository, commit: string): string | nul
   return repo.provider === 'github' || repo.provider === 'azure_devops' ? `${page}/commit/${commit}` : null
 }
 
+/** What changed from one commit to another (MCH-4). Bitbucket names the newer one first; Data Center calls them source and target. */
+export function comparePage(repo: HostedRepository, from: string, to: string): string | null {
+  const page = pageOf(repo)
+  if (!page) return null
+  switch (repo.provider) {
+    case 'github':
+      return `${page}/compare/${from}...${to}`
+    case 'gitlab':
+      return `${page}/-/compare/${from}...${to}`
+    case 'azure_devops':
+      return `${page}/branchCompare?baseVersion=GC${from}&targetVersion=GC${to}&_a=files`
+    case 'bitbucket':
+      return new URL(page).hostname === BITBUCKET_CLOUD_HOST ? `${page}/branches/compare/${to}..${from}` : `${page}/compare/commits?sourceBranch=${to}&targetBranch=${from}`
+    default:
+      return null
+  }
+}
+
 export interface FileOnHost {
   path: string
   commit: string | null

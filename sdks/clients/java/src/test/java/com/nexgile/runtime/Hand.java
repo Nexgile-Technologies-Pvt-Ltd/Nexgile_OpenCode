@@ -125,14 +125,14 @@ public final class Hand {
         DOES.put("start", w -> {
             Area area = w.kept("on");
             var input = Json.object(nativeOf(w.map("input")));
-            var run = w.keeps(w.has("webhook") || w.has("headers") || w.has("package") ? area.start(w.text("workflow"), input, new Area.Start(w.text("key"), w.text("package"), w.text("trigger"), null, w.texts("headers")))
+            var run = w.keeps(w.has("webhook") || w.has("headers") || w.has("package") || w.has("connections") ? area.start(w.text("workflow"), input, new Area.Start(w.text("key"), w.text("package"), w.text("trigger"), null, w.texts("headers"), w.texts("connections")))
                 : w.has("key") ? area.start(w.text("workflow"), input, w.text("key")) : area.start(w.text("workflow"), input));
             return of("run", run.id(), "isNew", run.isNew());
         });
         DOES.put("run", w -> { w.keeps(w.<Area>kept("on").run(w.text("id"))); return null; });
         DOES.put("info", w -> {
             var info = w.<Run>kept("of").info();
-            return of("id", info.id(), "state", info.state(), "workflow", info.workflow(), "endedAt", info.endedAt());
+            return of("id", info.id(), "state", info.state(), "workflow", info.workflow(), "endedAt", info.endedAt(), "connections", info.connections() == null ? null : info.connections().stream().map(one -> of("name", one.name(), "key", one.key(), "title", one.title())).toList());
         });
         DOES.put("result", w -> {
             var result = w.<Run>kept("of").result(w.limit());
@@ -156,8 +156,13 @@ public final class Hand {
         DOES.put("digest", w -> digest(madeUp(w)));
         DOES.put("send", w -> {
             var files = w.map("files").entrySet().stream().map(one -> new Agent.InputFile(one.getKey(), (String) Json.object(one.getValue()).get("name"), madeUp(new Values(Json.object(one.getValue()))))).toList();
-            var agent = w.<Area>kept("on").agent(w.text("agent"));
+            var agent = w.has("connections") ? w.<Area>kept("on").agent(w.text("agent"), w.texts("connections")) : w.<Area>kept("on").agent(w.text("agent"));
             return taskOf(w.keeps(w.has("text") ? agent.send(w.text("text")) : agent.send(Json.object(nativeOf(w.map("data"))), new Agent.Send(w.text("messageId"), w.text("contextId"), files, w.limit()))));
+        });
+        DOES.put("begin", w -> {
+            var agent = w.<Area>kept("on").agent(w.text("agent"));
+            var how = new Agent.Send(null, w.text("contextId"), List.of(), w.limit());
+            return taskOf(w.keeps(w.has("text") ? agent.begin(w.text("text"), how, w.text("webhook")) : agent.begin(Json.object(nativeOf(w.map("data"))), how, w.text("webhook"))));
         });
         DOES.put("task", w -> taskOf(w.keeps(w.<Area>kept("on").agent(w.text("agent")).task(w.text("id")))));
         DOES.put("answer", w -> taskOf(w.keeps(w.<Task>kept("of").answer(w.map("data")))));
@@ -168,6 +173,13 @@ public final class Hand {
         DOES.put("taskFile", w -> new String(w.<Area>kept("on").agent(w.text("agent")).fetchFile(w.has("url") ? new Task.File("x", null, w.text("url")) : w.<Task>kept("of").files().get(0)), StandardCharsets.UTF_8));
         DOES.put("talk", w -> { w.keeps(w.<Area>kept("on").agent(w.text("agent")).talk(w.text("contextId"))); return null; });
         DOES.put("say", w -> taskOf(w.keeps(w.<Agent.Talk>kept("of").say(w.text("text"), w.limit()))));
+        DOES.put("stream", w -> {
+            // an answer in pieces: how many came, what they are together, and what counts at the end
+            var answer = w.<Agent.Talk>kept("of").stream(w.text("text"), List.of(), w.limit());
+            var pieces = new ArrayList<String>();
+            for (var piece : answer) pieces.add(piece);
+            return of("count", pieces.size(), "together", String.join("", pieces), "text", answer.text(), "task", taskOf(w.keeps(answer.task())));
+        });
         DOES.put("remember", w -> shown(w.<Area>kept("on").memory().put(remembered(w.map("entry")))));
         DOES.put("rememberAll", w -> w.<Area>kept("on").memory().putAll(((List<?>) w.all().get("entries")).stream().map(one -> remembered(Json.object(one))).toList()).stream().map(Hand::shown).toList());
         DOES.put("entries", w -> {

@@ -7,6 +7,7 @@
 @source "../renderer/components/**/*.{ts,tsx,jsx}";
 @source "../renderer/crafty/**/*.{ts,tsx,jsx}";
 @source "../renderer/contexts/**/*.{ts,tsx,jsx}";
+@source "../renderer/dictation/*.tsx";
 @source "../renderer/hooks/**/*.{ts,tsx,jsx}";
 @source "../renderer/pages/**/*.{ts,tsx,jsx}";
 @source "../renderer/tabs/**/*.{ts,tsx,jsx}";
@@ -33,6 +34,7 @@
    elevation, motion and z-index. Also consumed by the viewer and marketing via @nexgile/ui/styles. */
 @import "../../../../packages/ui/src/styles/tokens.css";
 @import "../../../../packages/ui/src/styles/base.css";
+@import "../../../../packages/ui/src/styles/finger-room.css";
 /* What a contrast theme of the system leaves out; after the two above, whose colours it replaces there */
 @import "../../../../packages/ui/src/styles/forced-colors.css";
 /* The app's own Inter and JetBrains Mono (FND-02): no window asks Google Fonts for them */
@@ -638,7 +640,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   /* The chat header's status glyph groups with the title: a 36×44 target (8px around its 20px
      glyph) instead of a 44px square that pushed the title 30px away from the glyph. */
   .panel-header-btn.panel-header-status {
-    min-width: 36px;
+    min-width: max(36px, var(--finger-room, 0px));
     padding-inline: 8px;
   }
 
@@ -680,7 +682,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   /* Input toolbar items: attach, task, workspace pill, model picker (desktop: h-7 = 28px → 36px) */
   .input-toolbar-btn {
     height: 36px;
-    min-width: 36px;
+    min-width: max(36px, var(--finger-room, 0px));
   }
 
   /* Send button (desktop: 28×28 → 36×36) */
@@ -779,16 +781,38 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   }
 }
 
+/* SHW-6: the app can be narrow in a wide window, with a panel of its host beside it. The bar is there then too, and the
+   window's width does not say so. */
+:root:has([data-compact-topbar]) {
+  --topbar-height: 56px;
+  --shell-top-inset: var(--topbar-height);
+}
+[data-compact-topbar] .header-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+[data-compact-topbar] .header-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
 /* TurnCard action buttons (Copy, Markdown) — outside @container/shell,
    scaled via data-compact attribute passed from the renderer */
 [data-compact] .turn-action-btn {
-  min-height: 31px;
+  min-height: max(31px, var(--finger-room, 0px));
   padding: 6px 8px;
 }
 
 /* ART-49: the part an Ask to change changed, highlighted in the artifact's text */
 ::highlight(artifact-changed-part) {
   background-color: color-mix(in oklab, var(--accent, #3b82f6) 28%, transparent);
+}
+
+/* EVR-3: names of the project in a box that somebody dictates into. A highlight cannot make letters bold; the same letters
+   once more, a third of a pixel to each side, look the same. */
+::highlight(dictated-names) {
+  text-shadow: 0.35px 0 currentcolor, -0.35px 0 currentcolor;
 }
 
 /* The app's own editor themes leave the editor's background transparent (workbench/monaco.ts), so what Monaco draws

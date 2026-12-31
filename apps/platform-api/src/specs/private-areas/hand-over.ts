@@ -11,8 +11,9 @@
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
+import { standingIn } from '../../authz/own-roles.ts'
 import { orgIdForSlug } from '../../beta/allowlist.ts'
-import { findLiveProject } from '../authz.ts'
+import { findLiveProject, worksInSpecs } from '../authz.ts'
 import { addBuiltinSkills } from '../builtin-skills.ts'
 import { DEFAULT_SPECS_LIMITS, SPECS_RETENTION_DAYS, type SpecsContext } from '../store.ts'
 import { copyOrgTemplates } from '../templates.ts'
@@ -92,9 +93,9 @@ export async function listPrivateAreas(deps: HandOverDeps, of: { org: string; us
 
 /** The colleague is a member who may do more than look, so that they can work with what they get. */
 async function requireReceiver(tx: OrgTx, userId: string): Promise<void> {
-  const [member] = await tx.named('privacy.private_area_receiver')<{ role: string }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
-  if (!member) throw new HandOverRefused('the person to give it to is not a member of the organisation')
-  if (member.role === 'viewer') throw new HandOverRefused('the person to give it to may only look at things in the organisation; name somebody else')
+  const who = await standingIn(tx, userId)
+  if (!who) throw new HandOverRefused('the person to give it to is not a member of the organisation')
+  if (!worksInSpecs(who)) throw new HandOverRefused('the person to give it to may only look at things in the organisation; name somebody else')
 }
 
 /** Makes the area a private project whose Owner is the colleague. */

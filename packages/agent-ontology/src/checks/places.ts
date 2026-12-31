@@ -18,6 +18,11 @@ export interface DatabaseToCheck {
 export interface TableAt {
   result: Checked
   table: TableDescription | null
+  /**
+   * Of documents, only some were looked at. When nothing else is wrong, this is the table with the fields that none of them has: a rare one, or one that was renamed. A
+   * check of the map stops at it, and a question of a person goes on and says so.
+   */
+  unseen?: { table: TableDescription; columns: string[] }
 }
 
 export const sourcesIn = (content: EntryContent): { kind?: string; ref?: string; place?: string }[] => {
@@ -62,5 +67,12 @@ function tableAt(object: EntryContent, now: DatabaseNow, why: ReadonlyMap<string
   if (!look.ok) return { result: notRun('table', look.why), table: null }
   const { missing, wrong } = look.evidence
   const says = [...missing.map(({ what }) => `${what[0]!.toUpperCase()}${what.slice(1)} is not there.`), ...wrong.map(({ text }) => text)]
-  return says.length > 0 ? { result: failed('table', [], says.slice(0, 10).join(' ')), table: null } : { result: passed('table', [], rowsIn(object, table)), table }
+  if (says.length > 0) {
+    const result = failed('table', [], says.slice(0, 10).join(' '))
+    // a name that leads nowhere can end in one that does: then it is the table itself that is not there, and no field of it
+    const unseen = table === null ? [] : missing.map(({ place }) => columns.find(({ name }) => place === `${placeOf(table)}.${name}`)?.name)
+    const isRare = look.evidence.isOfSome === true && wrong.length === 0 && unseen.length > 0 && !unseen.includes(undefined)
+    return { result, table: null, ...(isRare && { unseen: { table: table!, columns: unseen as string[] } }) }
+  }
+  return { result: passed('table', [], rowsIn(object, table)), table }
 }

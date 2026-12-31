@@ -86,7 +86,7 @@ import { everyPage, pageAt } from '../every-page'
 import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { BUG_STATUS_KEYS } from '../tests/bugs-model'
 import { STATUS_KEYS as TEST_CASE_STATUS_KEYS } from '../tests/model'
-import { isDocumentKind, ownDocPath, releasePath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
+import { feedbackItemPath, isDocumentKind, ownDocPath, releasePath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export interface Words {
@@ -269,6 +269,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
   // no automation may use these; an answer of the project agent, or a connected program, may wait with them (TRC-9)
   start_next_work_item: 'specs.automations.tool.startNextWorkItem',
+  look_what_follows: 'specs.automations.tool.lookWhatFollows',
   update_work_item_status: 'specs.automations.tool.updateWorkItemStatus',
   create_work_item: 'specs.automations.tool.createWorkItem',
   update_work_item: 'specs.automations.tool.updateWorkItem',
@@ -432,6 +433,8 @@ const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   running_limit: 'specs.agent.errors.runningLimit',
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
+  budget_ended: 'specs.agent.errors.budgetEnded',
+  mistakes: 'specs.agent.errors.mistakes',
   invalid_target: 'specs.automations.runErrors.invalidTarget',
   refused: 'specs.automations.runErrors.refused',
   // the project's agent has no AI connection it can use (ACC-2's readiness)
@@ -647,6 +650,8 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
   running_limit: 'specs.agent.errors.runningLimit',
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
+  budget_ended: 'specs.agent.errors.budgetEnded',
+  mistakes: 'specs.agent.errors.mistakes',
   limit_reached: 'specs.automations.runErrors.agentFailed',
   model_away: 'specs.automations.runErrors.modelAway',
   code_unavailable: 'specs.agent.errors.codeUnavailable',
@@ -756,6 +761,9 @@ export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requeste
   if (type === 'code_push' && typeof s.commit === 'string' && typeof s.branch === 'string') return { key: 'specs.automations.run.firedPushOn', values: { branch: s.branch, commit: s.commit.slice(0, 12) } }
   if (type === 'code_push' && typeof s.commit === 'string') return { key: 'specs.automations.run.firedPush', values: { commit: s.commit.slice(0, 12) } }
   if (type === 'document_edited' && typeof s.lastEditAt === 'string') return { key: 'specs.automations.run.firedEdited', values: { when: dateTime(s.lastEditAt, locale) } }
+  // FB-3: the message of Feedback by its key
+  const feedbackKey = keyOf(s.feedback, 'FB')
+  if (type === 'feedback_created' && feedbackKey) return { key: 'specs.automations.run.firedFeedback', values: { feedback: feedbackKey } }
   // TST-6: the case, run or bug by its key (a run has none)
   const caseKey = keyOf(s.case, 'TC')
   const bugKey = keyOf(s.bug, 'BUG')
@@ -786,14 +794,14 @@ const FIRED_PHASE_KEYS: Readonly<Record<string, string>> = {
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 
-/** A Tests key of a run's summary (`TC-12`, `BUG-3`), or null for anything else. */
-function keyOf(v: unknown, prefix: 'TC' | 'BUG'): string | null {
+/** A key of a run's summary (`TC-12`, `BUG-3`, `FB-2`), or null for anything else. */
+function keyOf(v: unknown, prefix: 'TC' | 'BUG' | 'FB'): string | null {
   return typeof v === 'string' && new RegExp(`^${prefix}-[1-9][0-9]{0,8}$`).test(v) ? v : null
 }
 
 /**
- * The page of the record a run's trigger names, with its words: the test case, the test run or the bug (TST-6), or the
- * frozen release (null for any other trigger, or a summary without them).
+ * The page of the record a run's trigger names, with its words: the test case, the test run or the bug (TST-6), the message of
+ * Feedback, or the frozen release (null for any other trigger, or a summary without them).
  */
 export function firedRecordLink(run: Pick<AutomationRun, 'triggerSummary'>, orgSlug: string, projectKey: string): { href: string; key: string; values?: Record<string, string> } | null {
   const s = run.triggerSummary
@@ -802,6 +810,8 @@ export function firedRecordLink(run: Pick<AutomationRun, 'triggerSummary'>, orgS
   const bugKey = keyOf(s.bug, 'BUG')
   if ((type === 'test_case_created' || type === 'test_case_edited') && caseKey) return { href: testCasePath(orgSlug, projectKey, Number(caseKey.slice(3))), key: 'specs.automations.run.openCase', values: { case: caseKey } }
   if (type === 'bug_reported' && bugKey) return { href: testBugPath(orgSlug, projectKey, Number(bugKey.slice(4))), key: 'specs.automations.run.openBug', values: { bug: bugKey } }
+  const feedbackKey = keyOf(s.feedback, 'FB')
+  if (type === 'feedback_created' && feedbackKey) return { href: feedbackItemPath(orgSlug, projectKey, feedbackKey), key: 'specs.automations.run.openFeedback', values: { feedback: feedbackKey } }
   if (type === 'test_run_completed' && typeof s.testRunId === 'string' && /^[0-9a-f-]{36}$/i.test(s.testRunId)) return { href: testRunPath(orgSlug, projectKey, s.testRunId), key: 'specs.automations.run.openTestRun' }
   if (type === 'release_frozen' && typeof s.releaseId === 'string' && /^[0-9a-f-]{36}$/i.test(s.releaseId)) return { href: releasePath(orgSlug, projectKey, s.releaseId), key: 'specs.automations.run.openRelease' }
   return null

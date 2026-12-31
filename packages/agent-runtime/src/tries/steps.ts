@@ -2,6 +2,7 @@
  * How far a try is, step by step, for the person who watches it: made of the rows of its steps and of the events of its record. A helper of an
  * agent has no row. All that is known of it stands in the record, under a key below that of the step: `assess/clerk/1`.
  */
+import { namedWay } from '@nexgile/agent-ontology/questions'
 import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/agent-spec/schema'
 import { agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
@@ -288,7 +289,7 @@ export class TrySteps {
         return
       }
       case 'rule.decided':
-        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, ...(event.v === 2 && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => row.slice(0, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
+        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, ...(event.v === 3 && { variant: event.variant }), ...(event.v !== 1 && event.rows && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => row.slice(0, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
       case 'answer.scored':
         return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: event.reason.slice(0, L.text), output: shown(event.answer, L.toolValueBytes) })
       case 'memory.used':
@@ -348,11 +349,12 @@ export class TrySteps {
         return
       }
       case 'database.asked': {
-        const { system, sql, values, tables, numbers, today, limits, example, partly } = event
+        const { system, sql, values, tables, numbers, today, limits, example, partly, brief, way } = event
         const found = toolOf(event.requestKey)
         if (found) found.tool.query = {
           system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
           ...(example !== undefined && { example }), ...(partly && { partly: partly.slice(0, L.perStep) }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          ...(brief !== undefined && { brief: brief.slice(0, L.toolValueBytes) }), ...(way && { way: namedWay(way, this.pkg.objects, values.map((value) => value.slice(0, L.text))).slice(0, L.perStep) }),
           meanings: numbers.slice(0, L.perStep).flatMap((id) => {
             const { description, formula, where } = (Object.hasOwn(this.pkg.numbers, id) && this.pkg.numbers[id]) || {}
             return formula === undefined ? [] : [{ id, about: description?.slice(0, L.text) ?? null, formula: formula.slice(0, L.text), where: where?.slice(0, L.text) ?? null }]
@@ -364,7 +366,7 @@ export class TrySteps {
         const found = toolOf(event.requestKey)
         const query = found?.tool.query
         if (query) Object.assign(query, { at, ...('notes' in event && event.notes.length > 0 && { notes: event.notes.slice(0, L.perStep).map((note) => note.slice(0, L.text)) }) })
-        if (query && 'used' in event && event.used) Object.assign(query, { ms: event.used.ms, readBytes: event.used.readBytes, statedBytes: event.used.statedBytes })
+        if (query && 'used' in event && event.used) Object.assign(query, { ms: event.used.ms, readBytes: event.used.readBytes, statedBytes: event.used.statedBytes, ...('documents' in event.used && event.used.documents !== undefined && { documents: event.used.documents }) })
         const isPinned = found?.tool.kind === 'read' && this.of.pins?.reads.has(found.tool.id)
         // the lines of a table are what the person wants to see
         if (found) Object.assign(found.tool, { state: 'done', output: shown(event.output, query ? L.valueBytes : L.toolValueBytes), problem: null, ...(isPinned && { pinned: true as const }) } satisfies Partial<TryTool>)
@@ -563,7 +565,8 @@ function askedOf(role: string, ofRole?: string): Pick<TryAsk, 'role' | 'own'> {
 }
 
 /** A letter that is longer than the input of an action may be comes as its beginning too. */
-const beginningOf = (view: ShownBeforeView): ShownBeforeView => ({ ...view, parts: view.parts.map((part) => (part.text !== null && part.text.length > L.toolValueBytes ? { ...part, text: `${part.text.slice(0, L.toolValueBytes)}…` } : part)) })
+const beginning = (text: string): string => (text.length > L.toolValueBytes ? `${text.slice(0, L.toolValueBytes)}…` : text)
+const beginningOf = (view: ShownBeforeView): ShownBeforeView => ({ ...view, parts: view.parts.map((part) => ({ ...part, text: part.text === null ? null : beginning(part.text), ...(part.before !== undefined && { before: beginning(part.before) }) })) })
 
 export function approvalAsk({ approvalId, request, state, decisions }: Approval, role: string): TryAsk {
   return {

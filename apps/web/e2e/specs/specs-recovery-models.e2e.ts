@@ -18,6 +18,7 @@ import { signInPath } from '../support/people.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
+import { pageTurn } from './support/design-page-agent.ts'
 import { putTreeRun } from './support/product-tree.ts'
 import type { Body } from './support/scripted-prompt.ts'
 import { branchTurn, treeTurn } from './support/tree-agent.ts'
@@ -70,11 +71,25 @@ async function aPlannedRun(browser: Browser, build: Parameters<typeof aShop>[1],
 }
 
 type Word = 'quick' | 'recommended' | 'strong'
-const segment = (page: Page, word: Word) => page.locator(`[data-tree-model="${word}"]`)
-const press = (page: Page, word: Word) => page.locator('label', { has: segment(page, word) }).click()
+/** The picker of every place (TIM-2), in the window of a run where one is open. */
+const picker = (page: Page) => page.locator('[data-work-word] button[data-model-word-choice]').last()
+const entry = (page: Page, word: Word) => page.locator(`[data-model-word-menu] [data-model-word="${word}"]`)
+const isChosen = (page: Page, word: Word) => expect(picker(page)).toHaveAttribute('data-model-word-choice', word)
+async function press(page: Page, word: Word): Promise<void> {
+  await picker(page).click()
+  await entry(page, word).click()
+  await isChosen(page, word)
+}
 const weaker = (page: Page) => page.locator('[data-recovery-weaker]')
 const dialog = (page: Page) => page.locator('dialog[open]')
 const run = (page: Page, state: string) => page.locator(`[data-recovery-run-state="${state}"]`)
+/** While a run writes, all that is about the run itself stands folded below who writes what (WHL-4). */
+async function unfold(page: Page): Promise<void> {
+  const rest = page.locator('[data-work-rest]')
+  if (await rest.evaluate((d: HTMLDetailsElement) => d.open)) return
+  await rest.locator('> summary').click()
+  await expect(rest).toHaveAttribute('open', '')
+}
 const change = (page: Page) => page.locator('[data-recovery-press="model"]')
 const theWord = (page: Page) => page.locator('[data-recovery-model]')
 const saveDialog = (page: Page) => dialog(page).locator('[data-recovery-save]')
@@ -91,20 +106,32 @@ test('TIM-3: chosen beside the budget with the keyboard, and changed in a pause;
   test.setTimeout(300_000)
   const { team, client, at, home, runNow } = await aPlannedRun(browser, specsTeam, fakeGithub)
   const [eddie, victor] = [EDDIE, VICTOR].map((who) => team.people[who]!.page) as [Page, Page]
-  await openShown(eddie, team, home, segment(eddie, 'recommended'))
+  await openShown(eddie, team, home, picker(eddie))
   // "$6 to $15 of $25"
   const cost = async () => most((await eddie.locator('[data-tree-will="cost"]').innerText()).split(' of ')[0]!)
 
   // the cost follows the word
-  await expect(segment(eddie, 'recommended')).toBeChecked()
+  await isChosen(eddie, 'recommended')
   const recommended = await cost()
-  await segment(eddie, 'recommended').press('ArrowRight')
-  await expect(segment(eddie, 'strong')).toBeChecked()
+  await picker(eddie).press('Enter')
+  await expect(entry(eddie, 'recommended')).toBeFocused()
+  await eddie.keyboard.press('ArrowDown')
+  await expect(entry(eddie, 'strong')).toBeFocused()
+  await eddie.keyboard.press('Enter')
+  await isChosen(eddie, 'strong')
+  await expect(picker(eddie)).toBeFocused()
   await expect(eddie.locator('[data-tree-card="how"]')).toContainText('finds more')
   await expect.poll(cost).toBeGreaterThan(recommended)
-  await segment(eddie, 'strong').press('ArrowLeft')
-  await segment(eddie, 'recommended').press('ArrowLeft')
-  await expect(segment(eddie, 'quick')).toBeChecked()
+  // the list begins at its first line, whatever is chosen
+  await picker(eddie).press('Enter')
+  await expect(entry(eddie, 'strong')).toHaveAttribute('aria-checked', 'true')
+  await expect(entry(eddie, 'recommended')).toBeFocused()
+  for (const next of ['strong', 'quick'] as const) {
+    await eddie.keyboard.press('ArrowDown')
+    await expect(entry(eddie, next)).toBeFocused()
+  }
+  await eddie.keyboard.press('Enter')
+  await isChosen(eddie, 'quick')
   await expect.poll(cost).toBeLessThan(recommended)
   for (const colorScheme of ['light', 'dark'] as const) {
     await eddie.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
@@ -121,13 +148,14 @@ test('TIM-3: chosen beside the budget with the keyboard, and changed in a pause;
   // while it runs nobody changes the word
   await client.call('specs.recovery.pause', { params: at })
   await reloadShown(eddie, team, run(eddie, 'paused'))
+  await unfold(eddie)
   await expect(theWord(eddie)).toHaveAttribute('data-recovery-model', 'quick')
   await expect(eddie.locator('[data-recovery-may-be-weaker]')).toHaveAttribute('data-recovery-may-be-weaker', 'true')
 
   // the choice says what the rest costs, Escape leaves it as it is, and a double press changes it once
   await change(eddie).press('Enter')
   await expect(dialog(eddie)).toBeVisible()
-  await expect(segment(eddie, 'quick')).toBeChecked()
+  await isChosen(eddie, 'quick')
   const quick = most(await dialog(eddie).innerText())
   await press(eddie, 'strong')
   await expect.poll(async () => most(await dialog(eddie).innerText())).toBeGreaterThan(quick)
@@ -145,7 +173,9 @@ test('TIM-3: chosen beside the budget with the keyboard, and changed in a pause;
   await saveDialog(eddie).click()
   await expect(dialog(eddie)).toContainText(en('specs.recovery.errors.modelChanged'))
   expect((await runNow()).model).toMatchObject({ word: 'recommended', mayBeWeaker: false })
-  await expect(segment(eddie, 'strong')).toBeChecked()
+  await isChosen(eddie, 'strong')
+  // the page behind the choice shows it as it is now: a press before that is refused once more
+  await expect(theWord(eddie)).toHaveAttribute('data-recovery-model', 'recommended')
   await saveDialog(eddie).dblclick()
   await expect(dialog(eddie)).toHaveCount(0)
   await expect(theWord(eddie)).toHaveAttribute('data-recovery-model', 'strong')
@@ -153,6 +183,7 @@ test('TIM-3: chosen beside the budget with the keyboard, and changed in a pause;
 
   // a reader sees the word and has no button; no route does it either
   await openShown(victor, team, home, run(victor, 'paused'))
+  await unfold(victor)
   await expect(theWord(victor)).toHaveAttribute('data-recovery-model', 'strong')
   await expect(change(victor)).toHaveCount(0)
   await expectNoSeriousViolations(victor, { include: 'main' })
@@ -182,7 +213,8 @@ test('TIM-3: a line that breaks and an answer after seconds; 390 and 320 px, by 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const phone = await context.newPage()
   await phone.goto(signInPath(EDDIE, home))
-  await expect(run(phone, 'paused')).toBeVisible({ timeout: 60_000 })
+  await expect(run(phone, 'paused')).toBeAttached({ timeout: 60_000 })
+  await unfold(phone)
   for (const width of [390, 320]) {
     await phone.setViewportSize({ width, height: 844 })
     await expect.poll(() => phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
@@ -191,15 +223,23 @@ test('TIM-3: a line that breaks and an answer after seconds; 390 and 320 px, by 
   await change(phone).tap()
   await expect(dialog(phone)).toBeVisible()
   await expect.poll(() => dialog(phone).evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
-  for (const target of [change(phone), phone.locator('label', { has: segment(phone, 'quick') }), phone.locator('label', { has: weaker(phone) }), saveDialog(phone)]) {
+  for (const target of [change(phone), picker(phone), phone.locator('label', { has: weaker(phone) }), saveDialog(phone)]) {
     const box = (await target.boundingBox())!
     expect(Math.round(box.height), 'a thumb hits it').toBeGreaterThanOrEqual(44)
   }
   await context.route(/\/recovery-runs\/[^/]+\/model$/, (route) => route.abort())
-  await phone.locator('label', { has: segment(phone, 'quick') }).tap()
+  // the list is a sheet from below, over the window
+  await picker(phone).tap()
+  await expect(async () => {
+    const at = (await phone.locator('[data-model-word-menu]').boundingBox())!
+    expect([at.x, Math.round(at.width), Math.round(at.y + at.height)]).toEqual([0, 320, 844])
+  }).toPass({ timeout: 5_000 })
+  expect((await entry(phone, 'quick').boundingBox())!.height, 'a thumb hits it').toBeGreaterThanOrEqual(44)
+  await entry(phone, 'quick').tap()
+  await isChosen(phone, 'quick')
   await saveDialog(phone).tap()
   await expect(dialog(phone).getByRole('alert')).toBeVisible()
-  await expect(segment(phone, 'quick')).toBeChecked()
+  await isChosen(phone, 'quick')
   await context.unroute(/\/recovery-runs\/[^/]+\/model$/)
   // an answer after seconds: the button says that it works, and a second press is no second change
   let sent = 0
@@ -227,11 +267,13 @@ test('TIM-3: a run with 1,000 parts, each with the model that wrote it, opens in
      select gen_random_uuid(), org_id, project_id, run_id, 'area', id, gen_random_uuid(), 'done', 1, 0.01, now(), now(), now(), ${model}::jsonb from recovery_areas where run_id = ${literal(at.runId)}`,
   ])
   const page = team.people[EDDIE]!.page
-  await openShown(page, team, home, page.locator('[data-recovery-models-did]'))
+  await openShown(page, team, home, page.locator('[data-work-rest]'))
+  await unfold(page)
+  await expect(page.locator('[data-recovery-models-did]')).toBeVisible()
   await expect(page.locator('[data-recovery-area-instead]').first()).toContainText('house-small')
   const opened: number[] = []
   for (let i = 0; i < 8; i++) {
-    await page.getByRole('link', { name: en('specs.recovery.back') }).click()
+    await page.getByRole('link', { name: en('specs.wholeProduct.back') }).click()
     await expect(page.locator('[data-recovery-run]')).toHaveCount(0)
     await expect(page.locator('main h1')).toBeVisible()
     opened.push(await page.evaluate(async () => {
@@ -255,7 +297,8 @@ test.describe('A run with two models, with runner containers', () => {
   type Asked = Array<{ model: string; of: 'reading' | 'writing' | 'other' }>
   const agent = (asked: Asked, trouble: (model: string, of: Asked[number]['of']) => FakeTurn | null) => (body: Body & { model?: string }): FakeTurn | undefined => {
     const reads = treeTurn(body, TITLE)
-    const writes = reads ? null : branchTurn(body, KEY, TITLE)
+    // the page of the feature, and then its design (DGN-3)
+    const writes = reads ? null : (branchTurn(body, KEY, TITLE) ?? pageTurn(body, KEY))
     const of = reads ? 'reading' : writes ? 'writing' : 'other'
     asked.push({ model: body.model ?? '', of })
     return trouble(body.model ?? '', of) ?? reads ?? writes ?? { content: 'Nothing more was found.' }
@@ -311,7 +354,7 @@ test.describe('A run with two models, with runner containers', () => {
     const { id: runId } = await client.call('specs.recovery.create', { params, body: { filesPerArea: 100, budgetUsd: 20 } })
     await openShown(page, team, home, page.locator('[data-recovery-run]'))
     await expect(page.locator('[data-tree-feature]')).toHaveCount(1, { timeout: 300_000 })
-    await expect(page.locator('[data-tree-model], [data-recovery-weaker]')).toHaveCount(0)
+    await expect(page.locator('[data-work-word], [data-recovery-weaker]')).toHaveCount(0)
     await page.locator('[data-tree-approve]').click()
     await expect(run(page, 'done')).toBeVisible({ timeout: 400_000 })
     await expect(change(page)).toHaveCount(0)

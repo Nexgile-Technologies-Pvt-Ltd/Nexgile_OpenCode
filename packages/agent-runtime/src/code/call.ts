@@ -175,6 +175,8 @@ export async function runAside(desk: CodeDesk, call: Call, signal: AbortSignal):
 /** The program changes nothing outside of its box, so whatever went wrong on our side, it may begin again: for about eight minutes. */
 const optionsOf = ({ limits }: CodeCall): StepOptions => ({ timeoutMs: (limits?.seconds ?? 3600) * 1000 + AROUND_MS, attempts: 10, backoffMs: 1_000, retryOn: 'any_error' })
 
+const AWAY = { is: 'later', why: 'away', message: 'The service of the sealed boxes does not answer.' } as const
+
 async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortSignal, isAside = false): Promise<Saved> {
   const { scope, workflowId, agentId, key, language, program, files = [], sites = [], writtenBy } = call
   const { boxes, stops, content } = desk.options
@@ -186,7 +188,7 @@ async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortS
     if (stop) return { is: 'stopped', stopId: stop.stopId }
   }
   const service = await desk.service()
-  if (!service) return { is: 'later', why: 'away', message: 'The service of the sealed boxes does not answer.' }
+  if (!service) return AWAY
   const limits: BoxLimits = { ...service.limits, ...call.limits }
   if (call.takesLess) for (const name of Object.keys(limits) as Array<keyof BoxLimits>) limits[name] = Math.min(limits[name], service.limits[name])
   const known = await call.known?.()
@@ -207,7 +209,12 @@ async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortS
     box = looked.box
   }
   let end = await boxes.run(box, signal)
-  for (let times = 1; end.kind === 'lost' && times < MOST_LOST; times++) end = await boxes.run(box, signal)
+  for (let times = 1; end.kind === 'lost'; times++) {
+    // when it was the service that went away, and not the box, no number of tries at once helps: it is waited for
+    if (!(await desk.service({ now: true }))) return AWAY
+    if (times === MOST_LOST) break
+    end = await boxes.run(box, signal)
+  }
   if (end.kind === 'refused') return end.code === 'busy' || end.code === 'no_box' ? { is: 'later', why: end.code === 'busy' ? 'busy' : 'away', message: end.message } : refused(end.code, end.message, notes)
   const ran = { is: 'over', way: service.way, limits } as const
   if (end.kind === 'lost') return { ...ran, answer: { kind: 'lost', message: `The box broke ${MOST_LOST} times before the program was done.` }, notes }

@@ -165,12 +165,12 @@ describe('connecting an organisation', () => {
 
     const id = r.body.installation.id as string
     const row = await credentialRow(id)
-    expect([row.sign_in, row.tenant, row.client_id, row.state, row.scopes]).toEqual(['certificate', s.fake.tenantId, s.clientId, 'valid', []])
+    expect([row.sign_in, row.tenant, row.client_id, row.state, row.scopes]).toEqual(['certificate', s.fake.tenantId, s.clientId, 'valid', ['code:read', 'build:read']])
     expect(row.token_expires_at.toISOString()).toBe(r.body.installation.connection.tokenExpiresAt)
     expect(Buffer.from(row.token_encrypted).includes(Buffer.from('PRIVATE KEY'))).toBe(false)
     expect(JSON.parse((await w.t.db.withOrg(s.org.id, (tx) => tokenOf(tx, s.deps.decryptForOrg, id)))!)).toMatchObject({ privateKey: expect.stringContaining('PRIVATE KEY') })
     const [created] = await audits(s, 'git.connection.created')
-    expect(created).toMatchObject({ outcome: 'success', actor_id: s.owner.userId, details: { provider: 'azure_devops', host: 'dev.azure.com', kind: 'organization', sign_in: 'certificate', scopes: [], repositories: 3, validation_path: 'organization' } })
+    expect(created).toMatchObject({ outcome: 'success', actor_id: s.owner.userId, details: { provider: 'azure_devops', host: 'dev.azure.com', kind: 'organization', sign_in: 'certificate', scopes: ['code:read', 'build:read'], repositories: 3, validation_path: 'organization' } })
     expect(s.metrics.render()).toContain('git_token_validations_total{provider="azure_devops",result="valid"} 1')
   })
 
@@ -190,7 +190,11 @@ describe('connecting an organisation', () => {
     const r = await create(s, { method: 'token', token: value })
     expect(r.status).toBe(201)
     expect(r.body.warnings).toEqual(['cannot_push'])
-    expect(r.body.installation.connection).toMatchObject({ signIn: 'token', tenant: null, clientId: null, tokenExpiresAt: null, canPush: false })
+    expect(r.body.installation.connection).toMatchObject({ signIn: 'token', tenant: null, clientId: null, tokenExpiresAt: null, canPush: false, scopes: ['code:read'] })
+    // PRQ-8: a token that may read builds too is known by the next check
+    s.contoso.token(value, { person: 'olivia@fabrikam.test', scopes: ['vso.code', 'vso.build'] })
+    await validateConnection(s.deps, s.org.id, r.body.installation.id)
+    expect((await call(s, s.owner, 'GET', '/git/installations')).body.items[0].connection).toMatchObject({ canPush: false, scopes: ['code:read', 'build:read'] })
     expect(s.server.seen.some((q) => q.host === LOGIN_HOST)).toBe(false)
   })
 

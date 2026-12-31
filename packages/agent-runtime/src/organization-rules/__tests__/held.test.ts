@@ -4,7 +4,7 @@ import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-r
 import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE } from '../../content-checks/index.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
-import { holdRules, notAllowed, whyNotThisMemory, whyNotThisModel, withChecks, withRules } from '../index.ts'
+import { connectionNotAllowed, holdRules, notAllowed, whyNotThisMemory, whyNotThisModel, withChecks, withRules } from '../index.ts'
 
 const SERVERS = [{ id: 'azure-one', kind: 'azure-content-safety' }, { id: 'azure-two', kind: 'azure-content-safety' }, { id: 'house', kind: 'http' }, { id: 'opa', kind: 'opa' }]
 const version = (rules: OrganizationRules, notKnown: string[] = []): ReadRules =>
@@ -15,7 +15,7 @@ const joined = (content: OrganizationRules['content'], area: unknown): ContentPo
 const isAsStrict = (content: OrganizationRules['content'], holds: ContentPolicy) => looserPlaces(held({ content }).content!, holds)
 
 describe('for a text of an area', () => {
-  test('every kind in every place with every two choices: 20 kinds, 4 places, 5 by 5 choices', () => {
+  test('every kind in every place with every two choices: 25 kinds, 4 places, 5 by 5 choices', () => {
     let count = 0
     for (const place of CONTENT_PLACES) {
       for (const kind of CONTENT_SHAPES) {
@@ -30,7 +30,7 @@ describe('for a text of an area', () => {
         }
       }
     }
-    expect(count).toBe(2_000)
+    expect(count).toBe(2_500)
   })
 
   test('every harm in every place, at every level, with every two choices: 4 harms, 4 places, 3 levels, 4 by 4 choices', () => {
@@ -180,6 +180,37 @@ test('models: by name, by the labels of their connection, and one on this machin
   expect(whyNotThisModel(null, { model: 'another' }, vendor())).toBeNull()
 })
 
+test('models: from no maker and at no place that the organisation forbids, whoever sends the text on (BLD-1)', () => {
+  const at = (address: string, more: { labels?: string[]; maker?: string } = {}) => ({ kind: 'openai-compatible' as const, labels: [], address, ...more })
+  const models = { notFrom: ['groq' as const], notIn: ['china' as const] }
+  const [groq, deepseek, router, house] = [at('https://api.groq.com/openai/v1'), at('https://api.deepseek.com'), at('https://openrouter.ai/api/v1'), at('http://10.0.0.7:8000/v1')]
+  expect(whyNotThisModel(models, { model: 'openai/gpt-oss-120b' }, groq)).toBe('The rules of the organization keep every text from Groq, and what is sent to this model can go there.')
+  expect(whyNotThisModel(models, { model: 'deepseek-flash' }, deepseek)).toBe('The rules of the organization let no text go to China, and what is sent to this model can go there.')
+  // the settings promise more than its maker does
+  expect(notAllowed(models, { model: 'deepseek-flash' }, { ...deepseek, labels: ['eu'] })).toEqual({ labels: [], makers: [], places: ['china'] })
+  // a service in between is no way round it, and neither is another name beside the address
+  expect(notAllowed(models, { model: 'openai/gpt-oss-120b' }, router)).toEqual({ labels: [], makers: ['groq'], places: ['china'] })
+  expect(notAllowed({ notFrom: ['groq'] }, { model: 'openai/gpt-6' }, router)).toBeNull()
+  expect(notAllowed({ notFrom: ['openai'] }, { model: 'openai/gpt-6' }, router)).toMatchObject({ makers: ['openai'] })
+  expect(notAllowed(models, { model: 'x' }, { ...groq, maker: 'mistral' })).toMatchObject({ makers: ['groq'] })
+  // nobody knows where a server of one's own is, until the settings file says it
+  expect(notAllowed(models, { model: 'x' }, house)).toBeNull()
+  expect(notAllowed({ notIn: ['unknown'] }, { model: 'x' }, house)).toMatchObject({ places: ['unknown'] })
+  expect(notAllowed({ notIn: ['unknown'] }, { model: 'x' }, { ...house, labels: ['eu'] })).toBeNull()
+  expect(notAllowed({ notIn: ['us'] }, { model: 'x' }, { kind: 'amazon-bedrock', labels: [], region: 'eu-central-1' })).toBeNull()
+  expect(notAllowed({ notIn: ['us'] }, { model: 'global.x.y' }, { kind: 'amazon-bedrock', labels: [], region: 'eu-central-1' })).toMatchObject({ places: ['us'] })
+  // all at once: each reason stands there
+  expect(whyNotThisModel({ ...models, labels: ['eu'], notIn: ['china', 'us'] }, { model: 'x' }, router)).toBe(
+    'The rules of the organization keep every text from Groq, and what is sent to this model can go there. The rules of the organization let no text go to the United States or China, and what is sent to this model can go there. The rules of the organization ask for a connection with the label "eu", which this one does not have in the settings file.')
+  // before there is a model, only the service itself is known
+  expect(connectionNotAllowed(models, groq)).toEqual({ labels: [], makers: ['groq'], places: [] })
+  // only the settings file gives a label, so whoever saves one on a page never has it
+  expect(connectionNotAllowed({ labels: ['eu'] }, groq)).toEqual({ labels: ['eu'], makers: [], places: [] })
+  expect(connectionNotAllowed({ notFrom: ['groq'] }, router)).toBeNull()
+  expect(connectionNotAllowed(models, { kind: 'on-this-machine', labels: [] })).toBeNull()
+  expect(connectionNotAllowed(null, groq)).toBeNull()
+})
+
 test('memory: outside only where the organisation says, and what it does not say is left to the areas', () => {
   expect([held({ memory: { services: ['mem0'] } }).memory, held({ content: {} }).memory]).toEqual([{ services: ['mem0'] }, null])
   expect([whyNotThisMemory(null, 'mem0'), whyNotThisMemory({ services: ['mem0'] }, 'mem0')]).toEqual([null, null])
@@ -195,6 +226,6 @@ test('models: a deployment has the name that somebody gave it, so the model that
   // nor does the name of an allowed model open the way for one that is called otherwise
   expect(whyNotThisModel(models, { model: 'letters', knownAs: 'made-up-large' }, vendor)).toBe('The rules of the organization do not allow the model "letters".')
   expect(whyNotThisModel(models, { model: 'made-up-letters', knownAs: null }, vendor)).toBeNull()
-  expect(notAllowed(models, { model: 'made-up-letters', knownAs: 'another' }, vendor)).toEqual({ labels: [] })
+  expect(notAllowed(models, { model: 'made-up-letters', knownAs: 'another' }, vendor)).toEqual({ labels: [], makers: [], places: [] })
   expect(whyNotThisModel(models, { model: 'letters', knownAs: 'another' }, { kind: 'on-this-machine', labels: [] })).toBeNull()
 })

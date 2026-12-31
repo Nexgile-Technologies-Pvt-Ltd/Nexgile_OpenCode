@@ -4,7 +4,8 @@ import type { OpenPackage } from '../files/read.ts'
 import { PACKAGE_PARTS, PART_NAMES, filePath, partOfPath, type PartName } from '../schema/package.ts'
 import { isProgram } from '../schema/skill-files.ts'
 import type { Json } from '../schema/values.ts'
-import { isScriptLanguage } from '../schema/workflows.ts'
+import { isScriptLanguage } from '../schema/script-words.ts'
+import { isOfficeKind, kindOfTemplate } from '../schema/written-files.ts'
 import { compareFields, note, Sink, type At } from './compare.ts'
 import { comparePolicies, riskOfPolicy } from './policies.ts'
 import { withNewNames } from './references.ts'
@@ -88,7 +89,7 @@ export function describeChanges(before: Version | null, after: Version | null): 
     }
     if (part === 'templates') {
       if (from !== path) note(out, at, 'template', 'renamed', 'neutral', earlier.id, id)
-      if (earlier.value !== value) note(out, at, 'template', 'changed', 'unclear', sizeOf(earlier.value), sizeOf(value))
+      if (earlier.value !== value) note(out, at, 'template', 'changed', 'unclear', templateOf(earlier.id!, earlier.value), templateOf(id!, value))
       continue
     }
     if (part === 'tables') {
@@ -120,7 +121,8 @@ export function describeChanges(before: Version | null, after: Version | null): 
 const riskOfSkillFile = (id: string): Risk => (isProgram(id) ? 'unclear' : 'neutral')
 /** What a page shows of a file: its text, or how large it is when it is none. */
 const sayingOf = (value: Json): Json => (isNoText(value as string) ? sizeOf(value) : value)
-/** A template is a file of Word, Excel or PowerPoint, so a page shows never more of it than how large it is. */
+/** Of a template of Word, Excel or PowerPoint, a page never shows more than how large it is. One of HTML or XML is a text, and whoever approves it reads the scripts in it. */
+const templateOf = (id: string, value: Json): Json => (isOfficeKind(kindOfTemplate(id) ?? '') ? sizeOf(value) : sayingOf(value))
 const sizeOf = (value: Json): Json => ({ bytes: sizeOfWords(value as string) })
 
 /** So many different lines of a table are shown of each side. */
@@ -149,7 +151,7 @@ function whole(out: Sink, kind: 'added' | 'removed', path: string, { part, id, v
   }
   if (isScriptLanguage(part)) return note(out, at, 'script', kind, 'unclear', before, after)
   if (part === 'skillFiles') return note(out, at, 'skill_file', kind, riskOfSkillFile(id!), before && sayingOf(before), after && sayingOf(after))
-  if (part === 'templates') return note(out, at, 'template', kind, 'neutral', before && sizeOf(before), after && sizeOf(after))
+  if (part === 'templates') return note(out, at, 'template', kind, 'neutral', before && templateOf(id!, before), after && templateOf(id!, after))
   // what agents answer out of it stands in its business object, which is there or gone too
   if (part === 'tables') return note(out, at, 'table_file', kind, 'neutral', before && sizeOfTable(before), after && sizeOfTable(after))
   const { shape, one } = FILES[part] as { shape: Shape; one: RiskRule }

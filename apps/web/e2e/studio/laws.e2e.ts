@@ -2,15 +2,16 @@
  * "Laws and standards" and the report for a time (GRD-1, docs/agents/rules-for-laws.md) on the local stack, with a made-up Runtime that tells how its settings
  * stand and what each day held:
  *
- * - The three standards from the switch to nothing missing: what brings the most first, a setting that somebody repairs in the Runtime and that goes from the
+ * - Each standard from the switch to nothing missing: what brings the most first, a setting that somebody repairs in the Runtime and that goes from the
  *   page by itself, an answer, a number of their own, "This is not about us" with its reason, and a point that no rule meets.
  * - The report of a month: what did not hold with the day and the person, a day that nobody told, its four files, a time that cannot be, and an empty month.
  * - Who may do what, two standards that ask for different days, a server that is away or slow, a phone, the keyboard, both themes and 200 %.
+ * - All sets at once: what several ask for stands there once with all their names. A request of a person from California, from the day it came to the report (GRD-2).
  * - A thousand areas.
  */
 import { readFile } from 'node:fs/promises'
 import type { Browser, Page } from '@playwright/test'
-import { AREA_FACT_IDS, AREA_FACTS, type AreaFactId, asksPerson, dayAfter, findLawSet, isLeast, type LawSetId, numberOf, POINT_LISTS, pointsOfSet, switchedOn, wantedOf, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { AREA_FACT_IDS, AREA_FACTS, type AreaFactId, askedTogether, asksPerson, dayAfter, findLawSet, isLeast, LAW_SET_IDS, type LawSetId, numberOf, POINT_LISTS, pointsOfSet, switchedOn, wantedOf, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { StudioRulesPeriod } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -22,10 +23,10 @@ import { rulesNow, rulesPath, RulesRuntime, signedRules, writeRules } from './su
 import { longAgo } from './support/days.ts'
 import { serverAway, slowAnswer } from './support/lost-answers.ts'
 import { ADMIN, as as withRequest, EDITOR, makeKey } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, pressTab, setGaps, type StudioOrg } from './support/studio.ts'
 
 const OWNER_OF_GLOBEX = 'owner@globex.test', VIEWER = 'viewer@acme.test'
-const STANDARDS = ['soc2', 'iso-27001', 'pci-dss'] as const satisfies readonly LawSetId[]
+const STANDARDS = ['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg', 'privacy-au', 'ism', 'pspf', 'irap'] as const satisfies readonly LawSetId[]
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -87,7 +88,7 @@ const saveDialog = async (page: Page) => {
 
 // ── what a Runtime tells ─────────────────────────────────────────────────────
 
-/** Every setting as every rule of the three standards wants it. */
+/** Every setting as every rule of these standards wants it. */
 const RIGHT = Object.fromEntries(AREA_FACT_IDS.map((fact) => {
   const bounds = STANDARDS.flatMap((id) => findLawSet(id).rules).flatMap((rule) => { const wanted = wantedOf(rule, undefined); return wanted?.fact === fact ? [wanted.bound] : [] })
   return [fact, bounds.length === 0 ? 0 : isLeast(bounds[0]!) ? Math.max(...bounds.map(numberOf)) : Math.min(...bounds.map(numberOf))]
@@ -124,7 +125,7 @@ const answered = (rules: WrittenRules, ...ids: LawSetId[]): WrittenRules => ({
 
 // ── what is missing ──────────────────────────────────────────────────────────
 
-test('the three standards from the switch to nothing missing: what brings the most stands first, and each thing goes when somebody has repaired it', async ({ page, org, addMember, browser }) => {
+test('the standards from the switch to nothing missing: what brings the most stands first, and each thing goes when somebody has repaired it', async ({ page, org, addMember, browser }) => {
   test.slow()
   await addMember(org, ADMIN, 'admin')
   await makeKey(page.request, org, 'Key of 2027')
@@ -135,7 +136,7 @@ test('the three standards from the switch to nothing missing: what brings the mo
     await adam.locator('[data-rules-to-laws]').click()
     await expect(adam).toHaveURL(/[?&]view=sets$/)
     await expect(adam.getByRole('heading', { level: 1 })).toHaveText(en('studio.contentRules.sets.laws.title'))
-    await expect(adam.locator('[data-law]')).toHaveCount(8)
+    await expect(adam.locator('[data-law]')).toHaveCount(LAW_SET_IDS.length)
     for (const id of STANDARDS) {
       const title = en(`studio.contentRules.sets.of.${id}.title`)
       await adam.getByRole('switch', { name: title }).click()
@@ -255,7 +256,8 @@ test('the three standards from the switch to nothing missing: what brings the mo
   await tells(kiel, { finance: {}, claims: {} })
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page, org, '?view=sets&set=iso-27001')
-  for (const id of STANDARDS) await expect(card(page, id)).toHaveAttribute('data-kept', String(findLawSet(id).rules.length), { timeout: 30_000 })
+  // there is no project yet whose tests could compare groups of people
+  for (const id of STANDARDS) await expect(card(page, id)).toHaveAttribute('data-kept', String(findLawSet(id).rules.filter(({ held }) => held.by !== 'groups').length), { timeout: 30_000 })
   await expect(page.locator('[data-laws-nothing]')).toHaveText(en('studio.contentRules.sets.laws.nothing'))
   await expectAccessible(page)
   await expectFits(page, 'laws')
@@ -414,6 +416,109 @@ test('the report of a month: the day that broke a rule and who changed it, a day
   })
 })
 
+test('all sets at once: what several ask for stands there once with all their names, and the page is there within a second', async ({ page, org, addMember }, testInfo) => {
+  test.slow()
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  await signedRules(page, org, on(...LAW_SET_IDS))
+  const kiel = await RulesRuntime.connect(page.request, org, 'Kiel', ['finance'])
+  await kiel.takesIt()
+  await tells(kiel, { finance: { idle_minutes: 45 } })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, org, '?view=sets&set=ccpa')
+  await expect(page.locator('[data-law][data-on="true"]')).toHaveCount(LAW_SET_IDS.length)
+  // each setting stands there once, and names every set that asks for it
+  const same = askedTogether(on(...LAW_SET_IDS))
+  expect(same.length).toBeGreaterThan(1)
+  await expect(page.locator('[data-laws-same]')).toHaveCount(same.length)
+  for (const { fact, asks } of same) {
+    const row = page.locator(`[data-laws-same="${fact}"]`)
+    await expect(row).toHaveCount(1)
+    for (const { set } of asks) await expect(row).toContainText(en(`studio.contentRules.sets.of.${set}.title`))
+    await expect(row.locator('strong')).toHaveCount(1)
+  }
+  await expect(line(page, 'told-of-ai')).toHaveAttribute('data-state', 'needs_answer')
+  await expectAccessible(page)
+  await shot(page, 'all-sets')
+  await expectFits(page, 'all-sets')
+  // Nobody may take the list for an approval of the product
+  await expect(page.locator('[data-laws-note="fedramp"]')).toHaveCount(1)
+  await card(page, 'fedramp').getByRole('link').click()
+  await expect(page.locator('[data-laws-set="fedramp"]')).toBeVisible()
+  await expect(page.locator('[data-laws-note="fedramp"]')).toContainText(en('studio.contentRules.sets.of.fedramp.note'))
+  await shot(page, 'fedramp')
+  await tab(page, 'points')
+  await expect(page.locator('[data-laws-point]')).toHaveCount(pointsOfSet(findLawSet('fedramp')).length)
+  await shot(page, 'fedramp-points')
+  const took: number[] = []
+  for (let time = 0; time < 20; time++) {
+    await open(page, org, '')
+    took.push(await page.locator('[data-rules-to-laws]').evaluate((link: HTMLElement) => new Promise<number>((done) => {
+      const start = performance.now()
+      const look = () => (document.querySelector('[data-laws][data-seen] [data-laws-rule="idle-minutes"][data-state="not_kept"]') ? done(performance.now() - start) : requestAnimationFrame(look))
+      link.click()
+      look()
+    })))
+  }
+  await shot(page, 'first')
+  const p95 = Math.round(percentile(took, 0.95))
+  console.log(`laws and standards with ${LAW_SET_IDS.length} sets: p95 ${p95} ms`)
+  testInfo.annotations.push({ type: 'measured', description: `laws and standards with ${LAW_SET_IDS.length} sets p95 ${p95} ms` })
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
+})
+
+test('what people of California asked about their own data: the report has the day it came and the day it was done, and nobody by name', async ({ page, org, addMember }) => {
+  test.slow()
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  await signedRules(page, org, answered(on('ccpa', 'soc2'), 'ccpa', 'soc2'))
+  const kiel = await RulesRuntime.connect(page.request, org, 'Kiel', ['finance'])
+  await kiel.takesIt()
+  await tells(kiel, { finance: {} })
+  await longAgo(org, 70)
+  const asked = (number: number, more: object) => ({ number, what: 'delete', laws: ['ccpa'], came: day(60), due: day(15), answered: null, answer: null, done: null, ...more })
+  const told: Record<string, object[]> = {
+    [day(60)]: [asked(1, {}), asked(2, { what: 'no_sale', due: day(39) })], [day(30)]: [asked(1, { answered: day(30), answer: 'done', done: day(30) })],
+    // more than a page shows at once
+    [day(20)]: Array.from({ length: 58 }, (_, i) => asked(i + 3, { what: 'know', came: day(20), due: day(-25) })),
+  }
+  await sends(kiel, '/proofs', { days: Array.from({ length: 65 }, (_, i) => day(65 - i)).map((one) => ({ ...dayOf(one, 'finance', one > day(39) ? { requests_late: 1 } : {}), ...(told[one] && { requests: { list: told[one], left: 0 } }) })) })
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, org, `?view=report&from=${day(64)}&to=${day(1)}`)
+  await expect(page.locator('[data-time-ready]')).toBeVisible()
+  const requests = page.locator('[data-time-requests]')
+  await expect(requests).toHaveAttribute('data-time-requests', '60')
+  await expect(requests).toHaveAttribute('data-late', '1')
+  // the late one stands first
+  await expect(page.locator('[data-time-request]').first()).toHaveAttribute('data-time-request', '2')
+  await expect(page.locator('[data-time-request="2"]')).toContainText(en('studio.contentRules.sets.period.request.late'))
+  const done = page.locator('[data-time-request="1"]')
+  await page.locator('[data-time-all-requests]').click()
+  await expect(page.locator('[data-time-request]')).toHaveCount(60)
+  for (const ago of [60, 30]) await expect(done).toContainText(new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day(ago)}T00:00:00Z`)))
+  await expect(done).toHaveAttribute('data-late', 'false')
+  // the days on which one of them was late break the rule of the set
+  await expect(page.locator('[data-time-set="ccpa"] [data-time-rule="requests-in-time"]')).toHaveAttribute('data-verdict', 'broken')
+  await expectAccessible(page)
+  await shot(page, 'requests')
+  await expectFits(page, 'requests')
+
+  for (const format of ['json', 'csv', 'zip', 'pdf']) {
+    const [saved] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-time-save="${format}"]`).click()])
+    await expect(page.locator(`[data-time-save="${format}"]`)).toBeEnabled()
+    const bytes = await readFile(await saved.path())
+    if (format === 'json') expect(StudioRulesPeriod.parse(JSON.parse(bytes.toString())).requests).toMatchObject({ count: 60, late: 1, open: 59, more: 0 })
+    if (format === 'zip') expect(Object.keys(unzipSync(bytes)).join(' ')).toContain('requests')
+    if (format === 'pdf') await saved.saveAs(test.info().outputPath('requests.pdf'))
+  }
+  // A standard gives nobody such a right, so its report has no such part
+  await page.getByLabel(en('studio.contentRules.sets.time.set')).selectOption('soc2')
+  await page.locator('[data-time-show]').click()
+  await expect(page.locator('[data-time-set="soc2"]')).toBeVisible()
+  await expect(requests).toHaveCount(0)
+})
+
 test('the longest names, with letters of every kind: they stand on each page as they were typed, and nothing is cut or lies over something else', async ({ page, org, addMember }) => {
   await addMember(org, ADMIN, 'admin')
   await makeKey(page.request, org, 'Key of 2027')
@@ -450,7 +555,7 @@ async function tabTo(page: Page, wanted: string): Promise<void> {
     }, wanted)
     expect(isSeen, `the focus can be seen at ${name}`).toBe(true)
     if (isThere) return
-    await page.keyboard.press('Tab')
+    await pressTab(page)
   }
   throw new Error(`No Tab comes to ${wanted}`)
 }

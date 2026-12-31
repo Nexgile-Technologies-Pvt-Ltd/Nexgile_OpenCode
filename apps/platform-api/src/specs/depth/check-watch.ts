@@ -13,12 +13,9 @@ import { fullDepthOf } from '../full-depth.ts'
 import type { DepthCheckEnv } from './check-env.ts'
 import { placeFindings } from './check-place.ts'
 import { askInDocument, DEPTH_PLACE_JOB, DEPTH_START_JOB, later } from './check-queue.ts'
-import { startForAnswer, startForDocument } from './check-start.ts'
+import { SAME_AGAIN, startForAnswer, startForDocument } from './check-start.ts'
 
 export const DEPTH_WATCHER = 'depth-check.suggestions'
-
-/** Agent jobs that only say again what stands there: their words are read by who asked for them. */
-const SAME_AGAIN: readonly string[] = ['requirement_form', 'reword_rules', 'check_depth']
 
 async function onSuggestion(env: DepthCheckEnv, entry: SpecsActivityEntry): Promise<void> {
   const { orgId, objectId } = entry
@@ -33,7 +30,7 @@ async function onSuggestion(env: DepthCheckEnv, entry: SpecsActivityEntry): Prom
         where s.org_id = ${tx.orgId} and s.id = ${objectId}`
       if (!made?.userId || !hasCases(made.kind)) return
       if (entry.verb === 'specs.suggestion.accepted') return void (await askInDocument(tx, made.documentId, env.now()))
-      if (made.status !== 'pending' || (made.source !== 'agent' && made.source !== 'automation') || (made.job !== null && SAME_AGAIN.includes(made.job))) return
+      if ((made.status !== 'pending' && made.status !== 'accepted') || (made.source !== 'agent' && made.source !== 'automation') || (made.job !== null && SAME_AGAIN.includes(made.job))) return
       await later(tx, DEPTH_START_JOB, { documentId: made.documentId, userId: made.userId }, `${made.documentId}:${made.userId}`, env.now())
     },
     { name: 'specs.depth_check.suggestion' },

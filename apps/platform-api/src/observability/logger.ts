@@ -106,7 +106,7 @@ export interface LoggerOptions {
  * no longer opens anything.
  */
 const LOCAL_TEXT_PATTERNS: Array<[RegExp, string]> = [
-  [/\b(nrb_|nrs_|ngp_|ngs_|ngat_|ngrt_|ngac_|nfs_|nfa_|nxs_|whsec_|glpat-|gldt-)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(nrb_|nrs_|ngp_|ngs_|ngat_|ngrt_|ngac_|nfs_|nfa_|nxs_|nxkp_|whsec_|glpat-|gldt-)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`],
   [/\b(AT[AC]TT)[A-Za-z0-9_=-]{8,}/g, `$1${REDACTED_VALUE}`],
   [/([?&](?:X-Amz-Signature|X-Goog-Signature|sig)=)[^&#\s"'<>]+/gi, `$1${REDACTED_VALUE}`],
 ]

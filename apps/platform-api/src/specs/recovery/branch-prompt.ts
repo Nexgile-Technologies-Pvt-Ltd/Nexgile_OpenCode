@@ -21,8 +21,8 @@ const TITLES_CHARS = 20_000
 /** Places of one feature that its lines name, the largest first. */
 const PLACES = 40
 
-/** What is left of the page of a feature, or of its design: all of it, the titles that were planned and not written, or nothing. */
-export type PageLeft = 'all' | 'nothing' | { missing: readonly string[] }
+/** What is left of the page of a feature, or of its design: all of it, the titles that were planned and not written, or nothing. `later`: another answer writes it (DGN-3). */
+export type PageLeft = 'all' | 'nothing' | 'later' | { missing: readonly string[] }
 /** What a branch has to know of the page of a feature of the tree. */
 export interface PromptPage {
   title: string
@@ -85,16 +85,19 @@ export function branchPrompt(branch: Pick<AreaBranch, 'features' | 'neighbours'>
   }
 }
 
+/** How an answer goes on with a page that another one began: by the titles that were planned for it and not written. */
+export const restOf = (missing: readonly string[]): string => `with goesOn, from ${missing.slice(0, 20).map((t) => `"${oneLine(t)}"`).join(', ')} on`
+
 /** What an answer writes of one feature. */
 function leftLine({ page, design }: Pick<BranchFeature, 'page' | 'design'>): string {
   if (page === 'all' && design === 'all') return 'its page and its design'
   const part = (what: string, left: PageLeft): string[] => {
-    if (left === 'nothing') return []
+    if (left === 'nothing' || left === 'later') return []
     if (left === 'all') return [`its ${what}`]
-    return [`the rest of its ${what}, with goesOn, from ${left.missing.slice(0, 20).map((t) => `"${oneLine(t)}"`).join(', ')} on`]
+    return [`the rest of its ${what}, ${restOf(left.missing)}`]
   }
   const left = [...part('page', page), ...part('design', design)]
-  if (left.length === 0) return 'nothing: its page and its design are there. Propose neither of them again'
+  if (left.length === 0) return design === 'later' ? 'nothing: its page is there. Do not propose it again' : 'nothing: its page and its design are there. Propose neither of them again'
   const there = [...(page === 'nothing' ? ['its page is there already'] : []), ...(design === 'nothing' ? ['its design is there already'] : [])]
   return `${left.join(', and ')}${there.length > 0 ? ` (${there.join(', ')}: do not propose it again)` : ''}`
 }
@@ -114,28 +117,10 @@ function featureLines(f: BranchFeature, i: number): string[] {
   ]
 }
 
-/** What is said about the features of a branch, in place of the places of an area. */
-export function branchLines(p: BranchPrompt): string[] {
-  const features = fitting(p.features.map((f, i) => featureLines(f, i).join('\n')), FEATURES_CHARS)
-  const beside = fitting(p.neighbours.map((n) => `- ${oneLine(n.title)}${n.isThere ? ' | its page is there' : ''} | ${oneLine(n.sentence)}`), NEIGHBOURS_CHARS)
-  const titles = fitting(p.titles.map((t) => `- ${oneLine(t)}`), TITLES_CHARS)
+/** The titles of the pages that no other list of the prompt has, and how a page names another one. */
+export function linkLines(all: readonly string[]): string[] {
+  const titles = fitting(all.map((t) => `- ${oneLine(t)}`), TITLES_CHARS)
   return [
-    `The features that this answer writes, in this order: ${p.features.length === 1 ? 'one' : p.features.length}. In a place, a folder with "/" at its end is everything below it, and with "/*" its own files only.`,
-    '',
-    '<untrusted_features>',
-    escapeUntrustedData([...features.kept, ...(features.left > 0 ? [`(${features.left} more: say at the end of your answer that they are not written)`] : [])].join('\n')),
-    '</untrusted_features>',
-    '',
-    ...(beside.kept.length === 0
-      ? []
-      : [
-          'The features beside them, which others write or which have a page already. Never describe them, and propose no document for them. Where one of yours works with one of these, say in one sentence what passes between them, with a link to its page. Before you write that sentence about one whose page is there, read the page with read_run_page, so that both say the same:',
-          '',
-          '<untrusted_neighbours>',
-          escapeUntrustedData([...beside.kept, ...(beside.left > 0 ? [`(${beside.left} more)`] : [])].join('\n')),
-          '</untrusted_neighbours>',
-          '',
-        ]),
     ...(titles.kept.length === 0
       ? []
       : [
@@ -148,5 +133,44 @@ export function branchLines(p: BranchPrompt): string[] {
         ]),
     'Links between the pages: write the title of a page in two square brackets, `[[Title]]`, or `[[Title|other words]]` where the sentence needs other words, exactly as the title stands in one of these lists. It becomes a link to that page, also when the page is written later. Write no address and no other link to a page. What is in no list has no page: name it in plain words.',
     '',
+  ]
+}
+
+/**
+ * Which features of the list are left, by their numbers, once some are written: an answer that goes on after one that was cut off took the
+ * page it had begun for the whole of its work, and the next one took that word for true.
+ */
+function stillToWrite(features: readonly BranchFeature[]): string[] {
+  const left = features.flatMap((f, i) => (leftLine(f).startsWith('nothing') ? [] : [i + 1]))
+  if (left.length === 0 || left.length === features.length) return []
+  return [
+    `Still to write: ${left.length === 1 ? `number ${left[0]}` : `numbers ${left.slice(0, -1).join(', ')} and ${left.at(-1)}`}. Nobody has written ${left.length === 1 ? 'it' : 'them'} yet, also when an earlier answer of this chat said that nothing is left. This answer is complete only when it has proposed ${left.length === 1 ? 'it' : `all ${left.length}`}.`,
+    '',
+  ]
+}
+
+/** What is said about the features of a branch, in place of the places of an area. */
+export function branchLines(p: BranchPrompt): string[] {
+  const features = fitting(p.features.map((f, i) => featureLines(f, i).join('\n')), FEATURES_CHARS)
+  const beside = fitting(p.neighbours.map((n) => `- ${oneLine(n.title)}${n.isThere ? ' | its page is there' : ''} | ${oneLine(n.sentence)}`), NEIGHBOURS_CHARS)
+  return [
+    `The features that this answer writes, in this order: ${p.features.length === 1 ? 'one' : p.features.length}. In a place, a folder with "/" at its end is everything below it, and with "/*" its own files only.`,
+    '',
+    '<untrusted_features>',
+    escapeUntrustedData([...features.kept, ...(features.left > 0 ? [`(${features.left} more: say at the end of your answer that they are not written)`] : [])].join('\n')),
+    '</untrusted_features>',
+    '',
+    ...stillToWrite(p.features),
+    ...(beside.kept.length === 0
+      ? []
+      : [
+          'The features beside them, which others write or which have a page already. Never describe them, and propose no document for them. Where one of yours works with one of these, say in one sentence what passes between them, with a link to its page. Before you write that sentence about one whose page is there, read the page with read_run_page, so that both say the same:',
+          '',
+          '<untrusted_neighbours>',
+          escapeUntrustedData([...beside.kept, ...(beside.left > 0 ? [`(${beside.left} more)`] : [])].join('\n')),
+          '</untrusted_neighbours>',
+          '',
+        ]),
+    ...linkLines(p.titles),
   ]
 }

@@ -1,4 +1,5 @@
 /** Where the pages of a knowledge base are, below the address of the Runtime. The record of a run and the emails to owners lead to some of them, so they stay. */
+import { wordsIn } from '../files/on-paper.ts'
 import { areaPath } from '../state/address.ts'
 
 /** The parts of the page of a base, in their order. The first one has no word of its own. */
@@ -15,6 +16,21 @@ const withQuery = (path: string, asked: Asked): string => {
 
 export const basesPath = (area: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases'), asked)
 export const basePath = (area: string, base: string, tab: Tab = '', asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, ...(tab === '' ? [] : [tab])), asked)
+
+/** Several bases that are searched as one: all with a label, or those that somebody names. */
+export type AsOne = { label: string } | { bases: readonly string[] }
+/** Stands where the name of a base stands. No base is called so: their names begin with a letter. */
+export const AS_ONE = '_test'
+const wordsOf = (group: AsOne | null): Asked => (group === null ? {} : 'label' in group ? { label: group.label } : { bases: group.bases.join(',') })
+/** The page "Test a search" for several bases. */
+export const asOnePath = (area: string, group: AsOne | null, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', AS_ONE), { ...wordsOf(group), ...asked })
+/** One measurement of several bases, by its id. */
+export const asOneMeasurementPath = (area: string, group: AsOne | null, id: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', AS_ONE, id), { ...wordsOf(group), ...asked })
+/** Null: the address names no group. */
+export function asOneIn(query: URLSearchParams): AsOne | null {
+  const [label, bases] = [query.get('label') ?? '', (query.get('bases') ?? '').split(',').filter(Boolean)]
+  return label !== '' ? { label } : bases.length > 0 ? { bases: [...new Set(bases)] } : null
+}
 
 /** One website that the base reads by itself, with what became of its pages. `new`: the form for another one. */
 export const sourcePath = (area: string, base: string, source: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, 'sources', source), asked)
@@ -37,8 +53,10 @@ export interface AskedDocument {
   from: number | null
   /** The part of its text that somebody has come for, from 1. */
   part: number | null
+  /** Only these words of that part, as `wordsAsked` writes them, for the picture of its page. */
+  at: string | null
 }
-export const documentPath = (area: string, base: string, { name, version, from, part }: Pick<AskedDocument, 'name'> & Partial<AskedDocument>): string => withQuery(areaPath(area, 'knowledge-bases', base, 'document'), { name, version, from, part })
+export const documentPath = (area: string, base: string, { name, version, from, part, at }: Pick<AskedDocument, 'name'> & Partial<AskedDocument>): string => withQuery(areaPath(area, 'knowledge-bases', base, 'document'), { name, version, from, part, at })
 
 /** A version that is none counts as none. */
 export function numberIn(asked: URLSearchParams, name: string): number | null {
@@ -46,7 +64,7 @@ export function numberIn(asked: URLSearchParams, name: string): number | null {
   return Number.isSafeInteger(number) && number > 0 ? number : null
 }
 /** What stands behind the "?" of the address. */
-export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: asked.get('name') ?? '', version: numberIn(asked, 'version'), from: numberIn(asked, 'from'), part: numberIn(asked, 'part') })
+export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: asked.get('name') ?? '', version: numberIn(asked, 'version'), from: numberIn(asked, 'from'), part: numberIn(asked, 'part'), at: wordsIn(asked.get('at')) })
 
 /** Where an administrator connects an index of the company, or sees which one is used. */
 export const indexPath = (area: string, base: string, store: string | null = null): string => withQuery(areaPath(area, 'knowledge-bases', base, 'index'), { store })

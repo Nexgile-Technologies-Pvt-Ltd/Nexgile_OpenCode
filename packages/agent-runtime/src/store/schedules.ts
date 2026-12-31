@@ -22,6 +22,12 @@ export async function listSchedules(tx: AreaTx, id?: string): Promise<TriggerRow
   return rows.map(toTrigger)
 }
 
+/** The ids of those that the area says something about. */
+export async function listAreaScheduleIds(tx: AreaTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from triggers where area_id = ${tx.area} and kind = 'schedule' and by_area is not null`
+  return rows.map(({ id }) => id)
+}
+
 /** Whether an active release has this workflow: each one has a start. */
 export async function isWorkflowThere(tx: AreaTx, by: { package: string; workflow: string }): Promise<boolean> {
   const [row] = await sqlOf(tx)<{ is: boolean }>`
@@ -30,11 +36,11 @@ export async function isWorkflowThere(tx: AreaTx, by: { package: string; workflo
 }
 
 /** What the area says about a schedule, with the time that follows from it. Makes the row when there is none, for one of the area and for a release that comes later. */
-export async function putAreaSchedule(tx: AreaTx, schedule: Pick<TriggerRow, 'id' | 'package' | 'workflow' | 'byArea' | 'nextAt' | 'goneAt'> & { at: Date }): Promise<void> {
+export async function putAreaSchedule(tx: AreaTx, schedule: Pick<TriggerRow, 'id' | 'package' | 'workflow' | 'byArea' | 'nextAt' | 'goneAt' | 'callRelease'> & { at: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into triggers (area_id, id, package, workflow, kind, settings, by_area, next_at, gone_at, created_at)
-    values (${tx.area}, ${schedule.id}, ${schedule.package}, ${schedule.workflow}, 'schedule', '{}', ${schedule.byArea && JSON.stringify(schedule.byArea)}::text::jsonb, ${schedule.nextAt}, ${schedule.goneAt}, ${schedule.at})
-    on conflict (area_id, id) do update set by_area = excluded.by_area, next_at = excluded.next_at, gone_at = excluded.gone_at`
+    insert into triggers (area_id, id, package, workflow, kind, settings, by_area, next_at, gone_at, release_id, created_at)
+    values (${tx.area}, ${schedule.id}, ${schedule.package}, ${schedule.workflow}, 'schedule', '{}', ${schedule.byArea && JSON.stringify(schedule.byArea)}::text::jsonb, ${schedule.nextAt}, ${schedule.goneAt}, ${schedule.callRelease}, ${schedule.at})
+    on conflict (area_id, id) do update set by_area = excluded.by_area, next_at = excluded.next_at, gone_at = excluded.gone_at, release_id = excluded.release_id`
 }
 
 /** `by`: a person or `key:<id>`. False: it is paused already, or there is none. */

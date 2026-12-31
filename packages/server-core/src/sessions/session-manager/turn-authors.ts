@@ -7,13 +7,13 @@
 import type { Message } from '@nexgile/core/types'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
-import { isWorkspaceOwner } from '../../handlers/message-author.ts'
+import { mayChangeWorkspace } from '../../handlers/message-author.ts'
 import type { ManagedSession } from './managed-session.ts'
 import { noteSteerPerson, noteTurnPersons } from './turn-persons.ts'
 
 function tellTheCheck(managed: ManagedSession): void {
   const authors = [...managed.turnAuthors ?? []]
-  setTurnFromOwner(managed.id, authors.length > 0 && authors.every(author => author !== null && isWorkspaceOwner(author)))
+  setTurnFromOwner(managed.id, authors.length > 0 && authors.every(author => author !== null && mayChangeWorkspace(author)))
 }
 
 /** Who wrote it in the app: words of somebody else, and words from outside (DOR-1), change no setting that is the owner's alone. */

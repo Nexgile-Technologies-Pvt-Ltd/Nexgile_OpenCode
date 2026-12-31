@@ -14,19 +14,25 @@ import {
   type RecoveryReportRefusal,
   type RecoveryReportSide,
 } from '@nexgile/platform-client'
+import { isWrittenAlready } from '@nexgile/spec-model/product-tree'
 import { guessedWeight, type LineToWeigh, type LineWeight } from '@nexgile/spec-model/run-report-order'
+import { isOnlyPlaces } from '@nexgile/spec-model/run-report-words'
 import { codeOwnerKey } from '@nexgile/shared/codebase-index/code-owners'
 import { ApiError } from '../../http/errors.ts'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { findLiveProject } from '../authz.ts'
 import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
+import { unlookedOfRun } from '../depth/check-left.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
+import { ordersFor, type OrdersReader } from './orders.ts'
 import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
 import { minutesOf, peopleOfFiles, readReportLines, readRunReport, runBefore, type ReportLineRow, type RunReportRow } from './report-store.ts'
+import { standing, stateOf, together } from './report-same.ts'
 import { whatModelsDid } from './run-models.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readAreas, readRepositories, readRun, type AreaRow, type RunRow } from './store.ts'
@@ -52,15 +58,21 @@ export interface ReportLine extends RunLine {
   decided: (Omit<NonNullable<RecoveryReportLine['decision']>, 'by'> & { by: string | null }) | null
   asked: { id: string; at: Date } | null
   isNew: boolean
+  /** The line of the list that asks the same (report-same.ts); null: it stands there itself. */
+  main: ReportLine | null
+  /** The other lines that ask the same as this one of the list. */
+  others: ReportLine[]
+  /** What is decided or asked of it was so of another line that asks the same. */
+  isDerived: boolean
 }
 
 const isDifference = (line: Pick<RunLine, 'kind'>) => line.kind !== 'missing' && line.kind !== 'unclear'
 export const groupOf = (line: Pick<RunLine, 'kind'>): RecoveryReportLine['group'] => (isDifference(line) ? 'differs' : 'nobody')
-export const stateOf = (line: Pick<ReportLine, 'decided' | 'asked'>): RecoveryReportLine['state'] => (line.decided ? 'decided' : line.asked ? 'asked' : 'open')
+export { stateOf } from './report-same.ts'
 
 const WHO: Readonly<Record<RecoveryReportSide['who'], string>> = { file: 'Document', ticket: 'Ticket', code: 'Code', page: 'Page', agent: 'The agent' }
 /** What somebody says of a line, in one sentence: for the agent that weighs it, and for the note of an open point. */
-export const sideText = (s: RecoveryReportSide): string => `${[s.name ? `${WHO[s.who]} ${s.name}` : WHO[s.who], s.headings.at(-1)].filter((x) => x).join(', ')}: ${s.says ?? 'says nothing about it'}`
+export const sideText = (s: RecoveryReportSide): string => `${[s.name ? `${WHO[s.who]} ${s.name}` : isOnlyPlaces(s) ? 'Where to look' : WHO[s.who], s.headings.at(-1)].filter((x) => x).join(', ')}: ${s.says ?? 'says nothing about it'}`
 export const toWeigh = (line: RunLine): LineToWeigh => ({ kind: line.kind, title: line.title, sides: [...line.sides.map(sideText), ...(line.now ? [`Written for now: ${line.now}`] : [])], about: line.page?.title ?? line.about })
 
 /** The decision about a line: at its open point, in the report, where it was found, or in the report of an earlier run. */
@@ -105,7 +117,7 @@ function sameBefore(line: RunLine, before: readonly RunLine[]): RunLine | undefi
 }
 
 export interface ReportLines {
-  /** Those that wait first, the most costly first, then those that somebody was asked, then those that are decided, the last one first. */
+  /** Those that wait first, the most costly first, then those that somebody was asked, then those that are decided, the last one first. Each with those behind it that ask the same (`standing` leaves these out). */
   lines: ReportLine[]
   closed: number
   before: RunRow | null
@@ -125,12 +137,15 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
   })
   const { lines: found, closed } = await linesOfRun(tx, run, userId, pages, { areas, only })
   const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only })).lines : []
-  const seen = found.map((line) => {
+  const all = found.map((line) => {
     const last = before ? sameBefore(line, old) : undefined
     return { line, last, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) }
   })
+  // the open point that another line became is that line: a page that was taken over with a decision rests on it, and nobody has to say it again
+  const became = new Set(all.flatMap(({ line, row }) => (row?.pointId && row.pointId !== line.point?.id ? [row.pointId] : [])))
+  const seen = all.filter(({ line }) => !(line.id.startsWith('point:') && line.point && became.has(line.point.id)))
   const points = new Map((await whole(() => pointsOf(tx, run.projectId, seen.flatMap((s) => s.row?.pointId ?? [])))).map((p) => [p.id, p]))
-  const lines = seen.map(({ line, last, row }): ReportLine => {
+  const each = seen.map(({ line, last, row }) => {
     const own = { ...line, same: row?.same ?? line.same, point: (row?.pointId ? points.get(row.pointId) : undefined) ?? line.point }
     const guess = guessedWeight(toWeigh(line))
     const decided = decisionOf(run, own, row, last)
@@ -144,8 +159,8 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
     }
   })
   const at = (l: ReportLine) => (l.decided ? (l.decided.at ?? '') : '')
-  lines.sort((a, b) => RANK[stateOf(a)] - RANK[stateOf(b)] || (a.decided && b.decided ? at(b).localeCompare(at(a)) : 0) || b.weight.score - a.weight.score)
-  return { lines, closed, before, pages, areas }
+  const list = standing(together(each)).sort((a, b) => RANK[stateOf(a)] - RANK[stateOf(b)] || (a.decided && b.decided ? at(b).localeCompare(at(a)) : 0) || b.weight.score - a.weight.score)
+  return { lines: list.flatMap((l) => [l, ...l.others]), closed, before, pages, areas }
 }
 
 /** What a person saw of a line: another one once somebody decided it, asked about it, or changed its open point. */
@@ -174,6 +189,7 @@ export function lineJson(line: ReportLine, names: Names, more: { mayKnow?: strin
     weighedBy: row?.weighedBy ?? null,
     isMoved: row?.isMoved ?? false,
     isNew: line.isNew,
+    sameAs: line.main?.id ?? null,
     state: stateOf(line),
     asked: asked ? { person: names(asked.id) ?? { id: asked.id, name: null }, at: asked.at.toISOString() } : null,
     decision: decided ? { ...decided, by: names(decided.by) } : null,
@@ -192,7 +208,7 @@ export const oneLineJson = async (tx: OrgTx, line: ReportLine): Promise<Recovery
 /** Who may know the answer to a line: whoever keeps or brought the file that it is from, or whoever owns the code it was found in. */
 async function whoKnows(db: Db, tx: OrgTx, run: RunRow, lines: readonly ReportLine[], areas: readonly AreaRow[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  const open = lines.filter((l) => l.does === 'decide' && !l.decided)
+  const open = lines.filter((l) => (l.does === 'decide' || l.does === 'waiting') && !l.decided)
   if (open.length === 0) return out
   const byFile = await peopleOfFiles(tx, open.flatMap((l) => (l.id.startsWith('promise:') ? l.files : [])))
   const wanted = new Set(open.flatMap((l) => l.areaId ?? []))
@@ -240,30 +256,40 @@ async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages 
   }
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
   add('rules', [], rules ? rules.open + rules.skipped : 0)
+  add('cases', await unlookedOfRun(tx, run.id))
   add('sections', pages.filter((p) => p.counts.unwritten > 0).map((p) => p.title))
   return out
 }
 
 async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<RecoveryReportLeftOut[]> {
   const out: RecoveryReportLeftOut[] = []
-  for (const r of await readRepositories(tx, run.id)) {
-    for (const l of r.leftOut) {
-      const there = out.find((o) => o.why === l.reason)
-      if (there) Object.assign(there, { files: there.files + l.files, names: names([...there.names, ...l.folders]) })
-      else out.push({ why: l.reason, text: null, files: l.files, names: names(l.folders) })
-    }
+  // the same reason is said once
+  const add = (why: RecoveryReportLeftOut['why'], said: string | null, files: number, paths: readonly string[]): void => {
+    const text = said || null
+    const there = out.find((o) => o.why === why && o.text === text)
+    if (there) Object.assign(there, { files: there.files + files, names: names([...there.names, ...paths]) })
+    else out.push({ why, text, files, names: names(paths) })
   }
+  for (const r of await readRepositories(tx, run.id)) for (const l of r.leftOut) add(l.reason, null, l.files, l.folders)
   if (run.treeVersion > 0) {
-    for (const l of (await readBeside(tx, run.id)).leftOut) out.push({ why: l.why, text: l.text, files: l.files, names: names(l.places.map((p) => p.path)) })
-    for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: 'person', text: f.reason, files: f.files, names: [f.name] })
+    for (const l of (await readBeside(tx, run.id)).leftOut) add(l.why, l.text, l.files, l.places.map((p) => p.path))
+    for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: !isWrittenAlready(f) ? 'person' : f.reason === null && f.files === 0 ? 'no_code' : 'covered', text: f.reason, files: f.files, names: [f.name] })
   }
   // the areas of a run with a tree are cut from its features; a page of the design is in no tree
   for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push({ why: 'person', text: a.reason, files: a.files, names: [a.name] })
   return out.slice(0, 100)
 }
 
-export interface ReportViewer {
-  userId: string
+/** WLK-2: what the run noticed and nobody has to decide: texts that speak to agents, and files about another product. */
+async function oddOf(tx: OrgTx, run: RunRow, viewer: OrdersReader): Promise<Pick<RecoveryReport, 'odd'>> {
+  const orders = await ordersFor(tx, run, viewer)
+  const others = run.treeVersion === 0 ? [] : (await readBeside(tx, run.id)).read.filter((r) => r.otherProduct && r.id !== null)
+  const open = others.length > 0 ? await readableKnowledgeFiles(tx, viewer.userId, others.map((r) => r.id!), { countingIn: run.projectId, whenUnchecked: 'leave_out' }) : null
+  const products = others.flatMap((r) => (open?.has(r.id!) ? [{ fileId: r.id!, file: open.get(r.id!)!.name, ...r.otherProduct! }] : []))
+  return orders.length + products.length > 0 ? { odd: { orders, products } } : {}
+}
+
+export interface ReportViewer extends OrdersReader {
   mayEdit: boolean
   /** Open points are switched on: without them nobody can be asked. */
   mayAsk: boolean
@@ -272,7 +298,7 @@ export interface ReportViewer {
 /** How many of each group wait, were asked and are decided. */
 export function countLines(lines: readonly ReportLine[]): RecoveryReport['counts'] {
   const count = (group: RecoveryReportLine['group']) => {
-    const own = lines.filter((l) => groupOf(l) === group).map(stateOf)
+    const own = standing(lines).filter((l) => groupOf(l) === group).map(stateOf)
     const of = (state: RecoveryReportLine['state']) => own.filter((s) => s === state).length
     return { open: of('open'), asked: of('asked'), decided: of('decided') }
   }
@@ -286,6 +312,7 @@ export function writtenOf(pages: readonly ReportPage[]): Omit<RecoveryReport['wr
   return {
     features: there.filter((p) => p.kind === 'feature').length,
     designs: there.filter((p) => p.kind === 'system_design').length,
+    products: there.filter((p) => p.kind === 'product').length,
     requirements: sum('requirements'),
     criteria: sum('criteria'),
     edges: sum('edges'),
@@ -320,6 +347,7 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
     projectId: run.projectId,
     product: await productOf(tx, run),
     isPart: false,
+    ...(run.isNew && { newProduct: true as const }),
     state: run.state as RecoveryReport['state'],
     early,
     endedAt: run.endedAt?.toISOString() ?? null,
@@ -331,11 +359,12 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
     // of a run that works everything may still come
     missing: run.state === 'running' ? [] : await missingOf(tx, run, viewer.userId, all),
     leftOut: await leftOutOf(tx, run, areas),
+    ...(await oddOf(tx, run, viewer)),
     counts: countLines(lines),
     lines: shown.map((l) => lineJson(l, people, { mayKnow: knows.get(l.id), pages: pagesOfLine(l, pages), change: changes.get(l.id) })),
-    more: lines.length - shown.length,
+    more: standing(lines.slice(shown.length)).length,
     closed,
-    before: before ? { runId: before.id, endedAt: (before.endedAt ?? before.createdAt).toISOString(), fresh: lines.filter((l) => l.isNew).length } : null,
+    before: before ? { runId: before.id, endedAt: (before.endedAt ?? before.createdAt).toISOString(), fresh: standing(lines).filter((l) => l.isNew).length } : null,
     order: { state: row?.order?.state ?? (lines.length > 0 && lines.every((l) => l.row?.weighedBy) ? 'weighed' : 'guessed'), error: row?.order?.error ?? null },
     testsUsd: criteria > 0 && spent > 0 ? Math.round(spent * TESTS_SHARE * 100) / 100 : null,
     allowed: !viewer.mayEdit ? [] : viewer.mayAsk ? ['decide', 'ask', 'order'] : ['decide', 'order'],
@@ -352,12 +381,13 @@ export interface ReportSummary {
   /** Lines that nobody decided yet. */
   differs: number
   nobody: number
+  newProduct?: true
 }
 
 export async function reportSummary(tx: OrgTx, run: RunRow, userId: string, at: Date): Promise<ReportSummary> {
   const { lines, pages } = await reportLines(tx, run, userId)
   const there = pages.filter((p) => !p.isGone)
-  const waiting = lines.filter((l) => stateOf(l) !== 'decided')
+  const waiting = standing(lines).filter((l) => stateOf(l) !== 'decided')
   return {
     pages: there.length,
     requirements: there.reduce((n, p) => n + p.counts.requirements, 0),
@@ -366,5 +396,6 @@ export async function reportSummary(tx: OrgTx, run: RunRow, userId: string, at: 
     costUsd: run.spentUsd > 0 ? Math.round(run.spentUsd * 100) / 100 : null,
     differs: waiting.filter((l) => groupOf(l) === 'differs').length,
     nobody: waiting.filter((l) => groupOf(l) === 'nobody').length,
+    ...(run.isNew && { newProduct: true as const }),
   }
 }

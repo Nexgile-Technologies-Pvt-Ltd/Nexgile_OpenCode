@@ -9,6 +9,10 @@ The wiki belongs to the repository, not to a project of Specs. The documents of 
 
 The switch is `cloud.repository_wiki`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudrepository_wiki)).
 
+It is read under **Cowork**, **Wikis**, at `/o/<organisation>/agents/wiki/<number of the repository>`. Each page and each heading has an address of its
+own that can be sent: `…/wiki/<number>/<page>#<heading>`, and the sign beside a heading is the link to it. **Search the wiki** finds words in all
+pages of the repository. On the list of all wikis, **Find a repository** finds one by its name.
+
 ## The pages
 
 | Page | What stands there |
@@ -23,8 +27,9 @@ The switch is `cloud.repository_wiki`, off by default ([kill-switches.md](../run
 
 A page that would have nothing to say is not made: a repository without data has no page about it.
 
-**Each sentence that claims something names its lines.** What cannot be shown is left out, and a second question checks the lines before a page is
-saved. `pay.ts:18–44` opens those lines at the Git host, in the commit that the page was compared with. "Right at 9f3ab21" above the page is that
+**Each sentence that claims something names its lines.** What cannot be shown is left out, and a second question checks each sentence with
+nothing but its lines before a page is saved. When much falls away, the page is asked for again, once, with what its lines did not show; the first
+page also when it leaves out a product of a repository that holds several. `pay.ts:18–44` opens those lines at the Git host, in the commit that the page was compared with. "Right at 9f3ab21" above the page is that
 commit.
 
 ## When it is written
@@ -60,9 +65,10 @@ are not in the repository are refused. A picture is a block of `A -> B: what hap
 - The part below a heading that a person changed is theirs: it shows their name, and no run writes over it. The other parts of the page stay with the
   agent.
 - A part that somebody took away stays away.
-- When the code beside such a part changes, the page says so, with what the agent would write in its place. **It is still right** keeps the words and
+- When the code beside such a part changes, the page says so, with what the agent would write in its place: **Look at both** shows the two texts beside each other. **It is still right** keeps the words and
   takes the lines of now. **Take the other text** gives the part back to the agent.
-- Two people change the same page: the second one is told, and their text stays in the field.
+- Two people change the same page: the second one is told, and their text stays in the field. A text that was not saved is there again when the page is
+  opened again in the same tab.
 - What looks like a password, a key or a token is refused.
 
 ## Who reads it, who changes it
@@ -170,5 +176,20 @@ Everything is in `apps/platform-api/src/wiki`; the routes and their shapes are i
 | `edit.ts`, `views.ts`, `handlers.ts` | what a person does, and what they see |
 | `for-agents.ts`, `runner-routes.ts` | what a chat of a workspace gets; the words around it are in `packages/shared/src/repository-wiki`, the chat's side in `packages/server-core/src/sessions/session-manager/repository-wiki.ts` |
 | `markdown.ts`, `pull-request.ts` | the files for the repository |
+
+### How right it is
+
+Measured on 31 December 2026 with a made-up repository of 300 files (eight products in seven languages of programs) and a small model (`deepseek-flash`).
+A larger one (`deepseek-v4-pro`) judged 200 sentences taken by chance, each three times beside nothing but its lines:
+
+| | |
+| --- | --- |
+| Sentences whose lines show what they say | 193 of 200 in English, 78 of 80 in German |
+| Places in the code that a page names and that are not there | 0 of 628 |
+| The first run | 16 pages in 83 seconds, 76 questions, 0.16 US dollars |
+| 20 pushes to one to three files each | 10 pages written again, 12 pushes without a question; 0.31 US dollars for 200 of them |
+
+`bun apps/platform-api/src/wiki/__tests__/real-model.ts` measures it again; it needs a key and costs about 0.50 US dollars. Run it after a change to
+the questions in `prompts.ts`: no other test sees what a model makes of them.
 
 The code of a repository is never kept: beside a sentence stands the path, the numbers of the lines and a fingerprint of their words.

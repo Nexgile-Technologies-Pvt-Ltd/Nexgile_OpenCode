@@ -70,11 +70,26 @@ export function ownValues(people: MemoryPeople, { email, groups }: Pick<OwnPerso
   )
 }
 
+/** As the values stand in the database: an address that the area hides is there as its digest alone. `isPlain`: this area hides none of them, so nobody has to look. */
+export async function aboutValues(options: Pick<AgentMemoryOptions, 'store' | 'content' | 'rulesOf'>, sealer: Sealer, areaId: string, values: readonly OwnValue[], isPlain = false): Promise<MemoryAbout[]> {
+  const found: MemoryAbout[] = []
+  const rules = options.rulesOf?.(areaId) ?? null
+  for (const { field, value, by } of values) {
+    const subject = isPlain ? { value, isHidden: false } : await subjectOutside(options, areaId, value)
+    // the content checks have made another value of it: that one may be somebody else's
+    if (!subject.isHidden && subject.value !== value) continue
+    for (const of of [field, ...(rules ? ownProgramFields(rules, field, by) : [])]) {
+      for (const one of subjectsOf(sealer, areaId, of, { ...subject, value: spelledFor(of, subject.value) })) found.push({ field: of, subject: one, anyCase: by === 'email' })
+    }
+  }
+  return found
+}
+
 export class OwnMemory {
   private readonly sealer: Sealer
   private readonly proposals: ProposalDesk
 
-  constructor(private readonly options: AgentMemoryOptions & { desk: MemoryDesk; peopleOf: (areaId: string) => MemoryPeople }) {
+  constructor(private readonly options: AgentMemoryOptions & Required<Pick<AgentMemoryOptions, 'rulesOf'>> & { desk: MemoryDesk; peopleOf: (areaId: string) => MemoryPeople }) {
     this.sealer = createSealer(options.keys)
     this.proposals = new ProposalDesk(options)
   }
@@ -93,7 +108,7 @@ export class OwnMemory {
       const older = Map.groupBy(await listOlderVersions(tx, rows.filter(({ version }) => version > 1).map(({ id, number }) => ({ memory: id, number }))), ({ memory, number }) => `${memory} ${number}`)
       return {
         values,
-        entries: rows.map((row) => ({ ...shownListed(row), older: (older.get(`${row.id} ${row.number}`) ?? []).map(({ version, text, person: by, at, caseKey, keyName, source, saidAt }) => ({ version, text, person: by, at, caseKey, keyName, source, saidAt })) })),
+        entries: rows.map((row) => ({ ...shownListed(row, this.options.rulesOf?.(areaId) ?? null, now), older: (older.get(`${row.id} ${row.number}`) ?? []).map(({ version, text, person: by, at, caseKey, keyName, source, saidAt }) => ({ version, text, person: by, at, caseKey, keyName, source, saidAt })) })),
         count: counts.reduce((sum, one) => sum + one.entries, 0),
         held: counts.reduce((sum, one) => sum + one.held, 0),
         agents: new Set(memories.filter((one) => filled.has(one.id) && one.package !== '').map((one) => `${one.package}/${one.agent}`)).size,
@@ -105,7 +120,7 @@ export class OwnMemory {
   /** What a model has found about them and nobody has answered yet, the newest first. It is no part of the memory, and it is about them all the same. */
   async waiting(areaId: string, person: OwnPerson): Promise<ShownProposal[]> {
     const memories = await this.memoriesOf(areaId, person)
-    return memories.length === 0 ? [] : (await this.proposals.list(areaId, { package: null, agent: null, memories }, { after: null, limit: MOST_PROPOSALS })).proposals
+    return memories.length === 0 ? [] : (await this.proposals.list(areaId, { package: null, agent: null, memories }, { after: null, limit: MOST_PROPOSALS }, 'self')).proposals
   }
 
   /** Says no to one of these. Whether something is remembered about them, others of the area say. */
@@ -146,11 +161,11 @@ export class OwnMemory {
     // the sign of a hidden value belongs to one case: here it is no order to an agent, and it is not remembered all the same
     if (signsIn(text).length > 0) return 'hidden'
     const wrong = await this.wrongIn(areaId, text)
-    return wrong ?? this.options.desk.correct(areaId, memory, { number, version }, { text, reason: null }, actor)
+    return wrong ?? this.options.desk.correct(areaId, memory, { number, version }, { text, reason: null }, actor, 'self')
   }
 
   async delete(areaId: string, person: OwnPerson, { memory, number, version }: MemoryEntryKey & { version: number }, actor: AreaActor & { id: string }): Promise<MemoryDeed> {
-    return (await this.isTheirs(areaId, person, memory)) ? this.options.desk.delete(areaId, memory, { number, version }, null, actor) : 'gone'
+    return (await this.isTheirs(areaId, person, memory)) ? this.options.desk.delete(areaId, memory, { number, version }, null, actor, 'self') : 'gone'
   }
 
   /** Deletes everything that is kept about them. Null: there is nothing. */
@@ -206,19 +221,8 @@ export class OwnMemory {
     return (await this.memoriesOf(areaId, person)).includes(memory)
   }
 
-  /** As the values stand in the database: an address that the area hides is there as its digest alone. */
-  private async aboutOf(areaId: string, values: readonly OwnValue[]): Promise<MemoryAbout[]> {
-    const found: MemoryAbout[] = []
-    const rules = this.options.rulesOf?.(areaId) ?? null
-    for (const { field, value, by } of values) {
-      const subject = await subjectOutside(this.options, areaId, value)
-      // the content checks have made another value of it: that one may be somebody else's
-      if (!subject.isHidden && subject.value !== value) continue
-      for (const of of [field, ...(rules ? ownProgramFields(rules, field, by) : [])]) {
-        for (const one of subjectsOf(this.sealer, areaId, of, { ...subject, value: spelledFor(of, subject.value) })) found.push({ field: of, subject: one, anyCase: by === 'email' })
-      }
-    }
-    return found
+  private aboutOf(areaId: string, values: readonly OwnValue[]): Promise<MemoryAbout[]> {
+    return aboutValues(this.options, this.sealer, areaId, values)
   }
 
   private async wrongIn(areaId: string, text: string): Promise<'harmful' | 'marked' | null> {

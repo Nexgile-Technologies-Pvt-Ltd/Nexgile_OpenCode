@@ -54,6 +54,9 @@ describe('a file of a scanner', () => {
     f.after(DAY)
     expect((await send(sarif([result('src/a.ts', 4)]))).body.gone).toBe(0)
     expect((await send(sarif([result('src/a.ts', 4)], { invocations: [{ executionSuccessful: false }] }), '&whole=true')).body.gone).toBe(0)
+    // without results nothing was looked at, and a list that is none is no empty one
+    for (const results of [undefined, null]) expect((await send(sarif([], { results }), '&whole=true')).body.gone).toBe(0)
+    expect((await send(sarif([], { results: 'none' }), '&whole=true')).status).toBe(400)
     expect((await send(sarif([result('src/a.ts', 4)]), '&whole=true')).body.gone).toBe(1)
     expect((await list()).map((r) => [r.path, r.state]).sort()).toEqual([['src/a.ts', 'new'], ['src/b.ts', 'repaired']])
     // another tool closes nothing of this one
@@ -99,6 +102,19 @@ describe('a file of a scanner', () => {
     const kept = [...(await f.w.t.admin`select to_jsonb(f)::text as row from security_findings f where repository_id = ${f.repository}`)].map((r) => r.row).join()
     expect([kept.includes(key), kept.includes('<b>stands</b> here 🧨 مرحبا')]).toEqual([false, true])
     for (const format of ['csv', 'sarif']) expect((await file(`format=${format}`)).text).not.toContain(key)
+  })
+
+  test('the files of five real scanners: everything they found, once, also when they come again', async () => {
+    let wanted = 0
+    for (const again of [false, true]) {
+      for (const [name, results] of [['bandit', 9], ['ruff', 9], ['flawfinder', 9], ['gosec', 34], ['zizmor', 8]] as const) {
+        const { status, body } = await send(await Bun.file(new URL(`./fixtures/${name}.sarif`, import.meta.url)).json())
+        expect([name, status, body.found, body.gone, body.leftOut]).toEqual([name, 200, results, 0, 0])
+        if (again) expect([name, body.added]).toEqual([name, 0])
+        else wanted += body.added
+      }
+      expect(await list()).toHaveLength(wanted)
+    }
   })
 
   test('what is no such file is refused with the reason, and nothing comes in', async () => {

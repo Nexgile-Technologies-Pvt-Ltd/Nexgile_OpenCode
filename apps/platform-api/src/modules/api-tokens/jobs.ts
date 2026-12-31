@@ -14,6 +14,7 @@ import type { Db } from '@nexgile/db'
 import { DIRECTORY_SCOPE } from '@nexgile/platform-client'
 import { recordedTargets } from '../../audit/recorded.ts'
 import type { AuditSink } from '../../audit/sink.ts'
+import { isOwnerRow, memberMay } from '../../authz/own-roles.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 
@@ -59,7 +60,7 @@ export async function runTokenExpiry(deps: ApiTokenJobDeps, now: Date): Promise<
         if (t.kind === 'personal') recipients = t.user_id ? [t.user_id] : []
         else {
           const rows = await tx.named('api_tokens.service_recipients')<{ user_id: string }>`
-            select user_id from memberships where org_id = ${tx.orgId} and (role = 'owner' or (not ${t.directory}::boolean and (role = 'admin' or user_id = ${t.created_by})))`
+            select m.user_id from memberships m where m.org_id = ${tx.orgId} and (${isOwnerRow(tx)} or (not ${t.directory}::boolean and (${memberMay(tx, 'api_token.service.manage')} or m.user_id = ${t.created_by})))`
           recipients = rows.map((r) => r.user_id)
         }
         if (recipients.length === 0) return
@@ -113,9 +114,10 @@ export async function runTokenCleanup(db: Db, now: Date): Promise<number> {
           with gone as (
             delete from api_tokens where id in (
               select id from api_tokens where (revoked_at is not null and revoked_at < ${before}) or expires_at < ${before} limit ${BATCH}
-            ) returning org_id, id, user_id, name, least(coalesce(revoked_at, expires_at), expires_at) as ended_at
+            ) returning org_id, id, user_id, name, least(coalesce(revoked_at, expires_at), expires_at) as ended_at, rested_from, rested_until
           )
-          insert into ended_api_tokens (org_id, id, user_id, name, ended_at) select org_id, id, user_id, name, ended_at from gone returning 1`,
+          insert into ended_api_tokens (org_id, id, user_id, name, ended_at, rested_from, rested_until)
+          select org_id, id, user_id, name, ended_at, rested_from, rested_until from gone returning 1`,
       )
     ).length
     total += n

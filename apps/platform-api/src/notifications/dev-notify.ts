@@ -52,6 +52,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
     case 'workspace.transferred':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', byName: 'A development admin' }
+    case 'workspace.task_full':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', by: 'hour', count: 12, until: at(60 * 60_000) }
+    case 'workspace.task_off':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', why: 'failed', count: 20 }
     case 'workspace.asked_for':
       return { name: 'A development project', work: 'run', byName: 'A development colleague' }
     case 'member.joined':
@@ -87,6 +91,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { mark: 'warning', work: 'all', period: 'month', amountUsd: 2000, percent: 80, resetsAt: at(9 * day), timeZone: 'UTC' }
     case 'budget.person':
       return { mark: 'end', work: 'all', period: 'day', amountUsd: 25, percent: 100, resetsAt: at(day), timeZone: 'UTC' }
+    case 'budget.group':
+      return { mark: 'warning', work: 'all', period: 'month', amountUsd: 600, percent: 82, resetsAt: at(9 * day), timeZone: 'UTC', name: 'Development', isOwn: true }
+    case 'budget.request':
+      return { requestId: crypto.randomUUID(), name: 'A development member', scope: 'person', group: null, work: 'all', period: 'day', amountUsd: 20, until: at(day), timeZone: 'UTC', isLate: false }
+    case 'budget.request_answered':
+      return { requestId: crypto.randomUUID(), scope: 'person', group: null, work: 'all', period: 'day', until: at(day), timeZone: 'UTC', answer: 'less', askedUsd: 20, grantedUsd: 10 }
     case 'api_token.expiring':
       return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
     case 'org.suspended':
@@ -99,6 +109,20 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
     case 'knowledge.relay_away':
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
+    case 'data.answer':
+      return { pageId: crypto.randomUUID(), title: 'Active customers last week', connection: 'sales', value: '2847', unit: 'customers', period: 'W 1', askedAt: at(0), timeZone: 'Europe/Berlin', change: { percent: -10.6, value: '3184', label: 'W 52' }, rows: [], moreRows: 0, check: 'same', second: null }
+    case 'data.answer_missing':
+      return { pageId: crypto.randomUUID(), title: 'Active customers last week', why: 'later', message: null }
+    case 'machine.away':
+      return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
+    case 'machine.disk_full':
+      return { machineId: crypto.randomUUID(), name: 'build-01', percent: 88, more: 1 }
+    case 'machine.outdated':
+      return { machineId: crypto.randomUUID(), name: 'gpu-01', version: '1.0.0' }
+    case 'environment.proposal_ended':
+      return { proposalId: crypto.randomUUID(), name: 'shop-demo', pullRequest: 41 }
+    case 'environment.builds_failing':
+      return { environmentId: crypto.randomUUID(), name: 'shop-demo', number: 9, used: 8 }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
     case 'git.account_needed':
@@ -197,6 +221,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', why: 'code_changed', dueOn: null }
     case 'specs.open_point.decided':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
+    case 'specs.pages.sent':
     case 'specs.rule_checks.sent':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12, actorName: 'A development owner' }
     case 'specs.rule_samples.asked':
@@ -233,6 +258,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', version: '4.13', fixedIn: '4.12' }
     case 'specs.feedback.live':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', subject: 'The basket no longer goes empty' }
+    case 'specs.feedback.answered':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'FB-7', itemId: crypto.randomUUID() }
     // the email itself needs the row of a message that was sent (feedback/told.ts)
     case 'feedback.live':
       return { toldId: crypto.randomUUID(), subject: 'The basket no longer goes empty', words: 'You told us that your basket was empty. It is fixed since today.', wroteAt: '2026-12-02T09:30:00.000Z' }
@@ -365,6 +392,13 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { givenId: crypto.randomUUID(), name: 'Late delivery' }
     case 'studio.all_runtimes.weekly':
       return { from: '2026-12-21', to: '2026-12-27', runtimes: 3, notReached: 1, runs: 128402, runsBefore: 114600, failed: 1797, costUsd: '4310.2', costBefore: '3990', without: 0, nobody: 2, behind: 1 }
+    case 'studio.finding.critical':
+    case 'studio.finding.back':
+      return { projectId: crypto.randomUUID(), name: 'Refunds', findingId: crypto.randomUUID(), agent: 'Reads messages', severity: type === 'studio.finding.back' ? 'high' : 'critical', kind: 'tool', cases: 14, runs: 412, more: 1, isBack: type === 'studio.finding.back' }
+    case 'studio.finding.given':
+      return { projectId: crypto.randomUUID(), name: 'Refunds', findingId: crypto.randomUUID(), agent: 'Reads messages', severity: 'high', kind: 'outdated', until: '2027-01-14', actorName: 'A development editor' }
+    case 'studio.findings.digest':
+      return { every: 'day', ofAll: false, fresh: 3, back: 1, proposals: 2, needs: 1, late: 1, moreAgents: 0, moreOpen: 0, agents: [{ name: 'Refunds', agent: 'Reads messages', open: 4, worst: 'critical' }] }
     case 'studio.lock.asked':
     case 'studio.lock.ended':
       return { projectId: crypto.randomUUID(), name: 'Refunds', actorName: 'A development editor', part: 'project' }
@@ -414,7 +448,7 @@ export async function devNotify(deps: { db: Db; notifier: Notifier }, args: DevN
       if (needsWorkspace(args.type) && args.data.workspaceId === undefined) {
         const rows = await tx.named('notifications.dev_workspace')<{ id: string; name: string }>`
           select w.id, w.name from workspaces w
-          where w.org_id = ${orgId} and w.deleted_at is null and w.kind <> 'environment_build'
+          where w.org_id = ${orgId} and w.deleted_at is null and w.kind not in ('environment_build', 'thread')
             and (w.owner_user_id = ${userId} or exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${userId}))
           order by w.created_at, w.id limit 1`
         workspace = rows[0] ?? null

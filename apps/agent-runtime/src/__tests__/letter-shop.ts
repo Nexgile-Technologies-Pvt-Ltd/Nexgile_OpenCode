@@ -8,6 +8,7 @@ import { putConnection } from '@nexgile/agent-runtime/store'
 import { type Asked, dataIn, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import type { Settings } from '../settings.ts'
+import type { Off } from './all-parts.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { activate } from './orders.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
@@ -116,8 +117,8 @@ export interface LetterShop {
   close(): Promise<void>
 }
 
-/** `ofModel`: what the settings say of the model beside its price. `inSettings`: changes the rest of them. `company`: a server of it that the program asks, and what stands in the environment for it. */
-export async function openLetterShop({ ofModel = '', inSettings = (text) => text, company }: { ofModel?: string; inSettings?: (text: string) => string; company?: { url: string; env: Record<string, string> } } = {}): Promise<LetterShop> {
+/** `ofModel`: what the settings say of the model beside its price. `ofField`: what the form says of the letter beside its kind. `inSettings`: changes the rest of them. `company`: a server of it that the program asks, and what stands in the environment for it. */
+export async function openLetterShop({ ofModel = '', ofField = '', inSettings = (text) => text, company, env, options = {}, off }: { ofModel?: string; ofField?: string; inSettings?: (text: string) => string; company?: { url: string; env: Record<string, string> }; env?: Record<string, string>; options?: Parameters<TestInstallation['start']>[0]; off?: Off } = {}): Promise<LetterShop> {
   const model = startScriptedModel()
   const heard: Asked[] = []
   model.script = (asked) => {
@@ -134,15 +135,15 @@ export async function openLetterShop({ ofModel = '', inSettings = (text) => text
     own: { kind: openai-compatible, address: "${model.url}", key: none }
   areas:
     finance: { main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" }${ofModel} } }
-`)
-  Object.assign(t.env, company?.env)
+`, undefined, { off })
+  Object.assign(t.env, company?.env, env)
   const settings = t.settings()
-  const program = await t.start({ connectionsIn: 'database', fetch: (url, init) => ([model.url, company?.url].some((one) => one !== undefined && String(url).startsWith(one)) ? fetch(url, init) : quietSignInService(url, init)) }, settings)
+  const program = await t.start({ ...options, ...(env && { env: t.env }), connectionsIn: 'database', fetch: (url, init) => ([model.url, company?.url].some((one) => one !== undefined && String(url).startsWith(one)) ? fetch(url, init) : quietSignInService(url, init)) }, settings)
   const { connectors, store, clock, identities } = program.runtime
   const of = connectors.of.bind(connectors)
   connectors.of = async (area, name) => (name === 'till' ? till : of(area, name))
   await store.inArea('finance', (tx) => putConnection(tx, { name: 'till', kind: 'http', settings: {}, by: 'test', at: clock.now() }))
-  await activate(program, files)
+  await activate(program, { ...files, 'workflows/returns.yaml': files['workflows/returns.yaml']!.replace('kind: file }', `kind: file${ofField} }`) })
   const otto = await addPerson(program, 'Otto', { finance: ['operator', 'auditor'] })
   const lea = await addPerson(program, 'Lea', { finance: ['finance-lead'] })
   const last = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)

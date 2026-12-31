@@ -12,7 +12,9 @@
 import type { PermissionMode } from '../agent/mode-manager.ts';
 import type { ThinkingLevel } from '../agent/thinking-levels.ts';
 import type { BoundPr, PrMonitorState } from '@nexgile/protocol/pr-watch';
-import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthStatus, CredentialInputMode, StoredMessage, ContextUsageSnapshot } from '@nexgile/core/types';
+import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthStatus, CredentialInputMode, StoredMessage, ContextUsageSnapshot, BudgetWait, ChatMoveMark } from '@nexgile/core/types';
+
+export type { BudgetWait, ChatMoveMark };
 
 /**
  * Session fields that persist to disk.
@@ -79,6 +81,14 @@ export const SESSION_PERSISTENT_FIELDS = [
   'turnInFlight',
   // The agent was told the first page of its repository's wiki, and its memory still has it (stored only then)
   'isWikiTold',
+  // The thread whose own machine has this chat; this one shows what that machine told (session-manager/far-sessions.ts)
+  'farThread',
+  // It waits for money: a budget was used up (session-manager/budget-end.ts)
+  'budgetWait',
+  // CLI-5: it went on elsewhere, or came from there (chat-moves)
+  'moves',
+  // Messages that a turn was to give the agent, until the agent has them (unfinished-turn.ts)
+  'unheard',
   // Sharing
   'sharedUrl', 'sharedId',
   // Plan execution
@@ -149,8 +159,8 @@ export interface SessionTokenUsage {
   contextWindow?: number;
   /** Current occupancy, independent from billable/cumulative token counters. */
   contextUsage?: ContextUsageSnapshot;
-  /** Backend running totals already counted into costUsd/outputTokens (see AgentEventUsage.runningTotals). */
-  lastRunningTotals?: { costUsd: number; outputTokens: number };
+  /** Backend running totals already counted into costUsd/outputTokens (see AgentEventUsage.runningTotals); `told`: the last ones that the backend itself said, when a stopped turn was counted by an estimate. */
+  lastRunningTotals?: { costUsd: number; outputTokens: number; told?: { costUsd: number; outputTokens: number } };
 }
 
 /**
@@ -236,9 +246,17 @@ export interface SessionConfig {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  /** MCH-2: the thread whose own machine has this chat. */
+  farThread?: string;
+  /** A budget in money was used up: the chat waits for money (CTL-1). */
+  budgetWait?: BudgetWait;
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[];
+  /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -300,6 +318,8 @@ export interface SessionConfig {
     depth?: number;
     /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
     startId?: string;
+    /** The start that waited for the limits of the task (AUT-5) */
+    waited?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
@@ -419,9 +439,16 @@ export interface SessionHeader {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  farThread?: string;
+  /** A budget in money was used up: the chat waits for money (CTL-1). */
+  budgetWait?: BudgetWait;
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[];
+  /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -458,6 +485,8 @@ export interface SessionHeader {
     depth?: number;
     /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
     startId?: string;
+    /** The start that waited for the limits of the task (AUT-5) */
+    waited?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
@@ -575,9 +604,16 @@ export interface SessionMetadata {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  farThread?: string;
+  /** A budget in money was used up: the chat waits for money (CTL-1). */
+  budgetWait?: BudgetWait;
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[];
+  /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */

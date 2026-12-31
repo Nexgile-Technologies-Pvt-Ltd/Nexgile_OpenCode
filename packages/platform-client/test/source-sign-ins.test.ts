@@ -67,7 +67,8 @@ describe('routes', () => {
 describe('the callback query', () => {
   test("keeps code, state and error, and drops a provider's own parameters instead of refusing them", () => {
     const q = SourceCallbackQuery.parse({ code: 'c', state: 's', scope: 'openid', session_state: 'x', iss: 'https://login.example', authuser: '0' })
-    expect(q).toEqual({ code: 'c', state: 's' })
+    // the issuer is looked at for a person's own sign-in at a source (CTL-7, RFC 9207)
+    expect(q).toEqual({ code: 'c', state: 's', iss: 'https://login.example' })
     expect(SourceCallbackQuery.parse({ error: 'access_denied', error_description: 'The user denied', state: 's' })).toEqual({ error: 'access_denied', error_description: 'The user denied', state: 's' })
     expect(SourceCallbackQuery.parse({})).toEqual({})
   })

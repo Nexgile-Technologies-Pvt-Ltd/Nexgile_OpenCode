@@ -4,11 +4,11 @@
  * list. An answer counts for everyone, so it takes a role that edits documents on at least one of the projects.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ComparedProject, OrgRole } from '@nexgile/platform-client'
+import type { ComparedProject } from '@nexgile/platform-client'
+import { memberStanding, type Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { allowedSpecsActions, viewableProjectCondition, type SpecsProjectRef } from '../authz.ts'
-import { orgRoleOf } from '../programmes/store.ts'
 
 export const COMPARE_SYSTEMS_FLAG = 'specs.compare_systems'
 
@@ -52,19 +52,19 @@ export function requireChange(systems: readonly SystemOf[]): void {
 /** Who reads comparisons: the person with their role in the organisation. */
 export interface ComparisonReader {
   userId: string
-  orgRole: OrgRole
+  who: Who
 }
-export const readerOf = async (tx: OrgTx, userId: string): Promise<ComparisonReader> => ({ userId, orgRole: await orgRoleOf(tx, userId) })
+export const readerOf = async (tx: OrgTx, userId: string): Promise<ComparisonReader> => ({ userId, who: await memberStanding(tx, userId) })
 
 /**
  * The condition that the person may read each project that a comparison (`c`) has a feature of, archived ones too: what the
  * agent wrote may quote them.
  */
-export function readableComparison(tx: OrgTx, { userId, orgRole }: ComparisonReader) {
+export function readableComparison(tx: OrgTx, { userId, who }: ComparisonReader) {
   return tx.fragment`c.org_id = ${tx.orgId} and not exists (
     select 1 from feature_comparison_features f
       join spec_documents d on d.org_id = f.org_id and d.id = f.document_id
       join spec_projects p on p.org_id = d.org_id and p.id = d.project_id
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-    where f.org_id = c.org_id and f.comparison_id = c.id and not coalesce(${viewableProjectCondition(tx, orgRole)}, false))`
+    where f.org_id = c.org_id and f.comparison_id = c.id and not coalesce(${viewableProjectCondition(tx, who)}, false))`
 }

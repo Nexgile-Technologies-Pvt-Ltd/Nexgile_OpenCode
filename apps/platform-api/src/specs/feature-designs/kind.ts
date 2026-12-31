@@ -6,6 +6,10 @@
  *
  * - A design that nobody has written yet is written from the specs and from the code, in the project's working folder; an update reads its
  *   prompt only.
+ * - **What nobody decided about the feature stands first** (DGN-3, with `specs.full_depth`): the prompt names the open flags of the feature before
+ *   anything else, and the section at the beginning of the design is composed here from them and from what the answer says of each.
+ * - A feature of which nothing is built gets a proposal from its requirements (DPH-7): its choices with what speaks for and against each, and one
+ *   that is recommended.
  * - A suggestion that tells of the change and not of what is ("we will add …", `tellsOfChange`) is left out and counted as skipped.
  * - The specs whose suggestions still wait are read again, so the newest answer takes the place of those (`withdrawEarlier`). What people
  *   rejected of them is named in the prompt, so it does not come again.
@@ -14,8 +18,11 @@ import { posix } from 'node:path'
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_JOB_LIMITS } from '@nexgile/platform-client'
 import { explainSpecAgentDocumentReply, type SpecAgentDocument } from '@nexgile/spec-model'
-import { buildFeatureDesignPrompt, designNote, FEATURE_DESIGN_LIMITS, parseDesignReasons, tellsOfChange, type DesignPart, type FinishedSpec } from '@nexgile/spec-model/feature-design'
+import { designPageTemplateLines } from '@nexgile/spec-model/design-pages'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { buildFeatureDesignPrompt, designNote, FEATURE_DESIGN_LIMITS, parseDesignReasons, parseOpenPoints, tellsOfChange, type DesignPart, type FinishedSpec } from '@nexgile/spec-model/feature-design'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { notLookedAt, withoutFlagKeys, withoutUnsettled, withUnsettled, type Unsettled } from '@nexgile/spec-model/unsettled'
 import { bodyOfMarkdown, frontMatterOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { ApiError } from '../../http/errors.ts'
 import { planSuggestions, type SuggestionPlan } from '../agent-jobs/block-diff.ts'
@@ -26,9 +33,14 @@ import { invalid, type AgentJobKind, type AgentJobsEnv } from '../agent-jobs/ser
 import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { designFactsOf } from '../design-map/facts.ts'
+import { flagsOfDocument } from '../flags/of-feature.ts'
+import { fullDepthOf } from '../full-depth.ts'
+import { featureAddress } from '../recovery/page-docs.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { withdrawSuggestion } from '../suggestions.ts'
+import { projectTemplateText, projectWritingStandard } from '../templates.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { placesInTree } from './in-tree.ts'
 import { DESIGN_UPDATE_KIND, readDesign, type DesignDocument } from './store.ts'
 
 /** What `onResult` needs from the time the prompt was built. */
@@ -36,11 +48,15 @@ interface DesignContext {
   documentId: string
   base: string
   specs: Array<Pick<FinishedSpec, 'title' | 'finishedOn'>>
+  /** DPH-7: proposed from the requirements of a feature of which nothing is built. */
+  isPlanned: boolean
+  /** DGN-3: the feature whose open flags stand at the beginning of the design. */
+  deep?: { featureId: string }
 }
 
-const askedOf = (job: AgentJobRow): { specIds: string[]; isFirst: boolean } => {
-  const { specIds, isFirst } = (job.result ?? {}) as { specIds?: unknown; isFirst?: unknown }
-  return { specIds: Array.isArray(specIds) ? specIds.filter((id) => typeof id === 'string') : [], isFirst: isFirst === true }
+const askedOf = (job: AgentJobRow): { specIds: string[]; isFirst: boolean; isPlanned: boolean } => {
+  const { specIds, isFirst, isPlanned } = (job.result ?? {}) as { specIds?: unknown; isFirst?: unknown; isPlanned?: unknown }
+  return { specIds: Array.isArray(specIds) ? specIds.filter((id) => typeof id === 'string') : [], isFirst: isFirst === true, isPlanned: isPlanned === true }
 }
 
 const fileOf = (design: Pick<DesignDocument, 'name' | 'exportPath'>): string => design.exportPath ?? `${DEFAULT_STEERING_ROOT}/design-${design.name}.md`
@@ -84,6 +100,12 @@ async function partsFor(tx: OrgTx, design: DesignDocument): Promise<DesignPart[]
   })
 }
 
+/** The sections of the design of a feature in full depth, as the prompt tells them. */
+async function deepTemplate(tx: OrgTx, projectId: string, isPlanned: boolean): Promise<string[]> {
+  const { language } = await projectWritingStandard(tx, projectId)
+  return designPageTemplateLines('feature', language, await projectTemplateText(tx, projectId, 'system-design-feature'), isPlanned)
+}
+
 /** What people rejected of the answers about these specs, the newest first. */
 async function rejectedOf(tx: OrgTx, documentId: string, specIds: readonly string[]): Promise<string[]> {
   if (specIds.length === 0) return []
@@ -95,20 +117,46 @@ async function rejectedOf(tx: OrgTx, documentId: string, specIds: readonly strin
   return rows.map((row) => row.text).filter((text) => text.trim() !== '')
 }
 
+interface OpenPoints {
+  flags: readonly Unsettled[]
+  language: SpecLanguage
+  /** The text of an answer without the keys by which it knows the points. */
+  read?(text: string): string
+}
+const NONE_OPEN: OpenPoints = { flags: [], language: 'en' }
+
+/** What is open about the feature, as the beginning of its design says it now. An answer that says nothing of a point does not hide it. */
+async function openPointsOf(tx: OrgTx, job: Pick<AgentJobRow, 'requestedBy' | 'projectId'>, of: { featureId: string; isPlanned: boolean }, reply: string): Promise<OpenPoints> {
+  const { language } = await projectWritingStandard(tx, job.projectId)
+  const [feature] = await tx.named('specs.feature_designs.open_points')<{ name: string; title: string; markdown: string }>`select name, title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${of.featureId} and deleted_at is null`
+  if (!feature || !job.requestedBy) return { ...NONE_OPEN, language }
+  const said = parseOpenPoints(reply)
+  const page = { title: feature.title, address: featureAddress(feature.name) }
+  const none = { today: notLookedAt(language), otherwise: notLookedAt(language) }
+  const all = await flagsOfDocument(tx, job.requestedBy, job.projectId, of.featureId, feature.markdown)
+  const read = (text: string) => withoutFlagKeys(text, all)
+  const flags = all.flatMap((f): Unsettled[] => {
+    const { today, otherwise } = said.get(f.key) ?? none
+    return f.decision === null ? [{ question: f.question, page, number: f.number, today: read(today), otherwise: read(otherwise), isNew: of.isPlanned }] : []
+  })
+  return { flags, language, read }
+}
+
 /** The front matter of the design stays as it is, whatever the answer made of it: the scope and the feature are not the agent's to change. */
 const withFrontMatterOf = (base: string, reply: string): string => `${frontMatterOfMarkdown(base) ? base.slice(0, base.length - bodyOfMarkdown(base).length) : ''}${bodyOfMarkdown(reply).replace(/^\s+/, '')}`
 
 /** The suggestions that say what is, each with where it is from; those that tell of the change are left out. Pure. */
-export function plannedOf(base: string, reply: string, specs: DesignContext['specs']): SuggestionPlan {
+export function plannedOf(base: string, reply: string, specs: DesignContext['specs'], isPlanned = false, open: OpenPoints = NONE_OPEN): SuggestionPlan {
   const parsed = explainSpecAgentDocumentReply(reply)
   if (!parsed.ok) throw new Error('the answer holds no document')
-  const plan = planSuggestions({ base, reply: withFrontMatterOf(base, parsed.markdown), kind: 'system_design' })
+  const plan = planSuggestions({ base, reply: withUnsettled(withFrontMatterOf(base, open.read?.(parsed.markdown) ?? parsed.markdown), open.flags, open.language), kind: 'system_design' })
   const reasons = parseDesignReasons(reply, specs.length)
   const suggestions = plan.suggestions.flatMap((planned) => {
     const before = plan.baseKeys.slice(planned.hunk.baseFrom, planned.hunk.baseTo).join('\n\n')
     const already = new Set(tellsOfChange(before))
-    if (tellsOfChange(planned.markdown).some((phrase) => !already.has(phrase))) return []
-    return [{ ...planned, note: designNote(planned.markdown || before, reasons, specs) }]
+    // what is open says what would change: the rest of the design does not
+    if (tellsOfChange(withoutUnsettled(planned.markdown)).some((phrase) => !already.has(phrase))) return []
+    return [{ ...planned, note: designNote(planned.markdown || before, reasons, specs, isPlanned) }]
   })
   return { ...plan, suggestions, skipped: plan.skipped + plan.suggestions.length - suggestions.length }
 }
@@ -127,47 +175,56 @@ export const designUpdateKind: AgentJobKind = {
     if (design.markdown.length > AGENT_JOB_LIMITS.replyChars) {
       throw new ApiError('document_too_large', `This document is longer than ${AGENT_JOB_LIMITS.replyChars} characters: the agent cannot return it whole.`, { details: { max: AGENT_JOB_LIMITS.replyChars } })
     }
-    const { specIds, isFirst } = input.designUpdate
+    const { specIds, isFirst, isPlanned } = input.designUpdate
     return {
       specId: null,
       documentId: design.id,
       target: null,
       baseVersions: [{ documentId: design.id, revision: design.revision }],
-      result: { kind: DESIGN_UPDATE_KIND, specIds, isFirst, counts: { specs: specIds.length } },
+      result: { kind: DESIGN_UPDATE_KIND, specIds, isFirst, ...(isPlanned ? { isPlanned } : {}), counts: { specs: specIds.length } },
     }
   },
 
   async buildRequest(tx, job, ctx) {
     const design = job.documentId ? await readDesign(tx, job.documentId) : null
     if (!design) throw new AgentJobTargetGone('document_deleted')
-    const { specIds, isFirst } = askedOf(job)
+    const { specIds, isFirst, isPlanned } = askedOf(job)
     const specs = await readSpecs(tx, design.projectId, specIds)
     const repositories = isFirst && ctx.repositoryAvailable ? readingSplit(await connectedRepositories(tx, design.projectId)).main.map((r) => r.fullName) : []
     if (specs.length === 0 && !isFirst) throw new AgentJobTargetGone('spec_deleted')
-    if (specs.length === 0 && repositories.length === 0) throw new AgentJobTargetGone('no_repository', 'no_repository')
+    if (specs.length === 0 && repositories.length === 0 && !isPlanned) throw new AgentJobTargetGone('no_repository', 'no_repository')
     const [feature] = design.featureId
-      ? await tx.named('specs.feature_designs.feature_text')<{ title: string; markdown: string }>`select title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${design.featureId}`
+      ? await tx.named('specs.feature_designs.feature_text')<{ name: string; title: string; markdown: string }>`select name, title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${design.featureId}`
       : []
+    if (isPlanned && !feature) throw new AgentJobTargetGone('document_deleted')
+    // (a proposal is there in full depth alone: DPH-7)
+    const isDeep = design.featureId !== null && (isPlanned || fullDepthOf(tx.orgId))
+    const place = isDeep && feature ? (await placesInTree(tx, design.projectId)).get(feature.name) : undefined
+    const linkTo = ({ name, title }: { name: string; title: string }) => ({ title, address: featureAddress(name) })
+    const deep = isDeep && feature && job.requestedBy ? { above: place?.above ? linkTo(place.above) : null, below: (place?.parts ?? []).map(linkTo), flags: await flagsOfDocument(tx, job.requestedBy, design.projectId, design.featureId!, feature.markdown), template: await deepTemplate(tx, design.projectId, isPlanned) } : undefined
     const prompt = buildFeatureDesignPrompt({
       design: { file: posix.basename(fileOf(design)), title: design.title, scope: design.scope, markdown: design.markdown },
       feature: feature ?? null,
       specs,
       isFirst,
+      isPlanned,
       parts: design.scope === 'feature' ? await partsFor(tx, design) : [],
       repositories,
       rejected: await rejectedOf(tx, design.id, specIds),
+      ...(deep ? { deep } : {}),
       // DSI-4: the team's words
       ...(ctx.terms ? { terms: await ctx.terms({ texts: [design.markdown, ...(feature ? [feature.markdown] : []), ...specs.flatMap((s) => [s.title, ...s.documents.map((d) => d.markdown)])] }) } : {}),
     })
-    const context: DesignContext = { documentId: design.id, base: design.markdown, specs: specs.map(({ title, finishedOn }) => ({ title, finishedOn })) }
+    const context: DesignContext = { documentId: design.id, base: design.markdown, specs: specs.map(({ title, finishedOn }) => ({ title, finishedOn })), isPlanned, ...(deep ? { deep: { featureId: design.featureId! } } : {}) }
     return { prompt, context, ...(repositories.length === 0 ? { noFiles: true } : {}) }
   },
 
   async onResult(env, job, result, raw) {
-    const { documentId, base, specs } = raw as DesignContext
+    const { documentId, base, specs, isPlanned, deep } = raw as DesignContext
     const parsed = explainSpecAgentDocumentReply(result.reply)
     if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
-    const plan = plannedOf(base, result.reply, specs)
+    const open = deep ? await env.db.withOrg(job.orgId, (tx) => openPointsOf(tx, job, { featureId: deep.featureId, isPlanned }, result.reply), { ...(job.requestedBy ? { userId: job.requestedBy } : {}), name: 'specs.feature_designs.open_points' }) : undefined
+    const plan = plannedOf(base, result.reply, specs, isPlanned, open)
     // first: a block that carries a pending suggestion takes no other one, so the older words would win
     if (job.requestedBy) await withdrawEarlier(env, job, documentId)
     if (plan.suggestions.length === 0) return { suggestionCount: 0, skippedCount: plan.skipped }

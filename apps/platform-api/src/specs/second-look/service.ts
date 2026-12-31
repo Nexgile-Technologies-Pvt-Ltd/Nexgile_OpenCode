@@ -21,7 +21,7 @@ import { ApiError } from '../../http/errors.ts'
 import { opensOnDemand } from '../agent-jobs/project-repositories.ts'
 import type { PersonScope } from '../agent-jobs/person-scope.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
-import { allowedSpecsActions, documentActionsOf, findLiveProject } from '../authz.ts'
+import { allowedSpecsActions, documentActionsOf, findLiveProject, runsProject } from '../authz.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { documentReleaseOf } from '../design-docs/document-release.ts'
 import { knownRules, writeFindings, type Finding } from '../feature-rechecks/findings.ts'
@@ -189,7 +189,7 @@ async function see(tx: OrgTx, env: SecondLookEnv, asked: LookAsked, scope: Perso
       approved: now.approved,
       enabled: env.flagEnabled({ orgId: tx.orgId, userId: actor.userId }),
       mayStart: now.suggest && !reading,
-      mayStop: reading && (newest.requestedBy === actor.userId || role === 'owner' || role === 'admin'),
+      mayStop: reading && (newest.requestedBy === actor.userId || runsProject(role)),
     },
   }
 }

@@ -1,6 +1,6 @@
 /** PAS-2: what the page of the work that is already done says and asks, apart from React. */
 import type { TFunction } from 'i18next'
-import { PAST_WORK_LIMITS, type CorrectPastWorkBody, type ListPastWorkItemsQuery, type PastWork, type PastWorkCertainty, type PastWorkItem, type PastWorkLeftOut, type PastWorkPause, type PastWorkSource, type PastWorkState } from '@nexgile/platform-client'
+import { PAST_WORK_LIMITS, type CorrectPastWorkBody, type ListPastWorkItemsQuery, type PastWork, type PastWorkCertainty, type PastWorkItem, type PastWorkLeftOut, type PastWorkPause, type PastWorkSource, type PastWorkState, type PastWorkYears } from '@nexgile/platform-client'
 import { browserTimeZone, dateTimeFormat, formatList, formatNumber } from '../../../format'
 import { codeOf, detailsOf, reasonOf } from '../../../shell/errors'
 import { agentProblem } from '../../agent/model'
@@ -21,6 +21,9 @@ export interface PastProblem extends SpecsProblem {
 export const AT_WORK_MS = 4_000
 const AT_WORK: ReadonlySet<PastWorkState> = new Set(['collecting', 'reading', 'phases'])
 export const isAtWork = (reading: Pick<Reading, 'state'> | null): boolean => reading !== null && AT_WORK.has(reading.state)
+
+/** Nothing was read yet, there is a history to read, and this person may have it read. */
+export const mayStartFirst = (past: Pick<PastWork, 'reading' | 'repositories' | 'allowed'>): boolean => past.reading === null && past.repositories.length > 0 && past.allowed.includes('start')
 
 /** Items that are not work items yet: "Take over 96 items". */
 export const toTakeOver = ({ items }: Pick<PastWork, 'items'>): number => items.all - items.takenOver
@@ -88,6 +91,16 @@ export function sourceBrief(item: Pick<PastWorkItem, 'sources' | 'sourcesTotal'>
 export function monthsOf({ from, to }: { from: string; to: string }, locale: string, timeZone = browserTimeZone() ?? 'UTC'): string {
   const format = dateTimeFormat(locale, { year: 'numeric', month: 'short', timeZone })
   return format.formatRange(new Date(from), new Date(to))
+}
+
+/** The features of each year from the first to the last, with the years between them that brought none. */
+export function everyYear(years: PastWorkYears['years']): PastWorkYears['years'] {
+  const [first, last] = [years[0], years.at(-1)]
+  if (!first || !last) return []
+  const of = new Map(years.map((y) => [y.year, y.features]))
+  // a commit can say that it is from 1970: such a gap is no chart
+  if (last.year - first.year >= PAST_WORK_LIMITS.years) return years
+  return Array.from({ length: last.year - first.year + 1 }, (_, n) => ({ year: first.year + n, features: of.get(first.year + n) ?? 0 }))
 }
 
 /** How far the reading is, or why it stands still. */

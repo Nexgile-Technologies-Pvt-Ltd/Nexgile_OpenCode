@@ -101,7 +101,8 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
   if (!credential && !stored) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is needed: a token that may write in the project', reason: 'token_needed' }] })
   if (credential && stored?.relay) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
   if (credential && 'email' in credential && tracker.kind !== 'jira_cloud') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.email', message: 'is only for Jira Cloud' }] })
-  if (credential && 'clientId' in credential && tracker.kind !== 'azure_devops') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.clientId', message: 'is only for Azure DevOps' }] })
+  const app = credential && 'clientId' in credential ? ('tenant' in credential ? 'azure_devops' : 'linear') : null
+  if (app !== null && tracker.kind !== app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.clientId', message: app === 'linear' ? 'is only for Linear' : 'is only for Azure DevOps' }] })
   let expiresAt: Date | null = null
   try {
     if (credential) expiresAt = endOf(null, credential, body.credentialExpiresAt, deps.now())

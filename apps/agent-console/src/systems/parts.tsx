@@ -9,8 +9,10 @@ import { togetherPath } from './address.ts'
 import { type State, type SystemState, TONES } from './state.ts'
 import { listOf, togetherWith } from './together.ts'
 
-export function StatePill({ state }: { state: State | SystemState }) {
+/** `isFree`: nobody needs an account there, so nothing is missing before somebody connects it. */
+export function StatePill({ state, isFree = false }: { state: State | SystemState; isFree?: boolean }) {
   const { t } = useTexts()
+  if (isFree && (state === 'off' || state === 'ready')) return <Pill tone="good">{t(state === 'off' ? 'connections.state.free' : 'connections.state.free.ready')}</Pill>
   return <Pill tone={TONES[state]}>{t(`connections.state.${state}`)}</Pill>
 }
 

@@ -42,7 +42,7 @@ export function figmaHandlers(deps: AppDeps): Handlers<typeof SPECS_FIGMA_ROUTES
   /** 404 for a project that is archived, or that the person does not see. */
   const sees = (ctx: RequestContext, projectId: string) => (tx: OrgTx) => check(tx, actorOf(ctx), 'project.view', { projectId })
   const view = async (ctx: RequestContext, orgId: string, projectId: string) => {
-    const { tx, role } = orgScope(ctx)
+    const { tx, standing } = orgScope(ctx)
     const manage = await check(tx, actorOf(ctx), 'project.manage', { projectId }).then(
       () => true,
       (err: unknown) => {
@@ -50,7 +50,7 @@ export function figmaHandlers(deps: AppDeps): Handlers<typeof SPECS_FIGMA_ROUTES
         throw err
       },
     )
-    return figmaOfProject(tx, projectId, { choose: mayChooseFromConnections(role), manage }, isOn(orgId), new Date(deps.now()))
+    return figmaOfProject(tx, projectId, { choose: mayChooseFromConnections(standing), manage }, isOn(orgId), new Date(deps.now()))
   }
   const connect = { action: 'knowledge.connect', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 

@@ -15,6 +15,8 @@
  * PUT    /api/v1/orgs/:orgId/ai-hosted-model                   ai.hostedModel.put        billing.manage      30 a minute per person
  * GET    /api/v1/orgs/:orgId/ai-model-words                    ai.modelWords.get         org.read           120 a minute per person
  * PUT    /api/v1/orgs/:orgId/ai-model-words                    ai.modelWords.put         org.update          30 a minute per person
+ * GET    /api/v1/orgs/:orgId/ai-dictation                      ai.dictation.get          org.read           120 a minute per person
+ * PUT    /api/v1/orgs/:orgId/ai-dictation                      ai.dictation.put          org.update          30 a minute per person
  * GET    /internal/v1/runner/ai-settings                       runner.aiSettings         runner session     120 an hour per runner instance
  *
  * Members see every connection without key data (`keyLast4: null`); owners and admins (`secret.org.manage`) see the
@@ -27,7 +29,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -39,6 +41,7 @@ import { hostedModelGate } from './hosted-model.ts'
 import { createAiSettingsMetrics } from './metrics.ts'
 import { coworkModels, coworkResponse } from './cowork.ts'
 import { checkKey } from './key-check.ts'
+import { getDictation } from '../dictation/place.ts'
 import { AiSettingsService, type AiSettingsActor, type OrgAiPolicy } from './service.ts'
 
 type Routes = typeof ROUTES
@@ -48,7 +51,7 @@ const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** Each one asks a provider, which costs the organisation a little. */
 const CHECKS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
 const RUNNER_FETCHES: RateLimitRule = { key: 'runner', limit: 120, windowSeconds: 3600 }
-const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_use.updated, ai_hosted_model.updated, ai_model_words.updated) in the transaction of the change'
+const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_use.updated, ai_hosted_model.updated, ai_model_words.updated, ai_dictation.updated) in the transaction of the change'
 
 function actorOf(ctx: RequestContext): AiSettingsActor {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -83,9 +86,11 @@ export function aiSettingsHandlers(
   'ai.hostedModel.put': HandlerDef<Routes['ai.hostedModel.put']>
   'ai.modelWords.get': HandlerDef<Routes['ai.modelWords.get']>
   'ai.modelWords.put': HandlerDef<Routes['ai.modelWords.put']>
+  'ai.dictation.get': HandlerDef<Routes['ai.dictation.get']>
+  'ai.dictation.put': HandlerDef<Routes['ai.dictation.put']>
   'runner.aiSettings': HandlerDef<Routes['runner.aiSettings']>
 } {
-  const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env, hostedModel: hostedModelGate(deps) })
+  const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env, hostedModel: hostedModelGate(deps), offersMakers: (orgId) => deps.flags.isEnabled('studio.gaps.mdl', { orgId }) })
   const metrics = createAiSettingsMetrics(deps.metrics.registry)
 
   return {
@@ -115,7 +120,7 @@ export function aiSettingsHandlers(
       async handle(ctx) {
         noStore(ctx)
         const scope = orgScope(ctx)
-        const items = await service.list(scope.tx, roleAllows(scope.role, 'secret.org.manage'))
+        const items = await service.list(scope.tx, memberAllows(scope.standing, 'secret.org.manage'))
         return { items, limit: service.connectionsPerOrg }
       },
     },
@@ -201,7 +206,7 @@ export function aiSettingsHandlers(
       async handle(ctx) {
         noStore(ctx)
         const scope = orgScope(ctx)
-        return { hostedModel: await service.getHostedModel(scope.tx, roleAllows(scope.role, 'billing.manage')) }
+        return { hostedModel: await service.getHostedModel(scope.tx, memberAllows(scope.standing, 'billing.manage')) }
       },
     },
     'ai.hostedModel.put': {
@@ -221,7 +226,7 @@ export function aiSettingsHandlers(
       async handle(ctx) {
         noStore(ctx)
         const scope = orgScope(ctx)
-        return service.getModelWords(scope.tx, roleAllows(scope.role, 'org.update'))
+        return service.getModelWords(scope.tx, memberAllows(scope.standing, 'org.update'))
       },
     },
     'ai.modelWords.put': {
@@ -231,6 +236,26 @@ export function aiSettingsHandlers(
       async handle(ctx, { body }) {
         noStore(ctx)
         return service.putModelWords(orgScope(ctx).tx, actorOf(ctx), body)
+      },
+    },
+    // EVR-3: where speech is turned into text (../dictation). Every member reads it, for the microphone says it; admins choose
+    'ai.dictation.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        noStore(ctx)
+        const scope = orgScope(ctx)
+        return getDictation(scope.tx, { send: memberAllows(scope.standing, 'workspace.create'), change: memberAllows(scope.standing, 'org.update') })
+      },
+    },
+    'ai.dictation.put': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        noStore(ctx)
+        return service.putDictation(orgScope(ctx).tx, actorOf(ctx), body)
       },
     },
     'runner.aiSettings': {
@@ -247,9 +272,9 @@ export function aiSettingsHandlers(
             p.orgId,
             async (tx) => {
               const ws = await tx.named('ai_settings.runner_workspace')<{ id: string }>`
-                select id from workspaces where org_id = ${tx.orgId} and id = ${p.workspaceId} and state <> 'deleted'`
+                select id from workspaces where org_id = ${tx.orgId} and id = ${p.homeWorkspaceId} and state <> 'deleted'`
               if (ws.length === 0) throw new ApiError('not_found')
-              const out = await service.forRunner(tx, p.workspaceId)
+              const out = await service.forRunner(tx, p.homeWorkspaceId)
               // An answer without a connection hands out no key: nothing to record.
               if (out.connectionIds.length === 0 && !out.hostedModel) return out.answer
               const first = await tx.named('ai_settings.runner_delivery')<{ version: string }>`

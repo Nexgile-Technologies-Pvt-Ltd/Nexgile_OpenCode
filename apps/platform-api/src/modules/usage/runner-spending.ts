@@ -51,6 +51,8 @@ export const SPENDING: SpendingTable = {
     'codeRelease:compare': null,
     'codeHistory:lines': null,
     'codeHistory:merged': null,
+    'security:surveyRepository': null,
+    'security:readCode': null,
   },
   'code-index': {
     'workspaces:get': null,
@@ -72,17 +74,25 @@ export const SPENDING: SpendingTable = {
     'threads:getProject': null,
     'threads:sendToThread': 'cloud_run',
   },
-  previews: { 'previews:describe': null },
+  // CLI-5: a chat that arrives takes no step by itself
+  'chat-moves': { 'chatMoves:prepare': null, 'chatMoves:take': null, 'chatMoves:drop': null, 'chatMoves:look': null, 'chatMoves:give': null, 'chatMoves:gone': null },
+  // SHW-2: a visitor's comment is work for the thread of the app, at the cost of who shared it
+  previews: { 'previews:describe': null, 'previews:apps': null, 'previews:start': null, 'previews:comment': 'thread', 'previews:link': null },
+  // SHW-6: an editor is a person's own work, without a model
+  'web-editor': { 'webEditor:open': null, 'webEditor:state': null, 'webEditor:close': null },
   // EVR-1: an answer to a message on a phone goes to the thread as the person's own message, and the agent works on
   push: {
     'workspaces:get': null,
     'threads:getWait': null,
     'threads:answerWait': 'thread',
   },
+  // DOR-4: a yes from a chat program lets the thread go on, which it does with its own budget
+  'cowork-chat': { 'workspaces:get': null, 'threads:answerOutsideAsk': 'thread' },
   'cowork-doors': {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',
     'threads:sendToOutsideThread': 'thread',
+    'threads:readOutsideThread': null,
     'threads:stopThread': null,
     'threads:getProject': null,
   },
@@ -94,6 +104,9 @@ export const SPENDING: SpendingTable = {
   'thread-machines': {
     'machine:hold': null,
     'machine:release': null,
+    'machine:load': null,
+    'machine:thread': null,
+    'machine:home': null,
   },
   // The build runs the commands of the environment, and no agent
   environments: {
@@ -114,8 +127,8 @@ export function workOfCall(service: string, channel: string): SpendWork | null {
   return channels && Object.hasOwn(channels, channel) ? (channels[channel] ?? null) : null
 }
 
-/** Studio's assistant and the automatic review of pull requests use the channels of the agent of Specs. */
-const workOfAgent = (kind: string | undefined): SpendWork => (kind === 'studio_agent' ? 'studio' : kind === 'review_agent' ? 'review' : 'specs')
+/** Studio's assistant, the automatic review of pull requests and the searches of repositories use the channels of the agent of Specs. */
+const workOfAgent = (kind: string | undefined): SpendWork => (kind === 'studio_agent' ? 'studio' : kind === 'review_agent' ? 'review' : kind === 'search_agent' ? 'scan' : 'specs')
 
 /** `detail` of the refusal. */
 export const BUDGET_ENDED = 'budget_ended'

@@ -25,6 +25,7 @@ test('of platform-api only the kinds of connection, requests to a Git server and
     'modules/git/azure-devops/names.ts',
     'modules/git/bitbucket/events.ts',
     'modules/git/bitbucket/names.ts',
+    'modules/git/gitlab-note.ts',
     'modules/git/ref-updates.ts',
     'modules/git/url-normalise.ts',
     'modules/runners/providers/der.ts',
@@ -32,6 +33,8 @@ test('of platform-api only the kinds of connection, requests to a Git server and
     'relay/git-events.ts',
     'relay/git-requests.ts',
     'relay/jira-requests.ts',
+    // the name of the host alone
+    'trackers/linear/host.ts',
   ])
   expect(inputs.filter((path) => !/^(?:apps\/(?:relay|platform-api)\/src|packages\/(?:document-systems|platform-client|tunnel)\/src)\/|node_modules\//.test(path))).toEqual([])
 })

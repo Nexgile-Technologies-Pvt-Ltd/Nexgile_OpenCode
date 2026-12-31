@@ -1,4 +1,4 @@
-# Personal data: names, addresses, dates of birth and the numbers of a person
+# Personal data: names, addresses, dates and the numbers of a person
 
 An area can hide who a text is about before a model reads it. The model then works with signs such as `[person 1 kfzqt]`, and the letter, the
 business system and the person who decides get the true values. This page says what is found, how to switch it on, and what is missed.
@@ -40,9 +40,9 @@ The Console shows on the first page of the area what is looked for, in which tex
 | `address` | Postal addresses, also over several lines | By the small model |
 | `user_name` | The name with which somebody signs in | By the small model, and in fields and columns with such a name |
 | `birth_date` | Dates of birth | A date behind a word such as "born on", "Mein Geburtstag ist der" or "DOB", before "geboren", in a field or under a head that says so, or in brackets behind a name. Also `1980-05-04T00:00:00Z`, `19800504` and `04-May-80`. "Order of 4 May 1980" is none |
-| `tax_id` | Tax numbers of DE, AT, FR, IT, PL, GB, IN and US | Shape and check digit |
-| `national_id` | Numbers of identity cards and of social insurance: DE, CH, FR, ES, NL, PL, GB, IE, IN, BE, SE, CN, BR | Shape and check digit |
-| `health_id` | Numbers of health insurance: DE, AT, ES, GB, IE, IN, US, the European card | Shape and check digit |
+| `tax_id` | Tax numbers of DE, AT, FR, IT, PL, GB, IN, US, AU, NZ, PT, GR, HU, UA, MX and AR | Shape and check digit |
+| `national_id` | Numbers of identity cards and of social insurance: DE, CH, FR, ES, NL, PL, GB, IE, IN, BE, SE, CN, BR, NO, DK, FI, IS, CZ and SK, RO, BG, HR, SI and its neighbours, EE and LT, GR, RU, TR, IL, AE, SA, ZA, CA, MX, CL, JP, KR, HK, TW, SG, MY, TH and ID | Shape and check digit, or a day that exists |
+| `health_id` | Numbers of health insurance: DE, AT, ES, GB, IE, IN, US, AU, CA, NZ, GR, HU, the European card | Shape and check digit |
 | `passport` | Passports, also the lines at their foot | Shape, beside a word such as "passport" |
 | `driving_licence` | Driving licences | Shape, beside a word such as "licence" |
 | `number_plate` | Plates of cars | Shape; most beside a word such as "car" |
@@ -50,10 +50,75 @@ The Console shows on the first page of the area what is looked for, in which tex
 | `ip_address`, `mac_address` | Addresses of computers and devices | Shape. `1.2.3.4` is a version until a word says that it is an address |
 | `location` | A place on the map | Degrees, plus codes, three words behind `///` |
 
+These come one by one, in an area with the part `organization_rules` ([runtime.md](runtime.md#new-parts-of-an-area)). They are personal data in one work and not in another: a day of delivery tells nothing about a person, and the day of
+an operation does. So nobody looks for them until a rule names them, and no ready set of rules switches them on.
+
+| Kind | What it is | How |
+| --- | --- | --- |
+| `date` | A day, a month or a span of days: `12 March 1984`, `12.3.84`, `2026-05-03`, `3 May`, `im Mai 2026`, `vom 3. bis 10. Mai`, `Tuesday 5 May` | Shape. A version, a chapter, a score, a price and "10.0.0.1" are none, nor is a year alone, "in three weeks" or "May" as a name or a verb |
+| `time` | A time of day: `10:30`, `half past ten`, `14 Uhr`, `9 am` | Shape. "24 hours", a score and a ratio are none |
+| `age` | How old somebody is: `42 years old`, `im Alter von 42 Jahren`, `aged 42`, `a 42-year-old`, `in her forties` | Shape, beside its word |
+| `link` | A page of the web or the way to a file: `https://shop.example/u/kim`, `shop.example/u/kim`, `git://…` | Shape |
+| `device_number` | The number of a phone or of its SIM card: IMEI, IMSI, ICCID | Shape and check digit, beside its word |
+| `town`, `country`, `region` | `Essen`, `Austria`, `Yorkshire`, `Kanton Zug`, `the Black Forest` | By the second small model. The sentence decides: "I moved to Reading, but I like reading", "Paris Hilton lives in Paris". A name that can be a town and a region gets the kind that your rules ask for. The town in a postal address is a part of `address` |
+| `organisation` | Firms, offices, schools, clubs, hospitals: `Northwind Lamps Ltd`, `Stadtwerke Hameln`, `Theater Laterne` | By the second small model |
+| `job` | What somebody does for a living: `head of buying`, `Krankenpfleger`, `retired teacher` | By the second small model. "The customer", "a colleague" and "the seller" say nothing of the kind |
+
+An address in the network and a place on the map are the kinds `ip_address` and `location` of the first table.
+
 - A number whose shape many others have, such as nine digits, counts only **beside a word that says what it is**: "tax number", "Reisepass",
   "NIR". The word may stand before it, in the head of its column, or in the name of its field.
 - Where one number serves for the tax and for the person, as in the Netherlands (BSN), Switzerland (AHV), Spain (DNI) and Ireland (PPS), it is a `national_id`.
   An area that wants the numbers of a person hidden hides `tax_id`, `national_id` and `health_id` together.
+
+## How a hidden date or link looks
+
+A model that reads `[date 1 kfzqt]` cannot count the days between two of them, and one that reads `[link 1 kfzqt]` does not know that it is a page. `hiddenAs` says what is left:
+
+```yaml
+content:
+  places:
+    input: { date: hide, link: hide }
+    from_outside: { date: hide, link: hide }
+    to_model: { date: hide, link: hide }
+  hiddenAs: { date: moved, link: person }
+```
+
+| | What a model reads | |
+| --- | --- | --- |
+| `date: whole` | `[date 1 kfzqt]` | When nothing is written |
+| `date: year` | `[date 1 kfzqt 2026]` | The year, where the text says one |
+| `date: moved` | `[date 1 kfzqt 19 April 2026]` | Another day, [moved with all others](#dates-that-are-moved) |
+| `link: whole` | `[link 1 kfzqt]` | When nothing is written |
+| `link: person` | `https://shop.example/u/[link 1 kfzqt]?page=2` | Only the part that names somebody goes: what stands behind `/u/`, `/users/`, `/in/`, `~` or `@`, and values such as `?mail=…`. A link without such a part stays |
+
+When several rules hold for a text, the one that says least wins: `whole` before `year` before `moved`.
+
+A package says the same with [`hidden_as`](package-format.md) under its `content_rules`, and a [policy for programs](checks-for-programs.md) under its `rules`.
+
+### Dates that are moved
+
+All days of a case move by the same number of weeks, 3 to 104, back in time. The number is drawn once for a case and is kept with its hidden values, encrypted like them.
+
+> Ordered on 3 May 2026, delivered on 10 May 2026.
+>
+> Ordered on [date 1 kfzqt 20 April 2025], delivered on [date 2 kfzqt 27 April 2025].
+
+- **The model counts right.** Seven days stay seven days, a Sunday stays a Sunday, and what came first still comes first. The same day has the same number in all its spellings: `[date 1.2 kfzqt 2025-04-20]`.
+- **What the model works out comes back true.** It writes "14 days later" as `[date 0 kfzqt 11 May 2025]`, and the Runtime puts the true day in its place, in the form that the model used. Where a model forgets the sign and writes
+  the day alone, it is understood too, as long as it lies near the days that the model has read. A tool that takes a date gets `2026-05-24`.
+- **People and systems read the true days**: in an approval, in a letter, in the call of a tool. The record keeps the sign, with the day that the model has read.
+- **An answer is shown when it is whole**, and not word by word: only then every day in it is known.
+
+What it does not do:
+
+- **Holidays, seasons, legal deadlines, weeks with a number and quarters** belong to true days. A model that reads 25 December as 11 December says nothing about Christmas. Leave such things to a tool, a condition or a step `rule` of the workflow: they work
+  with the true days. An agent that asks a rule itself cannot ask about a hidden day.
+- **"in three weeks", "next Tuesday", "Q3" and a year alone** stay as they are. They say the same with moved days, except for the year.
+- **`04/05/2026` is 4 May**, unless another day of the text says that the month stands first, such as `04/25/2026`.
+- **What day it is today**, a model knows only from its texts. Where a workflow writes the day into them, it moves with the others. What a model believes by itself does not fit to days that were moved.
+- With `notKept: [date]` no day comes back, so none is shown: a model reads `[date 1 kfzqt]`.
+- Whoever knows one true day of a case and the moved one knows all others. Moving hides from the vendor of a model when something was. It does not make a text anonymous.
 
 ## In the answers of systems
 
@@ -91,24 +156,26 @@ What stands in one line of a table, a file with rows or a form is not read toget
 
 `bun test ./packages/agent-runtime/src/content-checks/__tests__/spaces.test.ts` writes 664 made-up values in nine such ways, and prints how many stay readable. The same values were printed by two programs into PDF files with wide, narrow, justified and spaced text: every number is found, and 3 to 13 names, addresses and keys stay readable in each file.
 
-## The small model
+## The small models
 
-Names, addresses and user names have no shape. A small model of our own finds them. It is part of the Runtime, 2 MB large, and needs no graphics card.
+Names, addresses and user names have no shape, nor have towns, countries, regions, organisations and jobs. Two small models of our own find them: one the first three kinds, the other one the rest. They are part of the Runtime, 2 and 3 MB large, and need no graphics
+card. Each is asked only where an area has a rule for one of its kinds.
 
-- **No text leaves the server for it.** It runs in a process of its own beside the Runtime. This process gets no key and no address of the
+- **No text leaves the server for them.** They run in a process of their own beside the Runtime. This process gets no key and no address of the
   database, calls nobody, and writes nothing down.
-- **It works together with rules and lists**: words such as "Mrs" and "sincerely", names that are frequent, words that are no names although
-  somebody is called so.
-- **It is made for German, English, French and Spanish.** It also finds most names in Italian, Dutch, Polish and Portuguese texts, which
-  nobody has measured. Names in Arabic, Chinese or other scripts are not found.
-- Whatever changes the model changes what is found. Its version belongs to the version of the Runtime, and `bun test personal-data` prints
-  what it finds.
+- **They work together with rules and lists**: words such as "Mrs" and "sincerely", names that are frequent, words that are no names although
+  somebody is called so, towns and regions of the world, organisations that encyclopedias write about, and jobs. A name of a list alone hides nothing: "Essen" is a meal, too.
+- **They are made for German, English, French and Spanish.** They also find most names in Italian, Dutch, Polish and Portuguese texts, which
+  nobody has measured. Names in Arabic, Chinese or other scripts are not found. The second one was measured in German and English alone.
+- Whatever changes a model changes what is found. Its version belongs to the version of the Runtime, and `bun test personal-data` and `bun test places` print
+  what they find.
+- **Where both speak of the same words**, one of them holds: "Weber" in "Weber GmbH" is a part of the organisation, and in "Mr Weber" the person. "Anna Essen" stays a person.
 
-How it was chosen and made stands in [ADR 0038](../adr/0038-personal-data-by-meaning.md).
+How they were chosen and made stands in [ADR 0038](../adr/0038-personal-data-by-meaning.md) and [ADR 0052](../adr/0052-towns-organisations-and-jobs-by-meaning.md).
 
-### When it cannot run
+### When they cannot run
 
-The process needs 250 MB of free memory. Without it, or when its file is damaged, the kinds `name`, `address` and `user_name` are **not possible
+The process needs 250 MB of free memory. Without it, or when a file is damaged, the kinds `name`, `address`, `user_name`, `town`, `country`, `region`, `organisation` and `job` are **not possible
 here**. Then no text goes on without having been looked at:
 
 | What | What happens |
@@ -165,7 +232,8 @@ When the key of a case is deleted, its signs mean nothing any more, here as ever
 - An entry counts as a whole: with `Rose & Partner`, "Rose & Partner" stays, and "Petra Rose" is still a person.
 - Small and capital letters, accents and more spaces make no difference.
 - `@harbour.test` keeps every mailbox of this domain readable.
-- Entries hold for names, addresses, user names, email addresses and phone numbers. A tax number or a passport has no reason to stand there.
+- Entries hold for names, addresses, user names, email addresses, phone numbers, towns, countries, regions, organisations and jobs. A tax number or a passport has no reason to stand there.
+- An area that hides organisations writes its own names here first: with `Northwind Lamps`, "Northwind Lamps Ltd" stays readable too.
 
 ## How much is found
 
@@ -179,7 +247,32 @@ Winter, Price, Lange), names in capitals, over two lines and in two cells, and w
 | French | 300 of 302 (99.3 %) | 74 of 74 | 35 of 35 | 20 of 20 | 10 of 3,753 (0.27 %) |
 | Spanish | 300 of 302 (99.3 %) | 74 of 74 | 35 of 35 | 20 of 20 | 29 of 3,736 (0.78 %) |
 
-The numbers of 34 kinds and countries: 25 of 25 each, and none in the texts without them.
+The numbers of 34 kinds and countries, and 49 more of thirty further countries and of phones: 25 of 25 each, and none in the texts without them.
+
+The kinds that you ask for one by one, in 100 made-up sentences each, and in 100 that only look like it (`bun test chosen`):
+
+| | English | German | Taken for one by mistake |
+| --- | ---: | ---: | ---: |
+| `date` | 100 | 99 | 0 of 200 |
+| `time` | 100 | 100 | 0 of 200 |
+| `age` | 100 | 100 | 0 of 200 |
+| `link` | 100 | 100 | 0 of 200 |
+
+In 12,000 made-up business papers of others in English ([Nemotron-PII](https://huggingface.co/datasets/nvidia/Nemotron-PII), CC BY 4.0), 10,718 of 11,419 places that are marked there as a date were found, 3,738 of 4,501 times, 904 of 1,000 ages and 4,843 of 4,844
+links. Most of the others are a year alone, "Q3 2024", "60 seconds" or an empty line for a date, which are none here.
+
+Towns, countries, regions, organisations and jobs, one of each in every letter or note (`bun test places`). The middle columns are the 200 texts of each language that were read while the model was made. The last ones
+are 50 more that were written before it was ready and were read once, when nothing changed any more:
+
+| | English | German | Taken for one by mistake | New texts, English | New texts, German | By mistake |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `town` | 202 of 205 | 200 of 205 | 5 of 401 | 50 of 50 | 50 of 50 | 2 of 100 |
+| `country` | 200 of 200 | 198 of 200 | 0 of 401 | 49 of 50 | 50 of 50 | 1 of 100 |
+| `region` | 197 of 200 | 194 of 200 | 1 of 401 | 49 of 50 | 49 of 50 | 1 of 100 |
+| `organisation` | 197 of 200 | 192 of 200 | 6 of 401 | 43 of 50 | 42 of 50 | 2 of 100 |
+| `job` | 193 of 201 | 195 of 200 | 4 of 401 | 41 of 50 | 43 of 50 | 0 of 100 |
+
+So count on about 85 of 100 organisations and jobs in texts of your own, not on 97. An organisation of yours that has to be hidden always belongs into the [words of the area](content-checks.md#words-patterns-and-topics-of-the-area).
 
 **Read this with care.** These texts were written by the same hand as the rules. In made-up letters, contracts and chats of others that the model was not trained
 with, 1 to 7 of 100 names stayed readable, and in single sentences of an encyclopedia 5 to 16 ([all numbers](../adr/0038-personal-data-by-meaning.md#what-was-measured)).
@@ -206,10 +299,10 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 
 | | |
 | --- | --- |
-| A page of 3,000 characters | 8 milliseconds more, 14 at most in 95 of 100 pages, on a machine with four processors |
+| A page of 3,000 characters | 8 milliseconds more, 14 at most in 95 of 100 pages, on a machine with four processors. With a rule for towns, countries, regions, organisations or jobs 4 more, 5 at most in 95 of 100 pages |
 | A document of a million characters | About 2 seconds, beside everything else that goes on |
 | The same text again, such as the messages before in a long talk with a model | Nothing: what was found is remembered while the program runs, by a digest of the text |
-| Memory | 130 MB for the process with the [models for harmful content](harmful-content.md), up to 200 MB with a very long document. It starts with the first text and ends after ten minutes without one |
+| Memory | 130 MB for the process with the [models for harmful content](harmful-content.md), 25 MB more with towns and jobs, up to 245 MB with a very long document. It starts with the first text and ends after ten minutes without one |
 
 ## What is missed
 
@@ -217,7 +310,11 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 - Names in Arabic, Chinese, Japanese and other scripts.
 - Some names, user names and addresses whose parts stand in two short lines (17 of 664 values stay readable in a quoted mail with 40 signs a line, 4 in the plain text).
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
+- About every seventh organisation and job, as the numbers above say: most often a firm whose name is made of plain words ("The Paper Boat", "Zum Alten Bahnhof"), and a job that is only spoken of ("the treasurer is against it").
+- A town or a country that somebody is called like, now and then the other way round: "Florian und Regina heiraten" hides a town.
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
+- A year alone, a quarter, a season and "the day after", with the kind `date`. How long something takes, with the kind `time`.
+- Who "Kim (42)" is: a number behind a name is no age without its word.
 - A number of a country that the table does not name, and one without its word: "0431 1234567" alone is not known as a phone number, nor "the year 1980" as a year of birth.
 - A value whose word stands neither beside it nor over it: the second line of `insert into customers (last_name, phone) values ('Klein', '0431 1234567')`, or a row without its head.
 - An address of an email with a gap before its sign ("ada @acme.test") or without an end ("ada@intranet").

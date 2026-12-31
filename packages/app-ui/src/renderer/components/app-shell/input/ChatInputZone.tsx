@@ -14,6 +14,8 @@ import { ActiveOptionBadges } from '../ActiveOptionBadges'
 import { InputContainer } from './InputContainer'
 import { InputErrorBoundary } from './InputErrorBoundary'
 import { COMPOSER_META_CHIP } from './composer-styles'
+import { useRightsAllow } from '@/host'
+import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 /**
  * Offer to run a pasted console snippet as a background command. Running sends the run request
@@ -88,6 +90,8 @@ export function ChatInputZone({
   inputProps,
 }: ChatInputZoneProps) {
   const setPendingLabelValueEdit = useSetAtom(pendingLabelValueEditAtom)
+  const mayWrite = useRightsAllow('sessions:sendMessage')
+  const looksOnly = React.useContext(LooksOnlyContext)
   const panelId = useOptionalAppShellContext()?.panelId
   const shouldShowOptionBadges = showOptionBadges ?? !compactMode
   const inputResetKey = `${sessionId}::${inputProps.structuredInput?.type ?? 'freeform'}`
@@ -162,26 +166,29 @@ export function ChatInputZone({
         <PastedCommandChip command={pastedSnippet.command} onRun={handleRunPasted} onDismiss={() => setPastedSnippet(null)} />
       )}
 
-      <InputErrorBoundary
-        sessionId={sessionId}
-        resetKey={inputResetKey}
-        onClearDraft={handleClearDraft}
-      >
-        <InputContainer
-          {...inputProps}
-          onConsoleSnippetPaste={onRunCommand ? handleSnippetPaste : undefined}
-          compactMode={compactMode}
-          showPermissionModeChip={shouldShowOptionBadges}
-          permissionMode={permissionMode}
-          onPermissionModeChange={onPermissionModeChange}
-          labels={labels}
-          sessionLabels={sessionLabels}
-          onLabelAdd={handleLabelAdd}
-          sessionFolderPath={sessionFolderPath}
+      {/* A question of the agent stays there for whoever may answer it (CTL-3) */}
+      {looksOnly ? <LooksOnly /> : !mayWrite && !inputProps.structuredInput ? <NoStartRight /> : (
+        <InputErrorBoundary
           sessionId={sessionId}
-          currentSessionStatus={currentSessionStatus}
-        />
-      </InputErrorBoundary>
+          resetKey={inputResetKey}
+          onClearDraft={handleClearDraft}
+        >
+          <InputContainer
+            {...inputProps}
+            onConsoleSnippetPaste={onRunCommand ? handleSnippetPaste : undefined}
+            compactMode={compactMode}
+            showPermissionModeChip={shouldShowOptionBadges}
+            permissionMode={permissionMode}
+            onPermissionModeChange={onPermissionModeChange}
+            labels={labels}
+            sessionLabels={sessionLabels}
+            onLabelAdd={handleLabelAdd}
+            sessionFolderPath={sessionFolderPath}
+            sessionId={sessionId}
+            currentSessionStatus={currentSessionStatus}
+          />
+        </InputErrorBoundary>
+      )}
 
     </div>
   )

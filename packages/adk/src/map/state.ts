@@ -6,10 +6,10 @@
  * by a person, and is never written over.
  */
 import {
-  changeContent, contentText, EMPTY_MAP, entryDigest, keyOf, newEntry, removeEntry, withKnown,
-  type Actor, type BusinessMap, type EntryContent, type MapEntry, type OpenPoint,
+  changeContent, contentText, EMPTY_MAP, entriesInFile, entryDigest, entryKey, fileEntryOf, keyOf, newEntry, removeEntry, ruleFileWith, withKnown, withState,
+  type Actor, type BusinessMap, type EntryContent, type EntryInFile, type MapEntry, type OpenPoint,
 } from '@nexgile/agent-ontology/entry'
-import type { EntryKind } from '@nexgile/agent-ontology'
+import { ENTRY_KINDS, type EntryKind, type FileKind } from '@nexgile/agent-ontology'
 import { bytesOfDraft, unreadableBecause, valueOfFile, type FileProblem, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, partOfPath, type PartName, type Validity } from '@nexgile/agent-spec/schema'
 import type { SignedApproval } from './approvals.ts'
@@ -17,9 +17,15 @@ import type { SignedApproval } from './approvals.ts'
 export const MAP_FILE = '.nexgile-map.json'
 const FORMAT = 'nexgile.agents-map/v1'
 
-const PARTS = { object: 'objects', link: 'links', number: 'numbers', example: 'examples', read: 'reads', rule: 'rules', action: 'actions' } as const satisfies Record<EntryKind, PartName>
-const KINDS = new Map<PartName, EntryKind>(Object.entries(PARTS).map(([kind, part]) => [part, kind as EntryKind]))
-export const pathOf = (kind: EntryKind, id: string): string => filePath(PARTS[kind], id)
+const PARTS = { object: 'objects', link: 'links', number: 'numbers', example: 'examples', read: 'reads', rule: 'rules', action: 'actions' } as const satisfies Record<FileKind, PartName>
+const KINDS = new Map<PartName, FileKind>(Object.entries(PARTS).map(([kind, part]) => [part, kind as FileKind]))
+/** The file in which an entry stands: that of its rule for a variant of a table. */
+export function pathOf(kind: EntryKind, id: string): string {
+  const entry = fileEntryOf({ kind, id })
+  return filePath(PARTS[entry.kind], entry.id)
+}
+/** The key under which the digest of the entry's file is kept (`MapOnDisk.written`). */
+export const writtenKeyOf = (kind: EntryKind, id: string): string => { const entry = fileEntryOf({ kind, id }); return entryKey(entry.kind, entry.id) }
 /** `object/invoice` as the path of its file. */
 export const pathOfKey = (key: string): string => {
   const [kind = '', id = ''] = key.split('/')
@@ -41,7 +47,7 @@ export interface Said {
 
 export interface MapOnDisk {
   map: BusinessMap
-  /** The digest of each file as this program wrote it, by the key of its entry. */
+  /** The digest of each file as this program wrote it, by the key of its entry. A rule and the variants of its table have one file, and it is there for the rule. */
   written: Record<string, string>
   said: Record<string, Said>
   /** The signatures under approvals, by the key of the entry. */
@@ -63,7 +69,7 @@ export function readMapFile(text: string | undefined): MapOnDisk | null {
   if (text === undefined) return EMPTY_DISK
   try {
     const { format, entries, removed, written, said, approvals = {} } = JSON.parse(text) as Record<string, unknown>
-    const named = (kind: unknown, id: unknown) => typeof kind === 'string' && Object.hasOwn(PARTS, kind) && typeof id === 'string'
+    const named = (kind: unknown, id: unknown) => (ENTRY_KINDS as readonly unknown[]).includes(kind) && typeof id === 'string'
     const isGroup = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value)
     if (format !== FORMAT || !isGroup(written) || !isGroup(said) || !isGroup(approvals) || !Array.isArray(entries) || !Array.isArray(removed)) return null
     if (!entries.every((entry) => named(entry?.kind, entry?.content?.id)) || !removed.every((entry) => named(entry?.kind, entry?.id))) return null
@@ -86,6 +92,7 @@ type Joined = { ok: true; disk: MapOnDisk } | { ok: false; problems: FileProblem
 export async function joinFiles(files: PackageFiles, known: MapOnDisk, at: string): Promise<Joined> {
   const problems: FileProblem[] = []
   const before = new Map(known.map.entries.map((entry) => [keyOf(entry), entry]))
+  const inFiles = Map.groupBy(known.map.entries, ({ kind, content }) => writtenKeyOf(kind, content.id))
   const entries: MapEntry[] = []
   const written: Record<string, string> = {}
   const there = new Set<string>()
@@ -94,19 +101,25 @@ export async function joinFiles(files: PackageFiles, known: MapOnDisk, at: strin
     const kind = place && KINDS.get(place.part)
     if (!kind || place.id === undefined) continue
     const key = `${kind}/${place.id}`
-    there.add(key)
-    const entry = before.get(key)
+    const here = inFiles.get(key) ?? []
     const digest = await digestOf(bytes)
-    if (entry && known.written[key] === digest) {
-      entries.push(entry)
+    if (here.some((entry) => keyOf(entry) === key) && known.written[key] === digest) {
+      for (const entry of here) { entries.push(entry); there.add(keyOf(entry)) }
       written[key] = digest
       continue
     }
+    there.add(key)
     const read = unreadableBecause(path, bytes)
     const value = read.length === 0 ? valueOfFile(path, bytes) : undefined
     const wrong = read.length > 0 ? read : problemsOf(path, place.id, value)
     if (wrong.length > 0) problems.push(...wrong)
-    else entries.push(await byHand(entry, kind, value as Record<string, unknown> & EntryContent, at))
+    else {
+      for (const one of entriesInFile(kind, value as Record<string, unknown> & EntryContent)) {
+        const name = entryKey(one.kind, one.content.id)
+        there.add(name)
+        entries.push(await byHand(before.get(name), one, at))
+      }
+    }
   }
   if (problems.length > 0) return { ok: false, problems }
   // an id that somebody uses again is no longer taken
@@ -139,9 +152,11 @@ function problemsOf(path: string, id: string, value: unknown): FileProblem[] {
 }
 
 /** An entry as a person wrote it into its file. */
-async function byHand(entry: MapEntry | undefined, kind: EntryKind, { state, approved, ...content }: Record<string, unknown> & EntryContent, at: string): Promise<MapEntry> {
-  const changed = entry ? changeContent(entry, content as EntryContent, BY_HAND, at) : null
-  const mine: MapEntry = { ...(changed?.ok ? changed.entry : newEntry(kind, content as EntryContent, BY_HAND, at)), writtenBy: BY_HAND }
+async function byHand(entry: MapEntry | undefined, { kind, content, state, approved, ofMoney }: EntryInFile, at: string): Promise<MapEntry> {
+  const changed = entry ? changeContent(entry, content, BY_HAND, at) : null
+  const { ofMoney: _was, ...own } = changed?.ok ? changed.entry : newEntry(kind, content, BY_HAND, at)
+  // a variant without an owner of its own belongs to whoever its rule belongs to now
+  const mine: MapEntry = { ...own, ...(kind === 'variant' && { content }), ...(ofMoney && { ofMoney }), writtenBy: BY_HAND }
   // the person wrote what the source says now. When and how it was read is no difference
   const says = ({ source: _, ...rest }: EntryContent): string => contentText(rest as EntryContent)
   const proposals = mine.proposals?.filter((one) => says(withKnown(one.content, mine.content)) !== says(mine.content))
@@ -152,6 +167,26 @@ async function byHand(entry: MapEntry | undefined, kind: EntryKind, { state, app
   const holds = typeof approval === 'object' && approval !== null && approval.digest === (await entryDigest(next))
   if (state === 'outdated') return { ...next, state, ...(holds ? { approved: approval } : {}), outdated: outdated ?? { at, by: BY_HAND, reason: 'Its file says that it is outdated.' } }
   return holds && state === 'approved' ? { ...next, state, approved: approval } : { ...next, state: state === 'tested' && entry?.state === 'tested' && changed?.ok && changed.entry === entry ? 'tested' : 'draft' }
+}
+
+/** What the file says about the state of this entry, whoever typed it. */
+export function saysState(files: PackageFiles, { kind, content: { id } }: MapEntry): unknown {
+  const entry = fileEntryOf({ kind, id })
+  const path = pathOf(kind, id)
+  const bytes = files.get(path)
+  const value = bytes && valueOfFile(path, bytes)
+  if (typeof value !== 'object' || value === null) return undefined
+  return entriesInFile(entry.kind, value as Record<string, unknown> & EntryContent).find((one) => one.kind === kind && one.content.id === id)?.state
+}
+
+/** What the file of these entries says with them. Several are only of a rule: itself and its variants. `text`: the file as it is. Null: a variant without its rule. */
+export function valueWith(files: PackageFiles, map: BusinessMap, entry: MapEntry): Record<string, unknown> | null {
+  if (entry.kind !== 'rule' && entry.kind !== 'variant') return withState(entry)
+  const path = pathOf(entry.kind, entry.content.id)
+  const bytes = files.get(path)
+  const read = bytes && valueOfFile(path, bytes)
+  const known = new Map(map.entries.map((one) => [keyOf(one), one]))
+  return ruleFileWith(typeof read === 'object' && read !== null ? (read as Record<string, unknown>) : null, [entry], (id) => known.get(entryKey('variant', id)))
 }
 
 const HEAD = '# Drafted by a machine. Nobody has approved it yet.'

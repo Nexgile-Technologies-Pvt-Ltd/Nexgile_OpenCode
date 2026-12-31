@@ -49,7 +49,7 @@ export interface PicturesOfFile {
 /** `about`: what is in it and what is missing, where every kind of file is read (FIL-3). */
 export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | 'lost' })
 
-/** `givenTables`: those in the CSV and Excel files that a person has added, for an agent that is asked about them (DAT-6). */
+/** `givenTables`: those in the CSV, Excel and JSON files that a person has added, for an agent that is asked about them (DAT-6). */
 export interface CaseFiles extends Partial<ReadsGivenTables> {
   /**
    * The text of a file that a person gave with an answer. Null: nobody gave this case such a file.

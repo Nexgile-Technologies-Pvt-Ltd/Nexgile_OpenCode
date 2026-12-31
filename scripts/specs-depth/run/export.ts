@@ -6,6 +6,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import type { OpenPoint } from '@nexgile/platform-client'
+import { hasCases } from '../../../packages/spec-model/src/cased-requirements.ts'
 import { hasOwnText } from '../../../packages/spec-model/src/starter-text.ts'
 import { all } from '../all-pages.ts'
 import { SHOP_CODE_DIR, type ProductId } from '../material/places.ts'
@@ -52,12 +53,32 @@ async function pagesOf(w: World, projectId: string): Promise<Listed[]> {
 type Comment = RunExport['comments'][number]
 type Source = RunPage['sources'][number]
 
-async function readPage(w: World, page: Listed, projectAt: string): Promise<{ page: RunPage; comments: Comment[] }> {
+type Question = RunExport['questions'][number]
+type LeftOut = RunPage['leftOut'][number]
+type Thread = Awaited<ReturnType<typeof threadsOf>>[number]
+
+const threadsOf = (w: World, documentId: string) =>
+  all((cursor) => w.api.call('specs.comments.listThreads', { params: { orgId: w.orgId, documentId }, query: { status: 'all', ...(cursor ? { cursor } : {}) } }))
+
+const saidIn = (t: Thread): string => t.comments.filter((c) => c.deletedAt === null).map((c) => c.body).join('\n\n')
+
+/** DPH-5: what an agent asks at a requirement because nothing it read says it. A place where two sources differ asks something too, and stays a comment. */
+const isQuestion = (t: Thread): boolean => t.byAgent && t.kind === 'missing' && t.flag !== undefined && (t.flag.question !== null || /[?？؟]\s*$/u.test(saidIn(t)))
+
+/** The cases that somebody said are not needed for a requirement, with the reason. Without `specs.full_depth` nobody looks. */
+async function leftOutOf(w: World, page: Listed): Promise<LeftOut[]> {
+  if (!hasCases(page.kind)) return []
+  const { requirements } = await w.api.call('specs.caseStates.get', { params: { orgId: w.orgId, documentId: page.id } })
+  return requirements.flatMap((r) => r.cases.flatMap((c): LeftOut[] => (c.state === 'not_needed' && c.reason && !c.isOutdated ? [{ requirement: r.title, case: c.caseId, why: c.reason }] : [])))
+}
+
+async function readPage(w: World, page: Listed, projectAt: string): Promise<{ page: RunPage; comments: Comment[]; questions: Question[] }> {
   const params = { orgId: w.orgId, documentId: page.id }
-  const [document, sources, threads] = await Promise.all([
+  const [document, sources, threads, leftOut] = await Promise.all([
     w.api.call('specs.document.get', { params }),
     all((cursor) => w.api.call('specs.sources.list', { params, query: cursor ? { cursor } : {} })),
-    all((cursor) => w.api.call('specs.comments.listThreads', { params, query: { status: 'all', ...(cursor ? { cursor } : {}) } })),
+    threadsOf(w, page.id),
+    leftOutOf(w, page),
   ])
   const code = (c: { path: string; lineFrom?: number | null } | null) => (c ? `${c.path}${c.lineFrom ? `:${c.lineFrom}` : ''}` : '')
   return {
@@ -67,12 +88,14 @@ async function readPage(w: World, page: Listed, projectAt: string): Promise<{ pa
       starter: document.revision === 1 && (Date.parse(document.createdAt) - Date.parse(projectAt) < WITH_PROJECT_MS || !hasOwnText(document.markdown)),
       markdown: document.markdown,
       sources: sources.filter((s) => !s.anchorGone).map((s): Source => ({ place: s.anchor, kind: s.kind, name: s.name ?? code(s.code), words: s.quote ?? '' })),
+      leftOut,
     },
-    comments: threads.map((t): Comment => ({
+    questions: threads.filter(isQuestion).map((t): Question => ({ id: t.id, page: page.id, text: [saidIn(t), t.flag!.says, ...(t.flag!.question?.answers ?? []).map((a) => a.title)].filter(Boolean).join('\n') })),
+    comments: threads.filter((t) => !isQuestion(t)).map((t): Comment => ({
       id: t.id,
       page: page.id,
       kind: t.kind ?? (t.difference ? 'differs' : null),
-      text: t.comments.filter((c) => c.deletedAt === null).map((c) => c.body).join('\n\n'),
+      text: saidIn(t),
       words: t.anchor.type === 'range' ? t.anchor.quote.exact : null,
       by: t.byAgent ? 'agent' : 'person',
     })),
@@ -162,7 +185,7 @@ export async function collect(w: World, run: Pick<RunState, 'commit' | 'model' |
     model: run.model,
     switches: run.switches,
     pages: read.map((r) => r.page),
-    questions: [...asked, ...points],
+    questions: [...asked, ...points, ...read.flatMap((r) => r.questions)],
     comments: [...read.flatMap((r) => r.comments), ...paper],
     requests,
     errors,

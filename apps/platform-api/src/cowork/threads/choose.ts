@@ -7,11 +7,12 @@
  * never whether a workspace or a repository exists that is not theirs to see.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { CoworkThreadWorkspaceChoice } from '@nexgile/platform-client'
-import { roleAllows } from '../../authz/policy.ts'
+import { type CoworkThreadWorkspaceChoice, mayThere } from '@nexgile/platform-client'
+import { standingIn } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { mostRecentlyUsed, repositoryArchived, runnableWorkspaces, type RunnableWorkspace } from '../../handoff/workspaces.ts'
 import { ApiError } from '../../http/errors.ts'
-import { memberRoleOf, workspaceRoleFor } from '../../modules/runners/access.ts'
+import { placeFor } from '../../modules/runners/access.ts'
 import { isArchivedSql } from '../../specs/repo-sync/unread.ts'
 import { isUuid } from './store.ts'
 
@@ -74,9 +75,9 @@ export const workspaceNameFor = (fullName: string): string => (fullName.split('/
 /** The workspace that was named, and the repository in it. */
 async function named(tx: OrgTx, wanted: Wanted & { workspaceId: string }): Promise<Chosen> {
   const { workspaceId } = wanted
-  const role = isUuid(workspaceId) && (wanted.only === null || wanted.only.includes(workspaceId.toLowerCase())) ? await workspaceRoleFor(tx, workspaceId, wanted.userId) : null
-  if (role === null) throw new ApiError('not_found', 'This workspace was not found.')
-  if (role === 'viewer') throw new ApiError('forbidden', "Only the workspace's owner and its editors can start work in it.", { details: { workspaceRole: role } })
+  const place = isUuid(workspaceId) && (wanted.only === null || wanted.only.includes(workspaceId.toLowerCase())) ? await placeFor(tx, workspaceId, wanted.userId) : null
+  if (place === null) throw new ApiError('not_found', 'This workspace was not found.')
+  if (!mayThere(place, 'cowork.threads.start')) throw new ApiError('forbidden', "Only the workspace's owner and its editors can start work in it.", { details: { workspaceRole: place.role } })
   const held = await repositoriesOfWorkspace(tx, workspaceId)
   const fitting = wanted.repository === undefined ? held : held.filter((r) => sameRepository(r, wanted.repository!))
   const [repository, second] = fitting
@@ -106,8 +107,8 @@ async function holding(tx: OrgTx, wanted: Wanted, make: (repository: Repository,
   const mine = all.filter((w) => wanted.only === null || wanted.only.includes(w.id))
   const held = found.filter((r) => mine.some((w) => w.repositories.includes(r.id)))
   // who can make no workspace hears the same about a repository that is there and one that is not
-  const role = await memberRoleOf(tx, wanted.userId)
-  const mayMake = wanted.only === null && role !== null && roleAllows(role, 'workspace.create')
+  const who = await standingIn(tx, wanted.userId)
+  const mayMake = wanted.only === null && who !== null && memberAllows(who, 'workspace.create')
   if (held.length === 0 && !mayMake) throw new ApiError('not_found', 'No workspace of yours holds this repository.')
   const candidates = held.length > 0 ? held : found
   const [repository, second] = candidates

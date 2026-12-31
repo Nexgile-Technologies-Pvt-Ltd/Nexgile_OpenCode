@@ -4,8 +4,8 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, testCase, text, time, wish, workflow } from '@nexgile/adk'
+import { CONTENT_HARMS, CONTENT_SHAPES, ORDER_MARKS, QUESTION_IDS, questionOf, SETS_WITH_QUESTIONS } from '@nexgile/agent-spec/content-rules'
+import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, judgeProgram, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, JUDGE_PERSONAL, READY_JUDGES } from '@nexgile/agent-spec/schema'
@@ -76,7 +76,8 @@ export const findParts = read('find-parts', {
   source: FOUND,
 })
 
-export const readManual = read('read-manual', { connection: 'manuals', call: ({ input }) => ({ search: input.partId, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND })
+/** "pages" is what a search of the web looks for when nobody says it, and the other three stand in ./customs-news.ts. */
+export const readManual = read('read-manual', { connection: 'manuals', call: ({ input }) => ({ search: input.partId, limit: 3, finds: 'pages' }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND })
 
 /** Each way to compare a question with the documents of the package. The third one stands in the package with every field. */
 export const [byItsWords, byItsMeaning] = (['words', 'meaning'] as const).map((by) =>
@@ -132,6 +133,24 @@ export const manyRows = [
     rows: [{ id: 'few', when: { count: { atMost: 9 } }, then: { shelf: 1, cold: true, side: 'left' } }, { id: 'all', when: {}, then: { shelf: 2, cold: false, side: 'right' } }],
   }),
 ]
+/** Variants that are chosen by a number, and by yes and no, one without "otherwise", and one whose row asks for less than that of the basis. The package `countries` has the others. */
+export const variants = [
+  some('by-count', { yes: 'boolean' }, {
+    rows: [{ id: 'some', when: { count: { atMost: 9 } }, then: { yes: true } }], otherwise: { yes: false },
+    variants: {
+      by: 'count', whenNone: 'basis',
+      of: [{ id: 'three', values: [3], cells: { some: { when: { count: null }, note: 'Three always fit.', basis: { when: { count: { atMost: 9 } } } } }, otherwise: null, state: 'approved' }],
+    },
+  }),
+  rule('by-spare', {
+    input: { spare: 'boolean', count: 'integer' }, output: { yes: 'boolean' },
+    table: {
+      rows: [{ id: 'all', when: {}, then: { yes: true } }],
+      variants: { by: 'spare', of: [{ id: 'new', values: [false], cells: { all: { when: { count: { atMost: 9 } }, basis: { when: { count: null } } } }, otherwise: { then: { yes: false } }, state: 'approved' }] },
+    },
+    state: 'approved', ...OWNED, source: FOUND,
+  }),
+]
 
 const COMMON = {
   object: part,
@@ -168,13 +187,14 @@ const elsewhere = otherAgent('store-room', 'packer', { release: '~2', input: { p
 export const asker = agent('asker', {
   role: 'You ask.', instructions: 'Ask the packer.', model: 'main', mode: 'act', tools: [], team: { helpers: [elsewhere] }, input: { part: 'text' }, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
 })
+const partFeed = template('part.xml', '<Part id="{{partId}}"/>')
 export const keeper = agent('keeper', {
   role: 'You keep the store of spare parts.',
   instructions: 'Say with the tool read:has-part whether the part is there.',
   model: 'main',
   mode: 'read',
   tools: [hasPart],
-  writeFiles: { kinds: ['docx', 'xlsx', 'pptx', 'pdf', 'md', 'txt', 'csv'] },
+  writeFiles: { kinds: ['docx', 'xlsx', 'pptx', 'pdf', 'md', 'txt', 'csv', 'html'], data: [{ id: 'part', name: 'Part', shape: { there: 'boolean' }, as: 'json', amounts: 'text', layout: 'readable' }] },
   input: PART_ID,
   output: { there: 'boolean' },
   chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' }, examples: ['Is the part there?'] },
@@ -224,8 +244,11 @@ export const store = workflow(
       })
     }
     w.remember('count', counted, { put: 7 })
-    for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
-    for (const as of ['xlsx', 'csv'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
+    for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt', 'html'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
+    for (const as of ['xlsx', 'csv', 'html'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
+    w.writeFile('part-html', { name: 'Part', blocks: [{ heading: 'The part {{partId}}' }, { heading: 'Where', level: 3 }, { heading: 'In the store', level: 4 }], with: with_ })
+    w.writeFile('part-xml', { name: 'Part', template: partFeed, with: with_, as: 'xml' })
+    w.writeFile('part-json', { name: 'Part', value: with_, shape: PART_ID, as: 'json', amounts: 'text', layout: 'readable' })
     w.end('stored')
   },
 )
@@ -244,6 +267,13 @@ export const waits = testCase('waits', {
 // --- Judges ----------------------------------------------------------------------------------------------------------------------------------
 
 export const ready = READY_JUDGES.map((id) => judge(id, { ready: id, version: 1 }))
+/** Every kind of value that a program of one's own can have. */
+export const byProgram = judge('by-program', {
+  code: {
+    program: judgeProgram('by-program', { language: 'javascript', text: "export const judge = (seen, { most, isStrict, words, unit }) => ({ mark: isStrict && words.length > most ? 'wrong' : 'right', reason: unit })\n" }),
+    values: { most: 3, isStrict: true, words: ['part', 'box'], unit: 'words' },
+  },
+})
 /** The ready groups that `lending` does not compare, and every test of the agent as a case. */
 export const sameForAll = testCase('same-for-all', { agent: keeper, input: { partId: 'Anna Berger' }, expect: { alike: { person: { name: 'Anna Berger', address: 'Berger' }, compare: ['address', 'name'], cases: 'all' } } })
 /** A flag, and a cell with nothing in it. */
@@ -278,12 +308,16 @@ export default agentPackage({
       { kinds: ['secret'], places: ['to_system'], then: 'refuse' },
       { kinds: ['card'], places: ['input'], then: 'ask' },
     ],
+    hiddenAs: { date: 'year', link: 'whole' },
+    own: (['note', 'hide', 'ask', 'refuse', 'by_severity'] as const).map((then) => ({ name: `Words to ${then}`, words: [`word to ${then}`], then, severity: 'medium' as const })),
     topics: (['note', 'approval', 'refuse'] as const).map((then) => ({ name: `What to ${then}`, about: `Something that this package wants to ${then}.`, then })),
     harm: (['low', 'medium', 'high'] as const).map((level, index) => ({ kinds: CONTENT_HARMS, level, then: (['note', 'ask', 'refuse'] as const)[index]! })),
     onlyTopics: { topics: [{ name: 'Parts', about: 'Parts, boxes and shelves' }], sure: 'loose', several: 'allowed_part', then: 'note', says: 'I can help you with parts.', away: 'go_on' },
     sense: { then: 'refuse', says: { en: 'Pardon?', any: '?' } },
+    severity: { then: { low: 'note', medium: 'warn', high: 'ask' }, of: Object.fromEntries([...CONTENT_SHAPES, ...ORDER_MARKS, ...QUESTION_IDS].map((kind) => [kind, 'critical'])) },
+    judged: { sets: Object.fromEntries(SETS_WITH_QUESTIONS.map((law) => [law, QUESTION_IDS.filter((id) => questionOf(id).sets[law] !== undefined)])), own: (['low', 'medium', 'high', 'critical'] as const).map((severity) => ({ name: `Rule that is ${severity}`, rule: `Something that is ${severity} is not written here.`, severity })), away: 'ask', most: { seconds: 60 } },
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...wishes],
+  contents: [byProgram, store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
 })

@@ -358,6 +358,7 @@ test('pages that nobody could read, an empty one, and a PDF of which only the fi
 })
 
 test('a thousand files are there in a second and can be searched; a run without one says so; and without the part there is no tab', async ({ context, bench }) => {
+  await bench.asWritten('north')
   test.slow()
   const { page, run } = await open(bench, context, { area: 'fresco', files: [{ name: 'note.png', pages: [['Pumps | l2?']] }, { name: 'receipt.png' }], many: 998 })
   await expect(cameIn(page).getByRole('listitem').first()).toBeVisible()

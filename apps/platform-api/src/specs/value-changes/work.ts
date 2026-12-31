@@ -1,12 +1,14 @@
 /**
  * SOU-3: has an agent say which places of a changed value mean the same (kind.ts), without a person who starts it. The job
- * `specs.value_changes.work` starts one agent job as the person who decided the change, and another one while places are left.
+ * `specs.value_changes.work` starts one agent job as the person who decided the change, and another one while places are left. Rules that a
+ * meeting decided anew and that wait at the same time are one job (kind.ts).
  *
  * When no model can say it (no AI connection, the limit of the day, no answer), the places are "not sure if it means the same" (`silent`):
  * nothing is ticked, and a person reads them. Nothing here writes into a page.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { FlagKey } from '@nexgile/platform-client'
+import { RULE_MEANING_LIMITS } from '@nexgile/spec-model/rule-meaning'
 import { VALUE_MEANING_LIMITS } from '@nexgile/spec-model/value-meaning'
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -18,7 +20,7 @@ import type { ValueChangesEnv } from './env.ts'
 import { FULL_DEPTH_FLAG, said } from './events.ts'
 import { codeQuery, hasCode } from './find.ts'
 import { SAME_VALUE_KIND } from './kind.ts'
-import { changeOfJob, isAsked, isForPeople, nowOf, readChange, readPlaces, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
+import { changesOfJob, changesToAsk, isAsked, isForPeople, nowOf, placesOfChanges, readChange, readPlaces, statusOf, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
 
 export const VALUE_CHANGES_WORK_JOB = 'specs.value_changes.work'
 export const VALUE_CHANGES_FINISHED_SUBSCRIBER = 'value_changes.job_finished'
@@ -26,8 +28,12 @@ export const VALUE_CHANGES_FINISHED_SUBSCRIBER = 'value_changes.job_finished'
 const TRIES = 2
 /** What one job may cost, in US dollars: 60 places are a page or two to read. */
 const JOB_USD = 0.05
+/** What a job about rules may cost: many sentences, and the new words of each that no longer fits. */
+const RULES_USD = 0.1
 /** How long people wait for a machine or an answer before the list says that nobody could say it. */
 export const ASKED_FOR_MS = 10 * 60_000
+/** When a rule that has no room in a job is looked at again. */
+const NEXT_MS = 5_000
 const SWITCHES = [FULL_DEPTH_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
 /** Ends after which another try can go better. */
 const AGAIN: ReadonlySet<string> = new Set(['runner_unavailable', 'lost', 'turn_failed', 'no_verdict', 'timeout'])
@@ -55,12 +61,14 @@ export async function workChange(env: ValueChangesEnv, orgId: string, changeId: 
   if (why) return void (await env.whole(orgId, 'specs.value_changes.silent', (tx) => nobodySays(env, tx, changeId, why)))
   try {
     await env.whole(orgId, 'specs.value_changes.start', async (tx) => {
-      const held = await readChange(tx, changeId, { lock: true })
-      if (!held || held.state !== 'open' || held.meaning !== 'waiting') return
-      const waiting = (await readPlaces(tx, changeId)).filter(isAsked)
+      const together = await changesToAsk(tx, change, RULE_MEANING_LIMITS.rules)
+      const held = together.find((c) => c.id === changeId)
+      // more of them than one job holds: the first ones begin
+      if (!held) return together.length > 0 ? queueWork(tx, changeId, new Date((await nowOf(tx)).getTime() + NEXT_MS)) : undefined
+      const waiting = (await placesOfChanges(tx, together.map((c) => c.id))).filter(isAsked)
       const at = await nowOf(tx)
-      // an agent of the project's own workspace looks through the code, also when no page is left to ask about
-      if (waiting.length === 0 && (held.codeLooked || codeQuery(held) === null || !(await hasCode(tx, held.projectId)))) return ends(env, tx, held, at)
+      // an agent of the project's own workspace looks through the code, also when no page is left to ask about, and finds who tells an old rule in other words
+      if (waiting.length === 0 && !waitsForReading(held) && (held.codeLooked || codeQuery(held) === null || !(await hasCode(tx, held.projectId)))) return ends(env, tx, held, at)
       const jobs = env.jobs()
       await refuseWhenNotReady(tx, held.projectId, env.hostedModel)
       const job = await createAgentJobWith(jobs, tx, {
@@ -68,12 +76,14 @@ export async function workChange(env: ValueChangesEnv, orgId: string, changeId: 
         kind: SAME_VALUE_KIND,
         requestedBy: userId!,
         source: 'automation',
-        maxCostUsd: Math.min(jobs.config.jobMaxCostUsd, JOB_USD),
+        maxCostUsd: Math.min(jobs.config.jobMaxCostUsd, waitsForReading(held) ? RULES_USD : JOB_USD),
         valueChange: { changeId, places: Math.min(waiting.length, VALUE_MEANING_LIMITS.places) },
       })
-      await writeChange(tx, { ...held, meaning: 'asked', agentJobId: job.id }, at)
-      // whoever waits for a machine that never comes is told so
-      await queueWork(tx, changeId, new Date(at.getTime() + ASKED_FOR_MS))
+      for (const c of together) {
+        await writeChange(tx, { ...c, meaning: 'asked', agentJobId: job.id }, at)
+        // whoever waits for a machine that never comes is told so
+        await queueWork(tx, c.id, new Date(at.getTime() + ASKED_FOR_MS))
+      }
     })
   } catch (err) {
     if (!(err instanceof ApiError)) throw err
@@ -105,19 +115,22 @@ async function nobodySays(env: ValueChangesEnv, tx: OrgTx, changeId: string, err
   if (!keepsJob) await writePlaces(tx, places.filter(isAsked).map((p) => ({ ...p, means: 'unsure' as const })), at)
   // nothing but the code was left to look at, and nobody could
   const isOver = places.length === 0 && !keepsJob
-  await writeChange(tx, { ...change, meaning: places.some((p) => p.judgedBy === 'agent') ? 'said' : 'silent', meaningError: error, ...(keepsJob ? {} : { agentJobId: null }), ...(isOver ? { state: 'over' as const } : {}) }, at)
+  await writeChange(tx, { ...change, meaning: places.some((p) => p.judgedBy === 'agent') ? 'said' : 'silent', meaningError: error, ...(keepsJob ? {} : { agentJobId: null }), state: isOver ? 'over' : stateRead(change, places) }, at)
   await said(tx, env.events, null, change, isOver ? 'over' : 'judged', countsOf(places))
   env.logger.info('Changed value: no agent said what its places mean', { event: 'specs.value_changes.silent', change_id: changeId, reason: error })
 }
 
 const countsOf = (places: readonly PlaceRow[]) => ({ places: places.length, same: places.filter((p) => p.means === 'same').length, other: places.filter((p) => p.means === 'other').length })
 
+/** Where it stands once nobody reads on: some of its places may have been written already. */
+const stateRead = (change: ChangeRow, places: readonly PlaceRow[]): ChangeRow['state'] => (places.every((p) => p.state === 'open') ? change.state : statusOf({ ...change, meaning: 'said' }, places))
+
 /** Every place has its meaning: over when none of them is about the same thing. */
 async function ends(env: ValueChangesEnv, tx: OrgTx, change: ChangeRow, at: Date): Promise<void> {
   const places = await readPlaces(tx, change.id)
   const open = places.filter((p) => p.state === 'open' && isForPeople(p))
   const isOver = open.every((p) => p.means === 'other') && places.every((p) => p.state === 'open')
-  await writeChange(tx, { ...change, meaning: 'said', meaningError: null, tries: 0, agentJobId: null, ...(isOver ? { state: 'over' as const } : {}) }, at)
+  await writeChange(tx, { ...change, meaning: 'said', meaningError: null, tries: 0, agentJobId: null, state: isOver ? 'over' : stateRead(change, places) }, at)
   await said(tx, env.events, null, change, isOver ? 'over' : 'judged', countsOf(places))
 }
 
@@ -127,31 +140,43 @@ export async function onJobFinished(env: ValueChangesEnv, entry: SpecsActivityEn
   if (data.kind !== SAME_VALUE_KIND || !entry.objectId) return
   const jobId = entry.objectId
   await env.whole(entry.orgId, 'specs.value_changes.job_finished', async (tx) => {
-    const change = await changeOfJob(tx, jobId)
-    // delivered twice, or the change went on without it
-    if (!change) return
+    const changes = await changesOfJob(tx, jobId)
+    // delivered twice, or the changes went on without it
+    if (changes.length === 0) return
     const at = await nowOf(tx)
-    const [job] = await tx.named('specs.value_changes.agent_job_end')<{ status: string; error: string | null; costUsd: number | null; started: boolean; maxCostUsd: number; answered: number; asked: number }>`
+    const [job] = await tx.named('specs.value_changes.agent_job_end')<JobEnd>`
       select status, error_code as error, cost_usd::float8 as "costUsd", started_at is not null as started, max_cost_usd::float8 as "maxCostUsd", coalesce((result -> 'counts' ->> 'answered')::int, 0) as answered, coalesce((result -> 'counts' ->> 'places')::int, 0) as asked
       from agent_jobs where org_id = ${tx.orgId} and id = ${jobId}`
     // a runner that went away with the work says nothing about its cost: then its limit counts, never nothing
     const cost = job?.costUsd ?? (job?.started && job.status === 'failed' ? job.maxCostUsd : 0)
-    const next: ChangeRow = { ...change, costUsd: usd(change.costUsd + cost), agentJobId: null }
-    if (next.state !== 'open') return writeChange(tx, next, at)
-    const places = await readPlaces(tx, change.id)
-    const left = places.filter(isAsked)
-    if (left.length === 0) return ends(env, tx, next, at)
-    const tries = (job?.answered ?? 0) > 0 ? 0 : change.tries + 1
-    // the next ones, or what an answer left out; one that says hardly anything is not asked again and again
-    const isWorth = job && job.answered > 0 ? job.answered * 2 >= job.asked : tries < TRIES && AGAIN.has(job?.error ?? 'no_verdict')
-    if (isWorth && job?.status !== 'canceled' && job?.status !== 'refused') {
-      await writeChange(tx, { ...next, meaning: 'waiting', tries }, at)
-      await queueWork(tx, change.id)
-      return
-    }
-    await writeChange(tx, { ...next, tries }, at)
-    await nobodySays(env, tx, change.id, job?.error ?? (job?.status === 'canceled' ? 'canceled' : 'no_verdict'))
+    for (const change of changes) await afterJob(env, tx, { ...change, costUsd: usd(change.costUsd + cost / changes.length), agentJobId: null }, job, at)
   })
+}
+
+interface JobEnd {
+  status: string
+  error: string | null
+  costUsd: number | null
+  started: boolean
+  maxCostUsd: number
+  answered: number
+  asked: number
+}
+async function afterJob(env: ValueChangesEnv, tx: OrgTx, next: ChangeRow, job: JobEnd | undefined, at: Date): Promise<void> {
+  if (next.state !== 'open') return writeChange(tx, next, at)
+  const places = await readPlaces(tx, next.id)
+  const left = places.filter(isAsked)
+  if (left.length === 0 && !waitsForReading(next)) return ends(env, tx, next, at)
+  const tries = (job?.answered ?? 0) > 0 ? 0 : next.tries + 1
+  // the next ones, or what an answer left out; one that says hardly anything is not asked again and again
+  const isWorth = job && job.answered > 0 ? job.answered * 2 >= job.asked : tries < TRIES && AGAIN.has(job?.error ?? 'no_verdict')
+  if (isWorth && job?.status !== 'canceled' && job?.status !== 'refused') {
+    await writeChange(tx, { ...next, meaning: 'waiting', tries }, at)
+    await queueWork(tx, next.id)
+    return
+  }
+  await writeChange(tx, { ...next, tries }, at)
+  await nobodySays(env, tx, next.id, job?.error ?? (job?.status === 'canceled' ? 'canceled' : 'no_verdict'))
 }
 
 /** Follows the end of agent jobs. Returns the function that ends it. */

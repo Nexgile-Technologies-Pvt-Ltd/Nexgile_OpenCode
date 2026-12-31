@@ -5,7 +5,7 @@
  * The number is there against a link that is passed on. Whoever sends their own link to somebody else could otherwise speak with the rights of
  * that person as soon as they have signed in. So the link alone does nothing: the one who has signed in has to write in the same chat.
  */
-import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { GUESSED_MS, hashOfCode, isCode, MOST_CODE_TRIES, newCode, newLinkToken, OFFER_MS } from '../chat/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
@@ -13,21 +13,7 @@ import {
   type Store,
 } from '../store/index.ts'
 
-/** So long a link and its number hold. */
-export const OFFER_MS = 10 * 60_000
-/** One of a million numbers, so nobody finds it with these. */
-export const MOST_CODE_TRIES = 5
-/** So long whoever has guessed gets no other link. */
-export const GUESSED_MS = 60 * 60_000
-const CODE = /^\s*(\d{3})[\s-]?(\d{3})\s*$/
-
-const hashOfCode = (offerId: string, code: string): string => sha256(`${offerId}:${code}`)
-
-/** The number in a message that holds nothing else. */
-export const codeIn = (text: string): string | null => {
-  const found = CODE.exec(text)
-  return found && `${found[1]}${found[2]}`
-}
+export { codeIn, MOST_CODE_TRIES, OFFER_MS } from '../chat/index.ts'
 
 /** What the page shows before anything is linked. */
 export interface OfferToSee {
@@ -54,7 +40,7 @@ export class ChannelLinks {
   /** A new link for this person of a chat program. The ones before do nothing any more. Its secret is kept nowhere. */
   async offer(tx: AreaTx, channelPersonId: string): Promise<{ token: string; endsAt: Date }> {
     const at = this.deps.clock.now()
-    const token = randomBytes(32).toString('base64url')
+    const token = newLinkToken()
     const endsAt = new Date(at.getTime() + OFFER_MS)
     await addChannelOffer(tx, { id: Bun.randomUUIDv7(), channelPersonId, tokenHash: sha256(token), at, endsAt })
     return { token, endsAt }
@@ -82,7 +68,7 @@ export class ChannelLinks {
       const offer = await getChannelOffer(tx, { tokenHash: sha256(token) }, this.deps.clock.now())
       if (!offer) return { kind: 'ended' }
       if (!hasRole(await getPersonInArea(tx, personId))) return { kind: 'no_role' }
-      const code = String(randomInt(1_000_000)).padStart(6, '0')
+      const code = newCode()
       await claimChannelOffer(tx, offer.id, { personId, codeHash: hashOfCode(offer.id, code) })
       return { kind: 'claimed', code, offer }
     }, 'channels.claim')
@@ -99,7 +85,7 @@ export class ChannelLinks {
       await countOfferTry(tx, offer.id)
       return { kind: 'old_code' }
     }
-    if (!timingSafeEqual(Buffer.from(offer.codeHash), Buffer.from(hashOfCode(offer.id, code)))) {
+    if (!isCode(offer.codeHash, offer.id, code)) {
       await countOfferTry(tx, offer.id)
       if (offer.tries + 1 < MOST_CODE_TRIES) return { kind: 'wrong_code' }
       await endChannelOffer(tx, offer.id, at)

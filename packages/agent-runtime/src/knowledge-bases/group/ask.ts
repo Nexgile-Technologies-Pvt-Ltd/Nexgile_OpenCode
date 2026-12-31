@@ -76,6 +76,8 @@ export interface GroupAnswer {
   /** Null: they were read again, or there is no model that does it. */
   notSorted: NotSorted | null
   ms: number
+  /** So long the model took for a vector of the question that was there already: with these words, the first question waits so much longer. */
+  savedMs: number
 }
 
 export interface GroupParts extends AskParts {
@@ -105,7 +107,7 @@ export async function askGroup(parts: GroupParts, { areaId, bases, choosing, que
   const answers = asked.flatMap(({ base, got }): Array<AnswerOfBase & { answer: SearchAnswer }> => (got?.answer ? [{ base, answer: got.answer, by: got.by, meaning: settingsOf.get(base)!.meaning }] : []))
   // the base that gives the most says how many parts there are when the read does not
   const limit = own.limit ?? Math.max(...toAsk.map(({ settings }) => settings?.limit ?? USUAL_PARTS), 1)
-  let joined = joinBases(question, answers)
+  let joined = joinBases(question, answers, new Map(chosen.asked.map(({ base, score }) => [base, score])))
   let [sortedBy, notSorted]: [string | null, NotSorted | null] = [null, null]
   if (joined.length > 1 && parts.again?.isThere(areaId)) {
     const read = await parts.again.read({ areaId, ...(forRelease !== undefined && { forRelease }) }, question, joined, isTry, signal)
@@ -118,7 +120,11 @@ export async function askGroup(parts: GroupParts, { areaId, bases, choosing, que
   // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
   const once = !isForDecision && answers.length > 0 && answers.every(({ base }) => settingsOf.get(base)!.alike === 'once')
   const { shown, alike } = isForDecision ? { shown: joined, alike: [] } : once ? withoutTwins(joined, answers, limit) : { shown: joined.slice(0, limit), alike: [] }
-  return { chosen, asked, parts: shown, alike, found: joined.length, more: joined.length > shown.length || answers.some(({ answer }) => answer.more), limit, sortedBy, notSorted, ms: performance.now() - begun }
+  return {
+    chosen, asked, parts: shown, alike, found: joined.length, more: joined.length > shown.length || answers.some(({ answer }) => answer.more), limit, sortedBy, notSorted, ms: performance.now() - begun,
+    // the bases have the vector from whoever chose them, and wait for it at the same time when nobody did
+    savedMs: chosen.savedMs ?? Math.max(0, ...answers.map(({ answer }) => answer.savedMs)),
+  }
 }
 
 /** Asks all of them at the same time. One that is slow or away holds up nobody: as soon as another one has answered it has a little time left. */

@@ -135,6 +135,8 @@ export interface LiveInput {
   /** False after `not-holder` or `unknown-instance`, until `resume()`. */
   readonly sending: boolean
   resume(): void
+  /** Resolves once everything pushed so far was sent and answered, for a call that must not overtake it. */
+  settled(): Promise<void>
   /** Drops what waits and sends nothing more. */
   dispose(): void
 }
@@ -159,6 +161,12 @@ export function createLiveInput(options: {
   let timerAt = 0
   let sending = true
   let disposed = false
+  let waiting: Array<() => void> = []
+
+  const settle = () => {
+    if (inFlight || (queue.length > 0 && sending && !disposed)) return
+    for (const resolve of waiting.splice(0)) resolve()
+  }
 
   const dueAt = () => lastCallAt + (queue.every(isMove) ? LIVE_INPUT_MOVE_INTERVAL_MS : LIVE_INPUT_CALL_INTERVAL_MS)
 
@@ -202,6 +210,7 @@ export function createLiveInput(options: {
       inFlight = false
     }
     schedule()
+    settle()
   }
 
   return {
@@ -217,10 +226,17 @@ export function createLiveInput(options: {
       if (disposed) return
       sending = true
     },
+    settled() {
+      return new Promise((resolve) => {
+        waiting.push(resolve)
+        settle()
+      })
+    },
     dispose() {
       disposed = true
       queue = []
       cancelTimer()
+      settle()
     },
   }
 }

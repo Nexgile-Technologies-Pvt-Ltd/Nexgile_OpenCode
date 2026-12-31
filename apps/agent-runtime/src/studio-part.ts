@@ -2,7 +2,7 @@
  * The connection with Nexgile Studio in the program (STU-12, docs/agents/connect-studio.md). It has no `check`: agents run without Studio,
  * so it has no say in whether the program is ready.
  */
-import type { StudioLinkAreaBudget } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_OPEN_MOST, STUDIO_LINK_PROGRAM_PARTS, type StudioLinkAreaBudget, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
 import { type BudgetDesk, windowOfBudget } from '@nexgile/agent-runtime/budgets'
 import type { CaseSetDesk, CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
@@ -10,13 +10,14 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
-import type { Store } from '@nexgile/agent-runtime/store'
+import { getServed, listOffers, type Store } from '@nexgile/agent-runtime/store'
 import { type OrderRunners, StudioLink, type StudioLinkOptions, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { createAreaProofs } from './area-proofs.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { ConnectionsNow } from './connectors-part.ts'
 import { errorWords, type Log } from './log.ts'
 import { lookingPart, type Part } from './parts.ts'
+import type { RuleMeasures } from './rule-measures.ts'
 import type { Settings } from './settings.ts'
 import { systemsForStudio } from './studio-fields.ts'
 import { improvesInOf } from './studio-improving.ts'
@@ -65,8 +66,16 @@ export async function budgetOfArea(budgets: Pick<BudgetDesk, 'list'>, clock: Clo
   return { per, from, to, usedUsd: dollars(one.all!.used), mostUsd: dollars(one.all!.limit) }
 }
 
+/** What programs can use in an area (TLK-3): its parts, and what an administrator has opened over A2A. No key and nobody who may ask is in it. */
+async function programsOf(settings: Settings, store: Store, area: string): Promise<StudioLinkPrograms | null> {
+  if (!hasFeature(settings, area, 'programs')) return null
+  const has = STUDIO_LINK_PROGRAM_PARTS.filter((part) => hasFeature(settings, area, part))
+  const open = has.includes('a2a') ? await store.inArea(area, async (tx) => ((await getServed(tx)).isOn ? (await listOffers(tx)).filter(({ isOn }) => isOn) : []), 'studio.programs') : []
+  return { has, open: open.slice(0, STUDIO_LINK_OPEN_MOST).map(({ kind, package: name, name: id, address }) => ({ kind, package: name, name: id, address })) }
+}
+
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, ruleMeasures, factsOfModels, clock, log, health }: { ruleMeasures: Pick<RuleMeasures, 'forStudio'>; settings: Settings; factsOfModels: StudioLinkOptions['factsOfModels'] & {}; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
     store, clock, health, runners, contentRules, mailDesigns: () => (settings.areas.some(({ id }) => hasFeature(settings, id, 'flows')) ? mailDesigns : null), trust, proofs: createAreaProofs({ settings, areaSettings, budgets, store, clock }), keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, get files() { return hasFeature(settings, area.id, 'files') }, get chat() { return hasFeature(settings, area.id, 'chat') }, databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
@@ -74,8 +83,15 @@ export function createStudio({ settings, connectionsNow, areaSettings, store, ne
       const off = await code.whyOff(area)
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'
     },
-    agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
+    factsOfModels,
+    async agentsOf(area) {
+      const inChannels = new Set(hasFeature(settings, area, 'channels') ? Object.values(areaSettings.of(area, 'channels')).flatMap((channel) => channel.agents) : [])
+      return (await releases.inUse(area, { active: true })).flatMap(({ manifest: { name }, agents }) =>
+        Object.keys(agents).map((agent) => ({ package: name, agent, doors: inChannels.has(`${name}.${agent}`) ? ['channel' as const] : [] })))
+    },
     budgetOf: (area) => budgetOfArea(budgets, clock, area),
+    judgesOf: async (area, asked) => (hasFeature(settings, area, 'organization_rules') ? ruleMeasures.forStudio(area, { ...asked, named: areaSettings.of(area, 'content').judged?.model }) : null),
+    programsOf: (area) => programsOf(settings, store, area),
     limits: () => budgets.limitsNow(),
     useOf: (area) => (hasFeature(settings, area, 'usage') ? { tells: areaSettings.of(area, 'tellsUse'), saves: areaSettings.of(area, 'usage').saves } : { tells: 'no', saves: [] }),
     keepsBack: settings.studio.keepsBack,

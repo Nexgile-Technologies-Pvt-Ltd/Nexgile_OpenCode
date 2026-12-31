@@ -17,8 +17,8 @@ test('without a word of a filter it is the last seven days, and with one of them
 test('the address holds the whole filter, and the same address is the same filter', () => {
   const all: Filter = {
     last: '30d', package: 'bookings', workflow: 'pay', agent: 'refund-booker', tool: 'get-invoice', search: 'Ärger & Söhne 🧾 #1', state: 'failed,overdue', release: 'r1', who: 'p1', startedBy: 'person',
-    model: 'own/made-up:1', longerThanMs: '10000', dearerThanUsd: '0.05', error: 'unavailable', tag: 'to look at, 50% off', costCentre: '4711 & more', endedWithinHours: '168', proof: 'texts,stops', has: 'wait,-file',
-    moreTokensThan: '4000', fewerTokensThan: '90000', moreThinkingThan: '10', firstWordOverMs: '2000', scoreFrom: '1.5', scoreTo: '5', mark: 'bad', channel: 'teams,-', language: 'de,-', conversation: 'talk-1', case: 'case-1,case-2', not: 'agent,tag',
+    model: 'own/made-up:1', longerThanMs: '10000', dearerThanUsd: '0.05', error: 'unavailable', choice: 'supplier:south', tag: 'to look at, 50% off', costCentre: '4711 & more', endedWithinHours: '168', proof: 'texts,stops', has: 'wait,-file',
+    moreTokensThan: '4000', fewerTokensThan: '90000', moreThinkingThan: '10', firstWordOverMs: '2000', scoreFrom: '1.5', scoreTo: '5', mark: 'bad', severity: 'high,critical', rule: 'own/Discounts, large ones\nvalue/iban', channel: 'teams,-', language: 'de,-', conversation: 'talk-1', case: 'case-1,case-2', not: 'agent,tag',
   }
   expect(FIELDS.filter((field) => all[field] === undefined)).toEqual(['from', 'to'])
   expect(read(addressOf(all, { isList: true, view: 'v1', before: 'x' }))).toEqual(all)

@@ -50,11 +50,20 @@ export async function storeWriter(tx: OrgTx, encrypt: EncryptForOrg, connectionI
   await tx.named('trackers.writer.store')`
     insert into tracker_writers (org_id, connection_id, credential, expires_at, set_by, set_at) values (${tx.orgId}, ${connectionId}, ${credential}, ${writer.expiresAt}, ${writer.by}, ${now})
     on conflict (org_id, connection_id) do update set credential = excluded.credential, expires_at = excluded.expires_at, set_by = excluded.set_by, set_at = excluded.set_at`
+  await nameWriter(tx, connectionId, 'secret' in writer.credential ? (writer.credential.clientId ?? null) : null)
+}
+
+/** The connection of Linear knows which app writes: one that reads too asks for the same rights each time (knowledge/connections/session.ts). */
+async function nameWriter(tx: OrgTx, connectionId: string, clientId: string | null): Promise<void> {
+  await tx.named('trackers.writer.name')`
+    update knowledge_connections set config = (config - 'writerClientId') || ${JSON.stringify(clientId === null ? {} : { writerClientId: clientId })}::text::jsonb
+    where org_id = ${tx.orgId} and id = ${connectionId} and kind = 'linear' and config ->> 'writerClientId' is distinct from ${clientId}`
 }
 
 /** Forgets the token: nothing is sent for any project of the connection any more. Answers those that were sending. */
 export async function forgetWriter(tx: OrgTx, connectionId: string): Promise<string[]> {
   await tx.named('trackers.writer.forget')`delete from tracker_writers where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+  await nameWriter(tx, connectionId, null)
   const rows = await tx.named('trackers.writer.stop')<{ id: string }>`
     update tracker_sync s set sending = 'off' from tracker_projects p
     where p.org_id = ${tx.orgId} and p.connection_id = ${connectionId} and s.org_id = p.org_id and s.tracker_id = p.id and s.sending <> 'off' returning s.tracker_id as id`

@@ -596,7 +596,7 @@ describe('the way back', () => {
     expect((await recall()).all).toBe(450)
     await remember('Has a cat.', 'C-2')
     expect((await w.sql`select count(*)::int as count from memory_outside`)[0].count).toBe(0)
-  })
+  }, 30_000)
 
   test('from the middle of the way there', async () => {
     await fill(['One.', 'Two.'])

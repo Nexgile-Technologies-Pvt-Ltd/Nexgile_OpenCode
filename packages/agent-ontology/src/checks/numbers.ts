@@ -7,7 +7,7 @@ import { checkNumber, isNever } from '@nexgile/agent-spec/meanings'
 import type { EntryContent } from '../entry/entry.ts'
 import { KNOWN_ANSWER } from '../entry/rows-note.ts'
 import type { TableDescription } from '../from-sql/describe.ts'
-import { isAsWritten, minus, NotWritten, times, written, writeNumber, type Exact } from '../questions/index.ts'
+import { isAsWritten, minus, NotWritten, times, written, writeNumber, writeNumberPipeline, type Exact } from '../questions/index.ts'
 import { failed, notRun, passed, whatIsWrong, WHY_NOT, withoutPapers, type Checked } from './look.ts'
 import type { RowQuestions } from './rows.ts'
 import { quote } from './say.ts'
@@ -54,7 +54,8 @@ export async function checkNumberEntry(content: EntryContent, { object, personal
   const asked = { alias: 'f', fields, table, clocks: { from: zone, to: questions?.time_zone ?? 'UTC' } }
   let answer: Awaited<ReturnType<RowQuestions['number']>>
   try {
-    answer = await rows.number({ write: (sql) => writeNumber(sql, asked, checked, { today }, known ? { known: true, ...(known.from !== undefined && known.to !== undefined && day !== undefined ? { days: { of: day, from: known.from, to: known.to } } : {}) } : {}) })
+    const which = known ? { known: true, ...(known.from !== undefined && known.to !== undefined && day !== undefined ? { days: { of: day, from: known.from, to: known.to } } : {}) } : {}
+    answer = await rows.number({ write: (sql) => writeNumber(sql, asked, checked, { today }, which), pipeline: () => writeNumberPipeline(asked, checked, { today }, which) })
   } catch (error) {
     if (!(error instanceof NotWritten)) throw error
     return none(failed('formula', [], error.message))

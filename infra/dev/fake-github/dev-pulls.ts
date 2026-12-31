@@ -11,6 +11,8 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/labels` `{ labels }` | its labels, by name (IMP-5)     | `pull_request` `labeled` (`unlabeled` when one went) |
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/ask` `{ reviewers: string[] }` | who is asked for a review, by login or `team/<slug>` (PRQ-4) | `pull_request` `review_requested` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/needs` `{ approvals }` | how many approvals the base branch asks for (PRQ-5) | nothing |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
  * | `POST /_dev/pulls/:owner/:repo/:number/reopen`             | open again (not a merged one)   | `pull_request` `reopened`            |
  * | `POST /_dev/pulls/:owner/:repo/:number/revert` `{ draft? }` → `{ number }` of the new one | what the Revert button of a merged pull request makes: `Revert "<title>"`, the text `Reverts <owner>/<repo>#<number>`, the branch `revert-<number>-<head>` | `pull_request` `opened` |
@@ -123,7 +125,7 @@ function validPath(path: string): boolean {
 }
 
 /** One commit on `branch` writing `files` (null deletes a path), through a temporary index; `onto`: on that branch's commit, as a force push. */
-function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string, onto?: string): string {
+function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string, onto?: string, links: Record<string, string> = {}): string {
   const dir = s.gitDir(fullName)
   const before = s.sha(fullName, branch)
   const parent = onto ? s.sha(fullName, onto) : before
@@ -142,6 +144,7 @@ function commitOnBranch(s: FakeState, fullName: string, branch: string, files: R
       if (text === null) run(['update-index', '--force-remove', '--', path])
       else run(['update-index', '--add', '--cacheinfo', `100644,${run(['hash-object', '-w', '--stdin'], text)},${path}`])
     }
+    for (const [path, target] of Object.entries(links)) run(['update-index', '--add', '--cacheinfo', `120000,${run(['hash-object', '-w', '--stdin'], target)},${path}`])
     const tree = run(['write-tree'])
     const sha = run(['commit-tree', tree, '-p', parent, '-F', '-'], message)
     run(['update-ref', `refs/heads/${branch}`, sha, before])
@@ -192,8 +195,12 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     const base = typeof body.base === 'string' && body.base ? body.base : repo.defaultBranch
     if (body.files !== undefined && !validFiles(body.files)) return json({ message: FILES_WANTED }, 400)
     ensureHeadBranch(s, repo.fullName, head, base)
-    if (body.files) commitOnBranch(s, repo.fullName, head, body.files as Record<string, string | null>, title)
-    const p = s.createPull(repo.fullName, { title, body: typeof body.body === 'string' ? body.body : '', head, base, draft: body.draft === true, author: ctx.author })
+    // PRQ-2: symbolic links, by what they point to
+    if (body.links !== undefined && !validFiles(body.links)) return json({ message: 'links must map paths to what they point to' }, 400)
+    if (body.files || body.links) commitOnBranch(s, repo.fullName, head, (body.files ?? {}) as Record<string, string | null>, title, undefined, body.links as Record<string, string> | undefined)
+    // PRQ-2: opened by somebody else than the App's person
+    const author = typeof body.author === 'string' && body.author ? body.author : ctx.author
+    const p = s.createPull(repo.fullName, { title, body: typeof body.body === 'string' ? body.body : '', head, base, draft: body.draft === true, author })
     p.labels = labelsOf(body.labels)
     if (typeof body.fork === 'string' && body.fork) p.fork = body.fork
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'opened', b, ctx.author), p.number)
@@ -246,10 +253,18 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
   if (what === 'reviews') {
     const state = body.state
     if (state !== 'APPROVED' && state !== 'CHANGES_REQUESTED') return json({ message: "state must be 'APPROVED' or 'CHANGES_REQUESTED'" }, 400)
-    const review = { id: s.id(), author: ctx.author, state, body: typeof body.body === 'string' ? body.body : '', submittedAt: s.iso() } as const
+    const author = typeof body.login === 'string' && body.login ? body.login : ctx.author
+    p.asked = p.asked?.filter((who) => who.toLowerCase() !== author.toLowerCase())
+    const review = { id: s.id(), author, state, body: typeof body.body === 'string' ? body.body : '', submittedAt: s.iso() } as const
     p.reviews.push({ ...review })
     p.updatedAt = s.iso()
     return send(ctx, 'pull_request_review', reviewPayload(s, p, review, b), p.number)
+  }
+  if (what === 'ask') {
+    if (!Array.isArray(body.reviewers) || !body.reviewers.every((r) => typeof r === 'string' && /^(?:team\/)?[\w.-]+(?:\[bot\])?$/.test(r))) return json({ message: 'reviewers must be logins, or team/<slug>' }, 400)
+    p.asked = body.reviewers as string[]
+    p.updatedAt = s.iso()
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'review_requested', b, ctx.author), p.number)
   }
   if (what === 'close') {
     if (p.state !== 'open') return json({ message: `${repo.fullName}#${p.number} is not open` }, 422)
@@ -303,6 +318,10 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     }
     const payload = { action: 'created', issue, comment: { ...issueCommentJson(s, p, c, b), user }, repository: repoJson(s, repoRow, b), sender: user, ...(installation ? { installation } : {}) }
     return send(ctx, 'issue_comment', payload, p.number)
+  }
+  if (what === 'needs') {
+    p.needs = typeof body.approvals === 'number' ? body.approvals : 0
+    return json({ needs: p.needs })
   }
   if (what === 'merge') {
     const method = body.method === 'squash' || body.method === 'rebase' ? body.method : 'merge'

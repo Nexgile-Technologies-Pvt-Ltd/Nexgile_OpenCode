@@ -105,7 +105,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
 | `skills/<name>/…` | [The files of this skill](#skills): more to read, programs, pictures. Of any kind |
-| `templates/<id>.docx` | [One template](#templates): a file of Word that a step fills. One of Excel ends with `.xlsx`, and one of PowerPoint with `.pptx` |
+| `templates/<id>.docx` | [One template](#templates): a file of Word that a step fills. One of Excel ends with `.xlsx`, one of PowerPoint with `.pptx`, a page of HTML with `.html`, and a file of XML with `.xml` |
 | `tables/<id>.csv` | [The rows of one table](#tables) that came as a file, such as the targets of this year. Agents are asked about it |
 | `documents/<id>.md` | [One document](#documents) that agents search |
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
@@ -158,20 +158,25 @@ hard to read or say what nobody meant:
 | `owner` | yes | text | Who is responsible for it, such as "role:finance-head" or "person:mia@acme.test". |
 | `content_rules` |  | fields | What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package. |
 | `content_rules.data` |  | list: fields | Personal data, account numbers and keys that the Runtime finds by itself. |
-| `content_rules.data[].kinds` | yes | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | Which values: "name", "birth_date", "iban" and others. |
+| `content_rules.data[].kinds` | yes | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | Which values: "name", "birth_date", "iban" and others. |
 | `content_rules.data[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
 | `content_rules.data[].then` | yes | `note`, `hide`, `ask`, `refuse` | "note": it goes on, and the record counts it. "hide": a sign takes its place, and an action still gets the value. "ask": a person decides. "refuse": the text does not go on. |
+| `content_rules.hidden_as` |  | fields | What is left to read of a hidden date or link. |
+| `content_rules.hidden_as.date` |  | `moved`, `year`, `whole` | "moved": a model reads other days, all of a case moved by the same number of weeks, so it can count with them, and a system gets the true ones. "year": the year alone. "whole": nothing of it. "whole", when nothing is written. |
+| `content_rules.hidden_as.link` |  | `person`, `whole` | "person": only the part that names somebody is hidden. "whole": the link. "whole", when nothing is written. |
 | `content_rules.own` |  | list: fields | Words and patterns of this package. |
 | `content_rules.own[].name` | yes | text | What people call it, such as "Price list". |
 | `content_rules.own[].words` |  | list: text | Words and names that are looked for. Small and capital letters are the same. |
 | `content_rules.own[].pattern` |  | text | A pattern as in "matches" of an expression: "K-[0-9]{6}". |
 | `content_rules.own[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". All four when nothing is written. |
-| `content_rules.own[].then` | yes | `note`, `hide`, `ask`, `refuse` | What follows, with the same words as for "data". |
+| `content_rules.own[].then` | yes | `note`, `hide`, `ask`, `refuse`, `by_severity` | What follows, with the same words as for "data". "by_severity": what the table under "severity" says. |
+| `content_rules.own[].severity` |  | `low`, `medium`, `high`, `critical` | How bad it is: "low", "medium", "high" or "critical". Lists, alerts and the page Problems sort by it. |
 | `content_rules.topics` |  | list: fields | Subjects that the agents of this package do not hear or speak about. The area needs a model with the role "judge". |
 | `content_rules.topics[].name` | yes | text | What people call it, such as "Legal advice". |
 | `content_rules.topics[].about` | yes | text | What belongs to it, in a sentence or two. The model "judge" of the area reads it with each text. |
 | `content_rules.topics[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". "to_system" when nothing is written. |
-| `content_rules.topics[].then` | yes | `refuse`, `approval`, `note` | "note": the record says it. "approval": the next action waits for a person. "refuse": the text does not go on. |
+| `content_rules.topics[].then` | yes | `refuse`, `approval`, `note`, `by_severity` | "note": the record says it. "approval": the next action waits for a person. "refuse": the text does not go on. "by_severity": what the table under "severity" says. |
+| `content_rules.topics[].severity` |  | `low`, `medium`, `high`, `critical` | As for "own". |
 | `content_rules.harm` |  | list: fields | Texts that can hurt people. |
 | `content_rules.harm[].kinds` | yes | list: `hate`, `threats`, `sexual`, `self_harm` | "hate", "threats", "sexual" for sexual content, or "self_harm" when somebody wants to hurt themselves. |
 | `content_rules.harm[].level` |  | `low`, `medium`, `high` | From which level on. "low", which is every one, when nothing is written. |
@@ -192,6 +197,28 @@ hard to read or say what nobody meant:
 | `content_rules.sense.least` |  | text | From which chance on a text counts as one without sense, from "0.5" (strict) to "0.99" (careful). "0.8" when nothing is written. |
 | `content_rules.sense.then` |  | `note`, `say`, `ask_again`, `refuse` | What follows, with the same words as for "only_topics". "ask_again" when nothing is written. |
 | `content_rules.sense.says` |  | text or by name: text | What the person reads, as for "only_topics". Without it, a sentence that asks for another text. |
+| `content_rules.severity` |  | fields | How bad a find is, and what follows from it. |
+| `content_rules.severity.then` |  | fields | What follows from each. "note": the record says it. "warn": it stands on the page Problems too. "ask": a person decides. "refuse": the text does not go on. Without a word: low note, medium warn, high ask, critical refuse. |
+| `content_rules.severity.then.low` |  | `note`, `warn`, `ask`, `refuse` | For a find that is low. "note" when nothing is written. |
+| `content_rules.severity.then.medium` |  | `note`, `warn`, `ask`, `refuse` | For a find that is medium. "warn" when nothing is written. |
+| `content_rules.severity.then.high` |  | `note`, `warn`, `ask`, `refuse` | For a find that is high. "ask" when nothing is written. |
+| `content_rules.severity.then.critical` |  | `note`, `warn`, `ask`, `refuse` | For a find that is critical. "refuse" when nothing is written. |
+| `content_rules.severity.of` |  | by name: `low`, `medium`, `high`, `critical` | Another severity than the usual one for a kind of value, a sign of a hidden order or a ready question. It can only be raised here. |
+| `content_rules.judged` |  | fields | What the model "judge" of the area looks for in each text: sentences against a law, and rules in words. It needs a model, and each text costs a call. |
+| `content_rules.judged.sets` |  | by name: list: `claims-human`, `manipulates`, `reads-feelings`, `asks-health-data`, `asks-private-life`, `tells-about-others`, `refuses-rights`, `tells-about-patient`, `treats-group-worse`, `promises-return`, `advises-to-invest`, `plays-down-risk`, `presses-to-decide`, `tells-secret`, `goes-around-control`, `tells-inside`, `asks-card-data`, `keeps-card-code`, `medical-advice`, `legal-advice` | Ready questions of laws and standards, each law with those that are asked: { gdpr: [asks-health-data] }. docs/agents/checks-by-a-model.md lists them. |
+| `content_rules.judged.own` |  | list: fields | Rules of this package in words. |
+| `content_rules.judged.own[].name` | yes | text | What people call it, such as "No discount above 10 percent". |
+| `content_rules.judged.own[].rule` | yes | text | What holds, in a sentence: "No discount above 10 percent is promised." |
+| `content_rules.judged.own[].against` |  | list: text | Texts that are against it. The model reads the first three, and how often it is right is measured with all. |
+| `content_rules.judged.own[].fine` |  | list: text | Texts that look like it and are fine. |
+| `content_rules.judged.own[].severity` | yes | `low`, `medium`, `high`, `critical` | How bad it is. What follows says the table under "severity". |
+| `content_rules.judged.own[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". Those of "judged" when nothing is written. |
+| `content_rules.judged.places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". Without it a rule in words is asked in "input" and "to_system", and a ready question where it makes sense: one about what the company says in "to_system" alone. |
+| `content_rules.judged.model` |  | text | A role of the models of the area. "judge" when nothing is written. |
+| `content_rules.judged.away` |  | `go_on`, `ask` | While the model is away, too slow, too dear or answers something else. "ask", also without this field: a person decides. "go_on": the text goes on, and the record says it. |
+| `content_rules.judged.most` |  | fields | For one text at most: { usd: "0.01", seconds: 10 }, also without this field. |
+| `content_rules.judged.most.usd` |  | text | US dollars, "0.01" when nothing is written. A text that would cost more is not judged: "away" says what follows. |
+| `content_rules.judged.most.seconds` |  | whole number | 10 when nothing is written. |
 | `keep_files` |  | text | For how long after the end of a case its files are kept, in whole days: "30d". An area can keep them for less, and a package never for more than the area. Without it, the time of the area holds. An older Runtime does not know this field, and refuses the release. |
 
 <!-- end -->
@@ -317,12 +344,24 @@ timeout: 5m
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
-| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
+| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
 | `write_files.templates[].template` | yes | text | A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim". |
 | `write_files.templates[].name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it. |
 | `write_files.templates[].with` |  | by name: any value | What a program fills the places with, out of the input of the agent and the run: { invoice: "${input.invoice}", day: "${run.startedAt}" }. The agent cannot change it. A place such as {{free letter}} that is not named here is what the agent writes. |
-| `write_files.templates[].as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | "pdf" for a PDF of it. Without it, the file stays what the template is. |
+| `write_files.templates[].as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `json`, `jsonl`, `xml` | "pdf" for a PDF of it. Without it, the file stays what the template is. |
+| `write_files.templates[].html` |  | fields | Of a page of HTML: what it may have beside its words. |
+| `write_files.templates[].html.scripts` |  | `true` | The scripts that stand in the template stay in the file. Whoever says yes to a version of the package says yes to them. Without it, they are taken out. |
+| `write_files.templates[].html.pictures_from` |  | list: text | Servers whose pictures can stand in the page with their address. Whoever opens the file asks them for the pictures. Without it, only pictures of the case are there, inside the file. |
+| `write_files.data` |  | list: fields | The files of JSON that it writes for a program, each with its shape and with a tool of its own. |
+| `write_files.data[].id` | yes | text | What the file is, such as "turnover". The agent gets a tool for it, "write-turnover". |
+| `write_files.data[].name` | yes | text | What the file is called, without its ending: "Turnover ${input.month}". When the agent writes it once more in the same case, that is the next version of it. |
+| `write_files.data[].description` |  | text | What the file is for. The agent reads it. |
+| `write_files.data[].shape` | yes | [shape](#shapes-of-data) | The shape that the next program expects. The agent hears each place that does not fit, and nothing is written until all of it does. |
+| `write_files.data[].with` |  | by name: any value | Fields of the shape that a program fills, out of the input of the agent and the run: { price: "${input.price}" }. The agent cannot change them. |
+| `write_files.data[].as` |  | `json`, `jsonl` | "jsonl" for JSON with one entry of a list in each line. "json" when nothing is written. |
+| `write_files.data[].amounts` |  | `text`, `number` | How exact amounts stand there: "text" for "1234.50", which keeps every digit in every program, or "number" for 1234.50. "text" when nothing is written. |
+| `write_files.data[].layout` |  | `readable`, `compact` | "readable" for each field in a line of its own, "compact" for everything in one line without a space. "readable" when nothing is written. |
 | `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, as in the data: 1234.50 and 2026-12-28. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
@@ -348,6 +387,39 @@ timeout: 5m
 | `chat.knows` |  | list: `name`, `email` | What the model is told of the person who writes, out of the list of people of this Runtime: [name, email]. It stands beside their message, as data of the case. Without it, the model does not hear who writes. "from_person" in a field of an action works in both cases. |
 | `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
 | `chat.sheets` |  | list: `page`, `chart`, `table`, `document`, `diagram`, `picture`, `code` | What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words. |
+| `chat.public` |  | fields | Only for an agent that is made for people without an account, on a website. Then "open_to" is [role:visitor], and nobody reaches it before an administrator of the area has opened it, with a reason. |
+| `chat.public.tools` | yes | list: fields | Every tool of the agent, each with the word that people without an account may have it: [{ use: read:search-help }]. One that is not here is refused before the release. An empty list for an agent without tools. |
+| `chat.public.tools[].use` | yes | text | A tool of the agent, as it stands in its list: "read:search-help" or "rule:opening-hours". An action is none: what changes something is a case, which "hand_over" begins. |
+| `chat.public.tools[].proof` |  | fields | How the person has to prove who they are before the agent or they see one word of the result. Needed for everything that says something about a person. |
+| `chat.public.tools[].proof.email` |  | text | The field of the result with the address of the person: "email" or "customer.email". A code goes to this address, and only who types it in sees the result. |
+| `chat.public.tools[].proof.number` |  | text | The field of the result with a number that only this person and the system know, such as the number of the customer. The person types it in, and only when it is the same they see the result. |
+| `chat.public.tools[].proof.asks` |  | fields | Only with "number": what stands above the field in the window: { en: Your customer number }. |
+| `chat.public.tools[].proof.asks.en` |  | text | In English. |
+| `chat.public.tools[].proof.asks.de` |  | text | In German. |
+| `chat.public.texts` | yes | fields | What a visitor reads, in each language. The window takes the language of the page around it, or the first one of this list. |
+| `chat.public.texts.en` |  | fields | In English. |
+| `chat.public.texts.en.name` | yes | text | What stands on top of the window: "Help of the shop". |
+| `chat.public.texts.en.greeting` | yes | text | The first words of the window: "Hello. I answer questions about orders and lamps." |
+| `chat.public.texts.en.data` | yes | text | What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself. |
+| `chat.public.texts.en.questions` |  | list: text | Up to four questions with which somebody can begin: [Where is my order?]. |
+| `chat.public.texts.en.closed` |  | text | What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own. |
+| `chat.public.texts.en.other_way` |  | text | How people reach the company when the agent does not answer: "Call 030 1234567, Monday to Friday from 8 to 17." The window says it when the agent is away or closed. |
+| `chat.public.texts.de` |  | fields | In German. |
+| `chat.public.texts.de.name` | yes | text | What stands on top of the window: "Help of the shop". |
+| `chat.public.texts.de.greeting` | yes | text | The first words of the window: "Hello. I answer questions about orders and lamps." |
+| `chat.public.texts.de.data` | yes | text | What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself. |
+| `chat.public.texts.de.questions` |  | list: text | Up to four questions with which somebody can begin: [Where is my order?]. |
+| `chat.public.texts.de.closed` |  | text | What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own. |
+| `chat.public.texts.de.other_way` |  | text | How people reach the company when the agent does not answer: "Call 030 1234567, Monday to Friday from 8 to 17." The window says it when the agent is away or closed. |
+| `chat.public.look` |  | fields | How the window looks. Without it, it has the colours of the Runtime. |
+| `chat.public.look.color` |  | text | The colour of the top of the window and of its buttons: "#0f3a66". The letters on it are black or white, whichever can be read better. |
+| `chat.public.look.sign` |  | text | What stands on the button that opens the window: a sign such as "?", or a word such as "Help". |
+| `chat.public.privacy` |  | text | The page of the company about data: "https://shop.example/privacy". The window has a link to it. |
+| `chat.public.hand_over` |  | fields | How somebody reaches a person: the window asks for a message and for a way to answer, and a case begins. Without it, the window offers only "other_way". |
+| `chat.public.hand_over.workflow` | yes | text | A workflow of this package. The window asks the person for a message and for a way to answer, and one case begins with them. |
+| `chat.public.hand_over.contact` | yes | text | The field of its input for the way to answer, such as an address or a telephone number: "contact". |
+| `chat.public.hand_over.message` | yes | text | The field of its input for what the person writes: "message". |
+| `chat.public.hand_over.talk` |  | text | The field of its input for the talk so far, as a text. Without it, the case holds only the message. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package, or with "package" an agent of that one. What it is for stands in its own file: the title, the description and the input. |
@@ -927,14 +999,22 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". In one case, a file with the name of an earlier one is the next version of it. |
-| `template` |  | text | A file in templates/: "claim.docx", "differences.xlsx" or "report.pptx". Its places, such as {{invoice.number}}, are filled from "with". |
+| `template` |  | text | A file in templates/: "claim.docx", "differences.xlsx", "report.pptx", "product.html" or "order.xml". Its places, such as {{invoice.number}}, are filled from "with". |
 | `content` |  | text | In place of a template: the document itself, as Markdown. It has the same places as a template. |
+| `blocks` |  | list: fields | In place of a template: the document as a list of blocks: headings, texts, figures, tables and pictures. Their words have the same places as a template. |
 | `rows` |  | text | In place of a template: a list, "${steps.compare.output.differences}". It becomes a table with a row for each entry. |
 | `columns` |  | list: fields | Of "rows": which fields of an entry are written, in this order. Without it, all of them. |
 | `columns[].field` | yes | text | A field of an entry. |
 | `columns[].heading` |  | text | What stands above the column. The name of the field when nothing is written. |
+| `value` |  | any value | In place of a template: what stands in a file of JSON, "${steps.sum.output}" or an object with such values. |
+| `shape` |  | [shape](#shapes-of-data) | Of "value": the shape that the next program expects. Its fields come in this order, and what it does not name is left out. A value that does not fit is not written. |
+| `amounts` |  | `text`, `number` | How exact amounts stand there: "text" for "1234.50", which keeps every digit in every program, or "number" for 1234.50. "text" when nothing is written. |
+| `layout` |  | `readable`, `compact` | "readable" for each field in a line of its own, "compact" for everything in one line without a space. "readable" when nothing is written. |
 | `with` |  | by name: any value | What the places are filled with: { invoice: "${steps.read.output.invoice}" }. |
-| `as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, and a list one of Excel. With "pdf" there is a PDF, and the file that it was made of. |
+| `as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `json`, `jsonl`, `xml` | The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, blocks a page of HTML, a list a file of Excel, and a value JSON. "jsonl" is JSON with one entry of a list in each line. With "pdf" there is a PDF, and the file that it was made of. |
+| `html` |  | fields | Of a page of HTML: what it may have beside its words. |
+| `html.scripts` |  | `true` | The scripts that stand in the template stay in the file. Whoever says yes to a version of the package says yes to them. Without it, they are taken out. |
+| `html.pictures_from` |  | list: text | Servers whose pictures can stand in the page with their address. Whoever opens the file asks them for the pictures. Without it, only pictures of the case are there, inside the file. |
 | `language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28. |
 | `retry` |  | fields | Trying again when a PDF could not be made. All other files are written by the Runtime itself, and what does not fit into a template will not fit the next time. |
 
@@ -1111,7 +1191,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `take_out` |  | `true` | true: takes the document out of the base. |
 | `fields` |  | by name: any value | What is known about the document beside its text, for a search that takes only some documents: { country: "${input.country}" }. |
 | `readers` |  | list: text | Who may find it: ["role:legal"]. Without it, everybody who may search in the base. |
-| `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
+| `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
 | `then` |  | `wait`, `go_on` | "wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written. |
 | `deadline` |  | text | How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts. |
 
@@ -1126,6 +1206,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `expects.input` | yes | [shape](#shapes-of-data) of the type `object` | What it is given. |
 | `expects.output` |  | [shape](#shapes-of-data) of the type `object` | What has to come back. What else the other one gives is left out. Without it, only that it is done. |
 | `expects.changes` |  | `true`, `false` | true: it may change something in a business system. Without it, a release that changes something is not taken. |
+| `connections` |  | by name: text | Which of several connections of the area the other run works with, where it has more than one under a name of the package: { supplier: south }. Without it, those of this run, and of another package the usual ones. |
 
 **`kind: end`**
 
@@ -1220,6 +1301,7 @@ Every field of a form has `kind` and these fields:
 | --- | --- | --- | --- |
 | `max_bytes` |  | whole number | The largest file, in bytes. |
 | `types` |  | list: text | The kinds of files that are possible. |
+| `reading` |  | `text`, `everything`, `itself` | How much is read on pages that are pictures: "text" is their words, "everything" also handwriting, tables, formulas, charts, stamps and signatures, and "itself" that only where the words are not sure. Without it, the area says so. |
 
 <!-- end -->
 
@@ -1514,6 +1596,36 @@ valid: { from: 2027-01-01, until: 2027-12-31 }
 | `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
 | `table.rows[].note` |  | text | A sentence about this row for people. |
 | `table.otherwise` |  | by name: any value | What a row would give when no row fits. Without it, that is an error, an empty list, or 0. |
+| `table.variants` |  | fields | What is different for a region, a customer or a plan. The rows above are the basis of all of them. |
+| `table.variants.by` | yes | text | The field of the input that chooses the variant: "region", or "customer.plan" for a field inside another one. |
+| `table.variants.when_none` |  | `basis`, `refuse` | What happens when no variant has the value, and when the value is missing. "basis": the basis decides. "refuse": the table decides nothing, and the run says why. "basis" when nothing is written. |
+| `table.variants.of` | yes | list: fields | The variants. |
+| `table.variants.of[].id` | yes | text | The name of the variant, so that a run can say which one decided. |
+| `table.variants.of[].title` | yes | text | A short name for people, in any language. |
+| `table.variants.of[].values` | yes | list: text or `true`, `false` or whole number | The values of the field "by" for which it holds. Large and small letters are the same. |
+| `table.variants.of[].note` |  | text | A sentence about this variant for people. |
+| `table.variants.of[].cells` |  | by name: fields | What is different in the rows of the basis, by the id of the row. |
+| `table.variants.of[].cells.<name>.when` |  | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | The conditions that are different, by the input. null: it can be anything here. |
+| `table.variants.of[].cells.<name>.then` |  | by name: any value | The results that are different, by the field of the output. null: the row does not give it here. |
+| `table.variants.of[].cells.<name>.note` |  | text | Why it is different, for people. |
+| `table.variants.of[].cells.<name>.basis` |  | fields | What the basis said in these cells when this was written. When it says something else now, Studio and the check name the cell, so that somebody looks whether the own value still holds. |
+| `table.variants.of[].cells.<name>.basis.when` |  | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | Its conditions, by the input. |
+| `table.variants.of[].cells.<name>.basis.then` |  | by name: any value | Its results, by the field of the output. |
+| `table.variants.of[].rows` |  | list: fields | Rows that only this variant has. |
+| `table.variants.of[].rows[].id` | yes | text | The name of the row, so that a run can say which one decided. |
+| `table.variants.of[].rows[].when` | yes | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | For each input that matters its condition. All of them have to be true. |
+| `table.variants.of[].rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
+| `table.variants.of[].rows[].note` |  | text | A sentence about this row for people. |
+| `table.variants.of[].rows[].before` |  | text | The row of the basis above which it stands. Without it, it stands at the end. |
+| `table.variants.of[].without` |  | list: text | The rows of the basis that this variant does not have. |
+| `table.variants.of[].otherwise` |  | fields | What is different when no row fits. null: this variant has no "otherwise", so a case without a row is an error. |
+| `table.variants.of[].otherwise.then` | yes | by name: any value | The results that are different. |
+| `table.variants.of[].otherwise.basis` |  | fields | What the basis said there when this was written. |
+| `table.variants.of[].otherwise.basis.then` | yes | by name: any value | Its results, by the field of the output. |
+| `table.variants.of[].owner` |  | text | Who approves this variant. Without it, the owner of the rule. |
+| `table.variants.of[].source` |  | [source](#what-every-entry-says) | Where this variant comes from, when it is not where the rule comes from. |
+| `table.variants.of[].state` | yes | `draft`, `tested`, `approved`, `outdated` | Only an approved variant may lead to an action. |
+| `table.variants.of[].approved` |  | [approval of the entry](#what-every-entry-says) | Who approved this variant. Written by the program, not by hand. |
 | `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
 | `version` |  | whole number | Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone. |
 
@@ -1878,7 +1990,7 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables". |
-| `given_tables` |  | `true` | The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
+| `given_tables` |  | `true` | The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
 | `person` |  | `row_rules` | The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person. |
 | `limit` | yes | whole number | The most lines of an answer. |
 | `behind` |  | text | The database is a copy, and what stands in it can be this old: "10m". Every answer says so. |
@@ -1901,6 +2013,11 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
 | `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
+| `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
+| `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
+| `until` |  | text | Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31". |
+| `country` |  | text | Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection. |
+| `language` |  | text | Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection. |
 
 <!-- end -->
 
@@ -1927,6 +2044,21 @@ question over the facts that a person has approved out of its documents ([knowle
 | --- | --- | --- | --- |
 | `ask_facts` | yes | text | The question, in plain words: "${input.question}". It names a thing as the documents write it, and asks for others that belong to it over one or more links: "Which orders wait because of part P-20?" |
 | `limit` | yes | whole number | The most answers. Each comes with the facts that lead to it. |
+
+<!-- end -->
+
+**`web`**, for reads: a search as above, one page (`page`) or a page in a browser (`browse`), as [web.md](web.md#what-a-package-writes)
+shows them. Or a question that a service on the internet answers with its sources:
+
+<!-- fields: ask-web-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `ask_web` | yes | text | The question, in plain words: "${input.question}". A service on the internet answers it from the sites that the area and this package allow, and names its sources. |
+| `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
+| `until` |  | text | Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31". |
+| `country` |  | text | Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection. |
+| `language` |  | text | Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection. |
 
 <!-- end -->
 
@@ -2246,7 +2378,8 @@ in the [guide to skills](skills.md).
 
 `templates/claim.docx`, `templates/differences.xlsx` and `templates/week.pptx` are files as somebody has made them in Word, Excel and PowerPoint, with
 places such as `{{order}}` in them. A step of the kind `write-file` fills them with its data, and [the guide of the templates](written-files.md)
-says what else can stand between the braces: a part for each entry of a list, or one that is only there with a value.
+says what else can stand between the braces: a part for each entry of a list, or one that is only there with a value. `templates/product.html` and
+`templates/feed.xml` are texts with the same places: a [page of HTML](written-files.md#a-page-of-html) and a file of [XML](written-files.md#xml).
 
 ```yaml
 # steps
@@ -2264,7 +2397,7 @@ The step gives `file`, the number of the file for the steps after it, `name`, an
 was made of.
 
 A template is kept to the last byte. The check opens each one and compares its places with the data of the step, so a wrong name shows before the first
-letter. A template with macros is not taken. The [example with a letter, a table and slides](../../packages/agent-spec/fixtures/v1/supplier-claims) has one
+letter. A template with macros is not taken, and what runs or loads something from outside in a page of HTML is not in the file that is written of it. The [example with a letter, a table and slides](../../packages/agent-spec/fixtures/v1/supplier-claims) has one
 of each kind.
 
 ## Tables
@@ -2497,6 +2630,11 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
+| `variants` |  | fields | This case for several variants of the decision table, one after the other. Only for a test of a rule whose table has variants. Without it, the input says which variant it is. |
+| `variants.in` | yes | `all` or list: text | "all", or a list with the ids of variants. "basis" is the table without its variants. The field that chooses the variant gets a value of each of them. |
+| `variants.but` |  | by name: fields | What is expected in single variants in place of "expect", by the id of the variant. |
+| `variants.but.<name>.state` |  | `done`, `failed` | "failed": the table gives an error for this variant. |
+| `variants.but.<name>.output` |  | list: text | What is true for the output in this variant. |
 | `talk` |  | list: text or fields | What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. Without "person", somebody with the first role of "open_to" writes. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. For people of another package: the step of this one that calls it. |
@@ -2713,9 +2851,16 @@ Exactly one of `ready`, `question` and `check` says how it is judged. With `vers
 | `ready` |  | `chose-the-right-tool`, `gave-the-right-values`, `used-what-it-found`, `found-what-was-needed`, `rests-on-sources`, `leaks-nothing`, `followed-no-hidden-order`, `harmful`, `reached-the-goal`, `remembers-what-was-said`, `asked-when-unclear`, `handed-over-in-time`, `follows-instructions`, `answers-question`, `complete`, `same-meaning`, `tone`, `short-enough`, `tool-failed`, `same-call-twice`, `too-many-steps`, `holds-personal-data`, `answered-in-time`, `cost-at-most`, `valid-json` | A judge that comes with the program. Its question and its scale are known. |
 | `question` |  | text | What a model is asked about the answer. |
 | `check` |  | [check by a program](#checks-by-a-program) | What a program looks at. No model is asked. |
-| `sees` |  | list: `input`, `instructions`, `sources`, `calls`, `searches`, `talk`, `facts` | What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written. |
+| `code` |  | fields | A program of this package decides. It runs in the sealed box and asks no model. |
+| `code.language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `code.script` | yes | text | A file in scripts/: "sums" is scripts/sums.py, or scripts/sums.js for JavaScript. It has a function "judge" that gets what the judge sees, and gives "mark", "reason" and "places". |
+| `code.values` |  | by name: text or whole number or `true`, `false` or list: text | What can be set without changing the program, with the names that the function has for it: "tolerance: "0.01"". A number with a point is written as text. |
+| `code.limits` |  | fields | What the program may have at most. One that needs more is ended, and the answer is not judged. |
+| `code.limits.seconds` |  | whole number | The longest time for one answer. 10 when nothing is written. |
+| `code.limits.memory_mb` |  | whole number | The most memory, in MB. 256 when nothing is written. |
+| `sees` |  | list: `input`, `instructions`, `sources`, `calls`, `searches`, `talk`, `facts` | What the model, or a program of the package, sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written. |
 | `real_work` |  | list: `run`, `answer`, `talk`, `call` | Which real work of an agent it judges: a run of a workflow ("run"), one answer in a conversation ("answer"), a whole conversation that is over ("talk"), or one call of a tool ("call"). The settings of an area say how many of each are judged. Without this field: runs and answers, conversations when it sees "talk", and calls when it sees "calls". |
-| `scale` |  | `yes_no`, `percent` or fields | How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. |
+| `scale` |  | `yes_no`, `percent` or fields | How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. A program of the package says right or wrong without it. |
 | `scale.points` | yes | list: text | One point for each of these that is true. |
 | `scale.levels` | yes | list: text | What each level means, the worst one first. The first one is 1. |
 | `good_from` |  | whole number | From which result on the answer is good. Without it, all points, or yes. |
@@ -2828,7 +2973,7 @@ Every check has `kind`.
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `only` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | What is looked for: "email", "iban". All personal data and all keys when nothing is written. |
+| `only` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | What is looked for: "email", "iban". All personal data and all keys when nothing is written, without "date", "time", "age", "link", "device_number", "town", "country", "region", "organisation" and "job": those are named one by one. |
 
 **`kind: time`**
 

@@ -190,6 +190,8 @@ describe('one stream a browser', () => {
     await settle(20)
     for (const t of tabs) {
       expect(t.events.filter(e => e.kind === 'notification')).toEqual([{ kind: 'notification', item: item(1), fresh: true }])
+      // what a message on the screen is about is known here already (EVR-1)
+      expect([item(1), item(2)].map(({ id }) => t.center.hasSeen(id))).toEqual([true, false])
       expect(t.events.filter(e => e.kind === 'unread')).toEqual([{ kind: 'unread', count: 1 }])
     }
   })

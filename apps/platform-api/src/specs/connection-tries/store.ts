@@ -1,6 +1,7 @@
 /** SWI-2 (#2272): the rows of the tries (`connection_tries`, `connection_try_steps`). Everything here runs across organisations, for whoever runs the product (SYSTEM_DB_USES.md). */
 import type { TryOrganization, TryPlace, TrySeen, TryWrong } from '@nexgile/platform-client'
 import type { Tx } from '@nexgile/db'
+import { acrossTheirOrganisations, memberMayAcross } from '../../authz/own-roles.ts'
 import { TRY_CODE } from './code.ts'
 import type { Look } from './plan.ts'
 
@@ -76,11 +77,13 @@ export async function livingOf(tx: Tx, ids: readonly string[]): Promise<Readonly
   return new Set(rows.map((r) => r.id))
 }
 
-/** Where the person is an Owner or Admin. */
-export const organizationsToTryIn = (tx: Tx, userId: string, limit: number): Promise<TryOrganization[]> =>
-  tx.named('specs.connection_tries.mine')<TryOrganization>`
+/** Where the person looks after the organisation. */
+export async function organizationsToTryIn(tx: Tx, userId: string, limit: number): Promise<TryOrganization[]> {
+  await acrossTheirOrganisations(tx, userId)
+  return tx.named('specs.connection_tries.mine')<TryOrganization>`
     select o.id, o.slug::text as slug, o.name::text as name from memberships m join organizations o on o.id = m.org_id
-    where m.user_id = ${userId} and m.role in ('owner', 'admin') and o.deleted_at is null and not o.personal order by lower(o.name), o.id limit ${limit}`
+    where m.user_id = ${userId} and ${memberMayAcross(tx, 'org.update')} and o.deleted_at is null and not o.personal order by lower(o.name), o.id limit ${limit}`
+}
 
 export const nameOf = async (tx: Tx, userId: string | null): Promise<string | null> => {
   if (!userId) return null

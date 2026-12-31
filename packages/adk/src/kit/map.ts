@@ -2,7 +2,7 @@
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import type { GitAction, GitRead } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
-import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
+import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, isExpr, ofRows, passedOn, pathOf, root, rowOf, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
@@ -24,8 +24,14 @@ export const MAP_FIELDS = {
   read: ['object', 'connection', 'call', 'use', 'needsAll', 'input', 'output', ...ENTRY_FIELDS],
   askTables: ['connection', 'about', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', 'version', ...ENTRY_FIELDS],
-  table: ['fits', 'order', 'rows', 'otherwise'],
+  table: ['fits', 'order', 'rows', 'otherwise', 'variants'],
   row: ['id', 'when', 'then', 'note'],
+  variants: ['by', 'whenNone', 'of'],
+  variant: ['id', 'title', 'values', 'note', 'cells', 'rows', 'without', 'otherwise', 'owner', 'source', 'state', 'approved'],
+  changedRow: ['when', 'then', 'note', 'basis'],
+  ofBasis: ['when', 'then'],
+  ownRow: ['id', 'when', 'then', 'note', 'before'],
+  changedOtherwise: ['then', 'basis'],
   cell: ['expr'],
   range: ['more', 'atLeast', 'less', 'atMost'],
   action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', ...ENTRY_FIELDS],
@@ -49,10 +55,11 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'limit'],
+  searchCall: ['search', 'by', 'where', 'limit', 'finds', 'since', 'until', 'country', 'language'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
   askFactsCall: ['askFacts', 'limit'],
+  askWebCall: ['askWeb', 'since', 'until', 'country', 'language'],
   pageCall: ['page', 'about', 'limit'],
   browseCall: ['browse', 'steps'],
   recordCall: ['table', 'change', 'record', 'values'],
@@ -490,7 +497,7 @@ interface QueryCall {
 interface QuestionCall {
   /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. `[]` beside `givenTables`. */
   question: readonly Ref<ObjectEntry>[]
-  /** The CSV and Excel files that somebody adds to a conversation can be asked too, by that person alone. Only with a connection of the kind "tables". */
+  /** The CSV, Excel and JSON files that somebody adds to a conversation can be asked too, by that person alone. Only with a connection of the kind "tables". */
   givenTables?: true
   /** The database has rules about rows of its own, and they hold beside those of the business map. */
   person?: 'row_rules'
@@ -514,7 +521,19 @@ export interface DocumentCondition {
   /** A document that does not have the field fits, too. */
   orEmpty?: true
 }
-interface SearchCall {
+/** What a search of the web hears beside its words. Each is a text, or a field of the input: then the agent chooses. */
+interface SearchedOnTheWeb {
+  /** Only what is not older: 'day', 'week', 'month', 'year', or a day such as '2027-01-31'. */
+  since?: string | AnyExpr
+  /** Only with a day in `since`: the last day that counts. */
+  until?: string | AnyExpr
+  /** The two letters of a country, such as 'DE'. Without it, that of the settings of the connection. */
+  country?: string | AnyExpr
+  /** The two letters of a language, such as 'de'. Without it, that of the settings of the connection. */
+  language?: string | AnyExpr
+}
+/** `since`, `until`, `country`, `language` and `finds` are only for the web. */
+interface SearchCall extends SearchedOnTheWeb {
   /** What is searched: a text, or a field of the input. */
   search: string | AnyExpr
   /**
@@ -527,6 +546,13 @@ interface SearchCall {
   where?: readonly DocumentCondition[]
   /** The most parts of documents. It can be left out for a knowledge base: then its settings say it. */
   limit?: number
+  /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
+  finds?: 'pages' | 'news' | 'pictures' | 'videos'
+}
+/** A question to the web that a service on the internet answers itself, with its sources. Its answer is a text of a stranger. */
+interface AskWebCall extends SearchedOnTheWeb {
+  /** The question, in plain words: a text, or a field of the input. */
+  askWeb: string | AnyExpr
 }
 interface FactsCall {
   /** The name of a thing: a text, or a field of the input. */
@@ -636,7 +662,7 @@ interface GitActionCall {
   newBranch?: true
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | AskFactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall | GitReadCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | AskFactsCall | AskWebCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall | GitReadCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall | PutCall | MakeFolderCall | RemoveFileCall | GitActionCall
 
 /**
@@ -663,6 +689,10 @@ type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; ou
 
 const textsOf = (values: object, where: string): Record<string, string> =>
   Object.fromEntries(Object.entries(values).map(([name, value]) => [name, templateText(typeof value === 'number' || typeof value === 'boolean' ? String(value) : value, `${where}.${name}`)]))
+
+/** What a search of the web, or a question to it, says beside its words. */
+const ofTheWeb = (call: Record<string, unknown>): Record<string, string> =>
+  Object.fromEntries((['since', 'until', 'country', 'language'] as const).flatMap((name) => (call[name] === undefined ? [] : [[name, templateText(call[name], `call.${name}`)]])))
 
 function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
@@ -731,7 +761,11 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
       const { orEmpty, ...rest } = condition
       return said({ ...rest, or_empty: orEmpty })
     })
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, limit: call.limit })
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, limit: call.limit, finds: call.finds, ...ofTheWeb(call) })
+  }
+  if ('askWeb' in call) {
+    only(call, 'A call with "askWeb"', MAP_FIELDS.askWebCall)
+    return said({ ask_web: templateText(call.askWeb, 'call.askWeb'), ...ofTheWeb(call) })
   }
   if ('facts' in call) {
     only(call, 'A call with "facts"', MAP_FIELDS.factsCall)
@@ -895,19 +929,70 @@ type OrderOfItem<O extends Shape> = {
       : { readonly [Same in Name]?: readonly CellValue<HoldsOf<Item>>[] }
     : never
 }[keyof O]
+interface RowOf<I extends Shape, Then> {
+  /** The name of the row, so that a run can say which one decided. */
+  id: string
+  /** For each input that matters its condition. All of them have to be true. */
+  when: { readonly [Name in keyof I]?: Cell<I, I[Name]> }
+  /** What the rule gives when this row fits: its output, or one item of its list. */
+  then: Then
+  /** A sentence about this row for people. */
+  note?: string
+}
 interface TableOf<I extends Shape, Then> {
-  rows: readonly {
-    /** The name of the row, so that a run can say which one decided. */
-    id: string
-    /** For each input that matters its condition. All of them have to be true. */
-    when: { readonly [Name in keyof I]?: Cell<I, I[Name]> }
-    /** What the rule gives when this row fits: its output, or one item of its list. */
-    then: Then
-    /** A sentence about this row for people. */
-    note?: string
-  }[]
+  rows: readonly RowOf<I, Then>[]
   /** What a row would give when no row fits. Without it, that is an error, an empty list, or 0. */
   otherwise?: Then
+  /** What is different for a region, a customer or a plan. The rows above are the basis of all of them. */
+  variants?: VariantsSpec<I, Then>
+}
+/** The conditions that a variant has in place of those of the basis. null: it can be anything here. */
+type CellsOf<I extends Shape> = { readonly [Name in keyof I]?: Cell<I, I[Name]> | null }
+/** One variant of a decision table. It says only what is different from the basis. */
+export interface VariantSpec<I extends Shape, Then> {
+  /** The name of the variant, so that a run can say which one decided. */
+  id: string
+  /** A short name for people. Without it, the id with spaces. */
+  title?: string
+  /** The values of the field `by` for which it holds. Large and small letters are the same. */
+  values: readonly (string | number | boolean)[]
+  /** A sentence about this variant for people. */
+  note?: string
+  /** What is different in the rows of the basis, by the id of the row. */
+  cells?: {
+    readonly [row: string]: {
+      /** The conditions that are different. null: it can be anything here. */
+      when?: CellsOf<I>
+      /** The results that are different. null: the row does not give it here. */
+      then?: Then
+      /** Why it is different, for people. */
+      note?: string
+      /** What the basis said in these cells when this was written. When it says something else now, the check names the cell, so that somebody looks. */
+      basis?: { when?: CellsOf<I>; then?: Then }
+    }
+  }
+  /** Rows that only this variant has. `before` is the row of the basis above which it stands. Without it, it stands at the end. */
+  rows?: readonly (RowOf<I, Then> & { before?: string })[]
+  /** The rows of the basis that this variant does not have. */
+  without?: readonly string[]
+  /** What is different when no row fits. null: this variant has no "otherwise". */
+  otherwise?: { then: Then; basis?: { then: Then } } | null
+  /** Who approves this variant. Without it, the owner of the rule. */
+  owner?: Role | Person
+  /** Where this variant comes from, when it is not where the rule comes from. */
+  source?: SourceSpec
+  /** Only an approved variant may lead to an action. */
+  state: EntryFields['state']
+  /** Who approved this variant. Written by the program, not by hand. */
+  approved?: EntryFields['approved']
+}
+/** The variants of a decision table, and the field of the input that chooses one. */
+export interface VariantsSpec<I extends Shape, Then> {
+  /** The field of the input that chooses the variant: `region`, or `customer.plan` for a field inside another one. */
+  by: (keyof I & string) | `${keyof I & string}.${string}`
+  /** What happens when no variant has the value, and when the value is missing: the basis decides, or the table decides nothing. "basis" when nothing is written. */
+  whenNone?: 'basis' | 'refuse'
+  of: readonly VariantSpec<I, Then>[]
 }
 /** A decision table, by what happens when several of its rows fit. */
 export type DecisionTable<I extends Shape, O extends Shape> =
@@ -964,6 +1049,52 @@ export interface RuleEntry<I extends Shape = Shape, O extends Shape = Shape> ext
   readonly output: O
 }
 
+/** The variants of a table, in the words of the format. */
+function variantsOf<I extends Shape>(
+  variants: VariantsSpec<I, unknown>,
+  { whenOf, rowOf }: { whenOf: (when: object, where: string) => object; rowOf: (row: RowOf<I, unknown> & { before?: string }, where: string, fields: readonly string[]) => object },
+) {
+  only(variants, '"variants"', MAP_FIELDS.variants)
+  needs(variants, 'by', 'of')
+  if (!Array.isArray(variants.of)) throw new DescriptionError(`"of" is the list of the variants: [{ id: 'austria', values: ['AT'], cells: { small: { then: { allowed: false } } }, state: 'approved' }]. This is ${inWords(variants.of)}.`)
+  const of: readonly VariantSpec<I, unknown>[] = variants.of
+  const cellsOf = (given: { when?: object; then?: unknown }, where: string) => ({ when: given.when && whenOf(given.when, `${where}.when`), then: given.then === undefined ? undefined : passedOn(given.then, `${where}.then`) })
+  return said({
+    by: variants.by,
+    when_none: variants.whenNone,
+    of: of.map((variant, index) => {
+      const where = `table.variants.of[${index}]`
+      only(variant, 'A variant', MAP_FIELDS.variant)
+      needs(variant, 'id', 'values', 'state')
+      const { otherwise } = variant
+      if (otherwise) only(otherwise, `"otherwise" of the variant "${variant.id}"`, MAP_FIELDS.changedOtherwise)
+      return said({
+        id: variant.id,
+        title: variant.title ?? titleOf(variant.id),
+        values: [...variant.values],
+        note: variant.note,
+        cells:
+          variant.cells &&
+          Object.fromEntries(
+            Object.entries(variant.cells).map(([row, changed]) => {
+              const at = `${where}.cells.${row}`
+              only(changed, `What is different in the row "${row}"`, MAP_FIELDS.changedRow)
+              if (changed.basis) only(changed.basis, '"basis"', MAP_FIELDS.ofBasis)
+              return [row, said({ ...cellsOf(changed, at), note: changed.note, basis: changed.basis && said(cellsOf(changed.basis, `${at}.basis`)) })]
+            }),
+          ),
+        rows: variant.rows?.map((row, at) => rowOf(row, `${where}.rows[${at}]`, MAP_FIELDS.ownRow)),
+        without: variant.without && [...variant.without],
+        otherwise: otherwise && said({ then: passedOn(otherwise.then, `${where}.otherwise.then`), basis: otherwise.basis && { then: passedOn(otherwise.basis.then, `${where}.otherwise.basis.then`) } }),
+        owner: variant.owner,
+        source: variant.source && sourceOf(variant.source),
+        state: variant.state,
+        approved: approvedOf(variant.approved),
+      })
+    }),
+  })
+}
+
 /**
  * A rule of the company. It is decided in exactly one way: by an expression for each field of the output, by a table, or by a person.
  *
@@ -995,16 +1126,18 @@ export function rule<const I extends Shape, const O extends Shape>(id: string, s
       only(spec.table, 'A table', MAP_FIELDS.table)
       if (!Array.isArray(spec.table.rows)) throw new DescriptionError(`"rows" of a table is a list of rows: [{ id: 'small', when: { amount: { atMost: '500.00' } }, then: { allowed: true } }]. This is ${inWords(spec.table.rows)}.`)
     }
+    const whenOf = (when: object, where: string) => Object.fromEntries(Object.entries(when).filter(([, given]) => given !== undefined).map(([name, given]) => [name, given === null ? null : cell(given, `${where}.${name}`)]))
+    const rowOf = (row: RowOf<I, unknown> & { before?: string }, where: string, fields: readonly string[]) => {
+      only(row, 'A row', fields)
+      needs(row, 'id', 'when', 'then')
+      return said({ id: row.id, when: whenOf(row.when, `${where}.when`), then: passedOn(row.then, `${where}.then`), note: row.note, before: row.before })
+    }
     const table = spec.table && said({
       fits: spec.table.fits,
       order: spec.table.order,
-      rows: spec.table.rows.map((row, index) => {
-        only(row, 'A row', MAP_FIELDS.row)
-        needs(row, 'id', 'when', 'then')
-        const when = Object.fromEntries(Object.entries(row.when).filter(([, given]) => given !== undefined).map(([name, given]) => [name, cell(given, `table.rows[${index}].when.${name}`)]))
-        return said({ id: row.id, when, then: passedOn(row.then, `table.rows[${index}].then`), note: row.note })
-      }),
+      rows: spec.table.rows.map((row, index) => rowOf(row, `table.rows[${index}]`, MAP_FIELDS.row)),
       otherwise: spec.table.otherwise && passedOn(spec.table.otherwise, 'table.otherwise'),
+      variants: spec.table.variants && variantsOf(spec.table.variants as VariantsSpec<I, unknown>, { whenOf, rowOf }),
     })
     return { ...headOf(id, spec), input: objectOf(spec.input), output: objectOf(spec.output), ...said({ expressions, table, decided_by: spec.decidedBy, version: spec.version }), ...fieldsOf(spec) }
   })

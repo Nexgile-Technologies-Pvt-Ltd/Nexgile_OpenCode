@@ -7,7 +7,7 @@ import type { StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { OrderKeeper } from '../runtimes/orders.ts'
-import { changeEnded, type FindingsEnv, takeLook } from './findings.ts'
+import { changeEnded, type FindingsEnv, type LookedEnv, takeLook } from './findings.ts'
 import type { FindingPlace } from './findings-store.ts'
 import { STATE_LABEL } from './store.ts'
 
@@ -42,7 +42,7 @@ export async function improvingGoesOn<O extends Extract<StudioLinkOrder, { do: '
 const UNREADABLE = { failed: 'could_not_run', message: 'The Runtime sent something about the end that Studio cannot read.' } as const
 
 /** What a look has found changes the findings of the place, in the same transaction: when it is told twice, only the first time counts. */
-export const groupsKeeper = (env: FindingsEnv): OrderKeeper => async (tx, { id }, answer) => {
+export const groupsKeeper = (env: LookedEnv): OrderKeeper => async (tx, { id }, answer) => {
   if ('failed' in answer) return answer
   const { success, data } = GroupsReportSchema.safeParse(answer.result)
   if (!success) return UNREADABLE

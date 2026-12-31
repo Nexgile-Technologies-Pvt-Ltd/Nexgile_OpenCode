@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { PopupPortalContainer } from '@nexgile/ui'
 import { useSessionHeaderPopup } from './useSessionHeaderPopup'
-import { useAtomValue } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { browserDockSessionsAtom } from '@/atoms/browser-dock'
 import { btwPaneSessionsAtom } from '@/atoms/editor-commands'
 import { sourceControlDockSessionsAtom } from '@/atoms/source-control-dock'
@@ -40,6 +40,10 @@ import { deriveSelectionFlags } from '../input/use-working-directory-state'
 import { ChatHeaderStatusButton } from './ChatHeaderStatusButton'
 import { ChatHeaderLabels } from './ChatHeaderLabels'
 import { ChatExportMenu } from './ChatExportMenu'
+import { ChatToCloudButton } from '@/components/chat-to-cloud/ChatToCloudButton'
+import { ChatToComputerButton } from '@/components/chat-to-computer/ChatToComputerButton'
+import { useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { chatToCloudPaneAtom } from '@/atoms/chats-to-cloud'
 import { CHAT_HEADER_CODING_MAX_LABELS } from './label-strip-layout'
 import { ChatHeaderPrChip } from './pr-watch/ChatHeaderPrChip'
 import { isPrWatchVisible, type PrEntry, type PrMergeMethod, type PrWatchState } from './pr-watch/pr-watch-state'
@@ -81,6 +85,9 @@ export interface ChatHeaderProps {
   sessionDetailsShown?: boolean
   /** The Session details button: the chat page shows or hides the panel, as its room allows */
   onToggleSessionDetails?: () => void
+  /** On a phone: rows of the chat's menu for what a wide window has in its title bar; undefined where the server offers none */
+  onShowBrowser?: () => void
+  onShowTerminal?: () => void
 }
 
 type DrawerState = { open: boolean; view: 'root' | 'status' }
@@ -115,6 +122,8 @@ function sameHeaderProps(prev: ChatHeaderProps, next: ChatHeaderProps): boolean 
     && prev.besideTranscript === next.besideTranscript
     && prev.sessionDetailsShown === next.sessionDetailsShown
     && prev.onToggleSessionDetails === next.onToggleSessionDetails
+    && prev.onShowBrowser === next.onShowBrowser
+    && prev.onShowTerminal === next.onShowTerminal
     && sameFields(prev.item, next.item)
 }
 
@@ -138,6 +147,8 @@ export const ChatHeader = React.memo(function ChatHeader({
   besideTranscript,
   sessionDetailsShown = false,
   onToggleSessionDetails,
+  onShowBrowser,
+  onShowTerminal,
 }: ChatHeaderProps) {
   const { t } = useTranslation()
   const {
@@ -161,8 +172,12 @@ export const ChatHeader = React.memo(function ChatHeader({
   const popup = useSessionHeaderPopup(browserDockOpen && !compact, sessionId)
   const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
   const sourceControlOpen = useAtomValue(sourceControlDockSessionsAtom).has(sessionId)
+  // Going on in the cloud (CLI-5): the desktop app only
+  const [toCloudPane, setToCloudPane] = useAtom(chatToCloudPaneAtom)
+  const openToCloud = useOpenChatToCloud()
+  const toggleToCloud = React.useCallback(() => (toCloudPane === sessionId ? setToCloudPane(null) : openToCloud(sessionId)), [toCloudPane, sessionId, setToCloudPane, openToCloud])
   // A pane docked beside the transcript (browser, side question, source control) starts under the title row
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || toCloudPane === sessionId
 
   const item = React.useMemo(() => {
     if (!metaItem || !sharedUrl || metaItem.sharedUrl === sharedUrl) return metaItem
@@ -357,6 +372,8 @@ export const ChatHeader = React.memo(function ChatHeader({
   const moreLabel = t('session.actionsFor', { title })
   const actions = (
     <div className="flex items-center gap-1">
+      {item && !compact && <ChatToCloudButton item={item} onToggle={toggleToCloud} />}
+      {item && !compact && <ChatToComputerButton item={item} />}
       {isTaskOrchestrator && (
         <PanelHeaderCenterButton
           icon={<Pencil className="h-4 w-4" />}
@@ -455,6 +472,8 @@ export const ChatHeader = React.memo(function ChatHeader({
             onOpenInNewWindow={handleOpenInNewWindow}
             onDelete={handleDelete}
             onShowInfo={showInfo}
+            onShowBrowser={onShowBrowser}
+            onShowTerminal={onShowTerminal}
             open={drawer.open}
             onOpenChange={handleDrawerOpenChange}
             initialView={drawer.view}

@@ -49,6 +49,7 @@ import { mainChange } from './offers'
 import { FlagDecision, FlagWords } from './FlagDecision'
 import { isFlagged } from './flags'
 import { DifferenceLine, OpenDifference } from './OpenDifference'
+import { OtherSide } from './OtherPlace'
 import type { AskAgent } from './useAskAgent'
 import type { Offers } from './useOffers'
 
@@ -115,6 +116,8 @@ export interface ThreadViewProps {
 export interface ThreadFinding {
   /** "Missing, 2 of 3", of an open one. */
   name: string | null
+  /** Whether the other place opens in the sheet beside the text. */
+  hasSheet: boolean
   /** Sets the kind or takes it away. */
   onKind(kind: FindingKind | null): void
   /** Resolves it as not a problem, with the reason; answers the key of a sentence when that failed. */
@@ -530,6 +533,7 @@ export function ThreadView(props: ThreadViewProps) {
       ) : (
         <p className="text-label-sm text-foreground/70">{t('specs.comments.thread.wholeDocument')}</p>
       )}
+      {props.finding && <OtherSide thread={thread} hasSheet={props.finding.hasSheet} />}
       {thread.difference && <DifferenceLine difference={thread.difference} />}
       {thread.question && <QuestionLine question={thread.question} me={props.userId} onShowSource={props.onShowSource} />}
       {resolved && (
