@@ -906,6 +906,22 @@ At most five findings of each kind are said for one table. The [page of the tabl
 - **The check says:** The row "too-much" never decides anything, because the row "paid" above takes all its cases.
 - **Repair:** Move the row in line 22 of ontology/rules/refund-allowed.yaml further up, or take it out.
 
+### VARIANT_HOLDS_AGAINST_CHANGE
+
+**A warning.** The basis of a decision table was changed in a cell in which a variant has a value of its own. The variant keeps its own value, and that may be right. But nobody has looked since, and the other variants all follow the basis.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ cells:
+-  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "4000.00" } } } }
++  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "5000.00" } } } }
+   too-much: { when: { amount: { more: "300.00" } } }
+```
+
+- **The check says:** The basis has changed "amount" in the row "paid" from "at most 4000.00" to "at most 5000.00", and the variant "Austria" keeps its own value, "at most 300.00".
+- **Repair:** Look whether the own value still holds in line 36 of ontology/rules/refund-allowed.yaml. If it does, write what the basis says now under "basis" of that row; if not, take the cell out of the variant.
+
 <!-- end -->
 
 ## Teams of agents

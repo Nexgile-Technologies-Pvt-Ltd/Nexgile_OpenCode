@@ -1534,6 +1534,36 @@ valid: { from: 2027-01-01, until: 2027-12-31 }
 | `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
 | `table.rows[].note` |  | text | A sentence about this row for people. |
 | `table.otherwise` |  | by name: any value | What a row would give when no row fits. Without it, that is an error, an empty list, or 0. |
+| `table.variants` |  | fields | What is different for a region, a customer or a plan. The rows above are the basis of all of them. |
+| `table.variants.by` | yes | text | The field of the input that chooses the variant: "region", or "customer.plan" for a field inside another one. |
+| `table.variants.when_none` |  | `basis`, `refuse` | What happens when no variant has the value, and when the value is missing. "basis": the basis decides. "refuse": the table decides nothing, and the run says why. "basis" when nothing is written. |
+| `table.variants.of` | yes | list: fields | The variants. |
+| `table.variants.of[].id` | yes | text | The name of the variant, so that a run can say which one decided. |
+| `table.variants.of[].title` | yes | text | A short name for people, in any language. |
+| `table.variants.of[].values` | yes | list: text or `true`, `false` or whole number | The values of the field "by" for which it holds. Large and small letters are the same. |
+| `table.variants.of[].note` |  | text | A sentence about this variant for people. |
+| `table.variants.of[].cells` |  | by name: fields | What is different in the rows of the basis, by the id of the row. |
+| `table.variants.of[].cells.<name>.when` |  | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | The conditions that are different, by the input. null: it can be anything here. |
+| `table.variants.of[].cells.<name>.then` |  | by name: any value | The results that are different, by the field of the output. null: the row does not give it here. |
+| `table.variants.of[].cells.<name>.note` |  | text | Why it is different, for people. |
+| `table.variants.of[].cells.<name>.basis` |  | fields | What the basis said in these cells when this was written. When it says something else now, Studio and the check name the cell, so that somebody looks whether the own value still holds. |
+| `table.variants.of[].cells.<name>.basis.when` |  | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | Its conditions, by the input. |
+| `table.variants.of[].cells.<name>.basis.then` |  | by name: any value | Its results, by the field of the output. |
+| `table.variants.of[].rows` |  | list: fields | Rows that only this variant has. |
+| `table.variants.of[].rows[].id` | yes | text | The name of the row, so that a run can say which one decided. |
+| `table.variants.of[].rows[].when` | yes | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | For each input that matters its condition. All of them have to be true. |
+| `table.variants.of[].rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
+| `table.variants.of[].rows[].note` |  | text | A sentence about this row for people. |
+| `table.variants.of[].rows[].before` |  | text | The row of the basis above which it stands. Without it, it stands at the end. |
+| `table.variants.of[].without` |  | list: text | The rows of the basis that this variant does not have. |
+| `table.variants.of[].otherwise` |  | fields | What is different when no row fits. null: this variant has no "otherwise", so a case without a row is an error. |
+| `table.variants.of[].otherwise.then` | yes | by name: any value | The results that are different. |
+| `table.variants.of[].otherwise.basis` |  | fields | What the basis said there when this was written. |
+| `table.variants.of[].otherwise.basis.then` | yes | by name: any value | Its results, by the field of the output. |
+| `table.variants.of[].owner` |  | text | Who approves this variant. Without it, the owner of the rule. |
+| `table.variants.of[].source` |  | [source](#what-every-entry-says) | Where this variant comes from, when it is not where the rule comes from. |
+| `table.variants.of[].state` | yes | `draft`, `tested`, `approved`, `outdated` | Only an approved variant may lead to an action. |
+| `table.variants.of[].approved` |  | [approval of the entry](#what-every-entry-says) | Who approved this variant. Written by the program, not by hand. |
 | `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
 | `version` |  | whole number | Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone. |
 
@@ -2518,6 +2548,11 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
+| `variants` |  | fields | This case for several variants of the decision table, one after the other. Only for a test of a rule whose table has variants. Without it, the input says which variant it is. |
+| `variants.in` | yes | `all` or list: text | "all", or a list with the ids of variants. "basis" is the table without its variants. The field that chooses the variant gets a value of each of them. |
+| `variants.but` |  | by name: fields | What is expected in single variants in place of "expect", by the id of the variant. |
+| `variants.but.<name>.state` |  | `done`, `failed` | "failed": the table gives an error for this variant. |
+| `variants.but.<name>.output` |  | list: text | What is true for the output in this variant. |
 | `talk` |  | list: text or fields | What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. Without "person", somebody with the first role of "open_to" writes. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. For people of another package: the step of this one that calls it. |

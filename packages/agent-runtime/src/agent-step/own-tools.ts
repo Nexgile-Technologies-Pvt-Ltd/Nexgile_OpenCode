@@ -4,7 +4,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import type { Rule } from '@nexgile/agent-spec/schema'
+import type { Rule, Variant } from '@nexgile/agent-spec/schema'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
 import { evaluateRule, type CheckedRule } from '@nexgile/agent-spec/tables'
 import { signsIn } from '../content-checks/signs.ts'
@@ -21,7 +21,7 @@ import {
   type RunScope,
   type Time,
 } from '../contracts/index.ts'
-import { personDecided, ruleDecidedBy } from '../interpreter/rule-decided.ts'
+import { personDecided, ruleDecidedBy, whyNotVariant } from '../interpreter/rule-decided.ts'
 import { markAsData } from './data-text.ts'
 import type { SameQuestions } from './same-questions.ts'
 import { RECORD_OPTIONS } from './steps.ts'
@@ -56,6 +56,8 @@ export interface RunTime {
 }
 
 export type RuleStanding = Pick<Rule, 'id' | 'state' | 'valid' | 'approved'>
+/** How one variant of a decision table stands in the release. It has an approval of its own, and the days of its rule. */
+export type VariantStanding = Pick<Variant, 'id' | 'state' | 'approved'>
 
 /** Which rules of the business map may decide now. */
 export interface RulesInUse {
@@ -64,6 +66,8 @@ export interface RulesInUse {
    * began: a run can wait over the last day of a rule. Today is the day in the time zone of the area, as at the gateway.
    */
   whyNot(scope: RunScope, rule: RuleStanding): Promise<string | null>
+  /** The same for a variant of the rule with this id. Asked when this variant is the one that decides. */
+  whyNotVariant(scope: RunScope, rule: string, variant: VariantStanding): Promise<string | null>
 }
 
 /** How long a person has for a rule that a person decides, because a rule names no time. */
@@ -114,6 +118,8 @@ async function decide(call: RuleCall): Promise<ToolOutcome> {
       const why = await call.rules.whyNot(scope, rule.standing)
       if (why !== null) return refused(cannotUse(rule, why)) as unknown as Json
       const result = evaluateRule(rule.decides, input, { id: scope.runId, caseId: scope.caseId, ...time, person })
+      const whyNoVariant = await whyNotVariant(call.rules, scope, rule.decides, result)
+      if (whyNoVariant !== null) return refused(whyNoVariant) as unknown as Json
       if (!result.ok) return refused(`The rule gave no decision (${result.code}). ${result.message}`) as unknown as Json
       const { output } = result
       await write(call, ruleDecidedBy(rule.decides, { step: call.step, rule: rule.id }, input, result))

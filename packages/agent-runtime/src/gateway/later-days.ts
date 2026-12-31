@@ -47,4 +47,10 @@ function entryOf(pkg: Entries, entry: string): MapEntry | null {
 }
 
 /** All but who has approved it, for how long, whose it is and where it was read. The words stay in: a person and a model decide by them. */
-const whatItDoes = ({ state: _state, approved: _approved, valid: _valid, owner: _owner, source: _source, ...does }: MapEntry) => does
+const whatItDoes = ({ state: _state, approved: _approved, valid: _valid, owner: _owner, source: _source, ...does }: MapEntry) => {
+  const table = 'table' in does && typeof does.table === 'object' ? does.table : undefined
+  if (!table?.variants) return does
+  // a variant has all of this of its own, and whether somebody has approved it is asked when it decides
+  const of = table.variants.of.map(({ state: _is, approved: _by, owner: _whose, source: _from, ...variant }) => variant)
+  return { ...does, table: { ...table, variants: { ...table.variants, of } } }
+}

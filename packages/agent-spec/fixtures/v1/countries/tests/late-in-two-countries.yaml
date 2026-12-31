@@ -1,0 +1,11 @@
+id: late-in-two-countries
+title: A small amount, too late
+rule: refund-by-country
+input: { amount: "40.00", reason: too late }
+variants:
+  in: [basis, switzerland]
+  but:
+    switzerland:
+      output: ['${output.decision} == "pay"']
+expect:
+  output: ['${output.decision} == "refuse"']

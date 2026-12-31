@@ -47,6 +47,7 @@ export type RunEvent =
   | HelperAsked
   | RuleDecided1
   | RuleDecided2
+  | RuleDecided3
   | AnswerScored
   | PlanMade
   | JobAsked
@@ -548,6 +549,15 @@ interface RuleDecided2 extends Omit<RuleDecided1, 'v' | 'by' | 'person'> {
   rows: string[]
   /** What each of them gave, where the output does not show it: the numbers of a sum. Null for a list and for a number of rows. */
   gives: JsonObject[] | null
+}
+
+/** Newer: a table with variants. */
+interface RuleDecided3 extends Omit<RuleDecided2, 'v' | 'rows'> {
+  v: 3
+  /** The variant that decided. Null: the basis did, because no variant has the value of this case. */
+  variant: string | null
+  /** As above. Null for a table in which one row decides. */
+  rows: string[] | null
 }
 
 /** What one judge said about an answer, on its own scale. */
@@ -1708,7 +1718,7 @@ export const RUN_EVENTS = {
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],
-  'rule.decided': [1, 2],
+  'rule.decided': [1, 2, 3],
   'answer.scored': [1],
   'plan.made': [1],
   'job.asked': [1],
