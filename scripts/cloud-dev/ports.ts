@@ -55,6 +55,7 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_WEBSITE_PORT', default: 4166, label: 'made-up website of the agent stack (KBS-6)', profile: 'agents' },
   { env: 'NEXGILE_DEV_DOCUMENT_COMPANY_PORT', default: 4172, label: 'made-up document systems of the agent stack, behind a proxy (KBS-8)', profile: 'agents' },
   { env: 'NEXGILE_DEV_MEMORIES_PORT', default: 4173, label: 'made-up memory services of the agent stack, behind a proxy (REM-1)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_GIT_HOST_PORT', default: 4174, label: 'made-up Git server of the agent stack (TOL-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_INDEXES_PORT', default: 4180, label: 'made-up indexes of the agent stack, with the eight ports after it (KBS-7)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENT_CONSOLE_PORT', default: 5182, label: 'agent console (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_PG_PORT', default: 5443, label: 'PostgreSQL of the agent stack (AFD-5)', profile: 'agents' },

@@ -683,6 +683,25 @@ async function onWorkbench(bench: Bench, context: BrowserContext, isTaken: boole
   return { page, events }
 }
 
+/** The workbench of a run whose agent asks for a pull request, for somebody of the team that decides. */
+async function onRepair(bench: Bench, context: BrowserContext) {
+  const area = 'repairs-buttons'
+  const { repository, issue } = await bench.tell('repairs', { area })
+  // nobody says yes to what they have started themselves
+  const starter = await context.browser()!.newContext()
+  await bench.signInAs(starter, 'Olga Operator', { [area]: ['operator'] })
+  const started = await starter.request.post(`${bench.address}/api/v1/areas/${area}/workflows/repair-issue/runs`, { headers: { origin: new URL(bench.address).origin }, data: { input: { repository, issue: `${issue}?${unique('R')}` } } })
+  const { runId } = await started.json()
+  await starter.close()
+  const { page, get } = await at(bench, context, area, `runs/${runId}/workbench`, ['operator', 'shop-team'])
+  const question = page.locator('[data-asks]')
+  const button = () => question.getByRole('button', { name: 'Open a pull request' })
+  await expect(button()).toBeVisible({ timeout: 30_000 })
+  await settled(page)
+  const events = async (type: string): Promise<any[]> => (await get(`runs/${runId}/events?limit=500`)).events.filter(({ event }: { event: { type: string } }) => event.type === type)
+  return { page, button, question, count: async () => (await events('approval.decided')).length }
+}
+
 /** The page of an address that is called. */
 async function hookPage(bench: Bench, context: BrowserContext) {
   const host = `${unique('erp')}.acme.test`
@@ -1727,6 +1746,14 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, events } = await onWorkbench(bench, context, true)
       return { page, button: () => main(page).getByRole('button', { name: 'Give it back to the agent' }), shows: () => expect(main(page).getByText('Works now', { exact: true })).toBeVisible(), count: async () => (await events('workbench.given_back')).length }
+    },
+  },
+  'yes to a pull request beside the work': {
+    route: 'approvals.decide',
+    hears: /^You said yes to “Open a pull request”\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, button, question, count } = await onRepair(bench, context)
+      return { page, button, shows: () => expect(question).toHaveCount(0), count }
     },
   },
   'a command of their own on a workbench': {

@@ -17,8 +17,12 @@ export {
   type Computers, type ComputerSaid, type ComputerSight, type ComputerYes,
 } from './computers.ts'
 export {
-  BENCH_IMAGES, PACKAGE_KINDS, type BenchAnswer, type BenchAsk, type BenchCall, type BenchEntry, type Benches, type BenchImage, type BenchLimits, type BenchLook, type BenchNet, type BenchOpened, type BenchSaid, type PackageKind, type PackageSource, type RepositorySource,
+  BENCH_IMAGES, MOST_OF_GIT, PACKAGE_KINDS, type BenchAnswer, type BenchAsk, type BenchCall, type BenchEntry, type Benches, type BenchImage, type BenchLimits, type BenchLook, type BenchNet, type BenchOpened, type BenchSaid, type GivenRepository, type PackageKind, type PackageSource, type RepositorySource,
 } from './benches.ts'
+export {
+  CHECK_STATES, GIT_KINDS, PULL_REQUEST_STATES, type BranchesOfServer, type Changes, type CheckOfServer, type CommentOfServer, type GitKind, type GitObject, type GitPlace, type GitRefusal, type GitRepositories, type GitRules, type NotGivenByServer,
+  type PreparedChange, type PullRequest, type PullRequestNow, type SeenChange,
+} from './repositories.ts'
 export {
   PART_KINDS, READER, READER_LANES, type PageBegin, type PageReaders, type PageSeen, type PartGiven, type PartWanted, type ReaderAnswer, type ReaderAsk, type ReaderCall, type ReaderOpened, type ReaderSaid,
 } from './readers.ts'

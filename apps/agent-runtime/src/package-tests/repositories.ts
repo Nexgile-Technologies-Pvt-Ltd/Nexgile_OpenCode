@@ -3,7 +3,7 @@
  * connector works with them the way it works with a real server, so its rules for repositories, branches and files hold here too, and a workbench
  * clones them. Nothing leaves the program.
  */
-import type { ToolCall, ToolConnector, ToolOutcome } from '@nexgile/agent-runtime/contracts'
+import type { GivenRepository, ToolCall, ToolConnector, ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import type { GitSettings } from '@nexgile/agent-runtime/connectors/git'
 import { CannotTest } from '@nexgile/agent-runtime/evals'
 import { createGitHost, type MadeUpGitHost, type RepositoryOnHost, SITE_IN_TESTS } from '@nexgile/agent-runtime/git-in-tests'
@@ -64,6 +64,8 @@ export class TestRepositories {
     const host = this.open.get(keyOf(areaId, connection))
     return host?.fetch ?? (() => Promise.resolve(new Response('There is no such test.', { status: 404 })))
   }
+  /** For a workbench: its service is another program, and may be on another machine. */
+  readonly givenFor = (areaId: string, connection: string, repository: string): GivenRepository | null => this.open.get(keyOf(areaId, connection))?.repository(repository)?.git.given() ?? null
 }
 
 /** What a test compares. The name of a commit is another one each time, so there is what it brings. */

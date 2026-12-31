@@ -1,9 +1,9 @@
 /** A made-up server of each kind, a connection that leads to it, and a workbench that has prepared some commits. */
-import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import type { JsonObject, PreparedChange, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { createGitHost, type RepositoryOnHost, RepositoryInMemory } from '../../../git-in-tests/index.ts'
 import type { TestRepository } from '@nexgile/agent-spec/schema'
 import type { Fetch } from '../../../http/index.ts'
-import { createGitConnector, type PreparedChange } from '../connector.ts'
+import { createGitConnector } from '../connector.ts'
 import { type GitServer, USUAL_AUTHOR_EMAIL } from '../settings.ts'
 import { FACES } from './faces.ts'
 

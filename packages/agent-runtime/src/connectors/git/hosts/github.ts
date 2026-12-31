@@ -1,7 +1,7 @@
 /** GitHub, in the cloud and as a server of the company. https://docs.github.com/en/rest */
-import type { Json } from '../../../contracts/index.ts'
+import type { CheckOfServer, CommentOfServer, Json, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, parted, recordIn, textAt } from './api.ts'
-import { type CheckOfServer, type CommentOfServer, endOfLog, type Host, MOST_READ, type PullRequest } from './host.ts'
+import { endOfLog, type Host, MOST_READ } from './host.ts'
 
 const NO_RED = new Set(['success', 'neutral', 'skipped'])
 const stateOf = (run: Given): CheckOfServer['state'] => {

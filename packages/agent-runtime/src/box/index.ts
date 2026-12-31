@@ -6,6 +6,7 @@ export { BoxKeeper, type BoxUse, type KeeperOptions, MOST_PROGRAM } from './keep
 export { KubernetesBoxes, type KubernetesOptions } from './kubernetes.ts'
 export { type BoxMaker, NoBox } from './maker.ts'
 export { whyNoName } from './names.ts'
+export { NotGiven } from './own-line.ts'
 export { isAmong, type SourceFetch } from './packages.ts'
 export { READER_SECONDS, ReaderKeeper } from './readers.ts'
 export { RemoteBoxes, type RemoteOptions } from './remote.ts'

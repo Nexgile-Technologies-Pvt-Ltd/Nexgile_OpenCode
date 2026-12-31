@@ -1,7 +1,7 @@
 /** Objects on their way to a server: one behind the other, each packed by itself (https://git-scm.com/docs/gitformat-pack). */
 import { createHash } from 'node:crypto'
 import { deflateSync } from 'node:zlib'
-import type { GitKind, GitObject } from './objects.ts'
+import type { GitKind, GitObject } from '../contracts/index.ts'
 
 const NUMBER_OF: Readonly<Record<GitKind, number>> = { commit: 1, tree: 2, blob: 3, tag: 4 }
 

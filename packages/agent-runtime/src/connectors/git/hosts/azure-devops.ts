@@ -1,7 +1,7 @@
 /** Azure DevOps, in the cloud and as a server of the company. https://learn.microsoft.com/rest/api/azure/devops/ */
-import type { Json } from '../../../contracts/index.ts'
+import type { CheckOfServer, CommentOfServer, Json, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, listIn, recordIn, textAt } from './api.ts'
-import { type CheckOfServer, type CommentOfServer, endOfLog, type Host, MOST_READ, type PullRequest } from './host.ts'
+import { endOfLog, type Host, MOST_READ } from './host.ts'
 
 const VERSION = { 'api-version': '7.1' }
 const PREVIEW = { 'api-version': '7.1-preview.1' }

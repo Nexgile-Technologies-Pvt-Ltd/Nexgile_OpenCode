@@ -2,7 +2,7 @@
 
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
-import type { DocumentUse, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
+import type { DocumentUse, GitAction, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type {
   ActionGateway,
@@ -60,6 +60,7 @@ import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import type { StoredWorkbenches } from '../workbenches/desk.ts'
+import type { RepositoryOfWork } from '../workbenches/work.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -81,6 +82,8 @@ export interface StepTool {
   asks?: Askable
   /** It can be about the tables in the files of the person too. `taken`: what those are never called, because it means something else in the package. */
   asksGiven?: { taken: readonly string[] }
+  /** An action at a Git server. On a workbench with a repository of this connection, the agent has a tool of the workbench in its place (TOL-5). */
+  git?: { does: GitAction; connection: string }
 }
 
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */
@@ -190,6 +193,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     calculate?: StepCalculate
     /** It has a computer of its own with a shell. In a step of the kind `workbench` the step gives it the tools in place of this. */
     workbench?: Workbench
+    /** The repositories on it, as the input of the agent names them. */
+    repositories?: RepositoryOfWork[] | { problem: string }
     /** One of its tools gives files, so it may open them. */
     opensFiles?: true
     /** It may write files into the case. */
@@ -313,7 +318,7 @@ export interface StepPart {
 }
 
 /** What an agent with a workbench needs of `StoredWorkbenches`. */
-export type WorkbenchesOfAgent = Pick<StoredWorkbenches, 'whyNot' | 'act' | 'end'>
+export type WorkbenchesOfAgent = Pick<StoredWorkbenches, 'whyNot' | 'act' | 'sent' | 'end'>
 
 /** A tool that a step gives its agent. What it does, the step itself keeps in its durable steps, under `key`. */
 export interface OwnTool {
@@ -328,7 +333,11 @@ export interface OwnTool {
   call(key: string, input: JsonObject): Promise<OwnOutcome>
 }
 /** `files`: what it has put into the case. The programs of the agent find it in their folder. */
-export type OwnOutcome = Extract<ToolOutcome, { kind: 'unknown' }> | (Extract<ToolOutcome, { kind: 'told' }> & { files: readonly WroteFile[] })
+export type OwnOutcome =
+  | Extract<ToolOutcome, { kind: 'unknown' }>
+  | (Extract<ToolOutcome, { kind: 'told' }> & { files: readonly WroteFile[] })
+  /** An action of the package has to do it, with its limits, its question to a person and its record. `after`: hears what came of it. */
+  | { kind: 'acts'; ref: ToolRef; title: string; input: JsonObject; ms: number; after(came: ToolOutcome): Promise<Exclude<OwnOutcome, { kind: 'acts' }>> }
 
 /** Whether a person still wants this work. */
 export interface StepEnds {

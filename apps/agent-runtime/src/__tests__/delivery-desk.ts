@@ -42,6 +42,8 @@ export class DeliveryDesk {
   /** What the mirror has, by its path. */
   readonly mirror = new Map<string, string>()
   isMirrorAway = false
+  /** Another server that a workbench may ask. Null: it has nothing at this address. */
+  beyond: (url: string, init: RequestInit) => Promise<Response> | null = () => null
   /** The sign-ins that the mirror saw. */
   readonly logins = new Set<string | null>()
   /** The one site outside that commands may reach, when a package names it: what was sent to it. A real one speaks on port 443. */
@@ -60,6 +62,8 @@ export class DeliveryDesk {
     desk.world.script = (heard) => dataTeam(heard) as Says
     desk.benches = ownBenches({
       fetch: async (url, init) => {
+        const other = desk.beyond(url, init as RequestInit)
+        if (other) return await other
         const { pathname } = new URL(url)
         desk.asked.push(pathname)
         desk.logins.add(new Headers(init?.headers).get('authorization'))

@@ -1,44 +1,6 @@
 /** What every Git server is asked beside the repository itself. Each has its own words for it, and one file here. */
+import type { CheckOfServer, CommentOfServer, PullRequest } from '../../../contracts/index.ts'
 import type { Api } from './api.ts'
-
-export const PULL_REQUEST_STATES = ['open', 'merged', 'closed'] as const
-export interface PullRequest {
-  /** As its page is called: `214`. */
-  number: string
-  title: string
-  state: (typeof PULL_REQUEST_STATES)[number]
-  address: string
-  branch: string
-  into: string
-  /** The commit at its end, as the server knows it. Some give only its first letters. */
-  commit: string
-  is_draft: boolean
-  /** It cannot be merged as it is, because the other branch has changed the same lines. Null: the server does not say so, or not yet. */
-  has_conflict: boolean | null
-}
-
-/** `waiting`: a person or another check has to do something first. `left_out`: it does not count. */
-export const CHECK_STATES = ['running', 'waiting', 'green', 'red', 'left_out'] as const
-export interface CheckOfServer {
-  name: string
-  state: (typeof CHECK_STATES)[number]
-  address: string
-  /** Why it is red, as far as the server tells: the end of its log, or its own words. */
-  words: string
-}
-
-export interface CommentOfServer {
-  /** For an answer to it. */
-  id: string
-  author: string
-  text: string
-  /** Where in the change it stands. Empty and null: it is about all of it. */
-  file: string
-  line: number | null
-  at: string
-  /** Somebody has said that it is done. */
-  is_done: boolean
-}
 
 export interface IssueOfServer {
   number: string

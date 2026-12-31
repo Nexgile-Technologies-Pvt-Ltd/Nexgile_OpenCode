@@ -34,7 +34,7 @@ describe('a file in a folder of a library', () => {
     const kept = world.kept().find(({ path }) => path === 'Claims/2026/Bild 1 – ü.png')!
     expect([kept.sha256, kept.by, notes]).toEqual([sha256(BYTES), 'mia', []])
     const address = `${CONTRACTS}/Claims/2026/Bild%201%20%E2%80%93%20%C3%BC.png`
-    expect(output).toEqual({ id: kept.id, name: 'Bild 1 – ü.png', type: 'image/png', size: BYTES.length, folder: 'Claims/2026', address, changed_at: expect.stringMatching(/Z$/), sha256: sha256(BYTES), is_new: true })
+    expect(output).toEqual({ id: kept.id, name: 'Bild 1 – ü.png', type: 'image/png', version: '1.0', size: BYTES.length, folder: 'Claims/2026', address, changed_at: expect.stringMatching(/Z$/), sha256: sha256(BYTES), is_new: true })
     expect(placed).toEqual({ file: ID, folder: 'Claims/2026', name: 'Bild 1 – ü.png', there: kept.id, address, isNew: true })
 
     const known = done(await library.read(callOf({ files_in: 'claims/2026', limit: 10 }, {}, { outputSchema: list({ id: text, name: text, folder: text }) })))
