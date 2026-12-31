@@ -16,7 +16,7 @@ import { AlertCircle, X } from 'lucide-react'
 import { PlanPreviewDockContext } from '@nexgile/ui/chat/TurnCard'
 import { FloatingInsetsProvider, ImagePreviewOverlay, MarkdownLinkScope, insetsAvoiding, type FileLinkClick, type FloatingInsets } from '@nexgile/ui'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
-import { BrowserDock } from '@/components/browser/BrowserDock'
+import { LiveDock } from '@/components/screen/LiveDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
 import { SESSION_DETAILS_MIN_WIDTH, SessionDetailsPanel, useHasSessionDetails, useOpenOnNewPlan } from '@/components/app-shell/session-details/SessionDetailsPanel'
 import { isSpecPreviewPath, sameSpecPreviewPath, OPEN_SPEC_PREVIEW, OpenSpecPreviewContext, SpecPreviewPanel } from '@/components/specs/SpecPreviewPanel'
@@ -1029,7 +1029,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {/* The session's browser, docked beside the transcript (title bar globe); in a project thread's
           pane (`transcriptTop`) it follows its place as the project's panel moves */}
       {browserDockOpen && (
-        <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} onPageArea={handleBrowserPageArea} />
+        <LiveDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} onPageArea={handleBrowserPageArea} />
       )}
       {shownImage && (
         <section aria-label="Image side panel" data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">

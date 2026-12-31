@@ -118,8 +118,11 @@ describe('LinkedIn', () => {
       await done('write-post', { page: OURS, text: 'Come', ...link, linkText: 'On Friday', linkPicture: 'lamp.png' }, { ...LAMP, agreed })
       expect(newest().content).toEqual({ article: { source: link.link, title: 'Repair days', description: 'On Friday', thumbnail: state().files[0].urn } })
       later(MINUTE)
-      const pictured = { page: OURS, text: 'Look', picture: 'lamp.png', pictureText: 'A lamp' }
-      expect((await shown('write-post', pictured, LAMP)).parts).toMatchObject([{ text: 'Look', files: ['lamp.png'] }, { title: 'For people who cannot see the picture', text: 'A lamp' }])
+      const untold = { page: OURS, text: 'Look', picture: 'lamp.png' }
+      const pictured = { ...untold, pictureText: 'A lamp' }
+      expect((await shown('write-post', pictured, LAMP)).parts).toMatchObject([{ text: 'Look', files: ['lamp.png'], described: ['A lamp'] }])
+      // without the words the person is told so before a yes
+      expect((await shown('write-post', untold, LAMP)).parts).toMatchObject([{ described: [null] }])
       await done('write-post', pictured, LAMP)
       expect(newest().content).toEqual({ media: { id: state().files[1].urn, altText: 'A lamp' } })
       later(MINUTE)

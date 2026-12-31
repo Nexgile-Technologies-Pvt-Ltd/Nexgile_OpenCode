@@ -3,11 +3,16 @@ import type { Answer } from '../api/client.ts'
 import type { Language, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import { dateIn } from '../ui/time.ts'
+import { isUsual as isUsualOwner } from './owners.ts'
 
-/** Whom or what a memory is about, such as "customer_id C-1". */
-export function aboutText({ t }: Pick<Texts, 't'>, about: Answer<'memory.list'>['memories'][number]['about']): string {
+/** Whom an entry of a program is about, one of them (`owners.ts` has them all). */
+const ownerText = ({ t }: Pick<Texts, 't'>, name: string): string => (isUsualOwner(name) ? t(`memories.owner.${name}`) : visible(name))
+
+/** Whom or what a memory is about, such as "customer_id C-1", or "Customer C-1" where programs say it. */
+export function aboutText({ t }: Pick<Texts, 't'>, about: Answer<'memory.list'>['memories'][number]['about'], isOfPrograms = false): string {
   if (about === null) return t('memory.about.all')
-  const { field, is, value } = about
+  const { is, value } = about
+  const field = isOfPrograms ? ownerText({ t }, about.field) : about.field
   return is === 'plain' ? t('memory.about.plain', { field, value: visible(value ?? '') }) : t(`memory.about.${is}`, { field })
 }
 

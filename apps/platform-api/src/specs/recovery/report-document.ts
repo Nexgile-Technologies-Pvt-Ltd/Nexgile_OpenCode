@@ -5,7 +5,7 @@
  */
 import type { RecoveryReport, RecoveryReportLine } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
-import { decidedWords, kindWords, leftOutFiles, leftOutWords, missingWords, reportHead, sideWords, type ReportSay } from '@nexgile/spec-model/run-report-words'
+import { decidedWords, kindWords, leftOutFiles, leftOutWords, missingWords, modelLines, reportHead, sideWords, type ReportSay } from '@nexgile/spec-model/run-report-words'
 import type { JSONContent } from '@tiptap/core'
 
 export interface ReportWords extends ReportSay {
@@ -93,6 +93,7 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
       ].map(([key, value]) => [[[text(t(`specs.recovery.report.numbers.${key}`))]], [[text(value!)]]]),
     ),
   )
+  if (report.models) content.push(heading(1, t('specs.recovery.models.didTitle')), bullets(modelLines(report.models, words)))
   if (!report.early) content.push(...missingPart)
   if (report.leftOut.length > 0) content.push(heading(1, t('specs.recovery.report.leftOut.title')), bullets(report.leftOut.map((l) => `${leftOutWords(l, words)}. ${leftOutFiles(l.files, words)}${l.names.length > 0 ? ` (${l.names.join(', ')})` : ''}`)))
   return { type: N.doc, content }

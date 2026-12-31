@@ -22,12 +22,22 @@ export interface MemoryOfAgent {
   fields?: readonly string[] | null
   /** Only of these memories. */
   memories?: readonly string[] | null
+  /** Without what programs have written. */
+  isOfAgents?: boolean
+  /** Such as agreement. */
+  kind?: string | null
+  /** Where a program has it from, such as CRM. */
+  source?: string | null
 }
 
-/** For `agent_memory_state s`. */
-const ofOwners = (tx: AreaTx, { fields = null, memories = null }: Pick<MemoryOfAgent, 'fields' | 'memories'>) => {
+/** For an `s` with the area, the memory and the number of an entry. */
+const ofOwners = (tx: AreaTx, { fields = null, memories = null, isOfAgents = false, kind = null, source = null }: Omit<MemoryOfAgent, 'package' | 'agent'>) => {
   const [some, these] = [fields && JSON.stringify(fields), memories && JSON.stringify(memories)]
-  return partOf(tx)`
+  const part = partOf(tx)
+  return part`
+    ${isOfAgents ? part`and exists (select from agent_memories a where a.area_id = s.area_id and a.id = s.memory_id and a.package <> '')` : part``}
+    ${kind === null && source === null ? part`` : part`and exists (select from agent_memory_entries w where w.area_id = s.area_id and w.memory_id = s.memory_id and w.number = s.number
+      and w.version = (select n.version from agent_memory_state n where n.area_id = s.area_id and n.memory_id = s.memory_id and n.number = s.number) and (${kind}::text is null or w.kind = ${kind}) and (${source}::text is null or w.source = ${source}))`}
     and (${these}::text is null or s.memory_id in (select jsonb_array_elements_text(${these}::text::jsonb)))
     and (${some}::text is null or exists (select from agent_memories o where o.area_id = s.area_id and o.id = s.memory_id and o.field in (select jsonb_array_elements_text(${some}::text::jsonb))))`
 }

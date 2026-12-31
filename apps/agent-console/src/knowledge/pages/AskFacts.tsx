@@ -9,7 +9,7 @@ import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
-import { CANNOT, type FactsAnswer, type FactsView, type FoundThing, kindName, linkWords, LONGEST_ASKED, NOT_ASKED, type FactSource, sourcesOf } from '../facts.ts'
+import { CANNOT, type FactsAnswer, type FactsView, type FoundThing, kindName, linkWords, LONGEST_ASKED, MISSING, NOT_ASKED, type FactSource, sourcesOf } from '../facts.ts'
 import type { OneBase } from '../words.ts'
 import { FactSourceLink, Quoted, Sentence, ThingName } from './fact-parts.tsx'
 import { NotAsked } from './NotAsked.tsx'
@@ -74,7 +74,7 @@ export function AskFacts({ area, base, view, asked, onPress }: { area: string; b
   const field = useRef<HTMLInputElement>(null)
   const id = useId()
   const answer = state?.isBusy === false ? state.answer : null
-  useHeard(() => answer && (answer.cannot ? t(CANNOT[answer.cannot]) : t('bases.facts.heard', { count: answer.answers.length })), { when: answer, isAnswer: true })
+  useHeard(() => answer && (answer.cannot ? t(CANNOT[answer.cannot], { graph: visible(view.theirs?.title ?? '') }) : t('bases.facts.heard', { count: answer.answers.length })), { when: answer, isAnswer: true })
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     const sent = question.trim()
@@ -114,7 +114,10 @@ export function AskFacts({ area, base, view, asked, onPress }: { area: string; b
       {answer && <AnswerOfFacts area={area} base={base} view={view} answer={answer} onPress={onPress} />}
       {!view.hasModel && <Notice>{t('bases.facts.why.noModel')}</Notice>}
       {!answer?.path && (
-        <p className="text-label text-secondary">{t('bases.facts.ask.about')}</p>
+        <p className="text-label text-secondary">
+          {t('bases.facts.ask.about')}
+          {view.theirs && ` ${t('bases.facts.ask.theirs', { graph: visible(view.theirs.title) })}`}
+        </p>
       )}
     </section>
   )
@@ -135,7 +138,7 @@ interface OfAnswer {
 function AnswerOfFacts({ area, base, view, answer, onPress }: OfAnswer) {
   const { t, language } = useTexts()
   const [isWhole, setWhole] = useState(false)
-  const { answers, cannot, why, more, gone, isUndecided, isComparing, notAsked, path } = answer
+  const { answers, cannot, why, more, gone, isUndecided, isComparing, notAsked, missing, path } = answer
   const sources = sourcesOf(answer)
   const id = useId()
   const kinds = new Set(answers.map(({ thing }) => thing.kind))
@@ -148,7 +151,7 @@ function AnswerOfFacts({ area, base, view, answer, onPress }: OfAnswer) {
         {cannot ? (
           <>
             <h3 className="font-semibold">{t('bases.facts.cannot')}</h3>
-            <p className="text-label">{t(CANNOT[cannot])}</p>
+            <p className="text-label">{t(CANNOT[cannot], { graph: visible(view.theirs?.title ?? '') })}</p>
             {why && <p className="text-label">{t(NOT_ASKED[why])}</p>}
           </>
         ) : (
@@ -172,6 +175,7 @@ function AnswerOfFacts({ area, base, view, answer, onPress }: OfAnswer) {
         {gone > 0 && <p className="text-label font-medium">{t('bases.facts.gone', { count: gone })}</p>}
         {isUndecided && <p className="text-label font-medium">{t('bases.facts.undecided')}</p>}
         {isComparing && <p className="text-label font-medium">{t('bases.facts.comparing')}</p>}
+        {missing && <p className="text-label font-medium">{t(MISSING[missing], { graph: visible(view.theirs?.title ?? '') })}</p>}
         <NotAsked sources={notAsked} />
       </div>
       {path && <LookedUp view={view} path={path} />}

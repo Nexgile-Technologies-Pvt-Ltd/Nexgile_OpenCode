@@ -39,12 +39,17 @@ export type RunnerLogEvent =
   | 'runner.register'
   | 'runner.heartbeat'
   | 'volume.claim'
+  | 'volume.copy'
+  | 'volume.hold'
   | 'volume.lease_wait'
   | 'data_key.fetch'
   | 'credentials.reencrypted'
   | 'credentials.locked'
   | 'credentials.protector'
   | 'secrets.fetch'
+  // MCH-12: the systems of the company's network
+  | 'systems.list'
+  | 'systems.connection'
   | 'secrets.name_skipped'
   | 'secrets.env_too_large'
   | 'rpc.refused'
@@ -71,6 +76,11 @@ export type RunnerLogEvent =
   | 'git.credential_request'
   | 'git.credential_socket'
   | 'git.host_tokens'
+  // PRQ-6: what sessions do in a person's name
+  | 'git.api_request'
+  | 'git.person_account'
+  | 'git.person_folder'
+  | 'git.person_pull'
   | 'gitlab.request'
   | 'azure_devops.request'
   | 'bitbucket.request'
@@ -81,6 +91,10 @@ export type RunnerLogEvent =
   | 'github.release'
   | 'github.git_home_config'
   | 'github.workspace'
+  // The build of an environment (environment/, MCH-3): how it ended, its number and its code, never a line of its log
+  | 'environment.build'
+  // A new disk that began as the copy of a build's
+  | 'environment.disk'
   | 'code_index.refresh'
   | 'code_index.report'
   // The code graphs (code-graph.ts): the repository's name, never a file's path, a question or code
@@ -144,6 +158,14 @@ export type RunnerLogEvent =
   // A test account typed by name (browser.ts, RUN-18): the account's fill name, its `secret:` key, the environment and
   // the result, never a value
   | 'browser.secret_typed'
+  // The workspace's screen (screen/, MCH-7): its start, its end and why, who took it (a member's sub), and a film's end;
+  // never a program's name, a window's title, typed text or copied text
+  | 'screen.started'
+  | 'screen.ended'
+  | 'screen.window_manager'
+  | 'screen.picture'
+  | 'screen.takeover'
+  | 'screen.film'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page
   | 'browser.recording'
@@ -175,6 +197,8 @@ export type RunnerLogEvent =
   // never a path, a header or a request
   | 'port_router.connect'
   | 'port_router.refused'
+  // Preview addresses (previews.ts, SHW-1): preview ids, ports, results, statuses and times, never a path or a header
+  | 'preview.call'
   | 'pty_host.started'
   | 'pty_host.exited'
   | 'pty_host.error'
@@ -209,6 +233,7 @@ export type RunnerLogEvent =
   // CWK-1 (specs-connection.ts): the specs of the workspace's repositories in its chats
   | 'cowork.specs_access'
   | 'cowork.specs_switch'
+  | 'runner.tasks'
   | 'cowork.turn_persons'
 
 export type LogLevel = RunnerLogLevel

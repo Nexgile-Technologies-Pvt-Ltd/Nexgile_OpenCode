@@ -7,7 +7,7 @@
  * - **Refused**, mostly because somebody else changed the same feature: the page shows the tree as it is now, says what was not done, and
  *   the person can ask for it once more, of the feature as it is by then. What they did after it waits with it.
  */
-import { createIdempotencyKey, type RecoveryFeature, type RecoveryTree, type RecoveryTreeChange } from '@nexgile/platform-client'
+import { createIdempotencyKey, type AnswerRecoveryTreeBody, type RecoveryFeature, type RecoveryTree, type RecoveryTreeChange } from '@nexgile/platform-client'
 import type { ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import { codeOf } from '../../shell/errors'
 import type { RecoveryProblem } from './model'
@@ -18,6 +18,7 @@ export interface ProductTreeApi {
   change(changes: RecoveryTreeChange[], key: string): Promise<RecoveryTree>
   undo(version: number): Promise<RecoveryTree>
   ask(text: string, key: string): Promise<RecoveryTree>
+  answer(answer: AnswerRecoveryTreeBody): Promise<RecoveryTree>
 }
 
 export interface Stuck {
@@ -90,9 +91,9 @@ export class ProductTreeStore {
     }
   }
 
-  /** Makes a change, or says why it cannot be made. */
-  change(change: RecoveryTreeChange): ProductTreeRefusal | null {
-    const sent = { key: createIdempotencyKey(), change }
+  /** Makes what one press changes, or says why it cannot be made. */
+  change(...changes: RecoveryTreeChange[]): ProductTreeRefusal | null {
+    const sent = { key: createIdempotencyKey(), changes }
     const made = changed(this.view.features, sent)
     if (!made.ok) return made.reason
     this.queue.push(sent)
@@ -116,9 +117,9 @@ export class ProductTreeStore {
     // an answer to a question of before does not know what is changed now
     this.round += 1
     while (this.queue[0]) {
-      const [{ key, change }] = this.queue as [SentChange]
+      const [{ key, changes: asked }] = this.queue as [SentChange]
       try {
-        const tree = await this.api.change([change], key)
+        const tree = await this.api.change([...asked], key)
         this.queue.shift()
         this.expected += 1
         this.take(tree, { isSaving: this.queue.length > 0 })
@@ -145,8 +146,8 @@ export class ProductTreeStore {
       void this.send()
       return null
     }
-    for (const { change } of stuck.changes) {
-      const reason = this.change(again(change, this.view.features))
+    for (const { changes } of stuck.changes) {
+      const reason = this.change(...changes.map((change) => again(change, this.view.features)))
       if (reason) return reason
     }
     return null
@@ -177,6 +178,10 @@ export class ProductTreeStore {
 
   async ask(text: string, key: string): Promise<void> {
     if (await this.settled()) await this.answer(() => this.api.ask(text, key))
+  }
+
+  async answerQuestion(answer: AnswerRecoveryTreeBody): Promise<void> {
+    if (await this.settled()) await this.answer(() => this.api.answer(answer))
   }
 
   private async answer(get: () => Promise<RecoveryTree>): Promise<void> {

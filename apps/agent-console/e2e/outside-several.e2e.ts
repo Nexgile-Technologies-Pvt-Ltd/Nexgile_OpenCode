@@ -85,6 +85,10 @@ test('eight suppliers, three have to say yes: the links of the email choose the 
   await row(inside, 'Supplier 3').getByText('Steps, email and link').click()
   await expect(row(inside, 'Supplier 3').getByRole('button')).toHaveText(['Send a new link', 'Another address', 'Take back'])
   await expect(row(inside, 'Supplier 3')).toContainText('€4,200.00')
+  // nobody of the area is asked for this one: the others can still settle it
+  await row(inside, 'Supplier 3').getByRole('button', { name: 'Take back' }).click()
+  await expect(row(inside, 'Supplier 3')).toContainText('People here are asked when too few others are left.')
+  await row(inside, 'Supplier 3').getByRole('button', { name: 'Go back' }).click()
   await expectAccessible(inside)
   await picture(inside, 'card-begins')
 
@@ -277,6 +281,12 @@ test('one of each group has to say yes to an action: the card names the groups t
   await inside.reload()
   await expect(card(inside)).toContainText('A yes is missing from: Data protection.')
   await expect(inside.getByRole('button', { name: 'Book the refund: EUR 800.00' })).toBeVisible()
+  // the groups stand below each other, and so do the states, however long the words are
+  for (const words of [/^(?:Works council|Data protection)$/, /^(?:Said yes|Asked|Not needed any more)$/]) {
+    const lefts = await card(inside).getByRole('listitem').getByText(words).evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().left)))
+    expect(lefts).toHaveLength(4)
+    expect(new Set(lefts).size).toBe(1)
+  }
 
   const dialog = inside.getByRole('dialog')
   await settled(inside)

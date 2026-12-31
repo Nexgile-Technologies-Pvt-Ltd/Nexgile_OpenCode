@@ -11,6 +11,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fa
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
+import { readAllRules } from '../../../../test/helpers/skills-read.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { insertConnection as insertDocumentConnection } from '../../../knowledge/connections/store.ts'
@@ -166,7 +167,7 @@ export class FlagsWorld {
 
   // ── the agent ─────────────────────────────────────────────────────────────
 
-  /** A streaming answer of the editor's chat, with the skills of the project read. */
+  /** A streaming answer of the editor's chat, with the rules of the project read. */
   async turn(projectId: string, over: { chatId?: string; who?: Who } = {}): Promise<Turn> {
     const { w, orgId: A } = this
     const { userId } = this.people[over.who ?? 'editor']
@@ -174,8 +175,8 @@ export class FlagsWorld {
     const messageId = Bun.randomUUIDv7()
     if (!over.chatId) await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${userId})`
     await w.t.admin`
-      insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
-        (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null))`
+      insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+    await readAllRules(w.t.db, A, projectId, { chatId, messageId })
     const issued = await issueInternalAgentToken(w.t.db, { userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
     return { projectId, chatId, messageId, token: issued.accessToken }
   }

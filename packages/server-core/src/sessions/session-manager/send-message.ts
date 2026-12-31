@@ -42,6 +42,8 @@ import {
   resolveMidStreamDeliveryOutcome,
   shouldAttemptMidStreamSteer,
   canSteerTextPayload,
+  outsideNoteOf,
+  steerMetadata,
   type AdmissionSlot,
 } from './turn-helpers'
 import { applyTurnIntent, detectTurnIntent } from './turn-intent'
@@ -69,6 +71,7 @@ import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
+import { beginTurnGit, turnGitNote } from './person-git'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 import { actsForOf, noteMessagePersons } from './turn-persons'
 
@@ -308,6 +311,7 @@ export async function sendAdmittedMessage(
     } catch (error) {
       sessionLog.warn(`sendMessage: could not hand the browser back for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
     }
+    this.computerUseHost?.messageFrom?.(sessionId, options?.sender ? undefined : options?.author?.id)
   }
 
   // Clear any pending plan execution state when a new user message is sent.
@@ -373,6 +377,7 @@ export async function sendAdmittedMessage(
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
+      ...(options?.outside ? { outside: options.outside } : {}),
     }
     managed.messages.push(userMessage)
     noteMessagePersons(managed, userMessage, options)
@@ -386,7 +391,7 @@ export async function sendAdmittedMessage(
     const compactionInFlight = agent?.isCompactionInFlight?.() === true
     const attemptedSteer = !behindQueuedMessages && shouldAttemptMidStreamSteer(behavior, textOnly, agent)
     const steered = attemptedSteer && agent
-      ? agent.redirect(message, { messageId: userMessage.id, ...(options?.sender ? { sender: options.sender } : {}) })
+      ? agent.redirect(message, steerMetadata(userMessage.id, options))
       : false
     const payload: ManagedSession['messageQueue'][number] = { message, attachments, storedAttachments, options, messageId: userMessage.id, optimisticMessageId: options?.optimisticMessageId }
     if (steered && agent?.takePendingSteers) {
@@ -395,6 +400,7 @@ export async function sendAdmittedMessage(
     if (steered) {
       (managed.turnSteers ??= []).push(message)
       noteSteerAuthor(managed, options)
+      this.personGitHost?.turnChanged(sessionId)
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
     }
@@ -468,6 +474,7 @@ export async function sendAdmittedMessage(
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
+      ...(options?.outside ? { outside: options.outside } : {}),
     }
     managed.messages.push(userMessage)
     noteMessagePersons(managed, userMessage, options)
@@ -909,6 +916,8 @@ export async function sendAdmittedMessage(
     if (intentReminder) turnContext.push(intentReminder)
     const turnNote = isCompactCommand ? '' : options?.turnNote?.trim()
     if (turnNote) turnContext.push(turnNote)
+    const outsideNote = outsideNoteOf(options)
+    if (outsideNote) turnContext.push(`<system-reminder>${outsideNote}</system-reminder>`)
     // The person's emoji reactions since their previous message: feedback for the agent
     const reactionsNote = isCompactCommand ? null : personReactionsTurnNote(managed, userMessage)
     if (reactionsNote) turnContext.push(reactionsNote)
@@ -928,6 +937,11 @@ export async function sendAdmittedMessage(
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
     const specsNote = isCompactCommand ? null : await this.takeCoworkSpecsNote(managed, _isAuthRetry)
     if (specsNote) turnContext.push(specsNote)
+    const gitNote = isCompactCommand ? null : turnGitNote(managed)
+    if (gitNote) turnContext.push(gitNote)
+    // The first page of the repository's wiki, once in a chat (WIS-3)
+    const wikiNote = isCompactCommand ? null : await this.takeRepositoryWikiNote(managed, _isAuthRetry)
+    if (wikiNote) turnContext.push(wikiNote)
     // The agent's emoji reaction to the person's messages this turn takes (in the background), once
     // its prompt has passed the hooks that may refuse it: a prompt a hook refused reaches no model,
     // not even the one picking the emoji (#561). Not again for a resend of the same turn.
@@ -1268,9 +1282,13 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
     }
   }
 
+  await beginTurnGit.call(this, managed)
+
   // Get or create the agent (lazy loading). Its internal cold-session build
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
+  // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
+  await this.lookForRepositoryWiki(managed)
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
 

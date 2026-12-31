@@ -30,4 +30,18 @@ describe('what stands after the name', () => {
     expect(look({ suggestions: 1, flags: { open: 2, mine: 0 } }, true, 12)).toMatchObject({ words: '12 inside, 2 open flags, 1 suggestion to accept or reject', suggested: '1', flags: '2' })
     expect(look({}, true, 0)).toEqual(look({}))
   })
+  test('DPH-6: how many cases have no answer, a mark for a page that is complete, and nothing for one that nobody looked at', () => {
+    const depth = (open: number, state: 'open' | 'complete' | 'unchecked' | 'empty') => ({ requirements: 14, criteria: 163, open, unchecked: 0, state })
+    const marked = (over: Partial<TreeNode>) => {
+      const { words, mark } = documentLook(i18n.t, row(over), true)
+      const html = mark ? render(createElement('span', null, mark)) : ''
+      return { words, mark: /data-depth-mark="([^"]+)"/.exec(html)?.[1], shown: /data-number="([^"]+)"/.exec(html)?.[1], title: /title="([^"]+)"/.exec(html)?.[1] }
+    }
+    expect(marked({ openCases: 6, depth: depth(6, 'open') })).toEqual({ words: '6 cases without an answer', mark: '6', shown: '6', title: '6 cases without an answer. 14 requirements, 163 criteria' })
+    expect(marked({ openCases: 1_200 })).toEqual({ words: '1,200 cases without an answer', mark: '1200', shown: '99+', title: '1,200 cases without an answer' })
+    expect(marked({ openCases: 0, depth: depth(0, 'complete') })).toEqual({ words: 'every case has an answer', mark: 'complete', shown: undefined, title: 'every case has an answer. 14 requirements, 163 criteria' })
+    for (const state of ['unchecked', 'empty'] as const) expect(marked({ openCases: 0, depth: depth(0, state) })).toEqual({ words: '', mark: undefined, shown: undefined, title: undefined })
+    // beside what is open on it, and in one list with it
+    expect(look({ openCases: 2, suggestions: 1, flags: { open: 3, mine: 0 } }).words).toBe('3 open flags, 1 suggestion to accept or reject, 2 cases without an answer')
+  })
 })

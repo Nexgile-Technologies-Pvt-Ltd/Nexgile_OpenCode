@@ -7,7 +7,8 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
 import type { TimedArea } from './estimate.ts'
-import type { AreaBranch } from './store.ts'
+import type { WorkModel } from './step-models.ts'
+import type { AreaBranch, AreaPage } from './store.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
 import { AFTER_DOCUMENT_MS, queueGoOn } from '../old-system/queue.ts'
 import { fullDepthOf } from '../full-depth.ts'
@@ -63,13 +64,15 @@ export interface JobRow {
   costUsd: number | null
   leaseUntil: Date
   commitSha: string | null
+  /** TIM-3: the model that answers; null: the default. */
+  model: WorkModel | null
   startedAt: Date
   finishedAt: Date | null
 }
 
 const JOB = (tx: OrgTx) => tx.fragment`
   id, run_id as "runId", kind, area_id as "areaId", chat_id as "chatId", message_id as "messageId", state, goes_on as "goesOn", began, error, max_cost_usd::float8 as "maxCostUsd", cost_usd::float8 as "costUsd",
-  lease_until as "leaseUntil", commit_sha as "commitSha", started_at as "startedAt", finished_at as "finishedAt"`
+  lease_until as "leaseUntil", commit_sha as "commitSha", model, started_at as "startedAt", finished_at as "finishedAt"`
 
 /** The answer could not begin, because as many workspaces run as the plan allows. It says nothing about the area, so it is no failed try. */
 export const NO_MACHINE = 'running_limit'
@@ -79,10 +82,10 @@ export function withoutMachine(jobs: readonly JobRow[]): JobRow | null {
   return last?.state === 'failed' && last.error === NO_MACHINE ? last : null
 }
 
-export async function insertJob(tx: OrgTx, job: { id: string; projectId: string; runId: string; kind: RecoveryJobKind; areaId: string | null; chatId: string; messageId: string; maxCostUsd: number }, at: Date): Promise<void> {
+export async function insertJob(tx: OrgTx, job: { id: string; projectId: string; runId: string; kind: RecoveryJobKind; areaId: string | null; chatId: string; messageId: string; maxCostUsd: number; model: WorkModel | null }, at: Date): Promise<void> {
   await tx.named('specs.recovery.job_insert')`
-    insert into recovery_jobs (id, org_id, project_id, run_id, kind, area_id, chat_id, message_id, max_cost_usd, lease_until, started_at)
-    values (${job.id}, ${tx.orgId}, ${job.projectId}, ${job.runId}, ${job.kind}, ${job.areaId}, ${job.chatId}, ${job.messageId}, ${job.maxCostUsd}, ${new Date(at.getTime() + LEASE_MS)}, ${at})`
+    insert into recovery_jobs (id, org_id, project_id, run_id, kind, area_id, chat_id, message_id, max_cost_usd, model, lease_until, started_at)
+    values (${job.id}, ${tx.orgId}, ${job.projectId}, ${job.runId}, ${job.kind}, ${job.areaId}, ${job.chatId}, ${job.messageId}, ${job.maxCostUsd}, nullif((${{ v: job.model }}::jsonb) -> 'v', 'null'::jsonb), ${new Date(at.getTime() + LEASE_MS)}, ${at})`
 }
 
 /** The jobs of a run, the oldest first. */
@@ -142,7 +145,7 @@ export async function readAreaChats(tx: OrgTx, runId: string): Promise<Map<strin
 /** How long the answers of each area worked until `at`; without the areas that are left out. */
 export async function readAreaWork(tx: OrgTx, runId: string, at: Date): Promise<TimedArea[]> {
   return tx.named('specs.recovery.area_work')<TimedArea>`
-    select a.repository_id as "repositoryId", a.files, a.state, coalesce(sum(extract(epoch from coalesce(j.finished_at, ${at}) - j.started_at) * 1000), 0)::float8 as "workedMs"
+    select a.repository_id as "repositoryId", a.files, a.state, a.page is not null as "isPage", coalesce(sum(extract(epoch from coalesce(j.finished_at, ${at}) - j.started_at) * 1000), 0)::float8 as "workedMs"
     from recovery_areas a left join recovery_jobs j on j.org_id = a.org_id and j.area_id = a.id
     where a.org_id = ${tx.orgId} and a.run_id = ${runId} and a.state <> 'left_out' group by a.id`
 }
@@ -159,21 +162,37 @@ export interface RecoveryTurn {
   withUnused: boolean
   /** SOU-1: it reads what people wrote too, and each criterion names what it rests on. */
   withSources: boolean
+  /** WHL-7: nothing of the product is built, so there is no code to read, and what people wrote is what its pages rest on. */
+  isNew: boolean
   projectId: string
   /** The area it works on (`kind` area); null when the area is gone. */
-  area: { words: string[]; id: string; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; branch: AreaBranch | null } | null
+  area: { words: string[]; id: string; name: string; /** The project's connection to its repository. */ repositoryId: string | null; /** The repository itself, as the tools name it. */ gitRepositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; branch: AreaBranch | null; /** DGN-2: it is no area of code but a page of the system's design. */ page: AreaPage | null } | null
+}
+
+/**
+ * Whether this answer may read the repository `gitRepositoryId`. Only an area of code is in one repository: it reads that one. What looks for the parts of the
+ * system, reads what people wrote, or writes a page of the design reads all of the project's (the person's rights are checked elsewhere).
+ */
+export const mayReadRepository = (work: Pick<RecoveryTurn, 'kind' | 'area'>, gitRepositoryId: string): boolean => work.kind !== 'area' || !!work.area?.page || work.area?.gitRepositoryId === gitRepositoryId
+
+/** TIM-3: the model that this answer of a run was given; null: the default. */
+export async function modelOfAnswer(tx: OrgTx, messageId: string): Promise<WorkModel | null> {
+  const [row] = await tx.named('specs.recovery.answer_model')<{ model: WorkModel | null }>`select model from recovery_jobs where org_id = ${tx.orgId} and message_id = ${messageId}`
+  return row?.model ?? null
 }
 
 /** The work that this answer is; null: any other answer. */
 export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<RecoveryTurn | null> {
-  const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; words: string[]; branch: AreaBranch | null }>`
-    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", r.with_sources as "withSources", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files, a.words, a.branch
+  const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; gitRepositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; words: string[]; branch: AreaBranch | null; page: AreaPage | null }>`
+    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", r.with_sources as "withSources", r.is_new as "isNew", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", c.git_repository_id as "gitRepositoryId", a.repository_name as "repositoryName", a.paths, a.files, a.words, a.branch,
+      case when a.page is not null then jsonb_build_object('kind', a.page, 'key', a.page_key, 'name', a.page_name) end as page
     from recovery_jobs j join recovery_runs r on r.org_id = j.org_id and r.id = j.run_id left join recovery_areas a on a.org_id = j.org_id and a.id = j.area_id
+      left join spec_project_repositories c on c.org_id = a.org_id and c.id = a.repository_id
     where j.org_id = ${tx.orgId} and j.message_id = ${messageId}`
   if (!row) return null
-  const { areaId, name, repositoryId, repositoryName, paths, files, words, branch, ...job } = row
+  const { areaId, name, repositoryId, gitRepositoryId, repositoryName, paths, files, words, branch, page, ...job } = row
   // a run that began with the switch goes on without it once it is off
-  return { ...job, withSources: job.withSources && fullDepthOf(tx.orgId), area: areaId === null ? null : { id: areaId, name, repositoryId, repositoryName, paths, files, words, branch } }
+  return { ...job, withSources: (job.withSources || job.isNew) && fullDepthOf(tx.orgId), area: areaId === null ? null : { id: areaId, name, repositoryId, gitRepositoryId, repositoryName, paths, files, words, branch, page } }
 }
 
 /** A document that a chat proposed for a long run, and what became of it: a proposal still, in the project, or deleted from it. */
@@ -303,22 +322,39 @@ export async function recoveryDocumentCreated(tx: OrgTx, made: { messageId: stri
   return { children: rows.map((r) => r.id) }
 }
 
+/** What the key of a page's title begins with; a title's own key has no such sign. */
+const PAGE_KEY = 'page:'
+
 /**
  * Puts a document in the list of its run. A name, and a title among the documents of one kind, belongs to the area that
- * proposed it first: another area gets the row that is there (`taken`). The same area may propose its own again.
+ * proposed it first: another area gets the row that is there (`taken`). The same area may propose its own again, and so may whichever
+ * branch has the feature of the tree now (WHL-3).
  */
 export async function claimDocument(
   tx: OrgTx,
-  doc: { runId: string; areaId: string; kind: RecoveryDocumentKind; name: string; title: string; parent: string | null; messageId: string; proposalId: string },
+  doc: {
+    runId: string
+    areaId: string
+    /** The feature of the tree that it is of (WHL-3). */
+    featureId?: string
+    kind: RecoveryDocumentKind
+    name: string
+    title: string
+    parent: string | null
+    messageId: string
+    proposalId: string
+    /** DGN-2: a page of the system's design, which may be called like the design of a feature. */
+    isPage?: boolean
+  },
   at: Date,
 ): Promise<{ taken: null } | { taken: DocumentRow }> {
   // (a title in one line of another script can be longer once it is normalised)
-  const key = titleKey(doc.title).slice(0, 600)
+  const key = `${doc.isPage ? PAGE_KEY : ''}${titleKey(doc.title)}`.slice(0, 600)
   const find = async (): Promise<DocumentRow | undefined> => {
     const rows = await tx.named('specs.recovery.document_taken')<DocumentRow>`
       select ${DOCUMENT(tx)} from recovery_documents
       where org_id = ${tx.orgId} and run_id = ${doc.runId} and (name = ${doc.name} or (kind = ${doc.kind} and title_key = ${key}))
-        and not (area_id = ${doc.areaId} and kind = ${doc.kind} and name = ${doc.name})
+        and not (kind = ${doc.kind} and name = ${doc.name} and (area_id = ${doc.areaId} or coalesce(feature_id = ${doc.featureId ?? null}::uuid, false)))
       order by name = ${doc.name} desc limit 1`
     return rows[0]
   }
@@ -326,15 +362,15 @@ export async function claimDocument(
   if (other) return { taken: other }
   // two areas at the same moment: the second waits here for the first, and then finds its row
   const written = await tx.named('specs.recovery.document_claim')<{ id: string }>`
-    insert into recovery_documents as d (id, org_id, run_id, area_id, kind, name, title, title_key, parent, message_id, proposal_id, created_at, updated_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${doc.runId}, ${doc.areaId}, ${doc.kind}, ${doc.name}, ${doc.title}, ${key}, ${doc.parent}, ${doc.messageId}, ${doc.proposalId}, ${at}, ${at})
+    insert into recovery_documents as d (id, org_id, run_id, area_id, feature_id, kind, name, title, title_key, parent, message_id, proposal_id, created_at, updated_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${doc.runId}, ${doc.areaId}, ${doc.featureId ?? null}, ${doc.kind}, ${doc.name}, ${doc.title}, ${key}, ${doc.parent}, ${doc.messageId}, ${doc.proposalId}, ${at}, ${at})
     on conflict do nothing returning id`
   if (written.length > 0) return { taken: null }
   const now = await find()
   if (now) return { taken: now }
   await tx.named('specs.recovery.document_again')`
-    update recovery_documents set title = ${doc.title}, title_key = ${key}, parent = ${doc.parent}, message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, document_id = null, updated_at = ${at}
-    where org_id = ${tx.orgId} and run_id = ${doc.runId} and area_id = ${doc.areaId} and kind = ${doc.kind} and name = ${doc.name}`
+    update recovery_documents set area_id = ${doc.areaId}, feature_id = ${doc.featureId ?? null}, title = ${doc.title}, title_key = ${key}, parent = ${doc.parent}, message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, document_id = null, updated_at = ${at}
+    where org_id = ${tx.orgId} and run_id = ${doc.runId} and kind = ${doc.kind} and name = ${doc.name} and (area_id = ${doc.areaId} or feature_id = ${doc.featureId ?? null}::uuid)`
   return { taken: null }
 }
 
@@ -351,7 +387,7 @@ export async function proposedAgain(tx: OrgTx, chatId: string, doc: Omit<Documen
       where d.org_id = ${tx.orgId} and m.chat_id = ${chatId} and d.kind = ${doc.kind} and d.name = ${doc.name} and d.document_id is null
     )
     update recovery_documents d set message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, parent = ${doc.parent}, updated_at = ${at},
-      title = case when own.free then ${doc.title} else d.title end, title_key = case when own.free then ${key} else d.title_key end
+      title = case when own.free then ${doc.title} else d.title end, title_key = case when own.free and not starts_with(d.title_key, ${PAGE_KEY}) then ${key} else d.title_key end
     from own where d.org_id = ${tx.orgId} and d.id = own.id`
 }
 

@@ -3,7 +3,7 @@ import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contrac
 import { type PageEvent, type PageSize, personalFieldsOf, withoutPersonal } from '@nexgile/agent-runtime/record'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { readName } from '@nexgile/agent-runtime/stops'
-import { eventsThatLeft, namesOfIds } from '@nexgile/agent-runtime/store'
+import { eventsThatLeft, namesOfIds, outsidePerson } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { namesOutside } from '../inbox/outside-view.ts'
@@ -63,6 +63,8 @@ function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; 
   if ('people' in event) people.push(...event.people)
   if ('role' in event) people.push(personIn(event.role))
   if ('agreedBy' in event) people.push(event.askedBy, event.agreedBy)
+  // also one who has done nothing yet: of eight suppliers, the record says who was asked and who does not have to answer any more
+  if ('outsideId' in event) people.push(outsidePerson(event.outsideId))
   if ('decisions' in event) people.push(...event.decisions.map(({ person }) => person))
   const known = people.filter((id) => id !== null)
   return { people: known, keys: [...keys, ...known.flatMap(keyOf)] }

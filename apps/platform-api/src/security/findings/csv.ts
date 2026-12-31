@@ -1,0 +1,43 @@
+/** The list as a table for a spreadsheet (SCN-1), with the words of the page. */
+import { type CsvSeparator, csvFile } from '@nexgile/shared/audit/csv'
+import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
+import type { FileRow } from './store.ts'
+
+const W = 'web.security'
+
+/** The English words of a kind, or its own name when a newer search brought one that has none. */
+export function titleOfKind(area: string, kind: string, words: Words = englishWords): string {
+  const key = `${W}.kind.${kind}`
+  const found = words(key)
+  return found === key ? `${area}: ${kind.replaceAll('_', ' ')}` : found
+}
+
+type Column = [name: string, value: (row: FileRow, words: Words, pageOf: (id: string) => string) => unknown]
+
+const COLUMNS: readonly Column[] = [
+  ['severity', (f, words) => words(`${W}.severity.${f.severity}`)],
+  ['title', (f) => f.title],
+  ['kind', (f, words) => titleOfKind(f.area, f.kind, words)],
+  ['cwe', (f) => f.cwe.map((n) => `CWE-${n}`).join(', ')],
+  ['repository', (f) => f.repositoryName],
+  ['file', (f) => f.path],
+  ['line', (f) => f.startLine],
+  ['package', (f) => f.dependency && `${f.dependency.name} ${f.dependency.version}`],
+  ['fixedIn', (f) => f.dependency?.fixedIn],
+  ['advisories', (f) => f.advisories.join(', ')],
+  ['foundBy', (f, words) => f.foundBy.map(({ kind, name, ref }) => [name === kind ? words(`${W}.source.${kind}`) : name, ref].filter((part) => part).join(' ')).join(', ')],
+  ['confidence', (f, words) => words(`${W}.confidence.${f.confidence}`)],
+  ['state', (f, words) => words(`${W}.state.${f.state}`)],
+  ['acceptedUntil', (f) => f.acceptedUntil],
+  ['reason', (f) => f.stateReason],
+  ['assignee', (f) => f.assignee?.displayName],
+  ['firstSeen', (f) => f.firstSeenAt.toISOString()],
+  ['open', (f) => f.openedAt.toISOString()],
+  ['closed', (f) => f.closedAt?.toISOString()],
+  ['why', (f) => f.description],
+  ['proposal', (f) => f.proposal],
+  ['page', (f, _words, pageOf) => pageOf(f.id)],
+]
+
+export const findingsCsv = (rows: readonly FileRow[], { pageOf, separator, words = englishWords }: { pageOf: (id: string) => string; separator?: CsvSeparator; words?: Words }): string =>
+  csvFile([COLUMNS.map(([name]) => words(`${W}.file.columns.${name}`)), ...rows.map((row) => COLUMNS.map(([, value]) => value(row, words, pageOf) ?? null))], separator)

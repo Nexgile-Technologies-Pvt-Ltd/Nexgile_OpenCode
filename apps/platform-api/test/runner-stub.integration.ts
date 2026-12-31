@@ -103,7 +103,7 @@ beforeAll(async () => {
     inProcess: false,
     activity: { openConnections: async () => 0, runnerBusy: runnerBusyFrom(w.t.db, () => Date.now()) },
   })
-  const runnerControl = createRunnerControl({ config: cfg, db: w.t.db, logger: captured.logger, metrics, auditSink, provider: () => dp, keys: w.deps.keys, now: () => Date.now(), heartbeatSeconds: HEARTBEAT_SECONDS })
+  const runnerControl = createRunnerControl({ config: cfg, db: w.t.db, logger: captured.logger, metrics, auditSink, providerOf: () => dp, keys: w.deps.keys, now: () => Date.now(), heartbeatSeconds: HEARTBEAT_SECONDS })
   app = w.app({ config: { runners: cfg.runners }, deps: { runners, runnerControl } })
   fetchInternal = (req, socketIp) => app.internalApp.app.fetch(req, { socketIp })
 }, 300_000)

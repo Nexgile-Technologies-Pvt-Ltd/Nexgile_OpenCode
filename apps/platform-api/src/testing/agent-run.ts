@@ -144,6 +144,7 @@ import { environmentsInWorkspace } from './test-environments.ts'
 import type { KeyServices } from '../modules/keys/index.ts'
 import { mayManageRun, recordEvidenceChange, updateTestExecution } from './runs.ts'
 import type { TestsActor, TestsEnv } from './service.ts'
+import { budgetEnded, requireBudget } from '../modules/usage/budget-gate.ts'
 
 export const EXECUTION_JOB = 'tests.agent_run.execution'
 export const WATCHDOG_JOB = 'tests.agent_run.watchdog'
@@ -488,6 +489,7 @@ export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, acto
   // before the project's row: a new agent job takes the two in this order
   // what the dialog said before the start: not more than each of its cases may cost
   const maxCostUsd = Math.min(deps.config.runMaxCostUsd, executionIds.length * deps.config.executionMaxCostUsd)
+  await requireBudget(tx, { userId: actor.userId, work: 'specs' })
   await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(deps.config.executionMaxCostUsd, maxCostUsd), deps.env.now())
 
   // one agent run at a time per project: the project's row serializes two starts, the unique index backs it
@@ -726,6 +728,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
       const at = new Date(env.now())
       const maxCostUsd = Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd))
       await lockOrgAgentJobs(tx)
+      if (await budgetEnded(tx, { userId: row.startedBy, work: 'specs' })) return end('stopped', 'run_cost_limit')
       const { spend } = await askDay(tx, env.orgDailyCostUsd, maxCostUsd, at.getTime(), testRunHolds(row))
       if (!spend.allowed) {
         if (!spend.held) return end('stopped', 'run_cost_limit')

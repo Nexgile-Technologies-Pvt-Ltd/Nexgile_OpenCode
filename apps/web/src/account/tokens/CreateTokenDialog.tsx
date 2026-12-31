@@ -86,6 +86,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
   const studioOn = useSetFlag('studio.enabled', orgId)
   const studioTokens = useSetFlag('studio.gaps.opn', orgId)
   const studio = studioOn && studioTokens
+  const machines = useSetFlag('cloud.own_machines', orgId)
   const [values, setValues] = useState<TokenFormValues>(() => typed ?? { ...initialTokenForm(), scopes: [...chosen] })
   const change = (next: Partial<TokenFormValues>) => {
     const changed = { ...values, ...next }
@@ -137,7 +138,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
   const scopesError = fieldProblem('scopes')
   const expiryError = fieldProblem('expiry')
   const expiryValue = values.expiry.kind === 'days' ? String(values.expiry.days) : 'date'
-  const groups = scopeGroups(offeredScopes(scopes, studio))
+  const groups = scopeGroups(offeredScopes(scopes, { studio, machines }))
   const available = groups.flatMap(group => group.scopes).filter(info => scopeAllowed(info, role))
   const firstScope = available[0]
   const selected = available.filter(info => values.scopes.includes(info.scope)).length

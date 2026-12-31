@@ -21,24 +21,64 @@ export function isDescriptionFile(path: string, folder: string): boolean {
   return inside === ENVIRONMENT_FILE || inside === '.nexgile/environment.yml' || inside === '.devcontainer.json' || inside.startsWith('.devcontainer/')
 }
 
-/** A pattern as people write it in lists of files: `*` within a folder, `**` over folders, `?` one character. */
-export function matchesPattern(path: string, pattern: string): boolean {
-  let source = ''
+/** What a pattern is made of. `folder`: any number of whole folders (two stars and a slash), `all`: anything, `part`: anything within a folder. */
+type Token = string | { any: 'one' | 'part' | 'all' | 'folder' }
+
+function tokensOf(pattern: string): Token[] {
+  const out: Token[] = []
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i]!
-    if (c === '*' && pattern[i + 1] === '*') {
-      if (pattern[i + 2] === '/') {
-        source += '(?:[^/]+/)*'
-        i += 2
-      } else {
-        source += '.*'
-        i++
-      }
-    } else if (c === '*') source += '[^/]*'
-    else if (c === '?') source += '[^/]'
-    else source += c.replace(/[\\^$.|+()[\]{}]/g, '\\$&')
+    if (c === '?') out.push({ any: 'one' })
+    else if (c !== '*') out.push(c)
+    else if (pattern[i + 1] !== '*') out.push({ any: 'part' })
+    else if (pattern[i + 2] === '/') {
+      out.push({ any: 'folder' })
+      i += 2
+    } else {
+      out.push({ any: 'all' })
+      i++
+    }
   }
-  return new RegExp(`^${source}$`).test(path)
+  return out
+}
+
+/** Places of `*` in one pattern: whoever writes the description decides how much work each file of a push is. */
+export const PATTERN_STARS = 8
+export const starsOf = (pattern: string): number => pattern.replace(/\*\*/g, '*').split('*').length - 1
+
+/**
+ * A pattern as people write it in lists of files: `*` within a folder, `**` over folders, `?` one character. Goes through the path once with every
+ * place of the pattern that it may stand at, because a regular expression made of a pattern can take minutes for one path.
+ */
+export function matchesPattern(path: string, pattern: string): boolean {
+  const tokens = tokensOf(pattern)
+  // A place is twice the number of its token; one more inside of a folder that two stars go over
+  const reach = (places: Set<number>, at: number): void => {
+    for (let i = at; !places.has(i); i += 2) {
+      places.add(i)
+      const token = tokens[i / 2]
+      if (typeof token !== 'object' || token.any === 'one') return
+    }
+  }
+  let places = new Set<number>()
+  reach(places, 0)
+  for (const c of path) {
+    const next = new Set<number>()
+    for (const place of places) {
+      const token = tokens[place >> 1]
+      if (token === undefined) continue
+      if (typeof token === 'string') {
+        if (token === c) reach(next, place + 2)
+      } else if (token.any === 'all') reach(next, place)
+      else if (token.any === 'folder') {
+        if (c !== '/') next.add(place | 1)
+        else if (place & 1) reach(next, place - 1)
+      } else if (c !== '/') reach(next, token.any === 'one' ? place + 2 : place)
+    }
+    if (next.size === 0) return false
+    places = next
+  }
+  return places.has(tokens.length * 2)
 }
 
 export type ChangeReason = 'description' | 'lock_file' | 'watched'
@@ -53,7 +93,7 @@ export function reasonToBuild(paths: readonly string[], folder: string, watch: r
     // One of a monorepo's top counts for each of its folders; one of a folder beside this one does not
     const above = !folder || path.startsWith(`${folder}/`) || !path.includes('/') || folder.startsWith(`${path.slice(0, path.lastIndexOf('/'))}/`)
     if (above) lock ??= LOCK_FILES.has(base(path).toLowerCase()) ? path : null
-    if (watch.some((pattern) => matchesPattern(inside, pattern) || matchesPattern(path, pattern))) watched ??= path
+    if (watched === null && watch.some((pattern) => matchesPattern(inside, pattern) || (inside !== path && matchesPattern(path, pattern)))) watched = path
   }
   if (lock) return { reason: 'lock_file', path: lock }
   return watched ? { reason: 'watched', path: watched } : null

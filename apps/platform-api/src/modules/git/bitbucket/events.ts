@@ -56,6 +56,10 @@ export interface BitbucketPullRequestEvent {
   headSha: string | null
   /** The commit that the target branch holds it as, once it is merged. */
   mergeCommitSha: string | null
+  /** The branch that it goes to, without `refs/heads/`. Not in an event that was kept before SCN-1. */
+  target?: string | null
+  /** Its source branch is one of another repository, a fork: a branch of that name here is another one. */
+  isFromFork?: boolean
 }
 
 export interface BitbucketEvent extends HostEvent {
@@ -73,7 +77,12 @@ function pullRequestOf(v: unknown): BitbucketPullRequestEvent | null {
   const branch = textOf(objectOf(source?.branch)?.name)
   const state = STATES[pr?.state as keyof typeof STATES]
   if (!pr || !branch || !state || typeof pr.id !== 'number' || !Number.isSafeInteger(pr.id) || pr.id < 1) return null
-  return { number: pr.id, state, branch, headSha: commitOf(source?.commit), mergeCommitSha: state === 'merged' ? commitOf(pr.merge_commit) : null }
+  const target = objectOf(pr.destination)
+  const [from, to] = [source, target].map((side) => textOf(objectOf(side?.repository)?.uuid, 64))
+  return {
+    number: pr.id, state, branch, headSha: commitOf(source?.commit), mergeCommitSha: state === 'merged' ? commitOf(pr.merge_commit) : null, target: textOf(objectOf(target?.branch)?.name),
+    ...(from !== to ? { isFromFork: true } : {}),
+  }
 }
 
 /** One change of a push: the two sides name the same branch or tag. */
@@ -118,12 +127,12 @@ function serverRepository(v: unknown): Pick<BitbucketEvent, 'repositoryId' | 'de
 
 function serverPullRequestOf(v: unknown, deleted: boolean): BitbucketPullRequestEvent | null {
   const pr = objectOf(v)
-  const source = objectOf(pr?.fromRef)
+  const [source, target] = [objectOf(pr?.fromRef), objectOf(pr?.toRef)]
   const branch = branchOfRef(source?.id)
   const state = STATES[pr?.state as keyof typeof STATES]
   if (!pr || !branch || !state || typeof pr.id !== 'number' || !Number.isSafeInteger(pr.id) || pr.id < 1) return null
   // one that is deleted says the state that it had
-  return { number: pr.id, state: deleted && state === 'open' ? 'closed' : state, branch, headSha: commitIdOf(source?.latestCommit), mergeCommitSha: state === 'merged' ? commitIdOf(objectOf(objectOf(pr.properties)?.mergeCommit)?.id) : null }
+  return { number: pr.id, state: deleted && state === 'open' ? 'closed' : state, branch, headSha: commitIdOf(source?.latestCommit), mergeCommitSha: state === 'merged' ? commitIdOf(objectOf(objectOf(pr.properties)?.mergeCommit)?.id) : null, target: branchOfRef(target?.id), ...(objectOf(source?.repository)?.id !== objectOf(target?.repository)?.id ? { isFromFork: true } : {}) }
 }
 
 function serverEventOf(event: string, body: Obj): BitbucketEvent | null {

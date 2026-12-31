@@ -18,7 +18,7 @@ import { endOf, hostedProblem, PARTS } from './words'
 
 /** Goes to the file. It is an attachment, so the page stays. */
 export type GoTo = (address: string) => void
-const goThere: GoTo = (address) => window.location.assign(address)
+export const goThere: GoTo = (address) => window.location.assign(address)
 
 export function LeavingCard({ client, orgId, hosted, may, onOpen, goTo = goThere }: { client: StudioClient; orgId: string; hosted: StudioHosted; may: StudioHostedLook['may']; onOpen(dialog: HostedDialog): void; goTo?: GoTo }) {
   const { t } = useTranslation()
@@ -56,13 +56,19 @@ export function LeavingCard({ client, orgId, hosted, may, onOpen, goTo = goThere
           <DangerButton onClick={() => onOpen('end')} disabled={busy !== null} className="min-h-10" data-hosted-action="end">{t('studio.hosted.end.button')}</DangerButton>
         </div>
       ) : <p className="text-label-sm text-secondary">{t('studio.hosted.leave.who')}</p>}
-      {keys && (
-        <SettingsDialog name="hosted-keys" title={t('studio.hosted.leave.keys')} wide="lg" onClose={() => setKeys(null)} onSubmit={() => setKeys(null)} actions={<PrimaryButton type="submit">{t('common.close')}</PrimaryButton>}>
-          <p className="text-label-sm">{t('studio.hosted.leave.keysText')}</p>
-          <ToldValues>{keys.keys.map(({ id: name, key }) => <ToldValue key={name} name={name} label={name} value={key} copy />)}</ToldValues>
-        </SettingsDialog>
-      )}
+      {keys && <KeysDialog keys={keys} onClose={() => setKeys(null)} />}
     </section>
+  )
+}
+
+/** The keys that open what is encrypted in the file. */
+export function KeysDialog({ keys, onClose }: { keys: StudioHostedKeys; onClose(): void }) {
+  const { t } = useTranslation()
+  return (
+    <SettingsDialog name="hosted-keys" title={t('studio.hosted.leave.keys')} wide="lg" onClose={onClose} onSubmit={onClose} actions={<PrimaryButton type="submit">{t('common.close')}</PrimaryButton>}>
+      <p className="text-label-sm">{t('studio.hosted.leave.keysText')}</p>
+      <ToldValues>{keys.keys.map(({ id: name, key }) => <ToldValue key={name} name={name} label={name} value={key} copy />)}</ToldValues>
+    </SettingsDialog>
   )
 }
 

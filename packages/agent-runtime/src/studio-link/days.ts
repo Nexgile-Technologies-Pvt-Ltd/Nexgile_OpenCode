@@ -1,5 +1,5 @@
 /** The numbers of each day (STU-12): counted from the events of the record, once each, and told when Studio is there. */
-import { addAgentCounts, addStudioCounts, type AgentCall, type AgentRunEnd, type RunEventRow, type StudioCount } from '../store/index.ts'
+import { addAgentCounts, addStudioCounts, noteUseDays, type AgentCall, type AgentRunEnd, type RunEventRow, type StudioCount } from '../store/index.ts'
 import type { Receiver } from '../telemetry/index.ts'
 import { byRun } from '../telemetry/past.ts'
 
@@ -36,6 +36,9 @@ export function dayCounter(): Receiver {
       await had(events, async (tx) => {
         await addStudioCounts(tx, counts)
         await addAgentCounts(tx, { calls, ends })
+        // the reports of the use have what people try out too, because it costs money
+        const runs = byRun(events)
+        await noteUseDays(tx, { runs: runs.map(({ run }) => run.runId), times: runs.flatMap(({ events: ofRun }) => ofRun.map(({ at }) => at)) })
       })
     },
   }

@@ -30,6 +30,13 @@ const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const run = (isGood: boolean, usd = '0.01'): TriedRun => ({ result: isGood ? 'good' : 'not_good', usd, ms: 900 })
 const way = (over: Partial<Way> = {}): Way => ({ edits: [{ do: 'say', agent: 'refunds', text: 'The amount stands under "Total" since the form of January.' }], missing: null, why: 'All cases are of the new form.', left: null, runs: [run(true), run(true)], ...over })
 
+/** The next Tuesday, ten in the morning, in the first half of a month: no test ends a day, a week or a month that it does not mean to end, whenever it runs. */
+function aTuesday(after: number): number {
+  const at = new Date(Math.floor(after / DAY_MS) * DAY_MS + 10 * HOUR_MS)
+  while (at.getTime() < after || at.getUTCDay() !== 2 || at.getUTCDate() > 14) at.setUTCDate(at.getUTCDate() + 1)
+  return at.getTime()
+}
+
 export interface FindingsWorld {
   j: JudgesWorld
   A: JudgesWorld['A']
@@ -75,6 +82,11 @@ export async function findingsWorld(tag: string): Promise<FindingsWorld> {
   const env = improveEnv(deps)
   const areas = [{ ...REAL_AREA, active: [{ package: PACKAGE, version: '1.0.0', digest: 'a'.repeat(64) }] }, { ...TEST_AREA, improves: [REAL_AREA.id] }]
   const runtime = await j.runtime('Finance machine', { link: 14, areas })
+  /** Nobody has to sign in again because the test plays a month. */
+  const staySignedIn = async (): Promise<void> => {
+    const until = new Date(clock.now + 7 * DAY_MS)
+    await t.admin`update user_sessions set idle_expires_at = ${until}, absolute_expires_at = ${until} where revoked_at is null`
+  }
   const w: FindingsWorld = {
     j, A, org, runtime, project: '',
     async anew(files = twoAgents()) {
@@ -82,7 +94,8 @@ export async function findingsWorld(tag: string): Promise<FindingsWorld> {
       await t.admin`update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = now() where org_id = ${org} and state in ('waiting', 'taken')`
       await t.admin`delete from studio_agent_watches where org_id = ${org}`
       await t.admin`delete from studio_runtime_agents where org_id = ${org}`
-      clock.now += 61_000
+      clock.now = aTuesday(clock.now + 61_000)
+      await staySignedIn()
       await runtime.news()
       return (w.project = await j.project(files))
     },
@@ -92,9 +105,7 @@ export async function findingsWorld(tag: string): Promise<FindingsWorld> {
     },
     after: async (ms) => {
       clock.now += ms
-      // nobody has to sign in again because the test plays a month
-      const until = new Date(clock.now + 7 * DAY_MS)
-      await t.admin`update user_sessions set idle_expires_at = ${until}, absolute_expires_at = ${until} where revoked_at is null`
+      await staySignedIn()
       return w.round()
     },
     orders: async () => (await runtime.news()).orders as Order[],

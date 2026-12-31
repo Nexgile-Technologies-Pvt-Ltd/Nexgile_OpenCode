@@ -276,6 +276,22 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'capped per document and per person, and messages per connection (SPECS_COLLAB_*).',
   },
   {
+    route: 'machines.line',
+    bound: 'public',
+    reason:
+      'The WebSocket of a program on a machine of a customer (MCH-9): public only because no person calls it. All machines of a company ' +
+      'come from one address, up to 500 for an organisation, and connect again at the same moment after a cut or a release of ours: with ' +
+      '60 a minute some of them would stay away for minutes. 1,200 a minute per address, at most 1,000 connections of a copy that have ' +
+      'not said who they are, ten seconds for that, and nothing is read before the signature was checked but one indexed row.',
+  },
+  {
+    route: 'machines.release',
+    bound: 'public',
+    reason:
+      'Which version of the program for own machines is the newest (MCH-9): the same few lines for everybody, from memory. All machines of a ' +
+      'company ask from one address, also at the same moment after a restart. 600 a minute per address.',
+  },
+  {
     route: 'specs.codeImports.git.refs',
     bound: 'public',
     reason:
@@ -303,6 +319,15 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'so what a person can store stays bounded by those. 600 a minute per person.',
   },
   {
+    route: 'objects.part',
+    bound: 'state_changing',
+    reason:
+      'One part of 8 MB of a large file that a person adds (EAS-4): 500 MB are 63 parts, and 120 a minute would hold back a hundred ' +
+      'files at once. A part counts only for an upload of the caller that the route of its feature started, which has its own limit, its ' +
+      'largest size and its place in the storage quota; it has to be of exactly the size that was announced, and one that is sent again ' +
+      'replaces itself. 600 a minute per person.',
+  },
+  {
     route: 'workspaces.rpc',
     bound: 'start_or_wake',
     reason:
@@ -310,6 +335,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'at the least) or someone stops it through workspaces.stop, which counts with starts (30 an hour per workspace). So a ' +
       'workspace is woken at most 12 times an hour through connections on top of those stops; upgrades are 30 a minute per person ' +
       'and 60 per address (PLT-08).',
+  },
+  {
+    route: 'starts.receive',
+    bound: 'webhook',
+    reason:
+      'AUT-1: any tool sends to the address of one task, whose secret names the organisation: 3,600 a minute per address (`task_messages`) and 60 ' +
+      'wrong ones per network address. Beyond, it answers 429 with Retry-After and not 202: each message is a run that somebody waits for, so a ' +
+      'message that is dropped in silence is lost, and the senders try again.',
   },
   {
     route: 'billing.webhook',
@@ -359,7 +392,7 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'answers 429 with Retry-After: a dropped answer would lose a file or cut a clone, and the program tries again. A webhook ' +
       'of a Git server that it passes on (relay.event) also counts for its connection, as one that comes here itself does.',
   })),
-  ...(['studioLink.ask', 'studioLink.now', 'studioLink.numbers', 'studioLink.agents', 'studioLink.proofs', 'studioLink.cases', 'studioLink.tests', 'studioLink.release', 'studioLink.contentRules', 'studioLink.mailDesign', 'studioLink.package', 'studioLink.file', 'studioLink.progress', 'studioLink.answer'] as const).map((route): LimitExemption => ({
+  ...(['studioLink.ask', 'studioLink.now', 'studioLink.numbers', 'studioLink.use', 'studioLink.agents', 'studioLink.proofs', 'studioLink.cases', 'studioLink.tests', 'studioLink.release', 'studioLink.contentRules', 'studioLink.mailDesign', 'studioLink.package', 'studioLink.file', 'studioLink.progress', 'studioLink.answer'] as const).map((route): LimitExemption => ({
     route,
     bound: 'webhook',
     reason:

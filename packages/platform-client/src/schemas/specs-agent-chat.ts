@@ -133,6 +133,7 @@ import { AcceptRestricted } from './specs-restricted.ts'
 import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
 import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
 import { AgentChatWork } from './specs-agent-work.ts'
+import { DepthCheck } from './specs-depth.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
@@ -333,7 +334,7 @@ export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
  * the plan. `code_unavailable`: the workspace could not get the one repository that the answer had to read (an area of a
  * long recovery run). `context_full`: what the agent read left the model no room for an answer.
  */
-export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full'] as const
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full', 'model_away'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
 /** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */
@@ -760,6 +761,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     scope: DesignScopeSchema.nullable(),
     /** BRN-1.2: a feature document's parent in the feature tree, by name (absent or null: the top). */
     parent: z.string().max(64).nullable().optional(),
+    /** DPH-7: a spec only: the feature of the project that it changes. The spec stands under that feature's page. */
+    feature: z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(300) }).optional(),
     /**
      * DOC-7: the folders of the specification it goes into, from the top (`['Shop', 'Checkout']`). **Create** makes those that are not
      * there, as a structure does. Absent: in no folder. A spec, a product, steering or system design document only.
@@ -1220,6 +1223,8 @@ export const AgentChatMessage = z.strictObject({
   helpers: z.array(AgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
   /** TIM-1: an answer that writes, over several parts when it needs them: how far it is, or how it ended. Absent for any other answer. */
   work: AgentChatWork.optional(),
+  /** DPH-5: how the second agent's look at the requirements of the answer stands. Absent for an answer that wrote none. */
+  depth: DepthCheck.optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */

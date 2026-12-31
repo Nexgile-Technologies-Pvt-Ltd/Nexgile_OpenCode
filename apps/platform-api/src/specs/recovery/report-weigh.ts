@@ -28,6 +28,7 @@ import { reportChangeKind, withdrawChange } from './report-change.ts'
 import { lockReport, readRunReport, writeRunReport, writeWeights, type LineRef, type ReportOrder, type Weighed } from './report-store.ts'
 import { hasReport, reportLines, reportRefused, stateOf, toWeigh, type ReportLine } from './report.ts'
 import { RECOVERY_FLAG, RECOVERY_REPORT_ATTEMPTS, RECOVERY_REPORT_JOB, said } from './service.ts'
+import { modelByStep } from './step-models.ts'
 import { readRun, type RunRow } from './store.ts'
 
 export const WEIGH_REPORT_KIND = 'weigh_report'
@@ -137,6 +138,7 @@ export function weighReportKind(envOf: () => WeighEnv): AgentJobKind {
   return {
     kind: WEIGH_REPORT_KIND,
     automatable: false,
+    modelOf: modelByStep('weigh'),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])

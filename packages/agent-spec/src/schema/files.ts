@@ -42,12 +42,16 @@ export const OWN_KINDS: ReadonlySet<string> = new Set(['documents', 'tables'])
 /** Those of which a test records no answer: what they hold stands in the test or in the package, and is searched or asked as in real work. */
 export const HELD_KINDS: ReadonlySet<string> = new Set([...DOCUMENT_KINDS, ...OWN_KINDS])
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
+/** How a connection of the kind "knowledge" says where it searches: one base, several as one, or all that carry a label. It says exactly one of them. */
+export const BASE_WAYS = ['base', 'bases', 'label'] as const
 
 export const ConnectionSchema = z
   .strictObject({
     kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account.'),
     app: IdSchema.describe('For the kind "app": which system of the catalogue it is, such as "todoist".').optional(),
     base: IdSchema.describe('For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules".').optional(),
+    bases: z.array(IdSchema).min(2).max(PACKAGE_LIMITS.basesAsOne).superRefine(noneTwice).describe('For the kind "knowledge", in place of "base": several knowledge bases of the area that are searched as one, such as [travel, it-help, purchasing]. Up to four are all asked. Of more, the Runtime chooses for each question those whose descriptions fit it.').optional(),
+    label: IdSchema.describe('For the kind "knowledge", in place of "base": all knowledge bases of the area that carry this label are searched as one, such as "service". One that gets the label later is searched from then on, when it lets this package search in it.').optional(),
     test_documents: z.array(IdSchema).max(PACKAGE_LIMITS.documents).superRefine(noneTwice).describe('For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them.').optional(),
     sites: z.array(SiteSchema).min(1).max(PACKAGE_LIMITS.sites).superRefine(noneTwice).describe('For the kind "web": only these sites, as "customs.example.com", or "*.example.com" for everything below it. A site that the area does not allow is not reached by standing here. Without this field, every site that the area allows.').optional(),
     title: TitleSchema.optional(),
@@ -57,14 +61,21 @@ export const ConnectionSchema = z
   .superRefine((value, ctx) => {
     if (value.kind === 'app' && value.app === undefined) ctx.addIssue({ code: 'custom', message: 'Say which system of the catalogue it is: "app: todoist".', path: ['app'] })
     if (value.kind !== 'app' && value.app !== undefined) ctx.addIssue({ code: 'custom', message: `Only a connection of the kind "app" names a system of the catalogue. Take "app" out, or write "kind: app".`, path: ['app'] })
-    if (value.kind === 'knowledge' && value.base === undefined) ctx.addIssue({ code: 'custom', message: 'Say which knowledge base of the area it is: "base: refund-rules".', path: ['base'] })
-    for (const field of ['base', 'test_documents'] as const) {
+    const named = BASE_WAYS.filter((field) => value[field] !== undefined)
+    if (value.kind === 'knowledge' && named.length === 0) ctx.addIssue({ code: 'custom', message: 'Say which knowledge base of the area it is: "base: refund-rules". Several are searched as one with "bases: [travel, it-help]", or with "label: service".', path: ['base'] })
+    if (value.kind === 'knowledge' && named.length > 1) ctx.addIssue({ code: 'custom', message: `A connection names one base ("base"), several ("bases") or a label ("label"). Take "${named[1]}" out, or "${named[0]}".`, path: [named[1]!] })
+    for (const field of [...BASE_WAYS, 'test_documents'] as const) {
       if (value.kind !== 'knowledge' && value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `Only a connection of the kind "knowledge" has "${field}". Take it out, or write "kind: knowledge".`, path: [field] })
     }
     if (value.kind !== 'web' && value.sites !== undefined) ctx.addIssue({ code: 'custom', message: 'Only a connection of the kind "web" names sites. Take "sites" out, or write "kind: web".', path: ['sites'] })
   })
   .meta({ id: 'Connection' })
 export type Connection = z.infer<typeof ConnectionSchema>
+
+/** Several knowledge bases that are searched as one. `bases` in the order of the package. */
+export type BasesAsOne = { bases: readonly string[] } | { label: string }
+/** Null: it leads to one base, or to none. */
+export const basesAsOne = ({ kind, bases, label }: Pick<Connection, 'kind' | 'bases' | 'label'>): BasesAsOne | null => (kind !== 'knowledge' ? null : bases ? { bases } : label !== undefined ? { label } : null)
 
 /** Named things of one kind, with a maximum. */
 const named = <T extends z.ZodType>(item: T, max: number, what: string) =>

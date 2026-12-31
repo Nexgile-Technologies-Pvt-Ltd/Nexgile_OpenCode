@@ -11,6 +11,8 @@ export interface Base {
   owner: string
   /** The packages whose agents search in it. `*`: all of the area. */
   agents: string[]
+  /** With them a package can search in several bases as in one. A Runtime of before says none. */
+  labels?: string[]
   needsApproval: boolean
   /** The version that answers, and the newest one. 0: there is none yet. */
   inUse: number
@@ -49,7 +51,7 @@ export async function basesOf(api: Api): Promise<Base[] | null> {
     throw err
   }
 }
-export const makeBase = (api: Api, base: { id: string; title: string; about?: string; owner: string; editors?: string[]; searchers?: string[]; agents: string[]; needsApproval?: boolean }): Promise<Base> => api.call(BASES, { method: 'POST', body: base })
+export const makeBase = (api: Api, base: { id: string; title: string; about?: string; owner: string; editors?: string[]; searchers?: string[]; agents: string[]; needsApproval?: boolean; labels?: string[] }): Promise<Base> => api.call(BASES, { method: 'POST', body: base })
 export const setBase = (api: Api, base: string, changes: Partial<Pick<Base, 'agents'>>): Promise<Base> => api.call(ONE, { method: 'PATCH', params: { base }, body: changes })
 /** Lets a version answer, for a year, and agents may decide by it. Only a person can: what an access key says is not enough. */
 export const approveBase = (api: Api, base: string, version: number): Promise<void> => api.call(`${ONE}/approve`, { method: 'POST', params: { base }, body: { version } })

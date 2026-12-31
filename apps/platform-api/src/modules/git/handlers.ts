@@ -27,6 +27,8 @@ import { placeOfConnection, tokensPageOf } from './bitbucket/place.ts'
 import { GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from './github/client.ts'
 import { completeLink, isLinkCallback } from './github/identity-link.ts'
 import { completeInstall, startInstall } from './github/install.ts'
+import { linkEndLocation } from './person/places.ts'
+import { PersonGit } from './person/service.ts'
 import { claimSyncRequest, getInstallation, getRepository, listInstallations, listRepositories, removeInstallation, type InstallationRow, type RepositoryRow } from './github/store.ts'
 import { tokenBranches } from './connections.ts'
 import { relayedProblem, type RelayedCredential } from './relay-connection.ts'
@@ -239,6 +241,13 @@ export function gitHandlers(deps: AppDeps): {
       rateLimit: { key: 'user', limit: 20, windowSeconds: 600 },
       audit: null,
       async handle(ctx, { query }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        // PRQ-6: a state with an organisation in it is an account linked for commits in the person's name
+        if (ctx.principal.kind === 'user' && PersonGit.isState(query.state)) {
+          const end = await deps.personGit.finish(ctx.principal.userId, query, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
+          if ('error' in end) ctx.log.warn('Git account link refused', { event: 'git.person_link_refused', provider: 'github', result: end.error, reason: end.reason })
+          return { location: linkEndLocation(end) }
+        }
         // BRN-4: a state of one of this person's GitHub account links is a link, anything else an install
         const linking = ctx.principal.kind === 'user' && (await isLinkCallback(git, ctx.principal.userId, query.state))
         const location = linking ? await completeLink(git, ctx, query) : await completeInstall(git, deps.authorizer, ctx, query)

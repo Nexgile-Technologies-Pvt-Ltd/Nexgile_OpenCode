@@ -127,6 +127,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'specs.events.stream': 'Server-Sent Events, which the typed client does not read: src/specs/collab/__tests__/collab.integration.ts (events, resume, limit)',
   'specs.agentChats.events': 'Server-Sent Events, which the typed client does not read: src/specs/agent-chat/__tests__/turns.integration.ts (deltas, done, resume, owner only, limit)',
   'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
+  // AUT-1: the switch cloud.task_starts is off here, and a task comes from a runner
+  ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
   // TIM-4: specs.full_depth is off by default
   'workspaces.line': 'the switch specs.full_depth is off here: src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
   'workspaces.line.ask': 'src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
@@ -334,6 +336,16 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.hosted.end': 'src/studio/hosted/real/__tests__/hosted.integration.ts (every answer parsed with its schema)',
   'studio.hosted.export': 'src/studio/hosted/real/__tests__/hosted.integration.ts (every answer parsed with its schema)',
   'studio.hosted.exportKeys': 'src/studio/hosted/real/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.copies': 'src/studio/hosted/real/copies/__tests__/copies.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.copiesHistory': 'src/studio/hosted/real/copies/__tests__/copies.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.askRestore': 'src/studio/hosted/real/copies/__tests__/copies.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.answerRestore': 'src/studio/hosted/real/copies/__tests__/copies.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.useRestore': 'src/studio/hosted/real/copies/__tests__/copies.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.dropRestore': 'src/studio/hosted/real/copies/__tests__/copies.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.setWindow': 'src/studio/hosted/real/copies/__tests__/updates.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.updateNow': 'src/studio/hosted/real/copies/__tests__/updates.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.makeExport': 'src/studio/hosted/real/copies/__tests__/copies.integration.ts (every answer parsed with its schema)',
+  'studio.hosted.takeExport': 'src/studio/hosted/real/copies/__tests__/copies.integration.ts (every answer parsed with its schema)',
   'studio.hosted.state': 'src/studio/hosted/watch/__tests__/watch.integration.ts (every answer parsed with its schema)',
   'studio.hosted.breaks': 'src/studio/hosted/watch/__tests__/watch.integration.ts (every answer parsed with its schema)',
   'studio.hosted.measurements': 'src/studio/hosted/watch/__tests__/watch.integration.ts (every answer parsed with its schema)',
@@ -367,6 +379,15 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.giving.allow': 'src/studio/given/__tests__/given.integration.ts (every answer parsed with its schema)',
   'studio.giving.send': 'src/studio/given/__tests__/given.integration.ts (every answer parsed with its schema)',
   'studio.giving.takeBack': 'src/studio/given/__tests__/given.integration.ts (every answer parsed with its schema)',
+  'me.push.get': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'me.push.settings.set': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'me.push.devices.add': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'me.push.devices.end': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'me.push.devices.try': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'push.arrived': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'orgs.push.get': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'orgs.push.set': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'orgs.pushMessages.answer': 'src/notifications/push/__tests__/messages.integration.ts (every answer parsed with its schema)',
   'me.given.list': 'src/studio/given/__tests__/given.integration.ts (every answer parsed with its schema)',
   'me.given.get': 'src/studio/given/__tests__/given.integration.ts (every answer parsed with its schema)',
   'me.given.compare': 'src/studio/given/__tests__/given.integration.ts (every answer parsed with its schema)',
@@ -955,6 +976,30 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const id = await objectRow(o, { state: 'pending' })
     const out = await o.c.call('objects.complete', { params: { orgId: o.orgId, objectId: id } })
     expect(out.object).toEqual({ id, state: 'verifying' })
+    return out
+  },
+  'objects.parts': async () => {
+    const o = await shared()
+    const out = await o.c.call('objects.parts', { params: { orgId: o.orgId, objectId: await objectRow(o, { state: 'pending' }) } })
+    expect(out).toEqual({ partBytes: 8 * 1024 * 1024, parts: 1, here: [] })
+    return out
+  },
+  'objects.part': async () => {
+    const o = await shared()
+    const bytes = new TextEncoder().encode('hello')
+    const out = await o.c.call(
+      'objects.part',
+      { params: { orgId: o.orgId, objectId: await objectRow(o, { state: 'pending' }), part: 1 }, query: { sha256: new Bun.CryptoHasher('sha256').update(bytes).digest('hex') } },
+      { rawBody: { contentType: 'application/octet-stream', bytes } },
+    )
+    expect(out).toEqual({ part: 1, sizeBytes: 5 })
+    return out
+  },
+  'objects.completeMany': async () => {
+    const o = await shared()
+    const [id, unknown] = [await objectRow(o, { state: 'pending' }), Bun.randomUUIDv7()]
+    const out = await o.c.call('objects.completeMany', { params: { orgId: o.orgId }, body: { objectIds: [unknown, id] } })
+    expect(out.objects).toEqual([{ id, state: 'verifying' }])
     return out
   },
   'objects.get': async () => {

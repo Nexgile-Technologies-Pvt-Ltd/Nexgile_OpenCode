@@ -114,7 +114,7 @@ The program does 4.1 to 4.4 by itself, and a test compares what the machines sen
 | 5.1 and 5.2 | [Leave](../agents/hosted-runtime.md#leave). An Owner can take the leaving back within the 30 days |
 | 5.3 | The proof on the page |
 | 5.4 | The rows of [the data inventory](../privacy/data-inventory.md) that begin with `studio_hosted` |
-| Backups | **There are none yet.** They come with [#2133](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2133), and with them the time after which the last one is gone. Until then the contract must not promise a backup |
+| Backups | [Kept for 35 days](../agents/hosted-runtime.md#backups-and-restore), and each moment of the last 7. After the 30 days of 5.2 the second place is emptied together with the rest, and the proof of 5.3 names it |
 
 Questions for the lawyer: do 30 days do for customers who have to keep records for years, or does the contract have to say that the export is what they keep? Does 5.4 need a time of its own?
 

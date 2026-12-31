@@ -31,7 +31,7 @@ export function secondLookHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.suggest', ...on },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      handle: (ctx, { params }) => answer(ctx, startLook(env, asked(ctx, params))),
+      handle: (ctx, { params, body }) => answer(ctx, startLook(env, asked(ctx, params), body?.model)),
     },
 
     'specs.secondLook.take': {

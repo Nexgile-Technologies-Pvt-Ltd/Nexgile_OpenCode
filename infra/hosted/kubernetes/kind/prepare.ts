@@ -23,6 +23,9 @@ export interface KindPlace {
   node: string
   /** The image in the node, by its digest. */
   image: string
+  /** The same program as the next version, and as one that ends as soon as it begins (RDY-7). */
+  next: string
+  broken: string
   /** The address of the systems outside. */
   outside: string
   api: string
@@ -32,7 +35,9 @@ export interface KindPlace {
 }
 
 export const PLACE_AT = resolve(import.meta.dir, '../../../.data/hosted-kind')
-export const NAMES = { studio: 'studio.place.test', region: 'eu.place.test', files: 's3.place.test', signIn: 'sign-in.acme.test', system: 'books.acme.test', other: 'other.acme.test', inside: 'inside.acme.test' } as const
+export const NAMES = { studio: 'studio.place.test', region: 'eu.place.test', files: 's3.place.test', copies: 'copies.place.test', signIn: 'sign-in.acme.test', system: 'books.acme.test', other: 'other.acme.test', inside: 'inside.acme.test' } as const
+/** What the programs of the three images call themselves. The broken one never says anything. */
+export const VERSIONS = { now: '1.0.0', next: '1.0.1', broken: '1.0.2' }
 const OUTSIDE = '203.0.113.10'
 const PLATFORM = 'platform-api.nexgile-platform-api.svc.cluster.local'
 const SNAPSHOTS = ['volumesnapshotclasses', 'volumesnapshotcontents', 'volumesnapshots'].map((one) => `https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.7.0/client/config/crd/snapshot.storage.k8s.io_${one}.yaml`)
@@ -76,23 +81,33 @@ if (import.meta.main) {
 
   // who signs for the systems outside, and who signs for the machines
   const authority = authorityIn(PLACE_AT, 'Nexgile test place')
-  const front = certificateFor(authority, [NAMES.studio, `*.${NAMES.region}`, NAMES.files, NAMES.signIn, NAMES.system, NAMES.other])
+  const front = certificateFor(authority, [NAMES.studio, `*.${NAMES.region}`, NAMES.files, NAMES.copies, NAMES.signIn, NAMES.system, NAMES.other])
   writeFileSync(at('front.pem'), front.cert)
   writeFileSync(at('front.key'), front.key, { mode: 0o600 })
   const runners = createRunnerCa({ commonName: 'Nexgile runner CA (kind)' })
   writeFileSync(at('runners.pem'), runners.certPem)
   writeFileSync(at('runners.key'), runners.keyPem, { mode: 0o600 })
 
-  // the image as it is, and it trusts the authority above as it trusts those of the internet
-  const tag = 'nexgile/hosted-runtime:kind'
-  writeFileSync(at('Dockerfile'), `FROM ${image}\nCOPY authority.pem /tmp/authority.pem\nUSER root\nRUN cat /tmp/authority.pem >> /etc/ssl/certs/ca-certificates.crt\nUSER 10001:10001\nENV NODE_USE_SYSTEM_CA=1\n`)
+  // the image as it is, and it trusts the authority above as it trusts those of the internet. Then the same once more under other versions
+  const tagOf = (which: string): string => `nexgile/hosted-runtime:kind${which}`
+  const make = (which: string, dockerfile: string): string => {
+    writeFileSync(at('Dockerfile'), dockerfile)
+    run(['docker', 'build', '--quiet', '--provenance=false', '--tag', tagOf(which), PLACE_AT])
+    return tagOf(which)
+  }
   writeFileSync(at('.dockerignore'), '*\n!authority.pem\n')
-  run(['docker', 'build', '--quiet', '--provenance=false', '--tag', tag, PLACE_AT])
-  run(['sh', '-c', `docker save ${tag} | docker exec -i ${node} ctr -n k8s.io images import -`])
-  const known = run(['docker', 'exec', node, 'ctr', '-n', 'k8s.io', 'images', 'ls', `name==docker.io/${tag}`]).split('\n').at(-1)!
-  const digest = /sha256:[0-9a-f]{64}/.exec(known)![0]
-  const byDigest = `kind.local/nexgile/hosted-runtime@${digest}`
-  run(['docker', 'exec', node, 'ctr', '-n', 'k8s.io', 'images', 'tag', '--force', `docker.io/${tag}`, byDigest])
+  const tags = [
+    make('', `FROM ${image}\nCOPY authority.pem /tmp/authority.pem\nUSER root\nRUN cat /tmp/authority.pem >> /etc/ssl/certs/ca-certificates.crt\nUSER 10001:10001\nENV NODE_USE_SYSTEM_CA=1 NEXGILE_AGENTS_VERSION=${VERSIONS.now}\n`),
+    make('-next', `FROM ${tagOf('')}\nENV NEXGILE_AGENTS_VERSION=${VERSIONS.next}\n`),
+    make('-broken', `FROM ${tagOf('')}\nENTRYPOINT ["false"]\nCMD []\n`),
+  ]
+  run(['sh', '-c', `docker save ${tags.join(' ')} | docker exec -i ${node} ctr -n k8s.io images import -`])
+  const [byDigest, next, broken] = tags.map((tag) => {
+    const known = run(['docker', 'exec', node, 'ctr', '-n', 'k8s.io', 'images', 'ls', `name==docker.io/${tag}`]).split('\n').at(-1)!
+    const name = `kind.local/nexgile/hosted-runtime@${/sha256:[0-9a-f]{64}/.exec(known)![0]}`
+    run(['docker', 'exec', node, 'ctr', '-n', 'k8s.io', 'images', 'tag', '--force', `docker.io/${tag}`, name])
+    return name
+  }) as [string, string, string]
 
   for (const url of SNAPSHOTS) {
     const answer = await fetch(url)
@@ -108,7 +123,7 @@ if (import.meta.main) {
   // the names of the systems outside, and one that leads to the inside: a customer can do that with a name of theirs
   const inside = kubectl(['--namespace', 'default', 'get', 'service', 'kubernetes', '--output', 'jsonpath={.spec.clusterIP}'])
   const core = JSON.parse(kubectl(['--namespace', 'kube-system', 'get', 'configmap', 'coredns', '--output', 'json'])) as { data: { Corefile: string } }
-  const names = `    hosts {\n        ${OUTSIDE} ${[NAMES.studio, NAMES.files, NAMES.signIn, NAMES.system, NAMES.other].join(' ')}\n        ${inside} ${NAMES.inside}\n        fallthrough\n    }\n`
+  const names = `    hosts {\n        ${OUTSIDE} ${[NAMES.studio, NAMES.files, NAMES.copies, NAMES.signIn, NAMES.system, NAMES.other].join(' ')}\n        ${inside} ${NAMES.inside}\n        fallthrough\n    }\n`
   const corefile = core.data.Corefile.replace(/ {4}hosts \{[^}]*\}\n/, '').replace('    ready\n', `    ready\n${names}`)
   kubectl(['--namespace', 'kube-system', 'patch', 'configmap', 'coredns', '--type', 'merge', '--patch', JSON.stringify({ data: { Corefile: corefile } })])
   kubectl(['--namespace', 'kube-system', 'rollout', 'restart', 'deployment/coredns'])
@@ -122,13 +137,13 @@ if (import.meta.main) {
   const service = kubectl(['--namespace', 'nexgile-platform-api', 'get', 'service', 'platform-api', '--output', 'jsonpath={.spec.clusterIP}'])
   const mark = '# nexgile hosted-kind'
   const others = readFileSync('/etc/hosts', 'utf8').split('\n').filter((line) => !line.endsWith(mark)).join('\n').trimEnd()
-  run([...asRoot, 'tee', '/etc/hosts'], `${others}\n${OUTSIDE} ${NAMES.studio} ${NAMES.files} ${NAMES.signIn} ${NAMES.system} ${mark}\n${service} ${PLATFORM} ${mark}\n`)
+  run([...asRoot, 'tee', '/etc/hosts'], `${others}\n${OUTSIDE} ${NAMES.studio} ${NAMES.files} ${NAMES.copies} ${NAMES.signIn} ${NAMES.system} ${mark}\n${service} ${PLATFORM} ${mark}\n`)
 
   // the platform is the service account that place.yaml gives its rights to
   writeFileSync(at('token'), kubectl(['--namespace', 'nexgile-platform-api', 'create', 'token', 'platform-api', '--duration', '24h']), { mode: 0o600 })
   writeFileSync(at('cluster.pem'), run(['docker', 'exec', node, 'cat', '/etc/kubernetes/pki/ca.crt']))
   const place: KindPlace = {
-    cluster, node, image: byDigest, outside: OUTSIDE, api: `https://${run(['docker', 'port', node, '6443/tcp']).split('\n')[0]}`, namespace: 'nexgile-hosted',
+    cluster, node, image: byDigest, next, broken, outside: OUTSIDE, api: `https://${run(['docker', 'port', node, '6443/tcp']).split('\n')[0]}`, namespace: 'nexgile-hosted',
     door: { host: run(['docker', 'inspect', node, '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}']), port: 31_328 },
   }
   writeFileSync(at('place.json'), JSON.stringify(place, null, 2))

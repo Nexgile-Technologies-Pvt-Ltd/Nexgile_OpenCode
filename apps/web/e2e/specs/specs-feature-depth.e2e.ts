@@ -20,6 +20,7 @@
  */
 import type { Page } from '@playwright/test'
 import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
@@ -357,13 +358,17 @@ test('a page with 60 requirements and 600 criteria opens within a second, and th
     await new Promise((next) => requestAnimationFrame(() => setTimeout(next)))
     return performance.now() - from
   }, { title, words })
-  const times: number[] = []
-  for (let i = 0; i < 20; i++) {
-    await expect(page).toHaveURL(new RegExp(`${smallPath}$`))
-    times.push(await press('Cancel an order', 'WHEN step 10 of 60 is done'))
-    await expect(editorContent(page).locator('[data-place-number]')).toHaveCount(600, { timeout: 30_000 })
-    await press('Small one', 'It is small.')
-  }
+  // no other test has the machine while the times are taken
+  const { value: times } = await alone(async () => {
+    const times: number[] = []
+    for (let i = 0; i < 20; i++) {
+      await expect(page).toHaveURL(new RegExp(`${smallPath}$`))
+      times.push(await press('Cancel an order', 'WHEN step 10 of 60 is done'))
+      await expect(editorContent(page).locator('[data-place-number]')).toHaveCount(600, { timeout: 30_000 })
+      await press('Small one', 'It is small.')
+    }
+    return times
+  })
   console.log(`[dph-1] ${browserName}: 60 requirements with 600 criteria, opened 20 times from the tree: p95 ${p95(times).toFixed(0)} ms (${times.map((ms) => ms.toFixed(0)).join(' ')})`)
   if (browserName === 'chromium' && isBuilt) expect(p95(times), 'open p95 (ms)').toBeLessThan(1_000)
 })

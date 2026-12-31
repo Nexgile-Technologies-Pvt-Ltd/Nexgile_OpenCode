@@ -5,7 +5,8 @@
  * - `runner_credentials` that expired, or were revoked, more than a day ago (a token that old is refused either way;
  *   once its row is gone it is `token_invalid`);
  * - `runner_deliveries` older than 30 days;
- * - `runner_watches` of workspaces that were deleted (the rows of a stopped workspace stay: they wake it).
+ * - `runner_watches` of workspaces that were deleted (the rows of a stopped workspace stay: they wake it);
+ * - the keys and certificates of customers' machines (MCH-9) that ended more than 30 days ago: what they did is in the audit log.
  * `runner_heartbeats` keeps one row per instance and goes with the workspace (OPS-07).
  */
 import type { Db } from '@nexgile/db'
@@ -22,6 +23,7 @@ export interface RunnerControlCleanup {
   credentials: number
   deliveries: number
   watches: number
+  machines: number
 }
 
 export async function cleanupRunnerControl(db: Db, now: Date, batchRows = CLEANUP_BATCH_ROWS): Promise<RunnerControlCleanup> {
@@ -78,5 +80,23 @@ export async function cleanupRunnerControl(db: Db, now: Date, batchRows = CLEANU
       { name: 'runners.watches_cleanup' },
     ),
   )
-  return { events, credentials, deliveries, watches }
+  const keys = await batches(() =>
+    db.system(
+      'retention.sweep',
+      (tx) => tx.named('runners.machine_keys_cleanup')`
+        delete from own_machine_keys where id in (select id from own_machine_keys where expires_at < ${oldBefore} limit ${batchRows}) returning id`,
+      { name: 'runners.machine_keys_cleanup' },
+    ),
+  )
+  const certificates = await batches(() =>
+    db.system(
+      'retention.sweep',
+      (tx) => tx.named('runners.machine_certificates_cleanup')`
+        delete from own_machine_certificates where id in (
+          select id from own_machine_certificates where ended_at < ${oldBefore} or expires_at < ${oldBefore} limit ${batchRows})
+        returning id`,
+      { name: 'runners.machine_certificates_cleanup' },
+    ),
+  )
+  return { events, credentials, deliveries, watches, machines: keys + certificates }
 }

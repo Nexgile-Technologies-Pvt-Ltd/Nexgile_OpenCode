@@ -86,10 +86,9 @@ import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
 import { readerOfJob, type AgentJobRow } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { rulesWithText } from '../agent-chat/rules-with-text.ts'
 import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
-import { withCases } from '../requirement-cases/agent.ts'
-import { readableSkill } from '../agent-chat/skills.ts'
 import { recordJobUses, type UsingJob } from '../skill-uses/record.ts'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { houseRulesOf } from '@nexgile/spec-model/skills/house-rules'
@@ -563,13 +562,10 @@ async function jobWritingRules(tx: OrgTx, job: Pick<AgentJobRow, 'target'> & Usi
   if (!action) return []
   const out: SpecAgentWritingRule[] = []
   const used: string[] = []
-  for (const k of await ruleSkillsOf(tx, projectId, fullDepth, action)) {
-    const skill = await readableSkill(tx, { userId, projectId }, k.id)
-    if (!skill) continue
+  for (const skill of await rulesWithText(tx, { userId, projectId }, await ruleSkillsOf(tx, projectId, fullDepth, action), action, fullDepth)) {
     used.push(skill.id)
-    const instructions = skillInstructionsOf(skill.markdown)
-    const shipped = shippedSkillOf(k.source)
-    out.push({ name: skill.name, title: skill.title, instructions: withCases(instructions, k.cases), houseRules: shipped ? houseRulesOf(instructions, skillInstructionsOf(shipped.markdown)) : null })
+    const shipped = shippedSkillOf(skill.source)
+    out.push({ name: skill.name, title: skill.title, instructions: skill.words, houseRules: shipped ? houseRulesOf(skillInstructionsOf(skill.markdown), skillInstructionsOf(shipped.markdown)) : null })
   }
   await recordJobUses(tx, job, used)
   return out

@@ -711,6 +711,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
 
   this.sessions.delete(sessionId)
   forgetTurnPersons(sessionId)
+  this.personGitHost?.forget(sessionId)
 
   // Clean up session metadata in AutomationSystem (prevents memory leak)
   const automationSystem = this.automationSystems.get(workspaceRootPath)

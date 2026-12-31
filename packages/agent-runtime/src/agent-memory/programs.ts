@@ -16,7 +16,7 @@ import { addAreaEvent } from '../record/index.ts'
 import {
   type AreaActor, type AreaTx, addMemoryWords, addProgramEntries, addProgramProposals, deleteMemoryEntry, findProgramMemories, forgetHiddenValues, forgetSent, getMemory, holdProgramMemories, isSaveable, listHeldMemory, listMemoriesAbout, listMemoryEntries,
   listMemoryEntriesFor, listMemoryVersions, lockSources, type MemoryEntryKey, type MemoryEntryOfProgram, type MemoryEntryRow, type MemoryRow, type MemoryWriters, type NewProgramProposal, noteSent, objectedAmong, ownerField, type ProgramOwnerRow, readProgramProposals,
-  readSent, readVersions, sentAs, type SentBefore, type SentNow,
+  readSent, readVersions, sentAs, sentKeys, type SentBefore, type SentNow,
 } from '../store/index.ts'
 import { indexWords } from '../search/index.ts'
 import { type AgentMemoryOptions, HIDDEN, LONG, MOST_ENTRIES, MOST_TEXT, newMemoryId, type Subject, subjectOutside, subjectsOf } from './memory.ts'
@@ -233,9 +233,10 @@ export class ProgramMemories {
         done[at] = { is: 'known', entry: keyOf(old), hidden }
         continue
       }
-      if (!old && memory.entries + memory.waiting >= MOST_ENTRIES) { refuse('full'); continue }
+      const asked = one.digests.flatMap((of) => proposals.get(of) ?? [])
+      const isWaiting = asked.some(({ decision }) => decision === null)
+      if (!old && !isWaiting && memory.entries + memory.waiting >= MOST_ENTRIES) { refuse('full'); continue }
       if (ask) {
-        const asked = one.digests.flatMap((of) => proposals.get(of) ?? [])
         const same = asked.find(({ said }) => saids.includes(said))
         if (same?.decision === null) { done[at] = { is: 'waits', proposal: same.id, hidden }; continue }
         if (same) { refuse('said_no'); continue }
@@ -245,7 +246,7 @@ export class ProgramMemories {
           id, memory: memory.id, digest, key: entry.key, said: saids[0]!, text, kind: entry.kind, source: spelled(entry.source), saidAt, accessKey: program.id, at: now, until,
           keepMs: longestMs, overAt: one.until, against: old && { number: old.number, version: old.version }, expiresAt: one.until !== null && one.until < waitsUntil ? one.until : waitsUntil,
         })
-        if (!asked.some(({ decision }) => decision === null)) memory.waiting++
+        if (!old && !isWaiting) memory.waiting++
         done[at] = { is: 'waits', proposal: id, hidden }
         continue
       }
@@ -302,7 +303,8 @@ export class ProgramMemories {
     const of = await store.inArea(areaId, (tx) => this.within(tx, rules, grant, question, row ?? null), 'memory.programs_within')
     if (!of || !search) return { entries: [], more: false, without: null }
     const { entries, more, without } = await search.inArea(areaId, { package: question.from === 'programs' ? '' : null, agent: null, ...of, isOfAgents: question.from === 'agents', text, limit })
-    return { entries: entries.map(({ by: found, likeness, ...one }) => ({ ...shownTo(rules, grant.read, { ...one, key: null }), found, likeness })), more, without }
+    const keys = await store.inArea(areaId, (tx) => sentKeys(tx, entries.map(({ id: memory, number }) => ({ memory, number }))), 'memory.programs_keys')
+    return { entries: entries.map(({ by: found, likeness, ...one }) => ({ ...shownTo(rules, grant.read, { ...one, key: keys.get(`${one.id} ${one.number}`) ?? null }), found, likeness })), more, without }
   }
 
   /** One entry with what stood there before, the newest first. Null: it is not there, or this program may not see it. */
@@ -319,7 +321,7 @@ export class ProgramMemories {
     }, 'memory.programs_get')
   }
 
-  /** Writes the next version of an entry of programs. What is left out stays as it is. */
+  /** Writes the next version of an entry of programs. What is left out stays as it is. Somebody who asks a second time, because no answer has come, hears that it stands there. */
   async change(areaId: string, program: AreaActor & { id: string }, grant: MemoryGrant, { memory: id, number, version }: MemoryEntryKey & { version: number }, to: { text?: string; kind?: string; at?: Date }): Promise<Sent | 'gone' | 'changed_meanwhile' | 'of_an_agent' | 'no_right'> {
     const { store } = this.options
     // whoever may write about somebody may change what is there, also without the right to read it
@@ -328,7 +330,7 @@ export class ProgramMemories {
     const { entry } = found
     if (entry.agent !== null) return 'of_an_agent'
     if (!grant.write.includes(entry.owner.kind)) return 'no_right'
-    if (entry.version !== version) return 'changed_meanwhile'
+    if (entry.version !== version && entry.version !== version + 1) return 'changed_meanwhile'
     const rules = this.options.rulesOf(areaId)
     const now = this.options.clock.now()
     const kind = to.kind ?? entry.kind
@@ -343,6 +345,8 @@ export class ProgramMemories {
       const memory = await getMemory(tx, id)
       const old = memory && (await listMemoryEntries(tx, id, now)).find((one) => one.number === number)
       if (!memory || !old || !sent) return 'gone'
+      const isAsWanted = (to.text === undefined || old.text === text) && (to.kind === undefined || old.kind === kind) && (to.at === undefined || old.saidAt?.getTime() === to.at.getTime())
+      if (old.version === version + 1 && isAsWanted) return { is: 'known', entry: { memory: id, number, version: old.version }, hidden }
       if (old.version !== version) return 'changed_meanwhile'
       const saidAt = to.at ?? old.saidAt ?? now
       if (old.text === text && old.kind === kind && old.saidAt?.getTime() === saidAt.getTime()) return { is: 'known', entry: { memory: id, number, version }, hidden }
@@ -433,12 +437,13 @@ export class ProgramMemories {
       return await inTurn(texts, async (text): Promise<Looked> => {
         if (signsIn(text).length > 0) return { why: 'hidden' }
         const caseId = `memory-${Bun.randomUUIDv7()}`
-        const { value, verdict, checks = [], ...checked } = await content.check({ areaId, caseId, place: 'input', value: text })
+        const { value, verdict, ...checked } = await content.check({ areaId, caseId, place: 'input', value: text })
         const signs = typeof value === 'string' ? signsIn(value) : []
         if (signs.length > 0 || verdict !== 'pass') withValues.push(caseId)
         if (heldHarms(checked).length > 0) return { why: 'harmful' }
         if (checked.raisesApproval) return { why: 'marked' }
-        if (verdict === 'refuse' || typeof value !== 'string' || checks.some(({ says }) => says !== 'note')) return { why: 'rules' }
+        // what a rule or a server of the company leaves to a person is not kept either: nobody is there who could say yes
+        if (verdict !== 'pass' || typeof value !== 'string') return { why: 'rules' }
         let [shown, from] = ['', 0]
         for (const { start, end, kind } of signs) {
           shown += value.slice(from, start) + hiddenAs(kind)

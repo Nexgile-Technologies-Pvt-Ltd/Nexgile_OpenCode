@@ -23,7 +23,6 @@ import {
   type WorkItemType,
 } from '@nexgile/platform-client'
 import { parseRequirements, parseBugfix } from '@nexgile/spec-model/grammar'
-import { STABLE_CRITERION_ID_SOURCE, STABLE_REQUIREMENT_ID_SOURCE } from '@nexgile/spec-model/requirement-ids'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { ticketAddress } from '../../trackers/client.ts'
@@ -32,6 +31,7 @@ import { rewordedIds } from './begun-with.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { specsResolver } from '../authz.ts'
 import { HAS_LEFT } from '../guests/former.ts'
+import { bareId, rulesNamed, STABLE_ID } from './lines.ts'
 import { isUuid, textArray, uuidArray } from './rules.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
 
@@ -415,8 +415,8 @@ export async function itemViews(tx: OrgTx, spec: SpecInfo | null, ids: readonly 
   return out
 }
 
-/** What a line is of: a criterion of a spec (its id as the item has it), or a line of an item's own. */
-export type AcceptanceSource = { specId: string; criterion: string } | { itemId: string; words: string }
+/** What a line is of: a criterion of a spec (its id as the item has it), one of the page of a feature that the item names (DPH-7), or a line of an item's own. */
+export type AcceptanceSource = { specId: string; criterion: string } | { itemId: string; criterion: string } | { itemId: string; words: string }
 
 /** A line of what has to be done, and what it is of; null: it only names a task, or is a criterion that other items do their part of. */
 export interface AcceptanceLine {
@@ -430,18 +430,18 @@ export interface AcceptanceLine {
  */
 export function acceptanceLinesOf(item: { id: string; specId: string | null; criteria: readonly WorkItemCriterion[]; acceptance: readonly string[] }, subItems: readonly SubItemView[]): AcceptanceLine[] {
   const named = new Set<string>()
-  const lines = (specId: string | null, criteria: readonly WorkItemCriterion[]) =>
+  const lines = (itemId: string, specId: string | null, criteria: readonly WorkItemCriterion[]) =>
     criteria.flatMap((c): AcceptanceLine[] => {
       if (!c.text || named.has(c.text)) return []
       named.add(c.text)
-      return [{ text: `${criterionName(c)} ${c.text}`, of: specId === null || sharedNote(c) !== null ? null : { specId, criterion: c.id } }]
+      return [{ text: `${criterionName(c)} ${c.text}`, of: sharedNote(c) !== null ? null : specId !== null ? { specId, criterion: c.id } : STABLE_ID.test(bareId(c.id)) ? { itemId, criterion: c.id } : null }]
     })
   const own = (itemId: string, words: string, text = words): AcceptanceLine => ({ text, of: { itemId, words } })
-  const out = [...lines(item.specId, item.criteria), ...item.acceptance.map((words) => own(item.id, words))]
+  const out = [...lines(item.id, item.specId, item.criteria), ...item.acceptance.map((words) => own(item.id, words))]
   for (const sub of subItems) {
     if (sub.status === 'done') continue
     const asks = sub.criteria.some((c) => c.text) || sub.acceptance.length > 0
-    out.push(...lines(sub.specId, sub.criteria), ...sub.acceptance.map((words) => own(sub.id, words, `${sub.key}: ${words}`)), ...(asks ? [] : [{ text: `${sub.key} is done: ${sub.title}`, of: null }]))
+    out.push(...lines(sub.id, sub.specId, sub.criteria), ...sub.acceptance.map((words) => own(sub.id, words, `${sub.key}: ${words}`)), ...(asks ? [] : [{ text: `${sub.key} is done: ${sub.title}`, of: null }]))
   }
   return out
 }
@@ -493,27 +493,12 @@ export function criteriaText(spec: SpecInfo | null, ids: readonly string[]): Arr
   })
 }
 
-/** `REQ-PRL-004`, `AC-PRL-004.1`: an id that says itself what it belongs to, unlike the `1.2` of a spec. */
-const STABLE_ID = new RegExp(`^(?:${STABLE_REQUIREMENT_ID_SOURCE}|${STABLE_CRITERION_ID_SOURCE})$`, 'i')
-/** An id without the name of the spec before it, as the documents write it. */
-const bareId = (id: string): string => id.slice(id.lastIndexOf(':') + 1).toUpperCase()
 /** What each requirement and criterion of a document says: of a requirement its title. */
 const saidIn = (d: { kind: string; markdown: string }): Array<{ id: string; text: string }> => {
   if (d.kind === 'bugfix') return parseBugfix(d.markdown).criteria
   if (d.kind !== 'requirements') return []
   const { requirements, criteria } = parseRequirements(d.markdown)
   return [...criteria, ...requirements.map((r) => ({ id: r.id, text: r.title }))]
-}
-
-/** A requirement's title and its criteria below it, as many as fit whole. */
-function wholeRequirement(title: string, criteria: readonly string[]): string {
-  let out = title
-  for (const [i, line] of criteria.entries()) {
-    const more = `\nand ${criteria.length - i} more`
-    if (out.length + 1 + line.length + (i < criteria.length - 1 ? more.length : 0) > 4000) return out + more
-    out += `\n${line}`
-  }
-  return out
 }
 
 /**
@@ -528,19 +513,10 @@ async function textsElsewhere(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'project
   const add = (id: string, text: string) => void (text.trim() && found.set(bareId(id), (found.get(bareId(id)) ?? new Set()).add(text.slice(0, 4000))))
   const left = () => [...new Set(ids.map(bareId))].filter((id) => !found.has(id))
   for (const d of spec?.documents ?? []) for (const said of saidIn(d)) if (left().includes(bareId(said.id))) add(said.id, said.text)
-  const inRules = left().filter((id) => STABLE_ID.test(id))
-  if (inRules.length > 0) {
-    const rules = await tx.named('specs.work_items.rules_named')<{ ref: string; text: string; criteria: string[] | null; isInContext: boolean }>`
-      select r.ref, r.text, l.id is not null as "isInContext",
-        case when r.has_criteria then (select array_agg(concat_ws(' ', c.ref, c.text) order by c.position, c.id) from feature_rules c where c.org_id = r.org_id and c.requirement_id = r.id and c.gone_at is null) end as criteria
-      from feature_rules r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
-        left join work_item_context_links l on l.org_id = r.org_id and l.item_id = ${item.id} and l.document_id = r.document_id
-      where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) = any(${textArray(inRules)}::text[]) and r.gone_at is null
-      limit 1000`
-    const inContext = new Set(rules.flatMap((r) => (r.isInContext ? [bareId(r.ref)] : [])))
-    for (const r of rules) if (r.isInContext || !inContext.has(bareId(r.ref))) add(r.ref, r.criteria ? wholeRequirement(r.text, r.criteria) : r.text)
-  }
-  const inSpecs = left().filter((id) => STABLE_ID.test(id))
+  const rules = (await rulesNamed(tx, [{ id: item.id, requirementIds: left() }])).get(item.id)
+  const unclear = new Set([...(rules ?? [])].flatMap(([id, rule]) => (rule === null ? [id] : [])))
+  for (const [id, rule] of rules ?? []) if (rule) add(id, rule.text)
+  const inSpecs = left().filter((id) => STABLE_ID.test(id) && !unclear.has(id))
   if (inSpecs.length > 0) {
     const documents = await tx.named('specs.work_items.criteria_named')<{ kind: string; markdown: string }>`
       select d.kind, d.markdown from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
@@ -553,7 +529,7 @@ async function textsElsewhere(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'project
 }
 
 /**
- * The item's criteria with their texts, and for each the other items of its spec that it is linked on: a criterion
+ * The item's criteria with their texts, and for each the other items of its spec (of the project, for one of a page) that it is linked on: a criterion
  * such as "keeps its last state for 10 years" is often the work of several tasks, and none of them meets it alone. Its
  * own parent and sub-items are the same work, and a canceled item does nothing for it; nor is an item of `family` named.
  */
@@ -562,16 +538,20 @@ export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pic
   const unknown = ofSpec.flatMap((c) => (c.text === null ? [c.id] : []))
   const elsewhere = unknown.length === 0 ? null : await textsElsewhere(tx, item, spec, unknown)
   const criteria = elsewhere ? ofSpec.map((c) => (c.text === null ? { id: c.id, text: elsewhere.get(bareId(c.id)) ?? null } : c)) : ofSpec
-  if (!spec || !item.specId || criteria.length === 0) return criteria
+  // of a page (DPH-7) those that say themselves what they belong to; `1.2` of another spec is something else
+  const shared = spec && item.specId ? item.requirementIds : item.requirementIds.filter((id) => STABLE_ID.test(bareId(id)))
+  if (shared.length === 0) return criteria
+  const beside = spec && item.specId ? tx.fragment`o.spec_id = ${item.specId}` : tx.fragment`o.project_id = ${item.projectId} and o.spec_id is null`
   const rows = await tx.named('specs.work_items.shared_criteria')<{ projectKey: string; number: number; status: WorkItemStatus; requirementIds: string[] }>`
     select p.key as "projectKey", o.number, o.status, o.requirement_ids as "requirementIds"
     from work_items o join spec_projects p on p.id = o.project_id and p.org_id = o.org_id
-    where o.org_id = ${tx.orgId} and o.spec_id = ${item.specId} and o.id <> ${item.id} and o.status <> 'canceled'
+    where o.org_id = ${tx.orgId} and ${beside} and o.id <> ${item.id} and o.status <> 'canceled'
       and o.id is distinct from ${item.parentId}::uuid and o.parent_id is distinct from ${item.id}::uuid
       and o.id <> all(${uuidArray(family)}::uuid[])
-      and o.requirement_ids && ${textArray(item.requirementIds)}::text[]
+      and o.requirement_ids && ${textArray(shared)}::text[]
     order by o.number limit 1000`
   return criteria.map((c) => {
+    if (!shared.includes(c.id)) return c
     const alsoOn = rows.filter((r) => r.requirementIds.includes(c.id)).slice(0, 20).map((r) => ({ key: workItemKey(r.projectKey, r.number), done: r.status === 'done' }))
     return alsoOn.length > 0 ? { ...c, alsoOn } : c
   })

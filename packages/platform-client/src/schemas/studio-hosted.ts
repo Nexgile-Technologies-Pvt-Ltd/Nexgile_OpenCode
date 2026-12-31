@@ -56,7 +56,7 @@ const Count = z.number().int().min(0)
 const line = (max: number) => z.string().trim().min(1).max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine(isOneLine, ONE_LINE_MESSAGE)
 
 /** Every place that holds data of a customer. Each one names its region in the settings of the installation, and a program with one that does not does not start. */
-export const STUDIO_HOSTED_STORES = ['machine', 'volume', 'database', 'files', 'exports', 'logs'] as const
+export const STUDIO_HOSTED_STORES = ['machine', 'volume', 'database', 'files', 'exports', 'copies', 'logs'] as const
 export type StudioHostedStore = (typeof STUDIO_HOSTED_STORES)[number]
 export const STUDIO_HOSTED_SIZES = ['small', 'medium'] as const
 export type StudioHostedSize = (typeof STUDIO_HOSTED_SIZES)[number]
@@ -77,9 +77,9 @@ export type StudioHostedStop = (typeof STUDIO_HOSTED_STOPS)[number]
 /**
  * What is wrong now. `no_room`: the region is full. `away`: the place does not answer. `broken`: its machine ended by itself. `slow`: it takes much longer than it should. `bucket`: its bucket or the key of it cannot be made.
  * `sign_in`: the customer's sign-in service does not answer. `settings`: it does not start with the settings of now and goes on with those of before. `key_away`: the customer's key does not answer; it is stopped when that lasts.
- * `export`: the export cannot be made.
+ * `export`: the export cannot be made. `lost`: its volume was lost, and none of the copies could be brought back by the platform: a person of ours works on it.
  */
-export const STUDIO_HOSTED_PROBLEMS = ['no_room', 'away', 'broken', 'slow', 'bucket', 'sign_in', 'settings', 'key_away', 'export'] as const
+export const STUDIO_HOSTED_PROBLEMS = ['no_room', 'away', 'broken', 'slow', 'bucket', 'sign_in', 'settings', 'key_away', 'export', 'lost'] as const
 export type StudioHostedProblem = (typeof STUDIO_HOSTED_PROBLEMS)[number]
 /** Why it ended: somebody of the organisation, the days after the export were over, or the organisation is deleted. */
 export const STUDIO_HOSTED_ENDS = ['asked', 'over', 'organization'] as const
@@ -143,7 +143,7 @@ export const StudioHosted = z.strictObject({
   /** What it may reach because the customer said so. */
   addresses: z.array(z.strictObject({ address: z.string().max(260), note: z.string().max(L.note), addedBy: StudioPerson.nullable(), addedAt: Timestamp })).max(L.addresses),
   /** What it reaches by itself, because it needs it. */
-  ownAddresses: z.array(z.strictObject({ address: z.string().max(260), why: z.enum(['studio', 'files', 'sign_in']) })).max(10),
+  ownAddresses: z.array(z.strictObject({ address: z.string().max(260), why: z.enum(['studio', 'files', 'copies', 'sign_in']) })).max(12),
   domain: z.strictObject({
     name: z.string().max(253),
     state: z.enum(STUDIO_HOSTED_DOMAIN_STATES),

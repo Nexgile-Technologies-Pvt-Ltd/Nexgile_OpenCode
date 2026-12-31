@@ -179,7 +179,7 @@ function OneDifference({ area, entry, isChosen, isFull, onChoose }: OneDifferenc
         </div>
         <p className="mt-1 text-label break-words text-secondary">
           <Link to={areaPath(area, 'memory', entry.id)} className="underline underline-offset-2">
-            <bdi>{aboutText(texts, entry.about)}</bdi>
+            <bdi>{aboutText(texts, entry.about, entry.agent === '')}</bdi>
           </Link>{' '}
           · {whoseText(texts, entry)}
         </p>

@@ -148,14 +148,22 @@ export async function readParts(env: PartsEnv, orgId: string, repositories: read
   return { parts, read: read.length, notRead, broken }
 }
 
+/** `commitOf`: where a repository was looked at; null: it could not be read, or nobody asked for a place in it. */
+export interface PlacesRead {
+  has(place: { repository: string; path: string }): boolean
+  textOf(place: { repository: string; path: string }): string | null
+  commitOf(repository: string): string | null
+}
+
 /**
  * Whether these files and folders are there on the default branches, and the texts of the files, as far as a repository can be read: the
  * evidence that an agent names. A text is in memory only while somebody looks it up.
  */
-export async function readPlaces(env: PartsEnv, orgId: string, repositories: readonly ProjectRepository[], files: ReadonlyArray<{ repository: string; path: string }>, folders: ReadonlyArray<{ repository: string; path: string }>): Promise<{ has(place: { repository: string; path: string }): boolean; textOf(place: { repository: string; path: string }): string | null }> {
+export async function readPlaces(env: PartsEnv, orgId: string, repositories: readonly ProjectRepository[], files: ReadonlyArray<{ repository: string; path: string }>, folders: ReadonlyArray<{ repository: string; path: string }>): Promise<PlacesRead> {
   const keyOf = (p: { repository: string; path: string }) => `${p.repository.toLowerCase()}//${p.path}`
   const there = new Set<string>()
   const texts = new Map<string, string>()
+  const commits = new Map<string, string>()
   for (const repo of repositories) {
     const isHere = (p: { repository: string }) => p.repository.toLowerCase() === repo.fullName.toLowerCase()
     if (!files.some(isHere) && !folders.some(isHere)) continue
@@ -165,9 +173,11 @@ export async function readPlaces(env: PartsEnv, orgId: string, repositories: rea
       const paths = pathsOf(tree)
       for (const p of folders.filter(isHere)) if (paths.has(p.path) || paths.values().some((path) => path.startsWith(`${p.path}/`))) there.add(keyOf(p))
       for (const [path, text] of await textsOf(env, orgId, repo, tree, files.filter(isHere).map((p) => p.path).filter((p) => paths.has(p)), FILE_BYTES)) texts.set(keyOf({ repository: repo.fullName, path }), text)
+      // what is not in a list that is not whole may be there
+      if (!tree.truncated) commits.set(repo.fullName.toLowerCase(), tree.commitSha)
     } catch (err) {
       env.logger.warn('The evidence for a part of the system could not be looked up', { event: 'specs.design_map.evidence_failed', repository_id: repo.id, error: coverageErrorOf(err, env.now()).error })
     }
   }
-  return { has: (p) => there.has(keyOf(p)), textOf: (p) => texts.get(keyOf(p)) ?? null }
+  return { has: (p) => there.has(keyOf(p)), textOf: (p) => texts.get(keyOf(p)) ?? null, commitOf: (repository) => commits.get(repository.toLowerCase()) ?? null }
 }

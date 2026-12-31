@@ -6,7 +6,8 @@
  * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`); RUN-11 added `llm_connection.saved` and
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
- * CWK-4 `work_item_thread.tried`.
+ * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
+ * AUT-1 `task_start.changed`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -15,8 +16,11 @@ import { z } from 'zod'
 import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
+import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS } from '../schemas/cowork-threads.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
+import { UsageSpendFields } from './spend.ts'
+import { TASK_RUN_STATES } from '../schemas/task-starts.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
 export const RUNNER_EVENT_DATA_MAX_BYTES = 8 * 1024
@@ -93,6 +97,8 @@ export const ThreadTurnFinishedData = z.strictObject({ toolCalls: Count.optional
 /** A coordinator posted in the thread; what it wrote stays on the runner. */
 export const ThreadCoordinatorPostedData = z.strictObject({})
 export const ThreadReminderData = z.strictObject({ dueAt: iso.optional() })
+/** EVR-1: a thread waits for nobody any more: it was answered, went on, was resolved or is gone. The message about it on phones goes away. */
+export const ThreadWaitOverData = z.strictObject({})
 /** RUN-08: a thread hit its limit of automatic resumes and waits for a person. */
 export const ThreadResumeLimitData = z.strictObject({ resumes: Count, limit: Count })
 
@@ -114,6 +120,8 @@ export const UsageAiTokensData = z.strictObject({
   cacheReadTokens: Count,
   cacheCreationTokens: Count,
   costUsd: z.number().min(0).finite(),
+  // CTL-1: only to a platform that said `spend` in its heartbeat answer
+  ...UsageSpendFields,
 })
 
 /** WEB-17: the warning a runner sends when a chat on one of the organisation's shared AI connections failed. */
@@ -205,6 +213,39 @@ export const WorkItemThreadChangedData = z.strictObject({
 })
 
 /**
+ * DOR-1: a thread that somebody started from outside the app changed, at most one every 2 seconds per thread (the latest wins).
+ * `outsideId` is the platform's id of it; platform-api checks its workspace against the runner's token, never this event's.
+ * `question` is what it waits for and `report` the last thing that it reported (texts of its model, secrets masked by the runner
+ * and once more by platform-api): what somebody outside has to read to answer. Never the task, nor any other message. The runner cuts
+ * the report so that the event keeps to `RUNNER_EVENT_DATA_MAX_BYTES`. The answers to `threads:startOutsideThread` and
+ * `threads:sendToOutsideThread` hold the same (`now`).
+ */
+export const OutsideThreadChangedData = z.strictObject({
+  outsideId: z.string().min(1).max(200),
+  projectId: z.string().min(1).max(200),
+  projectSlug: z.string().min(1).max(100),
+  threadId: z.string().min(1).max(200),
+  state: ThreadStateName,
+  question: z
+    .strictObject({
+      needs: z.enum(COWORK_THREAD_NEEDS),
+      text: z.string().max(COWORK_THREAD_LIMITS.question),
+      choices: z.array(z.string().max(COWORK_THREAD_LIMITS.choice)).max(COWORK_THREAD_LIMITS.choices),
+    })
+    .optional(),
+  report: z.string().max(COWORK_THREAD_LIMITS.report).optional(),
+  stopReason: Code.optional(),
+  pr: z
+    .strictObject({ url: z.url().max(2_000), number: z.int().positive(), state: z.enum(['open', 'draft', 'merged', 'closed']), checks: z.enum(['none', 'pending', 'passing', 'failing']) })
+    .optional(),
+  branch: z.string().min(1).max(300).optional(),
+  spentUsd: z.number().min(0).finite(),
+  /** Only once a person approved more than the budget it was started with. */
+  budgetUsd: z.number().positive().finite().optional(),
+  at: iso,
+})
+
+/**
  * CWK-2: the steps of a work item thread, for one that was started with steps: all of the round it is in, as they are now, at
  * most one event every 2 seconds per thread. What an agent says of a step is not taken over by itself: the runner counts files and
  * tests, and platform-api checks again what it can (`handoff/steps.ts`). `costUsd` is what each step of this round cost, and
@@ -265,6 +306,26 @@ export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSe
   at: iso,
 })
 
+/** SHW-1: a chat was deleted whose app has or had a preview address (`sessionId` of the event): its previews end with it. */
+export const SessionDeletedData = z.strictObject({})
+/**
+ * AUT-1: how the run stands that something from outside started, at most one event every 2 seconds for each thread. `startId` is the
+ * start that its latest run came from; the thread of a task whose runs continue one thread stands for the starts before it too. A run is
+ * a thread (`threadId` and `projectId`) or a chat (`sessionId`). Never the task or messages.
+ */
+export const TaskStartChangedData = z.strictObject({
+  startId: z.uuid(),
+  taskId: z.string().min(1).max(100),
+  threadId: z.string().min(1).max(200).optional(),
+  projectId: z.string().min(1).max(200).optional(),
+  sessionId: z.string().min(1).max(200).optional(),
+  state: z.enum(TASK_RUN_STATES),
+  /** It reported that there was nothing new. */
+  nothingNew: z.literal(true).optional(),
+  spentUsd: z.number().min(0).finite(),
+  at: iso,
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -277,7 +338,9 @@ export const RUNNER_EVENT_TYPES = {
   'thread.coordinator_posted': ThreadCoordinatorPostedData,
   'thread.reminder': ThreadReminderData,
   'thread.resume_limit': ThreadResumeLimitData,
+  'thread.wait_over': ThreadWaitOverData,
   'session.turn_finished': SessionTurnFinishedData,
+  'session.deleted': SessionDeletedData,
   'task.finished': TaskFinishedData,
   'usage.ai_tokens': UsageAiTokensData,
   'runner.warning': RunnerWarningData,
@@ -290,6 +353,8 @@ export const RUNNER_EVENT_TYPES = {
   'work_item_thread.changed': WorkItemThreadChangedData,
   'work_item_thread.steps': WorkItemThreadStepsData,
   'work_item_thread.tried': WorkItemThreadTriedData,
+  'outside_thread.changed': OutsideThreadChangedData,
+  'task_start.changed': TaskStartChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

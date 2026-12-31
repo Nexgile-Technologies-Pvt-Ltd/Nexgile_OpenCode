@@ -24,7 +24,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import type { BrowserLocalAnswer, BrowserRequestScreen } from '@nexgile/browser-host'
 import { tryOutBrowsingOf } from '@nexgile/server-core/browser/try-out-sessions'
-import { connectThroughInbound, createPortRouter, type InboundSocketSource, type PortRouter, type PortRouterOptions } from '@nexgile/server-core/dev-servers/port-router'
+import { connectThroughInbound, createPortRouter, type InboundSocketSource, type PortRouter, type PortRouterOptions, type PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'
 import type { EgressPortRoute, EgressPortRouteAnswer } from '@nexgile/shared/sandbox/egress-proxy'
 import { logEvent } from './log.ts'
 
@@ -156,7 +156,7 @@ export class BrowserProxyUsers {
 }
 
 /** The port router of the runner's dev servers, with each attempt logged and counted (`port_router.connect`). */
-export function createRunnerPortRouter(source: InboundSocketSource, options: Omit<PortRouterOptions, 'onAttempt'> = {}): PortRouter {
+export function createRunnerPortRouter(source: InboundSocketSource, options: Omit<PortRouterOptions, 'onAttempt'> = {}): PortRouterWithOutcome {
   return createPortRouter(source, {
     ...options,
     onAttempt: attempt => logEvent('port_router.connect', { port: attempt.port, result: attempt.result, ms: attempt.ms, asked: attempt.asked }, 'debug'),

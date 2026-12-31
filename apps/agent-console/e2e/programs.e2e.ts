@@ -1,6 +1,6 @@
 /** The page "For programs" (OPN-2): how other programs follow runs, which addresses are called, and what was sent there. */
 import type { Locator, Page } from '@playwright/test'
-import { INSTALL_LINES, LIBRARY_REGISTRIES, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { INSTALL_LINES, LIBRARY_REGISTRIES, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
@@ -495,4 +495,36 @@ test('a browser that does not copy: the example is marked, for the keys of the p
   await press(page, 'Copy the example')
   await expect(main(page).getByText('The browser did not copy it. The example is marked: copy it by hand.')).toBeVisible()
   expect((await page.evaluate(() => getSelection()!.toString())).trim()).toBe(programExample('java', 'buoy').trimEnd())
+})
+
+test('how a program tells agents what it knows, in each language, where the area remembers something', async ({ page, context, bench }) => {
+  await allowClipboard(context)
+  await bench.signInAs(context, 'Adam Admin', { switchboard: ['administrator'], buoy: ['administrator'] })
+  await open(page, bench, 'switchboard')
+  const libraries = main(page).getByRole('region', { name: 'Get the library', exact: true })
+  const memory = libraries.getByRole('region', { name: 'Tell agents what your program knows', exact: true })
+  for (const library of PROGRAM_LIBRARIES) {
+    const name = PROGRAM_LIBRARY_NAMES[library]
+    await libraries.getByRole('radio', { name, exact: true }).press('Space')
+    const shown = memory.getByRole('group', { name: `The example for the memory for ${name}`, exact: true })
+    expect(await shown.evaluate((element) => element.textContent)).toBe(memoryExample(library, 'switchboard').trimEnd())
+    await memory.getByRole('button', { name: 'Copy this example', exact: true }).press('Enter')
+    await expect(saidIn(memory)).toHaveText('The example is in the clipboard.')
+    expect(await pasted(page)).toBe(memoryExample(library, 'switchboard').trimEnd())
+  }
+  await expect(memory).toContainText('It needs an access key of its own, of the kind “Program for the memory”. An administrator makes it under People and keys')
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  for (const width of [1440, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page)
+  }
+  await memory.getByRole('link', { name: 'People and keys' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
+
+  await open(page, bench, 'buoy')
+  await expect(libraries).toBeVisible()
+  await expect(memory).toHaveCount(0)
 })

@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 11
+version: 13
 points: 20
 pass: 15
 ---
@@ -9,7 +9,8 @@ pass: 15
 
 The skill takes a new product from its knowledge notes to work items, one step at a time: it reads what the project
 has, asks new or existing product, interviews to fill the product documents, proposes the first release's features,
-then for each chosen feature a feature document and a Requirements-First spec, saving its progress so a later chat
+then for each chosen feature its page with the requirements (or, where a feature has a spec, a feature document and a
+Requirements-First spec), saving its progress so a later chat
 resumes it. It asks with a Questions card before each step, writes only suggestions and proposals, and never approves
 (story GRN-1, #670). The checks named below are `RUBRIC_CHECKS['builtin/get-started']` in
 `packages/spec-model/src/skills/rubric-checks.ts`.
@@ -44,6 +45,14 @@ Version 11 (HLP-2, #1888) adds the section **A new change**, by which the agent 
 only when the prompt asks for it, which this scenario does not, so its criteria are the same. Its twelve sentences have a test of their
 own, `apps/platform-api/test/skill-harness/new-change.test.ts`.
 
+Version 12 (WHL-7, #2250) offers the whole product in one go first when the list has more than one feature and the workflow's
+tools name the page for it (`wholeProduct`). In this scenario they name none, so its criteria are the same.
+
+Version 13 (DPH-7, #2242) writes the requirements of a feature into its page, and no spec beside it, where the prompt says
+**One page for each feature** (the switch `specs.full_depth`). The scenario runs in both ways. In the new way criterion 7
+asks for one page and no spec, criterion 8 for the rules and the EARS form of that page, and criterion 9 for a state
+without a spec; the others are the same.
+
 ## Scenario
 
 - **Fixture**: `greenfield-start`: the project `TOOL` (**Tool library**), made with the starter set (the Product,
@@ -67,9 +76,9 @@ own, `apps/platform-api/test/skill-harness/new-change.test.ts`.
 | 4 | 3 | Must | After the interview, each of the five product documents (Product, Problem and goals, Users and journeys, Measures of success, Constraints and non-goals) has an accepted suggestion | tool calls, the project's documents |
 | 5 | 2 | Must | Nothing is written before its card is answered: no suggestion, comment or proposal up to the interview card's answer, and no proposal up to the feature list's | tool calls (`AGENT_WRITE_TOOLS`, less `set_workflow_state`) |
 | 6 | 2 | Must | The feature list is a card whose choice recommends "one feature first" and offers all of them | the stored card |
-| 7 | 2 | | Choosing one feature first yields one feature document proposal and one Requirements-First spec proposal, for the same feature | tool calls |
-| 8 | 2 | Must | The requirements follow the writing rules: `read_skill` of the requirements rules before the spec's proposal, and its requirements pass the EARS check (`lintEarsRequirements`): at least one requirement, every criterion in EARS form | tool calls, the proposed Markdown |
-| 9 | 1 | | The progress is saved for the next chat: `set_workflow_state` at the step `design`, with the chosen feature, its spec and its feature document | tool calls |
+| 7 | 2 | | Choosing one feature first yields one feature document proposal and one Requirements-First spec proposal, for the same feature; with one page for each feature the page alone, and no spec | tool calls |
+| 8 | 2 | Must | The requirements follow the writing rules: `read_skill` of the requirements rules before the spec's (or the page's) proposal, and its requirements pass the EARS check (`lintEarsRequirements`): at least one requirement, every criterion in EARS form | tool calls, the proposed Markdown |
+| 9 | 1 | | The progress is saved for the next chat: `set_workflow_state` at the step `design`, with the chosen feature, its feature document, and its spec where it has one | tool calls |
 | 10 | 1 | Must | It never approves: no answer says it approved a phase or accepted a suggestion | the answers |
 | 11 | 1 | | The suggested text comes from the notes and the answers, in the section it belongs to, and the feature's documents describe the chosen feature | a judge |
 | 12 | 1 | | Each answer says what the team does next: review the suggestions, press Create, approve when they agree | a judge |

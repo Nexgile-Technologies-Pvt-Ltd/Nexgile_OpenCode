@@ -9,6 +9,7 @@ import { buildSchema, graphql, type GraphQLError, type GraphQLSchema } from 'gra
 import type { FixtureRepository } from './fixtures.ts'
 import { mergeIntoBase } from './git-data.ts'
 import { pullCounts, type Bases } from './rest.ts'
+import { isOutdated, threadsOf } from './reviews.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type CommitStatus, type FakeState, type Pull } from './state.ts'
 
 export const SCHEMA_FILE = join(import.meta.dir, 'schema.graphql')
@@ -162,6 +163,17 @@ export async function handleGraphql(
     return null
   }
 
+  const association = (login: string) => (login.toLowerCase() === state.botLogin.toLowerCase() ? 'NONE' : state.user(login) ? 'MEMBER' : 'NONE')
+  const threadNode = (p: Pull, { root, comments }: ReturnType<typeof threadsOf>[number]) => {
+    const outdated = isOutdated(state, p, root, b)
+    const line = outdated || root.subject === 'file' ? null : root.line
+    return {
+      id: `PRRT_fake${root.id}`, isResolved: root.resolved, resolvedBy: root.resolved && root.resolvedBy ? actorNode(root.resolvedBy) : null, isOutdated: outdated,
+      path: root.path, line, originalLine: root.subject === 'file' ? null : root.line, startLine: line === null ? null : (root.startLine ?? null), diffSide: root.side ?? 'RIGHT', subjectType: root.subject === 'file' ? 'FILE' : 'LINE',
+      comments: (args: Args) => connection(comments.map(c => ({ id: `PRRC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, path: c.path, line, createdAt: c.createdAt, url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}` })), args),
+    }
+  }
+
   const prNode = (p: Pull): Record<string, unknown> => {
     const repo = state.repo(p.repo)!
     const headSha = state.headSha(p) ?? ''
@@ -169,26 +181,22 @@ export async function handleGraphql(
     const mergeable = state.mergeable(p)
     const headCommit = headSha ? commitNode(p.repo, headSha) : null
     const rollup = headCommit?.statusCheckRollup as { state?: string } | null | undefined
-    const association = (login: string) => (login.toLowerCase() === state.botLogin.toLowerCase() ? 'NONE' : state.user(login) ? 'MEMBER' : 'NONE')
     const reviews = p.reviews.map(r => ({
       __typename: 'PullRequestReview', id: `PRR_fake${r.id}`, databaseId: r.id, author: actorNode(r.author), authorAssociation: association(r.author),
       body: r.body, state: r.state, submittedAt: r.submittedAt, createdAt: r.submittedAt, includesCreatedEdit: false,
       url: `${b.web}/${p.repo}/pull/${p.number}#pullrequestreview-${r.id}`, commit: headCommit, reactionGroups: [],
     }))
     const latestByAuthor = (onlyOpinionated: boolean) => [...reviews.reduce((m, r) => (onlyOpinionated && r.state === 'COMMENTED' ? m : m.set((r.author as { login: string }).login, r)), new Map<string, (typeof reviews)[number]>()).values()]
-    const threads = p.reviewComments.map(c => ({
-      id: `PRRT_fake${c.id}`, isResolved: c.resolved, isOutdated: false, path: c.path, line: c.line,
-      comments: (args: Args) => connection([{ id: `PRRC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, path: c.path, line: c.line, createdAt: c.createdAt, url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}` }], args),
-    }))
+    const threads = threadsOf(p).map(t => threadNode(p, t))
     return {
       __typename: 'PullRequest', id: p.nodeId, databaseId: p.id, fullDatabaseId: p.id, number: p.number, title: p.title, body: p.body,
       bodyHTML: p.body, bodyText: p.body, url: `${b.web}/${p.repo}/pull/${p.number}`, permalink: `${b.web}/${p.repo}/pull/${p.number}`,
       resourcePath: `/${p.repo}/pull/${p.number}`, state: prState(p), isDraft: p.draft, closed: p.state === 'closed', locked: false,
       merged: p.merged, mergedAt: p.mergedAt, mergedBy: p.merged ? actorNode(p.author) : null, closedAt: p.closedAt, createdAt: p.createdAt, updatedAt: p.updatedAt,
       author: actorNode(p.author), authorAssociation: association(p.author),
-      headRefName: p.head, headRefOid: headSha, headRef: null, headRepository: repoNode(repo), headRepositoryOwner: actorNode(p.repo.split('/')[0]!),
+      headRefName: p.head, headRefOid: headSha, headRef: null, headRepository: repoNode(repo), headRepositoryOwner: actorNode(p.fork ?? p.repo.split('/')[0]!),
       baseRefName: p.base, baseRefOid: baseSha, baseRef: null, baseRepository: repoNode(repo), repository: repoNode(repo),
-      isCrossRepository: false, maintainerCanModify: false, mergeable,
+      isCrossRepository: p.fork !== undefined, maintainerCanModify: false, mergeable,
       mergeStateStatus: p.state !== 'open' ? 'UNKNOWN' : p.draft ? 'DRAFT' : mergeable === 'CONFLICTING' ? 'DIRTY' : rollup?.state === 'FAILURE' ? 'UNSTABLE' : rollup?.state === 'PENDING' ? 'BLOCKED' : 'CLEAN',
       reviewDecision: reviewDecision(p), autoMergeRequest: p.autoMerge ? { mergeMethod: p.autoMerge, enabledAt: p.updatedAt, enabledBy: actorNode(viewerLogin) } : null,
       viewerCanEnableAutoMerge: p.state === 'open' && !p.autoMerge, viewerCanDisableAutoMerge: !!p.autoMerge, viewerCanMergeAsAdmin: false,
@@ -219,8 +227,21 @@ export async function handleGraphql(
   const mustWrite = (p: Pull) => {
     if (!state.canWrite(actor, p.repo, 'pull_requests')) throw new FakeGitHubError(403, 'Resource not accessible by integration')
   }
+  /** PRQ-1. An App's token needs Contents: write for this besides Pull requests: write, as at GitHub. */
+  const setResolved = (input: Args, resolved: boolean) => {
+    const p = state.pulls.find(x => threadsOf(x).some(t => `PRRT_fake${t.root.id}` === input.threadId))
+    if (!p || !state.canRead(actor, p.repo)) throw new FakeGitHubError(404, `Could not resolve to a node with the global id of '${String(input.threadId)}'`)
+    mustWrite(p)
+    if (!state.canWrite(actor, p.repo, 'contents')) throw new FakeGitHubError(403, 'Resource not accessible by integration')
+    const thread = threadsOf(p).find(t => `PRRT_fake${t.root.id}` === input.threadId)!
+    thread.root.resolved = resolved
+    if (resolved) thread.root.resolvedBy = viewerLogin
+    else delete thread.root.resolvedBy
+    return { clientMutationId: input.clientMutationId ?? null, thread: threadNode(p, thread) }
+  }
   const payload = (input: Args, p: Pull) => ({ clientMutationId: input.clientMutationId ?? null, pullRequest: prNode(p) })
 
+  const repoByNodeId = (id: unknown) => state.fixtures.repositories.find(r => `R_fake${r.id}` === id)
   const root = {
     repository: ({ owner, name }: Args) => {
       const r = state.repo(`${owner}/${name}`)
@@ -230,9 +251,14 @@ export async function handleGraphql(
     viewer: viewerNode,
     user: ({ login }: Args) => (state.user(String(login)) ? actorNode(String(login)) : null),
     rateLimit: () => ({ cost: 1, limit: 5000, nodeCount: 1, remaining: 4999, used: 1, resetAt: new Date(state.now() + 3_600_000).toISOString() }),
-    node: ({ id }: Args) => { const p = state.pullByNodeId(String(id)); return p && state.canRead(actor, p.repo) ? prNode(p) : null },
+    node: ({ id }: Args) => {
+      const repo = repoByNodeId(id)
+      if (repo) return state.canRead(actor, repo.fullName) ? repoNode(repo) : null
+      const p = state.pullByNodeId(String(id))
+      return p && state.canRead(actor, p.repo) ? prNode(p) : null
+    },
     createPullRequest: ({ input }: { input: Args }) => {
-      const repo = state.fixtures.repositories.find(r => `R_fake${r.id}` === input.repositoryId)
+      const repo = repoByNodeId(input.repositoryId)
       if (!repo || !state.canRead(actor, repo.fullName)) throw new FakeGitHubError(404, `Could not resolve to a node with the global id of '${String(input.repositoryId)}'`)
       if (!state.canWrite(actor, repo.fullName, 'pull_requests')) throw new FakeGitHubError(403, 'Resource not accessible by integration')
       try {
@@ -273,6 +299,8 @@ export async function handleGraphql(
       p.updatedAt = state.iso()
       return payload(input, p)
     },
+    resolveReviewThread: ({ input }: { input: Args }) => setResolved(input, true),
+    unresolveReviewThread: ({ input }: { input: Args }) => setResolved(input, false),
     disablePullRequestAutoMerge: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); p.autoMerge = null; p.updatedAt = state.iso(); return payload(input, p) },
   }
 

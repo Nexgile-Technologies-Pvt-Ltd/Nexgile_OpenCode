@@ -71,6 +71,8 @@ export interface WorkListOptions {
   /** What that view was saved with. */
   savedFolds: readonly string[]
   isFiltered: boolean
+  /** PAS-2: the work from before is folded away. */
+  isPastFolded?: boolean
   phases: readonly WorkItemPhase[]
   lookups: TableLookups
   statuses: readonly StatusChoice[]
@@ -85,7 +87,7 @@ export interface WorkListOptions {
 
 export function useWorkList(options: WorkListOptions) {
   const { t } = useTranslation()
-  const { isOn, project, store, sections, group, viewId, savedFolds, phases, lookups, statuses, today, isFiltered } = options
+  const { isOn, project, store, sections, group, viewId, savedFolds, phases, lookups, statuses, today, isFiltered, isPastFolded = false } = options
   const latest = useRef(options)
   latest.current = options
   const projectId = project?.id ?? ''
@@ -110,11 +112,11 @@ export function useWorkList(options: WorkListOptions) {
   const canEdit = project !== null && itemRights(project.allowed).edit
   const isPart = project !== null && onPartsOnly(project)
   const people = lookups.assignees ?? lookups.people
-  const groups = useMemo(() => (isOn ? listGroups(sections, group, phases, { today, isFiltered }) : []), [isOn, sections, group, phases, today, isFiltered])
+  const groups = useMemo(() => (isOn ? listGroups(sections, group, phases, { today, isFiltered, isPastFolded }) : []), [isOn, sections, group, phases, today, isFiltered, isPastFolded])
   const lines = useMemo(() => {
-    const finished = finishedNow(folds, groups, isFiltered)
+    const finished = finishedNow(folds, groups, isFiltered, isPastFolded)
     return linesOf(groups, { isGrouped: group !== null, folded: new Set([...folded, ...finished.folded]), isFinishedOpen: finished.isOpen, canAdd: (section) => canEdit && mayBeginIn(group, section, { statuses, phases, people, isPart }) })
-  }, [groups, group, folded, folds, isFiltered, canEdit, statuses, phases, people, isPart])
+  }, [groups, group, folded, folds, isFiltered, isPastFolded, canEdit, statuses, phases, people, isPart])
 
   // --- To another group ------------------------------------------------------------------------------------------------------------------
 

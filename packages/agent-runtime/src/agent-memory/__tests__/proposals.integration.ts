@@ -344,7 +344,7 @@ describe('about whoever is signed in', () => {
     const [first, second, foreign] = [await waits(value, 'Wants paper.'), await waits(value, 'Has a dog.'), await waits(other, 'Has a cat.')]
     const mia = person(value)
     expect((await ownWith().waiting('finance', mia)).map(({ text }) => text).sort()).toEqual(['Has a dog.', 'Wants paper.'])
-    expect(await ownWith().count('finance', mia)).toEqual({ entries: 0, proposals: 2 })
+    expect(await ownWith().count('finance', mia)).toEqual({ entries: 0, proposals: 2, objectedAt: null })
     expect((await ownWith().waiting('finance', person('9999')))).toEqual([])
     const actor = { kind: 'person', id: mia.id } as const
     expect(await ownWith().refuse('finance', mia, foreign.id, actor)).toBe('gone')

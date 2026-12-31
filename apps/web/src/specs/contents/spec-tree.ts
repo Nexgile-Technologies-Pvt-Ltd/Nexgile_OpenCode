@@ -8,10 +8,13 @@
  * - Beside a design the tree has the designs only: those of the specs and of the system, in their folders. How each feature works
  *   inside comes last, in a group of its own (MAP-4).
  * - A folder's number is the sum of what stands directly in it. A feature's is its own.
+ * - DPH-7, where the server says `onePage`: each name stands there once. The features come right after the overview, one with others below it
+ *   looks like a folder, and a spec stands below the feature that it changes, under **Changes**, wherever its folder is. A folder that holds
+ *   nothing else is left out.
  */
-import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec } from '@nexgile/platform-client'
+import type { DocumentPart, OpenFlags, PageDepth, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec } from '@nexgile/platform-client'
 import { searchWords } from '@nexgile/spec-model/document-parts'
-import { arrangeContents, contentsKey, type ContentsItem } from '@nexgile/spec-model/spec-contents'
+import { arrangeContents, contentsKey, looseItems, type ContentsItem } from '@nexgile/spec-model/spec-contents'
 import { documentsApart } from '../by-name'
 import { designDocPath, designPath, featurePath, projectDocPath, projectPath, SPEC_DOCUMENT_KINDS, specPath } from '../paths'
 import { restOfName } from './names-apart'
@@ -58,6 +61,10 @@ interface NodeBase {
   flags: OpenFlags
   /** Changes of its text that wait to be accepted or rejected; of a folder: of all documents in it. */
   suggestions?: number
+  /** DPH-6: cases without an answer on its page; of a folder: on all pages in it. */
+  openCases?: number
+  /** How complete its page is. */
+  depth?: PageDepth
   children: TreeNode[]
   /** With a filter: it is there for what is below it. */
   onTheWay?: boolean
@@ -81,6 +88,13 @@ export interface FeatureNode extends NodeBase {
   kind: 'feature'
   feature: TreeFeature
   documentId: string
+  /** DPH-7: it holds others together, as a folder does. */
+  isGroup?: boolean
+}
+/** DPH-7: the specs that change a feature, below it. */
+export interface ChangesNode extends NodeBase {
+  kind: 'changes'
+  children: ItemNode[]
 }
 export interface FeaturesNode extends NodeBase {
   kind: 'features'
@@ -95,15 +109,24 @@ export interface MoreNode extends NodeBase {
   kind: 'more'
   count: number
 }
-export type TreeNode = FolderNode | ItemNode | FeatureNode | FeaturesNode | PartNode | MoreNode
+export type TreeNode = FolderNode | ItemNode | FeatureNode | FeaturesNode | ChangesNode | PartNode | MoreNode
 
 export const FEATURES_KEY = 'features'
+export const changesKey = (featureId: string): string => `changes:${featureId}`
+/** What the groups of the tree are called, in the language of the reader. */
+export interface GroupNames {
+  features: string
+  changes: string
+}
 /** Beside a design: how each feature works inside. */
 export const FEATURE_DESIGNS_KEY = 'feature-designs'
 const NOTHING: OpenFlags = { open: 0, mine: 0 }
 const sumOf = (nodes: readonly TreeNode[]): OpenFlags => nodes.reduce((sum, { flags }) => ({ open: sum.open + flags.open, mine: sum.mine + flags.mine }), NOTHING)
 
 const suggestedIn = (nodes: readonly { suggestions?: number }[]): number => nodes.reduce((sum, { suggestions = 0 }) => sum + suggestions, 0)
+const casesIn = (nodes: readonly { openCases?: number }[]): number => nodes.reduce((sum, { openCases = 0 }) => sum + openCases, 0)
+/** What a row says of its page. */
+const depthIn = ({ depth }: { depth?: PageDepth }) => (depth ? { depth, openCases: depth.open } : {})
 
 /** BIG-1: a longer tree says how many features, specs and documents it has and how many stand below each row, and its search is open from the start. */
 export const LONG_SPEC_TREE = 200
@@ -170,17 +193,38 @@ function itemNode({ orgSlug, projectKey }: TreePlace, item: TreeItem, half: Tree
   if (!document) return half === 'designs' ? null : { ...node, href: specPath(orgSlug, projectKey, spec.slug), flags: spec.openFlags, children: [], documentId: spec.id, agreed: null }
   // an API contract has its place on the page of its spec
   const href = specPath(orgSlug, projectKey, spec.slug, SPEC_DOCUMENT_KINDS.find((kind) => kind === document.kind))
-  return { ...node, href, flags: half === 'designs' ? document.openFlags : spec.openFlags, suggestions: half === 'designs' ? document.suggestions : suggestedIn(spec.documents.filter((d) => d.kind !== 'design')), children: partNodes(document.id, href, document), documentId: document.id, agreed: document.agreed }
+  return { ...node, href, flags: half === 'designs' ? document.openFlags : spec.openFlags, suggestions: half === 'designs' ? document.suggestions : suggestedIn(spec.documents.filter((d) => d.kind !== 'design')), children: partNodes(document.id, href, document), documentId: document.id, agreed: document.agreed, ...depthIn(document) }
 }
 
-function featureNodes(place: TreePlace, features: readonly TreeFeature[]): FeatureNode[] {
+function featureNodes(place: TreePlace, features: readonly TreeFeature[], isOnePage = false): FeatureNode[] {
   const below = Map.groupBy(features, (f) => f.parentId)
   const nodesOf = (parentId: string | null): FeatureNode[] =>
     (below.get(parentId) ?? []).map((feature) => {
       const href = featurePath(place.orgSlug, place.projectKey, feature.name)
-      return { kind: 'feature', key: `feature:${feature.id}`, title: feature.title, href, flags: feature.openFlags, suggestions: feature.suggestions, children: [...partNodes(feature.id, href, feature), ...nodesOf(feature.id)], feature, documentId: feature.id }
+      const others = nodesOf(feature.id)
+      const isGroup = isOnePage && others.length > 0
+      // of a page that only holds others together, the headings say nothing that its own page does not say better
+      const parts = isGroup && feature.parts.every((part) => part.number === null) ? [] : partNodes(feature.id, href, feature)
+      return { kind: 'feature', key: `feature:${feature.id}`, title: feature.title, href, flags: feature.openFlags, suggestions: feature.suggestions, ...depthIn(feature), children: [...parts, ...others], feature, documentId: feature.id, ...(isGroup ? { isGroup } : {}) }
     })
   return nodesOf(null)
+}
+
+/** DPH-7: puts each spec below the feature that it changes; below the first of them in the tree, where it changes several. Answers with the items that stand there. */
+function putChanges(place: TreePlace, features: readonly FeatureNode[], items: readonly TreeItem[], title: string): Set<TreeItem> {
+  const at = new Map<string, { node: FeatureNode; order: number }>()
+  for (const { node } of eachNode(features)) if (node.kind === 'feature') at.set(node.feature.id, { node, order: at.size })
+  const placed = new Set<TreeItem>()
+  const ofFeature = new Map<FeatureNode, ItemNode[]>()
+  for (const item of looseItems([], items)) {
+    const first = (item.spec?.featureIds ?? []).flatMap((id) => at.get(id) ?? []).toSorted((a, b) => a.order - b.order)[0]
+    const node = first && itemNode(place, item, 'requirements')
+    if (!node) continue
+    placed.add(item)
+    ofFeature.set(first.node, [...(ofFeature.get(first.node) ?? []), { ...node, isFixed: true }])
+  }
+  for (const [node, children] of ofFeature) node.children.push({ kind: 'changes', key: changesKey(node.feature.id), title, href: null, flags: sumOf(children), suggestions: suggestedIn(children), openCases: casesIn(children), children })
+  return placed
 }
 
 /** MAP-4: the designs of features, in the order of the features; one whose feature is not in the tree comes last. */
@@ -210,14 +254,17 @@ function tellApart(nodes: TreeNode[]): TreeNode[] {
   return nodes
 }
 
-/** Every node of one half. `features`: the name of the group that the features, or their designs, stand in. */
-export const treeNodes = (place: TreePlace, tree: SpecTree, items: readonly TreeItem[], half: TreeHalf, features: string): TreeNode[] => tellApart(nodesOfHalf(place, tree, items, half, features))
+/** Every node of one half. */
+export const treeNodes = (place: TreePlace, tree: SpecTree, items: readonly TreeItem[], half: TreeHalf, names: GroupNames): TreeNode[] => tellApart(nodesOfHalf(place, tree, items, half, names))
 
-function nodesOfHalf(place: TreePlace, tree: SpecTree, items: readonly TreeItem[], half: TreeHalf, features: string): TreeNode[] {
+function nodesOfHalf(place: TreePlace, tree: SpecTree, items: readonly TreeItem[], half: TreeHalf, names: GroupNames): TreeNode[] {
+  const isOnePage = tree.onePage === true && half === 'requirements'
+  const ofFeatures = featureNodes(place, tree.features, isOnePage)
+  const placed = isOnePage ? putChanges(place, ofFeatures, items, names.changes) : new Set<TreeItem>()
   const top: TreeNode[] = []
   const folders = new Map<string, FolderNode>()
   const first: TreeNode[] = []
-  const inFolders = half === 'designs' ? items.filter((item) => !isFeatureDesign(item)) : items
+  const inFolders = items.filter((item) => (half === 'designs' ? !isFeatureDesign(item) : !placed.has(item)))
   for (const row of arrangeContents(tree.tree.folders, inFolders)) {
     const into = row.parentId === null ? top : folders.get(row.parentId)!.children
     if (row.folder) {
@@ -229,24 +276,29 @@ function nodesOfHalf(place: TreePlace, tree: SpecTree, items: readonly TreeItem[
     const node = itemNode(place, row.item!, half)
     if (node) (row.number === '' && row.item!.document?.kind === 'product' ? first : into).push(node)
   }
+  // what stands below a feature is not lost from an empty folder: that folder has nothing to show here
+  const emptied = new Set([...placed].map((item) => item.folderId))
   const finish = (nodes: TreeNode[]): TreeNode[] =>
     nodes.flatMap((node): TreeNode[] => {
       if (node.kind !== 'folder') return [node]
+      const had = node.children.length
       node.children = finish(node.children)
       node.flags = sumOf(node.children)
       node.suggestions = suggestedIn(node.children)
+      node.openCases = casesIn(node.children)
+      if (node.children.length > 0) return [node]
       // a folder without a design has no place among the designs
-      return half === 'designs' && node.children.length === 0 ? [] : [node]
+      return half === 'designs' || had > 0 || emptied.has(node.folder.id) ? [] : [node]
     })
-  const all = [...first, ...finish(top)]
-  const ofFeatures = featureNodes(place, tree.features)
+  const others = finish(top)
   if (half === 'designs') {
     const children = featureDesignNodes(place, ofFeatures, items)
-    return children.length === 0 ? all : [...all, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: features, href: null, flags: sumOf(children), suggestions: suggestedIn(children), children }]
+    return children.length === 0 ? [...first, ...others] : [...first, ...others, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: names.features, href: null, flags: sumOf(children), suggestions: suggestedIn(children), children }]
   }
-  if (tree.features.length === 0) return all
+  if (isOnePage) return [...first, ...ofFeatures, ...others]
+  if (tree.features.length === 0) return [...first, ...others]
   const flags = tree.features.reduce((sum, { openFlags }) => ({ open: sum.open + openFlags.open, mine: sum.mine + openFlags.mine }), NOTHING)
-  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, suggestions: suggestedIn(tree.features), children: ofFeatures }]
+  return [...first, ...others, { kind: 'features', key: FEATURES_KEY, title: names.features, href: null, flags, suggestions: suggestedIn(tree.features), openCases: tree.features.reduce((sum, { depth }) => sum + (depth?.open ?? 0), 0), children: ofFeatures }]
 }
 
 /** Each node with the nodes above it, from the top. */
@@ -309,7 +361,7 @@ export function filterNodes(nodes: readonly TreeNode[], filter: TreeFilter, hits
   const counts = ({ flags }: Pick<TreeNode, 'flags'>) => (only === 'flags' ? flags.open > 0 : only === 'mine' ? flags.mine > 0 : true)
 
   const keep = (node: TreeNode | null): TreeNode[] => (node ? [node] : [])
-  const ofDocument = (node: ItemNode | FeatureNode, isInFound: boolean): TreeNode | null => {
+  const ofDocument = <N extends ItemNode | FeatureNode>(node: N, isInFound: boolean): N | null => {
     const isNamed = wanted.length === 0 || isInFound || hasWords(node, wanted)
     const parts = node.children.filter((child): child is PartNode => child.kind === 'part')
     const found = hits?.get(node.documentId)
@@ -319,14 +371,21 @@ export function filterNodes(nodes: readonly TreeNode[], filter: TreeFilter, hits
     const picked = isPicked ? matching.filter(counts) : []
     const isRight = counts(node) && (only !== 'notAgreed' || (node.kind === 'item' && node.agreed === false))
     const shows = isRight && (isNamed || picked.length > 0)
-    const below = node.children.flatMap((child) => (child.kind === 'feature' ? keep(ofDocument(child, isNamed && wanted.length > 0)) : []))
+    const isAsked = isNamed && wanted.length > 0
+    const below = node.children.flatMap((child): TreeNode[] => {
+      if (child.kind === 'feature') return keep(ofDocument(child, isAsked))
+      if (child.kind !== 'changes') return []
+      const children = child.children.flatMap((change) => ofDocument(change, isAsked) ?? [])
+      return children.length === 0 ? [] : [{ ...child, children, onTheWay: true, startsOpen: true }]
+    })
     if (!shows && below.length === 0) return null
-    const own = !shows ? [] : picked.length > 0 ? picked : node.children.filter((child) => child.kind !== 'feature')
+    const own = !shows ? [] : picked.length > 0 ? picked : node.children.filter((child) => child.kind !== 'feature' && child.kind !== 'changes')
     return { ...node, children: [...own, ...below], onTheWay: !shows, startsOpen: picked.length > 0 || below.length > 0 }
   }
   const walk = (among: readonly TreeNode[], isInFound: boolean): TreeNode[] =>
     among.flatMap((node): TreeNode[] => {
-      if (node.kind === 'part' || node.kind === 'more') return []
+      // (changes stand below a feature, which looks for them itself)
+      if (node.kind === 'part' || node.kind === 'more' || node.kind === 'changes') return []
       if (node.kind === 'item' || node.kind === 'feature') return keep(ofDocument(node, isInFound))
       const isNamed = wanted.length > 0 && hasWords(node, wanted)
       const children = walk(node.children, isInFound || isNamed)
@@ -410,13 +469,13 @@ export interface TreeOpen {
   closedHere: ReadonlySet<string>
 }
 
-/** Without a filter: the open document and what is above it are open until the person closes them; other documents are closed. */
+/** Without a filter: the open document and what is above it are open until the person closes them; other documents are closed. `areFeaturesOpen`: so are the features that hold others together, in a short tree. */
 export function isOpenIn({ closed, toggled, closedHere }: TreeOpen, open: OpenPlace | null, areFeaturesOpen: boolean): (node: TreeNode) => boolean {
   const here = new Set(open ? [open.key, ...open.above] : [])
   return (node) => {
     if (here.has(node.key)) return !closedHere.has(node.key)
     if (node.kind === 'folder') return !closed.has(node.folder.id)
-    return toggled.get(node.key) ?? (node.kind === 'features' && areFeaturesOpen)
+    return toggled.get(node.key) ?? (areFeaturesOpen && (node.kind === 'features' || (node.kind === 'feature' && node.isGroup === true)))
   }
 }
 

@@ -100,11 +100,8 @@ class Agent:
         parts: list[dict[str, Any]] = [{"text": said} if isinstance(said, str) else {"data": dict(said)}]
         for field, file in (files or {}).items():
             parts.append({"raw": base64.b64encode(Path(file).read_bytes()).decode(), "filename": Path(file).name, "metadata": {"field": field}})
-        message = {"messageId": message_id or str(uuid.uuid4()), "role": "ROLE_USER", "parts": parts}
-        if task is not None:
-            message["taskId"] = task.id
-        if context_id is not None:
-            message["contextId"] = context_id
+        goes_on = {} if context_id is None else {"contextId": context_id}
+        message = {"messageId": message_id or str(uuid.uuid4()), "role": "ROLE_USER", "parts": parts, **({} if task is None else {"taskId": task.id}), **goes_on}
         time_left = Time(limit)
         sent = self.ask("POST", "/message:send", {"message": message, "configuration": {"returnImmediately": True}}, time_left=time_left)
         now = Task(self, sent["task"])
@@ -140,8 +137,7 @@ class Talk:
     """A conversation with an agent, in the name of a person."""
 
     def __init__(self, agent: Agent, context_id: str | None) -> None:
-        self._agent = agent
-        self.context_id = context_id
+        self._agent, self.context_id = agent, context_id
 
     def say(self, text: str, limit: float | None = None) -> Task:
         """What the agent answers: `print(talk.say("Where is my parcel?").text)`."""

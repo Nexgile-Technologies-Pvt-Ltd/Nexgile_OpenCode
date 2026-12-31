@@ -1,0 +1,119 @@
+# Let workspaces use systems in your own network
+
+This page is for the person who runs your servers. A colleague asked you to let commands in the cloud workspaces of Nexgile use something
+that only your own network reaches: a server for packages, an API, a database. You add it to the file of the relay, a small program that
+runs in your network. It takes about 10 minutes when the relay is there already, and 30 minutes when it is not.
+
+Read [Connect your own network](/guides/connect-relay) first when you have no relay yet. It says what the program is, how it is installed
+and how it is paired. This page is only about systems for workspaces.
+
+Nexgile has this behind a switch and turns it on for one organisation after the other. Without it your colleague does not see
+**Systems in your network** under **Settings**, **Network access**.
+
+## What goes through the relay
+
+- **Only what your file names.** A command in a workspace reaches a system of the file by its name, and nothing else in your network: no
+  other server, no other port, no address. Nexgile cannot change that, and neither can somebody who took over an account at Nexgile.
+- **Only for whom it is open.** A system that you add is closed. An Owner or Admin of your organisation at Nexgile opens it, for all
+  workspaces, for some, or for those with a repository. When you give a system another address, name or port, it is closed again until
+  somebody opened it.
+- **The relay calls out.** It opens a line to Nexgile over HTTPS, port 443, for each connection. Your firewall needs no rule for anything
+  that comes in from the internet.
+- **The password stays with you.** When your file says what the relay signs in with, the relay does it. A workspace and Nexgile never have
+  it, and the program in the workspace needs none.
+- **The record.** Your Owners and Admins see at Nexgile who used which system from which workspace, when and how much. You see the same in
+  the log of the relay. Neither says what was asked or answered.
+
+## What you need
+
+| What | Which one |
+| --- | --- |
+| The relay | Version 1.4 or later, paired with your organisation in Nexgile. |
+| A web server or an API | With `https://` or `http://`. A certificate of your own certificate authority is fine, see `"certificates"` in the relay's guide. |
+| PostgreSQL | A version that PostgreSQL still maintains, when the relay is to sign in. |
+| Another database | One that uses one port, such as MySQL, SQL Server or Redis. The program in the workspace signs in itself. |
+
+## 1. Write it into the relay's file
+
+Add the system under `"systems"`, and its name under `"hosts"`, with its port where it is not the usual one:
+
+```
+{
+  "server": "https://the-address-your-colleague-told-you",
+  "hosts": ["packages.contoso.com", "api.contoso.com", "db.contoso.com:5432", "stock.contoso.com:3306"],
+  "certificates": "company-ca.pem",
+  "systems": [
+    {
+      "ref": "packages",
+      "name": "Packages",
+      "address": "https://packages.contoso.com",
+      "signIn": { "token": { "file": "packages-token.txt" } }
+    },
+    {
+      "ref": "orders-api",
+      "address": "https://api.contoso.com/v2",
+      "allow": [{ "path": "/v2/*", "methods": ["GET", "HEAD"] }]
+    },
+    {
+      "ref": "orders-db",
+      "address": "postgres://db.contoso.com:5432",
+      "signIn": { "user": "nexgile_read", "password": { "file": "orders-db-password.txt" } }
+    },
+    { "ref": "stock-db", "address": "tcp://stock.contoso.com:3306", "connections": 10 }
+  ]
+}
+```
+
+| Line | What it says |
+| --- | --- |
+| `"ref"` | A short word for the system, with small letters, digits and `-`. Do not change it later: Nexgile would take it for another system. |
+| `"name"` | What people see in Nexgile. Without it they see `"ref"`. |
+| `"address"` | `https://` or `http://` for a web server or an API, `postgres://` for a PostgreSQL, `tcp://` with a port for any other database. Only what is below the path of a web address is let through. |
+| `"names"` | Other names that programs use for the same system, such as one that a server for packages writes into its links. A database that you name by its IP address needs one. |
+| `"allow"` | The paths and methods that are let through. `/v2/*` is everything below `/v2/`. Without this line every request below the address is. |
+| `"signIn"` | What the relay signs in with: `{ "user": …, "password": … }`, `{ "token": … }` for a header `Authorization: Bearer`, or `{ "header": "X-Api-Key", "value": … }`. A password, token or value is text, `{ "file": "name.txt" }` or `{ "env": "NAME" }`. It is read each time it is needed, so a new one works without a restart. |
+| `"encryption"` | For a PostgreSQL that the relay signs in to. Without this line the way to it is encrypted with a certificate that the relay trusts. `"any"`: encrypted when the database can, and its certificate is not looked at. |
+| `"connections"` | How many connections all workspaces together may have at the same time. |
+| `"megabytesPerSecond"` | How much all workspaces together may send and get in a second. |
+
+**The names and addresses go to Nexgile**, because your colleagues choose there what is open and programs call the names. What the relay
+signs in with does not.
+
+**Give the relay an account that can do only what workspaces need.** A command in a workspace can do with the system whatever this account can.
+For a database that is to be read only, make a user that can only read.
+
+## 2. Look at it and start the relay again
+
+```
+nexgile-relay check
+```
+
+It says for each system whether it can be reached and takes what the relay signs in with, and what is let through. Then
+start the relay again:
+`Restart-Service NexgileRelay` on Windows, `systemctl restart nexgile-relay` on Linux, `docker restart nexgile-relay` for the container.
+
+At its first start with such a system, the relay makes a certificate authority of its own, beside its key. It can only make certificates
+for the names in your file. Commands in the workspaces trust it for these names, and your own computers never hear of it. Its key does not
+leave the relay.
+
+## 3. Open it in Nexgile
+
+An Owner or Admin opens **Settings**, **Network access**. Each system stands there under **Systems in your network**, closed. **Open** asks for whom.
+Commands in those workspaces reach it within seconds.
+
+## How to stop it
+
+Any one of these is enough:
+
+- **One system:** an Owner or Admin closes it in Nexgile, or you take it out of the file and start the relay again. Connections that are
+  open end within 20 seconds.
+- **Everything:** stop the relay.
+
+## For your firewall and your logs
+
+- From the relay to your systems: the address and port in the file.
+- From the internet: nothing. From the relay to the internet: HTTPS on port 443 to the address of Nexgile, one connection more for each connection
+  of a program. An HTTP proxy between has to let WebSockets through (`wss://`).
+- The relay's log has one line for each connection when it is over (`system.used`), one an hour while it lasts (`system.in_use`), and one for each
+  that was turned down (`system.refused`): the word of the system, the ids of the workspace and the person at Nexgile, how many requests and
+  bytes, and for how long.

@@ -24,6 +24,10 @@ an answer in the document, not only in the note of an old suggestion.
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
   with the place, and is not counted as a source. What somebody wrote when they **changed the code** of a rule becomes a source
   with **Keep as source** under the answer to **Why?** ([rule-evidence.md](rule-evidence.md#why-a-rule-is-as-it-is)), and only there.
+- **What people wrote of the project itself** (with `specs.full_depth`, only by an agent, for [a product without code](recovery-runs.md#a-product-without-code)):
+  its description, a product page, or an answer that the person gave in Get started. It is a source of the kind "what a person said", with the name of the
+  text and its heading, or with who answered and when. The server finds the words in the text of that moment and keeps them; a later change of the text
+  does not change the source, and it is not looked for again.
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
   (`packages/spec-model/src/quote-find.ts`). Spaces, line breaks, hyphens, soft hyphens, Markdown's marks, a table's
   bars and capitals do not count; every other sign does, so `5-10 days` is not found in `510 days`, nor `10 days` in

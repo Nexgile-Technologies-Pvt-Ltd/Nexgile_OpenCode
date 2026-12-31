@@ -1,6 +1,7 @@
 /** GitLab, in the cloud and as a server of the company. https://docs.gitlab.com/api/ */
+import type { CheckOfServer, CommentOfServer, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, listIn, recordIn, textAt } from './api.ts'
-import { type CheckOfServer, type CommentOfServer, endOfLog, type Host, MOST_READ, type PullRequest } from './host.ts'
+import { endOfLog, type Host, MOST_READ } from './host.ts'
 
 const projectOf = (repository: string): string => `/projects/${encodeURIComponent(repository)}`
 const STATES: Readonly<Record<string, PullRequest['state']>> = { opened: 'open', locked: 'open', merged: 'merged' }

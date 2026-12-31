@@ -484,6 +484,16 @@ test('a thousand secrets of the settings file: pages of fifty, a search, everyth
   await looksRight(page)
   await go('secrets')
   await looksRight(page)
+  const took: number[] = []
+  for (let i = 0; i < 20; i++) {
+    const begun = Date.now()
+    await go('secrets')
+    await expect(names).toHaveCount(50)
+    took.push(Date.now() - begun)
+  }
+  took.sort((a, b) => a - b)
+  console.log(`A list with 1,000 secrets: ${took[10]} ms, p95 ${took[18]} ms`)
+  expect(took[18]).toBeLessThan(1_000)
 })
 
 test('while the key service of the company does not answer, the page says until when the value goes on that was read last', async ({ context, bench }) => {
@@ -507,6 +517,25 @@ test('while the key service of the company does not answer, the page says until 
   await expectAccessible(page)
   await says({ ...nothing, state: 'answers' }, 'Vault')
   await expect(facts).not.toContainText(/does not answer|do not leave/)
+})
+
+test('a key service of the company says in the form that nobody has tried it with a real account yet', async ({ context, bench }) => {
+  const { page, go } = await open(bench, context, 'keyring')
+  await page.route(/\/api\/v1\/.*\/secret-choices(\?|$)/, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), places: [{ kind: 'google', names: ['finance-*'] }, { kind: 'env', names: ['SHOP_KEY'] }] } })
+  })
+  await go('secrets')
+  await main(page).getByRole('button', { name: '+ New secret' }).click()
+  const place = page.getByRole('dialog').getByLabel('Where it lies')
+  const tried = /tried with a made-up service/
+  await expect(place).toHaveAccessibleDescription('')
+  await place.selectOption({ label: 'Google Secret Manager' })
+  await expect(place).toHaveAccessibleDescription(tried)
+  await looksRight(page)
+  await expectAccessible(page)
+  await place.selectOption({ label: 'Environment' })
+  await expect(place).not.toHaveAccessibleDescription(tried)
 })
 
 test('in German, and with the longest names in any writing: nothing is cut off, and no name is taken for a part of the page', async ({ browser, bench }) => {

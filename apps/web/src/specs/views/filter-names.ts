@@ -21,10 +21,11 @@ const NAMES: Readonly<Record<Exclude<UrlFilterKey, 'q'>, string>> = {
   due: 'specs.views.filters.due',
   dates: 'specs.views.filters.due',
   updatedSince: 'specs.help.filter.changed',
+  fromPast: 'specs.pastWork.mark',
 }
 
 /** The names of the filters that are on, each once. */
 export function filterNames(filters: ViewFilters, t: TFunction): string[] {
-  const keys = (Object.keys(NAMES) as Array<keyof typeof NAMES>).filter(key => filters[key] !== undefined).map(key => NAMES[key])
+  const keys = (Object.keys(NAMES) as Array<keyof typeof NAMES>).filter(key => filters[key] !== undefined && filters[key] !== 'with').map(key => NAMES[key])
   return [...new Set(keys)].map(key => t(key))
 }

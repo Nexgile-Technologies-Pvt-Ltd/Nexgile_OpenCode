@@ -20,6 +20,8 @@ import { questionsOf, writeQuestion, type StoredQuestion } from '../review-walk/
 export interface StoredFlag {
   says?: string
   wrote: string
+  /** DPH-5: who might know the answer. */
+  who?: string
 }
 
 /** What a new thread gets as a flag. */
@@ -90,15 +92,26 @@ export async function flagsOf(tx: OrgTx, userId: string, rows: readonly FlaggedT
   if (flagged.length === 0) return new Map()
   const questions = await questionsOf(tx, flagged.map((t) => t.id))
   const also = await alsoOn(tx, userId, flagged)
+  const people = await peopleOf(tx, flagged)
   return new Map(
     flagged.map((t) => {
       const q = questions.get(t.id)
       const question = q
         ? { madeAt: q.madeAt.toISOString(), text: q.question, answers: q.answers.map(({ title, pro, con, side, change, text }) => ({ title, pro, con, side, change, text })), recommended: q.recommended }
         : null
-      return [t.id, { says: t.flag!.says ?? '', wrote: t.flag!.wrote, question, kept: t.kept, alsoOn: (t.flagPlace && also.get(t.flagPlace)?.filter((o) => o.threadId !== t.id)) || [] }]
+      return [t.id, { says: t.flag!.says ?? '', wrote: t.flag!.wrote, question, kept: t.kept, ...(t.flag!.who && people.has(t.flag!.who) ? { who: { id: t.flag!.who, name: people.get(t.flag!.who)! } } : {}), alsoOn: (t.flagPlace && also.get(t.flagPlace)?.filter((o) => o.threadId !== t.id)) || [] }]
     }),
   )
+}
+
+/** The names of those who might know, as long as they are in the organisation. */
+async function peopleOf(tx: OrgTx, flagged: readonly FlaggedThread[]): Promise<Map<string, string>> {
+  const ids = [...new Set(flagged.flatMap((t) => t.flag?.who ?? []))]
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('specs.flags.who')<{ id: string; name: string }>`
+    select u.id, left(u.display_name, 200) as name from users u join memberships m on m.user_id = u.id
+    where m.org_id = ${tx.orgId} and u.id = any(${`{${ids.join(',')}}`}::uuid[]) and u.display_name is not null and u.deleted_at is null`
+  return new Map(rows.map((r) => [r.id, r.name]))
 }
 
 /** The open flags of the project by what they rest on. For a person of the project: whoever only got one page is not told of the others. */

@@ -21,12 +21,14 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
+import { TestsOfRound } from '../../case-tests/sets/TestsOfRound.tsx'
 import { CompareWith } from './CompareWith.tsx'
 import { Marks } from './Marks.tsx'
 import { RoundReasons } from './RoundReasons.tsx'
 import { RoundRuns } from './RoundRuns.tsx'
 import { judgePath, roundPath, roundsPath } from './address.ts'
-import { CARD, Fact, LeftOutList, Ways } from './parts.tsx'
+import { CARD } from '../../ui/card.ts'
+import { Fact, LeftOutList, Ways } from './parts.tsx'
 import { filterOfRound, whichWords } from './which.ts'
 import { leftOutOf, type Round, type RoundPage as Known } from './words.ts'
 
@@ -120,7 +122,13 @@ function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
               area={area.id} page={page} timeZone={zone} act={act} pathOf={(judge) => pathOf({ judge })}
               compare={<CompareWith area={area.id} page={page} pathOf={(other) => roundPath(area.id, round.id, other === null ? {} : { with: other })} />}
             />
-            <RoundReasons area={area} page={page} moment={moment} zone={zone} asked={asked.get('reason')} pathOf={(reason) => pathOf(reason === null ? {} : { reason })} />
+            <div className="@container">
+              {/* as in a book: why, and what somebody makes of it, beside each other where there is room */}
+              <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_17rem]">
+                <RoundReasons area={area} page={page} moment={moment} zone={zone} asked={asked.get('reason')} pathOf={(reason) => pathOf(reason === null ? {} : { reason })} />
+                {round.judged > 0 && isOver && <TestsOfRound area={area} round={round} low={round.low} />}
+              </div>
+            </div>
             <RoundRuns area={area} round={round} moment={moment} zone={zone} asked={asked} pathOf={pathOf} mayMakeTests={isHere({ feature: 'quality' }, area) && maySee({ needs: 'case_tests.make' }, area.roles)} />
           </div>
         </div>

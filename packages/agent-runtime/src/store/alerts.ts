@@ -419,7 +419,7 @@ export async function listWaitingApprovals(tx: AreaTx): Promise<WaitingApprovals
   return all(await sqlOf(tx)<WaitingApprovals>`
     select asked.role, count(*)::int as waiting, min(a.created_at) as since
     from approvals a cross join lateral (select a.role union select a.stand_in_role where a.stand_in_role is not null and a.stand_in_asked_at is not null) asked (role)
-    where a.area_id = ${tx.area} and a.state = 'open' group by asked.role order by asked.role`)
+    where a.area_id = ${tx.area} and a.state = 'open' and a.goes_at is null group by asked.role order by asked.role`)
 }
 
 /** The schedules that should have started a run and did not. `title`: what the area calls it. Null: it has the name of its package. */

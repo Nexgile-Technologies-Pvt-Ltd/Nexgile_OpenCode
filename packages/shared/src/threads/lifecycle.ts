@@ -199,6 +199,13 @@ export function projectNotices(
   return notices
 }
 
+/** EVR-1: the threads that waited on the person at the look before and do not now: answered, gone on, resolved or gone. */
+export function waitsOver(before: NoticeSnapshot | undefined, after: NoticeSnapshot): string[] {
+  if (!before) return []
+  const waits = (thread: NoticeSnapshot['threads'][string] | undefined) => thread !== undefined && (thread.state === 'needs_you' || thread.keys.length > 0)
+  return Object.keys(before.threads).filter(id => waits(before.threads[id]) && !waits(after.threads[id]))
+}
+
 /** The notification that raises a thread that has waited on the person too long, once per wait. */
 export function reminderNotice(threadId: string, title: string, minutes: number): ThreadNotice {
   return {

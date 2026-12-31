@@ -46,6 +46,7 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   outside_link: ['link of somebody outside the company', 'links of people outside the company'],
   run_question: ['question about runs', 'questions about runs'],
   event_message: ['message of an event', 'messages of events'],
+  guard_map: ['talk of a program that asks for checks', 'talks of programs that ask for checks'],
   run_file: ['list of runs that somebody has saved', 'lists of runs that somebody has saved'],
   source_marker: ['place in a document system where the next reading begins', 'places in document systems where the next readings begin'],
   session: ['session of a person', 'sessions of people'],

@@ -20,6 +20,8 @@ import { InJira } from '../items/ticket'
 import { specPath, workItemPath } from '../paths'
 import { pullRequestNumber } from '../prs/model'
 import type { CellEdit, TableColumnId } from './model/columns'
+import { FromPastMark } from './FromPastMark'
+import { phasesFor } from './model/from-past'
 import { RewordedMark } from './RewordedMark'
 
 export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
@@ -30,7 +32,7 @@ export interface TableLookups {
   /** Who can be given an item: the choices of an assignee (all `people` without it). */
   assignees?: ReadonlyArray<{ userId: string; displayName: string | null }>
   /** The project's phases in their order (with their dates: the roadmap's bands). */
-  phases: ReadonlyArray<{ id: string; name: string; startDate?: string | null; targetDate?: string | null }>
+  phases: ReadonlyArray<{ id: string; name: string; startDate?: string | null; targetDate?: string | null; fromPast?: true | undefined }>
   specs: ReadonlyMap<string, { slug: string; name: string }>
   projects: ReadonlyMap<string, { key: string; name: string }>
   /** WI-4: the project's statuses (its own, or the built-in ones); null until read, and in "My work". */
@@ -147,6 +149,7 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
           <ItemLink item={item} className="block min-w-0 truncate text-left font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} dir="auto" data-work-item-title="">
             {shortName(item.title ?? '', 200)}
           </ItemLink>
+          {item.fromPast && <FromPastMark />}
           {item.rewordedCriteria?.length && item.status !== 'canceled' ? <RewordedMark criteria={item.rewordedCriteria} className="shrink-0 rounded-sm bg-info-tint px-1.5 text-label-sm text-info" /> : null}
         </span>
       )
@@ -236,7 +239,7 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
         <select tabIndex={-1} className={CONTROL} value={item.phaseId ?? ''} aria-disabled={busy || undefined} aria-label={named(t('specs.workItems.field.phase'))} data-cell-edit="phase" onChange={(event) => busy || a.onEdit(item, { phaseId: event.target.value || null }, { phaseId: event.target.value || null })}>
           <option value="">{t('specs.views.groups.noPhase')}</option>
           {item.phaseId && !phase && <option value={item.phaseId}>{text}</option>}
-          {a.lookups.phases.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {phasesFor(a.lookups.phases, item).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       )
     }

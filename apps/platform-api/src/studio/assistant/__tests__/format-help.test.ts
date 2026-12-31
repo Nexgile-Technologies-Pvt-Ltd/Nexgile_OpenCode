@@ -66,6 +66,17 @@ test('a step that keeps a document in a knowledge base stands apart, with what t
   expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasContentRules: true })).toEqual(all.filter((about) => !about.startsWith('keeping: ')))
 })
 
+test('a question to a person stands apart, and each field of its email once for both languages (STP-3)', () => {
+  const [steps, asking, actions] = (['steps', 'asking', 'actions'] as const).map(formatHelp) as [string, string, string]
+  expect(asking).toStartWith('**`kind: ask`**\n')
+  for (const words of ['**`kind: ask`**', '| `outside.people` |', '| `mail.texts.en.subject` |', '### The form of a question', '**`kind: choice`**']) expect([words, asking.includes(words), steps.includes(words)]).toEqual([words, true, false])
+  for (const text of [asking, actions]) {
+    expect(text).toMatch(/^\| `(approval\.)?mail\.texts\.de` .* In German, with the same fields as in English\. \|$/m)
+    expect(text).toMatch(/texts\.en\.text` /)
+    expect(text).not.toContain('texts.de.')
+  }
+})
+
 test('what the texts of a package may hold stands apart, and the head names only the field (GRD-5)', () => {
   const [basics, content] = [formatHelp('basics'), formatHelp('content')]
   for (const field of ['data', 'own', 'topics', 'harm', 'orders_wait', 'only_topics', 'only_topics.topics[].examples', 'only_topics.away', 'sense', 'sense.least']) expect([field, content.includes(`| \`content_rules.${field}\` |`), basics.includes(`| \`content_rules.${field}\` |`)]).toEqual([field, true, false])

@@ -34,6 +34,7 @@ import {
   answersSince, chatJson, countMessages, endAnswer, findChat, findMessage, insertAnswer, insertChat, insertMessage, keepFinalCost, lastAnswer, lastProposals, listChats, lockChat, markChatDeleted, messageJson, touchChat,
   type ChatRow, type MessageRow,
 } from './store.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 export const STUDIO_WATCHDOG_JOB = 'studio.assistant.watchdog'
 /** The watchdog looks this long after the time of an answer. The instance that holds it ends it half a minute after that time. */
@@ -106,6 +107,7 @@ async function room(env: AssistantEnv, tx: OrgTx, userId: string, now: number): 
       details: { retryAfterSeconds: turns.retryAfterSeconds, limit, resetsAt: turns.resetsAt.toISOString() },
     })
   }
+  await requireBudget(tx, { userId, work: 'studio' })
   const today = await agentDayCost(tx, tx.orgId, now)
   if (dailyCostDecision(today.spentUsd, env.config.chatWorkflowMaxCostUsd, dayUsd, now).allowed) return env.config.chatWorkflowMaxCostUsd
   // near the end of the day's cost an answer is a small one

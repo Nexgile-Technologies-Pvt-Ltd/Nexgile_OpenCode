@@ -115,14 +115,14 @@ describe('X', () => {
     test('a picture with the words for people who cannot see it, and without them the person is told', async () => {
       const input = { text: 'Look', pictures: ['lamp.png'], pictureTexts: ['A lamp on a table'] }
       const agreed = await shown('write-post', input, LAMP)
-      expect(agreed.parts).toMatchObject([{ text: 'Look', files: ['lamp.png'] }, { title: 'For people who cannot see the pictures', text: '1. A lamp on a table' }])
+      expect(agreed.parts).toMatchObject([{ text: 'Look', files: ['lamp.png'], described: ['A lamp on a table'] }])
       // nobody has said yes, so X has nothing of ours
       expect(state().files).toEqual([])
       await done('write-post', input, { ...LAMP, agreed })
       expect(newest().files).toMatchObject([{ shows: 'A lamp on a table' }])
       expect(state().files.map(({ bytes }: any) => bytes)).toEqual([PNG.length])
       expect((await read('read-post', { post: newest().post })).pictures).toMatchObject([{ kind: 'picture', shows: 'A lamp on a table' }])
-      expect((await shown('write-post', { text: 'Look', pictures: ['lamp.png'] }, LAMP)).parts.at(-1).text).toBe('1. Nobody has written what it shows.')
+      expect((await shown('write-post', { text: 'Look', pictures: ['lamp.png'] }, LAMP)).parts).toMatchObject([{ described: [null] }])
     })
     test('what does not go together is told before anything is sent', async () => {
       const both = files({ 'lamp.png': ['image/png', PNG], 'film.mp4': ['video/mp4', film(40)], 'plan.pdf': ['application/pdf', Buffer.from('%PDF-1.7')], 'big.png': ['image/png', Buffer.concat([PNG, Buffer.alloc(5_000_001)])] })

@@ -7,11 +7,11 @@ import { describe, expect, test } from 'bun:test'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_STUDIO_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
-/** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10). */
-const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t))
+/** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10) and the wikis of repositories, which other tools read (WIS-3). */
+const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t) && t !== 'read_repository_wiki')
 /** Tools of an automation's run (LRN-3, LRN-4): no other answer lists them. */
-const OF_RUNS: readonly string[] = ['note_for_next_run', 'note_only_on_paper', 'read_learning_places', 'note_learning_patterns', 'propose_improvement']
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'report_difference', 'suggest_spec_change', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_summary', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'read_ticket_file', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'set_workflow_state', 'file_bug', 'write_programme_week', 'note_for_next_run', 'note_only_on_paper', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
+const OF_RUNS: readonly string[] = ['note_for_next_run', 'note_only_on_paper', 'read_run_page', 'read_learning_places', 'note_learning_patterns', 'propose_improvement']
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'report_difference', 'suggest_spec_change', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_summary', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'record_requirement_cases', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'read_ticket_file', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'set_workflow_state', 'file_bug', 'write_programme_week', 'note_for_next_run', 'note_only_on_paper', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
@@ -78,6 +78,7 @@ describe('writeToolsCalled', () => {
       'suggest_from_copy',
       'suggest_measured_targets',
       'record_topics',
+      'record_requirement_cases',
       'propose_demands',
       'propose_demand_links',
       'propose_parity',
@@ -189,6 +190,8 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
         log: createCapturingLogger().logger,
         signal: new AbortController().signal,
         scope: newCallScope(),
+        // WIS-3: also where there are wikis, the chat's own client does not get their tool
+        hasWikis: true,
         ...(turn ? { agentTurn: { orgId: 'o', chatId: 'c', messageId: 'm' } } : {}),
       }
       registerSpecsMcpTools(server, deps, ctx, modules)

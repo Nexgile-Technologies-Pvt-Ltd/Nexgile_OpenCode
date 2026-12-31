@@ -17,6 +17,7 @@ import type { StopRow } from './stops.ts'
 import type { StudioDay } from './studio.ts'
 import type { Stop } from '../contracts/stops.ts'
 import type { DoorGrant } from './door.ts'
+import type { GuardGrant } from './guard.ts'
 import type { KeyUseRow } from './encrypted.ts'
 import type { KeyMemory } from './program-memory.ts'
 import { type CallError, type FunctionName, NO_WORKER, WORKERS_CHANNEL, type WorkerGrant } from './workers.ts'
@@ -369,6 +370,8 @@ export interface FoundKey {
   memory: KeyMemory | null
   /** Only for the role `agent`. */
   agent: DoorGrant | null
+  /** Only for the role `guard`. */
+  guard: GuardGrant | null
   /** Only for a program that comes with a token of the sign-in service. */
   clientId: string | null
   createdBy: string
@@ -378,11 +381,11 @@ export interface FoundKey {
 /** The key of a program, while it holds. The key is looked up by its hash, and says itself for which area it is. */
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
-    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory'> & { worker: string | null; agent: string | null; memory: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory' | 'guard'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null }>`
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
-  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
+  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
 }
 
 /** Which of these keys still hold. */
@@ -966,6 +969,22 @@ export async function fillOwnIndexesAgain(tx: AdminTx, at: Date): Promise<number
 }
 
 /**
+ * The same of the facts that lie in a Neo4j of the customer: nobody here knows what was written there since the copy, so all of it is written once more. No new
+ * thing and no new fact gets a number that one had since then: what the customer has hung on a node of ours would hang on another thing.
+ */
+export async function writeFactGraphsAgain(tx: AdminTx, at: Date): Promise<number> {
+  const sql = sqlOf(tx)
+  if ((await sql`select 1 as ok from fact_graphs limit 1`).length === 0) return 0
+  for (const sequence of ['knowledge_things_id_seq', 'knowledge_facts_id_seq']) await sql`select setval(${sequence}::text::regclass, nextval(${sequence}::text::regclass) + 100000000)`
+  const again = partOf(tx)`select 1 from fact_graphs g where g.area_id = x.area_id and g.id = x.graph_id and g.state in ('begins', 'fills', 'ready')`
+  await sql`delete from fact_graph_items x where exists (${again})`
+  await sql`delete from fact_graph_changes x where exists (${again})`
+  await sql`delete from fact_graph_differences x where exists (${again})`
+  await sql`update fact_graphs set held_by = null, held_until = null, next_at = null`
+  return (await sql`update fact_graphs set state = 'begins', changed_at = ${at}, nodes = null, relations = null, compared_at = null where state in ('begins', 'fills', 'ready') returning 1 as ok`).length
+}
+
+/**
  * What people outside have open in a browser is closed, and no code of that time counts: a link that somebody took back since the backup would
  * be good again. Whoever has a link asks for a new code.
  */
@@ -1180,7 +1199,14 @@ export async function putTrustSeal(tx: AdminTx, { change, keyId, seal }: Pick<Tr
 
 /** Those that two people have agreed to and Studio does not have, in all areas. The one that waits longest comes first. */
 export async function listCaseTestsForStudio(tx: AdminTx, at: Date, limit?: number): Promise<Array<{ areaId: string; id: string }>> {
-  return all(await sqlOf(tx)<{ areaId: string; id: string }>`select area_id as "areaId", id::text as id from case_tests where state = 'agreed' and next_at <= ${at} order by next_at, id limit ${pageSize(limit)}`)
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`select area_id as "areaId", id::text as id from case_tests where state = 'agreed' and set_id is null and next_at <= ${at} order by next_at, id limit ${pageSize(limit)}`)
+}
+/** Sets to which two people have agreed, whose tests were all looked at once more, in all areas. The one that waits longest comes first. */
+export async function listCaseSetsForStudio(tx: AdminTx, at: Date, limit?: number): Promise<Array<{ areaId: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`
+    select area_id as "areaId", id::text as id from case_sets s where state = 'agreed' and (next_at is null or next_at <= ${at})
+      and not exists (select 1 from case_set_runs r join case_tests t on t.area_id = r.area_id and t.id = r.test_id where r.area_id = s.area_id and r.set_id = s.id and t.state = 'asked')
+    order by agreed_at, id limit ${pageSize(limit)}`)
 }
 
 export interface DueTalk {

@@ -9,8 +9,10 @@ export const ADAM = { id: treeId(0xb2), name: 'Adam Orders' }
 export const ME = { id: treeId(0xe1), name: 'Eddie Editor' }
 export const RUN = treeId(0xc1)
 export const EARLIER = treeId(0xc2)
-export const ORDERS = { title: 'Cancel an order', documentId: treeId(0xd1) }
-export const BASKET = { title: 'Fill the basket', documentId: treeId(0xd2) }
+export const ORDERS = { title: 'Cancel an order', documentId: treeId(0xd1), pageId: null }
+export const BASKET = { title: 'Fill the basket', documentId: treeId(0xd2), pageId: null }
+/** A page of the run that nobody took over yet. */
+export const RETURNS = { title: 'Send something back', documentId: null, pageId: treeId(0xd3) }
 
 /** A page that somebody took over, or one that waits. */
 export const pageAt = (title: string, name: string, documentId: string | null = null): NonNullable<RecoveryReportLine['page']> => ({ title, kind: 'feature', documentId, name, isGone: false, proposal: documentId ? null : { messageId: treeId(0x710), proposalId: 'p2' } })
@@ -118,7 +120,7 @@ export const partReport = (): RecoveryReport =>
     lines: LINES.filter((l) => l.page?.documentId === ORDERS.documentId).map((l) => ({ ...l, sides: l.sides.filter((s) => s.who !== 'code'), mayKnow: null, pages: [], isNew: false })),
   })
 
-export const pageToTake = (n: number, over: Partial<PageToTake> = {}): PageToTake => ({ chatId: treeId(0x700), messageId: treeId(0x710), proposalId: `p${n}`, documentType: 'feature', title: `Page ${n}`, summary: '', under: null, state: 'waits', of: null, created: null, suggestionIds: [], requirements: 4, criteria: 20, sources: 2, code: 3, checking: 0, flag: null, flags: 0, ...over })
+export const pageToTake = (n: number, over: Partial<PageToTake> = {}): PageToTake => ({ chatId: treeId(0x700), messageId: treeId(0x710), proposalId: `p${n}`, documentType: 'feature', title: `Page ${n}`, summary: '', under: null, state: 'waits', of: null, created: null, suggestionIds: [], requirements: 4, criteria: 20, sources: 2, code: 3, checking: 0, isLookedAt: false, flag: null, flags: 0, ...over })
 export const runSummary = (id: string, over: Partial<RecoveryRunSummary> = {}): RecoveryRunSummary => ({ id, kind: 'write', state: 'done', createdAt: AT, startedAt: AT, endedAt: AT, ...over }) as RecoveryRunSummary
 
 let next = 0
@@ -126,6 +128,8 @@ export class ReportService {
   now: RecoveryReport
   pages: PagesToTake = { projectId: treeId(0xa2), title: null, items: [pageToTake(1), pageToTake(2), pageToTake(3, { flag: { kind: 'contradicts', reason: 'said', anchor: null, text: 'x' } as PageToTake['flag'], flags: 1 })], more: 0, mayTake: true, whoMay: [] }
   runs: RecoveryReportRun[] = [{ runId: RUN, createdAt: AT, endedAt: AT }, { runId: EARLIER, createdAt: '2026-12-12T09:00:00.000Z', endedAt: '2026-12-12T10:00:00.000Z' }]
+  /** The finished work of the past (PAS-2): never read, and whether this person may let it be read. */
+  past: { reading: object | null; allowed: string[] } = { reading: null, allowed: ['start'] }
   readonly calls: Array<{ name: string; body?: unknown }> = []
   before: (name: string) => Promise<'lost' | void> | 'lost' | void = () => {}
   private readonly answered = new Map<string, unknown>()
@@ -143,8 +147,9 @@ export class ReportService {
     this.put({ lines: this.now.lines.map((l) => (l.id === id ? { ...l, ...over, seen: `${l.id.slice(-4)}.${++next}` } : l)) })
   }
   /** The agent ends what it writes on the pages. */
-  written(suggested = 1): void {
-    this.put({ lines: this.now.lines.map((l) => (l.change?.state === 'working' ? { ...l, change: { state: 'done', suggested, waiting: suggested, error: null } } : l)) })
+  /** The agent is ready; `isWritten`: into the text of a page that nobody took over. */
+  written(suggested = 1, isWritten = false): void {
+    this.put({ lines: this.now.lines.map((l) => (l.change?.state === 'working' ? { ...l, change: { state: 'done', isWritten, suggested, waiting: isWritten ? 0 : suggested, error: null } } : l)) })
   }
 
   private seen(id: string, seen: string): RecoveryReportLine {
@@ -164,6 +169,8 @@ export class ReportService {
         return { items: [KIM, ADAM, ME].map((p) => ({ userId: p.id, displayName: p.name, role: 'editor', addedBy: null, addedAt: AT, updatedAt: AT })), nextCursor: null }
       case 'specs.automations.overview':
         return { lines: [{ id: 'compare', on: false, missing: null, adminsOnly: false, plan: { firstCheck: null }, month: { cost: { each: 0.2, runs: 20, usd: 4, basis: 'usual', mostUsd: 20, withoutPrice: false } } }], canManage: true, canSetRisky: true }
+      case 'specs.pastWork.get':
+        return this.past
       case 'specs.automations.switchLine':
         return {}
       case 'specs.recovery.report.get':
@@ -198,10 +205,10 @@ export class ReportService {
         return this.now
       }
       case 'specs.recovery.report.change': {
-        const { line: id, seen, documentId } = body as { line: string; seen: string; documentId: string }
+        const { line: id, seen, documentId, pageId } = body as { line: string; seen: string; documentId?: string; pageId?: string }
         this.seen(id, seen)
-        if (this.now.lines.some((l) => l.change?.state === 'working' && l.pages.some((p) => p.documentId === documentId))) throw refusedWith('conflict', 'report_changing')
-        this.put({ lines: this.now.lines.map((l) => (l.id === id ? { ...l, change: { state: 'working', suggested: 0, waiting: 0, error: null } } : l)) })
+        if (this.now.lines.some((l) => l.change?.state === 'working' && l.pages.some((p) => (documentId ? p.documentId === documentId : p.pageId === pageId)))) throw refusedWith('conflict', 'report_changing')
+        this.put({ lines: this.now.lines.map((l) => (l.id === id ? { ...l, change: { state: 'working', isWritten: false, suggested: 0, waiting: 0, error: null } } : l)) })
         return this.now
       }
       case 'specs.recovery.report.weigh':

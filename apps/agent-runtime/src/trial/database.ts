@@ -127,7 +127,9 @@ export async function startServer({ folder, bin, password, port = PORT, admin = 
   const adminUrl = `postgres://${admin}:${password}@127.0.0.1:${port}/postgres`
   const until = performance.now() + answersMs
   for (;;) {
-    if (server.exitCode !== null) throw new Error(`PostgreSQL ended with ${server.exitCode} while it started`)
+    // a database that is damaged can end itself with a signal, and then there is no code
+    const ended = server.exitCode ?? server.signalCode
+    if (ended !== null) throw new Error(`PostgreSQL ended with ${ended} while it started`)
     if (signal?.aborted) {
       server.kill('SIGINT')
       await server.exited

@@ -33,3 +33,9 @@ test('a change of rights and an older version are tables of their own, and a sys
   expect(ShownBeforeView.parse(view)).toEqual(view)
   expect(Object.keys(shownBefore({ parts: [] }))).not.toContain('rights')
 })
+
+test('what each picture shows for people who cannot see it stays with its part, and where the system takes no such words there is no word of it', () => {
+  const view = shownBefore({ parts: [{ text: 'Two', files: ['f-1', 'f-2'], described: ['A lamp', null] }, { text: 'None', files: ['f-3'] }], facts: [{ kind: 'until', value: '2027-01-21T09:00:00Z' }] })
+  expect(view.parts).toEqual([{ to: null, title: null, text: 'Two', files: ['f-1', 'f-2'], described: ['A lamp', null] }, { to: null, title: null, text: 'None', files: ['f-3'] }])
+  expect(ShownBeforeView.parse(view)).toEqual(view)
+})

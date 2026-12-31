@@ -76,8 +76,8 @@ export interface Here {
   day(days: number): string
   /** A time so many minutes from now, as `2027-01-04T09:00:00Z`, to the whole quarter of an hour. */
   at(minutes: number): string
-  /** A small file with this text, or these bytes. Gives what stands in the input. */
-  file(name: string, type: string, content: string | Uint8Array): string
+  /** A small file with this text, or these bytes. Gives what stands in the input. `link`: where a system that takes no bytes gets it. */
+  file(name: string, type: string, content: string | Uint8Array, link?: any): string
 
   /** Asks, and gives the output. */
   read(action: string, input: Input, how?: StepHow): Promise<any>

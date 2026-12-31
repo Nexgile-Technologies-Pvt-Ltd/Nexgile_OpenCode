@@ -3,10 +3,10 @@
  * the page is still on the way. They are no questions of the shell: it fetches this file at the address of the list only, whose page needs
  * the routes of Specs for its rows in any case (`shell/api-routes.ts`).
  */
-import type { PlatformClient, WorkItemGroups, WorkItemPhase } from '@nexgile/platform-client'
+import type { PlatformClient, WorkItemGroups, WorkItemPhases } from '@nexgile/platform-client'
 
 export interface ListQuestions {
-  phases(): Promise<{ items: WorkItemPhase[] }>
+  phases(): Promise<WorkItemPhases>
   /** The counts of the list By phase without a filter. */
   phaseGroups(): Promise<WorkItemGroups>
 }

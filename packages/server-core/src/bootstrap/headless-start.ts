@@ -8,7 +8,7 @@ import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/c
 import { ensureDefaultPermissions } from '@nexgile/shared/agent/permissions-config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getBundledAssetsDir, setBundledAssetsRoot } from '@nexgile/shared/utils'
-import { WsRpcServer, type WsRpcTlsOptions } from '../transport/server'
+import { WsRpcServer, type WsRpcServerOptions, type WsRpcTlsOptions } from '../transport/server'
 import type { EventSink, Principal, RequestContext, RequestInstrument, RpcServer } from '../transport/types'
 import { createHeadlessPlatform } from '../runtime/platform-headless'
 import type { PlatformServices } from '../runtime/platform'
@@ -74,6 +74,8 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
    * When provided, the WsRpcServer serves HTTP (e.g. WebUI) on the same port.
    */
   httpHandler?: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void
+  /** Takes an upgrade request that is not for the RPC server (see `WsRpcServerOptions.takeUpgrade`). */
+  takeUpgrade?: WsRpcServerOptions['takeUpgrade']
 }
 
 export interface ServerHandlerContext {
@@ -453,6 +455,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     serverVersion: options.serverVersion,
     tls: options.tls,
     httpHandler: options.httpHandler,
+    takeUpgrade: options.takeUpgrade,
     onClientConnected: options.onClientConnected,
     onClientDisconnected: (clientId) => {
       options.cleanupClientResources?.(clientId)

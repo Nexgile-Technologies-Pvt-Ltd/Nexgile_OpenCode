@@ -2,7 +2,7 @@
  * BIG-1: **Divide the project**: a person chooses parts of the product (features at the top, each with everything below it) that get a
  * project of their own. It is made as **Copy project** makes one (`specs.projects.copy` with `features`), so the old project has
  * everything still; then the parts can be deleted here, many at once, by those who may delete features. Whoever closes the dialog in
- * between has both, and loses nothing.
+ * between has both, and loses nothing; whoever opens the new project first finds the question again when they come back (`kept-division.ts`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,25 +16,45 @@ import { navigateShell } from '../../shell/router'
 import { CopyProjectFields, CopyResult } from '../components/CopyProjectDialog'
 import { ListSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { useProjectCopy, type Copied } from '../components/use-project-copy'
+import { useProjectCopy } from '../components/use-project-copy'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { copiedOf, copyOutcome } from '../project-copy'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { branchesOf, branchesShown, branchFault, idsIn, type Branch } from './branches'
+import { forgetDivision, keepDivision, type Division } from './kept-division'
+import type { RoomOf } from './RoomNotice'
 
 export interface DivideProjectDialogProps {
   org: Pick<CurrentOrg, 'orgId' | 'slug' | 'personal'>
   project: SpecProjectDetail
   client: SpecsClient
+  /** The notice that it was opened at. */
+  of: RoomOf
+  /** What was divided before the person left the page, and is not deleted here yet. */
+  kept?: Division | null | undefined
   onClose(): void
   onChanged?: (() => void) | undefined
 }
 
 type Read = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; branches: readonly Branch[] }
 
-export function DivideProjectDialog({ org, project, client, onClose, onChanged }: DivideProjectDialogProps) {
+export function DivideProjectDialog(props: DivideProjectDialogProps) {
+  const { project, kept, onClose } = props
+  const [division, setDivision] = useState(kept ?? null)
+  const close = () => {
+    forgetDivision(project.id)
+    onClose()
+  }
+  const divided = (made: Division) => {
+    if (made.ids.length > 0) keepDivision(project.id, made)
+    setDivision(made)
+  }
+  return division ? <Divided {...props} division={division} onClose={close} /> : <DivideForm {...props} onDivided={divided} />
+}
+
+function DivideForm({ org, project, client, of, onClose, onDivided }: DivideProjectDialogProps & { onDivided(division: Division): void }) {
   const { t } = useTranslation()
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
@@ -61,11 +81,9 @@ export function DivideProjectDialog({ org, project, client, onClose, onChanged }
       document.querySelector<HTMLElement>('[data-divide-parts] input')?.focus()
       return false
     },
-    onDone: (copied) => form.setResult(copied),
+    onDone: ({ project: made, copy }) => onDivided({ key: made.key, copy, ids: idsIn(branches, chosen), withDesigns: fields.values.parts.includes('design'), of }),
   })
-  const { result, busy, problem, fields, submit, suggestName } = form
-
-  if (result) return <Divided org={org} project={project} client={client} copied={result} ids={idsIn(branches, chosen)} withDesigns={fields.values.parts.includes('design')} onClose={onClose} onChanged={onChanged} />
+  const { busy, problem, fields, submit, suggestName } = form
 
   const choose = (branch: Branch, on: boolean) => {
     const next = new Set(chosen)
@@ -146,18 +164,10 @@ export function BranchChoice({ branches, chosen, error, busy, onChoose }: { bran
   )
 }
 
-interface DividedProps extends DivideProjectDialogProps {
-  copied: Copied
-  /** What went into the new project, those furthest below first. */
-  ids: readonly string[]
-  withDesigns: boolean
-}
-
 /** The new project is there; what went into it can be deleted here now. */
-function Divided({ org, project, client, copied, ids, withDesigns, onClose, onChanged }: DividedProps) {
+function Divided({ org, project, client, division, onClose, onChanged }: DivideProjectDialogProps & { division: Division }) {
   const { t } = useTranslation()
-  const { copy } = copied
-  const { key } = copied.project
+  const { key, copy, ids, withDesigns } = division
   const outcome = copyOutcome(copy)
   const isWhole = copy.done.includes('features') && (!withDesigns || copy.done.includes('design'))
   const mayDelete = projectAllows(project, 'spec.delete') && isWhole && ids.length > 0
@@ -176,6 +186,9 @@ function Divided({ org, project, client, copied, ids, withDesigns, onClose, onCh
         const some = ids.slice(from, from + ROOM_LIMITS.deletedAtOnce)
         await client.call('specs.room.deleteFeatures', { params: { orgId: org.orgId, projectId: project.id }, body: { ids: some, withDesigns } })
         setDeleted(from + some.length)
+        const left = ids.slice(from + some.length)
+        if (left.length > 0) keepDivision(project.id, { ...division, ids: left })
+        else forgetDivision(project.id)
       }
     } catch (error) {
       setProblem(specsProblem(error))

@@ -2,15 +2,19 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { careful, DOCUMENTS, writesPath } from './company.ts'
 import { approveAll, askAll } from './measure.ts'
-import { AREA, EDDIE, type FactsWorld, factsWorld, OLGA, SVEN } from './world.ts'
+import { AREA, EDDIE, FACT_PLACES, type FactsWorld, factsWorld, OLGA, SVEN } from './world.ts'
 
-let w: FactsWorld
-beforeAll(async () => {
-  w = await factsWorld()
-})
-afterAll(() => w.drop())
+describe.each(FACT_PLACES)('20 documents of a company, whose facts lie %s,', (place) => {
+  let w: FactsWorld
+  beforeAll(async () => {
+    w = await factsWorld({ facts: place })
+  })
+  // every question that led to a path got its answer there
+  afterAll(async () => {
+    if (w.graph) expect([w.graph.answered.count > 40, w.graph.problems]).toEqual([true, []])
+    await w.drop()
+  })
 
-describe('20 documents of a company', () => {
   test('are read, approved by a person in groups, and two names of one supplier are joined with one press', async () => {
     const base = await w.company('company')
     expect(DOCUMENTS).toHaveLength(20)

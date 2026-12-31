@@ -182,7 +182,7 @@ function AlarmsPanel({ org, project, client, address, isOn, onChanged }: Pick<Ot
         <h4 className="text-label-sm font-semibold">{t('specs.feedback.connect.alarms.where')}</h4>
         <dl className="grid min-w-0 gap-x-4 gap-y-1 text-label-sm @md:grid-cols-[auto_minmax(0,1fr)]">
           {TOOL_PLACES.map(([tool, words]) => (
-            <div key={tool} className="contents"><dt className="font-medium">{tool}</dt><dd className="min-w-0 text-foreground/70 wrap-anywhere max-@md:pb-1.5">{t(words)}</dd></div>
+            <div key={tool} className="contents"><dt className="font-medium">{tool}</dt><dd className="min-w-0 text-foreground/70 wrap-anywhere @max-md:pb-1.5">{t(words)}</dd></div>
           ))}
           <div className="contents"><dt className="font-medium">{t('specs.feedback.connect.alarms.other')}</dt><dd className="min-w-0 text-foreground/70 wrap-anywhere">{t('specs.feedback.connect.alarms.otherText')}</dd></div>
         </dl>

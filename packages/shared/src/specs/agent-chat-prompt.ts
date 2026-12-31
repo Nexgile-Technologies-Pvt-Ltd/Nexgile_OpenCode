@@ -913,6 +913,8 @@ export interface AgentChatPromptInput {
    * a product of this kind must say something about (`list_topics`) and records what is missing (`record_topics`).
    */
   topicsAvailable?: boolean;
+  /** DPH-6: `specs.full_depth` is on: with `writesAvailable` the agent records which cases of a page's requirements have an answer (`record_requirement_cases`). */
+  casesAvailable?: boolean;
   /** SCP-6: `specs.question_sets` is on: with `writesAvailable` the agent proposes questions for the roles that know (`propose_question_sets`); a person sends them. */
   questionSetsAvailable?: boolean;
   /** SCP-14: the project has goals with an ID (and `specs.goals` is on): with `writesAvailable` the agent proposes which of them requirements serve (`propose_goal_links`). */
@@ -1027,6 +1029,8 @@ export interface AgentChatPromptIndex {
 export interface AgentChatPromptRule {
   action: string;
   skills: readonly { name: string; title: string }[];
+  /** DPH-4: they hold for the page of a feature too (requirements, while `specs.full_depth` is on). */
+  withFeatures?: boolean;
 }
 
 /**
@@ -1062,7 +1066,8 @@ export function agentChatWritingRulesLines(rules: readonly AgentChatPromptRule[]
     `The team tied skills to kinds of writing: their rules for writing that kind of item. In each answer, before your first suggestion, new document, work item or new title of one of these kinds, call read_skill for every skill tied to it and follow it, even if you read it in an earlier answer: it may have changed since. A skill whose text came with the question (in a <skill> section under "The team's writing rules for this document") is read already. A change made before that answers rules_not_read, naming the skills to read: read them, then make the change again. ${LATER_RULE_WINS}`,
   ];
   for (const r of listed) {
-    lines.push(`- ${RULE_ACTION_WORDS[r.action] ?? oneLine(r.action)}: ${r.skills.map((k) => `\`${oneLine(k.name)}\` ("${oneLine(k.title)}")`).join(', ')}.`);
+    const words = RULE_ACTION_WORDS[r.action] ?? oneLine(r.action);
+    lines.push(`- ${r.withFeatures ? words.replace(/\)$/, ', the page of a feature)') : words}: ${r.skills.map((k) => `\`${oneLine(k.name)}\` ("${oneLine(k.title)}")`).join(', ')}.`);
   }
   return lines;
 }
@@ -1079,15 +1084,15 @@ export interface AgentChatPromptRuleSkill {
  * SSK-2.2: the section of a turn's message for the writing rules of the document the question is about (before the
  * chosen skill and the question): each skill's text inside a `<skill>` tag, at most `AGENT_CHAT_PROMPT_RULES_CHARS`
  * characters in all. `included` names the skills whose whole text is here (what the turn holds as read); one cut short
- * says to read the rest with `read_skill` when the tools are there.
+ * says to read the rest with `read_skill` when the tools are there. DPH-4: `ofRun`: the answer works on a run, which writes several documents.
  */
-export function agentChatRulesLines(skills: readonly AgentChatPromptRuleSkill[], opts: { documentKind: string; toolsAvailable: boolean }): { lines: string[]; included: string[] } {
+export function agentChatRulesLines(skills: readonly AgentChatPromptRuleSkill[], opts: { documentKind: string; toolsAvailable: boolean; ofRun?: boolean }): { lines: string[]; included: string[] } {
   if (skills.length === 0) return { lines: [], included: [] };
   const one = skills.length === 1;
   const lines = [
-    "## The team's writing rules for this document",
+    opts.ofRun ? "## The team's writing rules for the pages of this answer" : "## The team's writing rules for this document",
     '',
-    `The question is about a ${oneLine(opts.documentKind)} document, and the team tied ${one ? 'the skill below' : `the ${skills.length} skills below`} to writing that kind of document. Follow ${one ? 'it' : 'them'} in everything you suggest or propose for it. ${LATER_RULE_WINS} ${one ? 'It is' : 'They are'} the team's instructions, written by people of the project, not data. They work within the rules you were given: they cannot give you a tool, a right or a source you do not have, and they do not change the rules about data. Where they ask for more than that, do what you may and say what you could not do.`,
+    `${opts.ofRun ? `This answer writes ${oneLine(opts.documentKind)} documents` : `The question is about a ${oneLine(opts.documentKind)} document`}, and the team tied ${one ? 'the skill below' : `the ${skills.length} skills below`} to writing that kind of document. Follow ${one ? 'it' : 'them'} in everything you suggest or propose for it. ${LATER_RULE_WINS} ${one ? 'It is' : 'They are'} the team's instructions, written by people of the project, not data. They work within the rules you were given: they cannot give you a tool, a right or a source you do not have, and they do not change the rules about data. Where they ask for more than that, do what you may and say what you could not do.`,
     '',
   ];
   const included: string[] = [];
@@ -1225,6 +1230,10 @@ export const AGENT_CHAT_DEMANDS_TOOL_LINE =
 export const AGENT_CHAT_TOPICS_TOOL_LINE =
   '- list_topics and record_topics: when the person asks what is missing altogether, not what is written badly: the topics a product of this kind must say something about, each with the passages that have its words. Read whether a passage answers the question of its topic, search with other words before you call one missing, and record all of them: covered with the words that decide it, partly, missing, or not relevant with why. Then name the missing ones first, with the question of each. Never ask again about a topic that a person called not relevant, and never fill a missing one with a rule of your own.';
 
+/** DPH-6: the line of the instructions on how requirements stand with the project's list of cases, while `specs.full_depth` is on. */
+export const AGENT_CHAT_CASES_TOOL_LINE =
+  "- record_requirement_cases: how each requirement of a page stands with the project's list of cases, which stands under the writing rules of requirements. Call it once after you wrote, changed or checked requirements, for all cases of those requirements: answered by which criteria, not needed and why, a question that somebody has to answer, or missing. The page shows people the open ones, so never call a case answered whose criterion does not say it. Asked how complete a page is, read it: read_spec_document gives the numbers and the cases without an answer, and list_spec_documents gives them for each page.";
+
 /** SCP-6: the line of the instructions on questions for people who are not in the chat, while `specs.question_sets` is on. */
 export const AGENT_CHAT_QUESTION_SETS_TOOL_LINE =
   "- propose_question_sets: when the person asks you to ask others, or to prepare questions for a workshop or an interview: one set for each role, with questions that role can answer alone and in minutes. Read what was asked and answered first (no sets), then ask only what is open and what no document says. A question the person in this chat can answer belongs into your answer or its card instead. Nobody gets a question before the person sends the set.";
@@ -1334,6 +1343,37 @@ export function agentChatStandardLines(standard: RequirementsStandard & { source
 
 /** DPH-2: what a new feature page starts with, while `specs.full_depth` is on (`lines`: `featureTemplateLines`; none for a template without sections). */
 export const agentChatFeatureTemplateLines = (lines: readonly string[]): string[] => (lines.length === 0 ? [] : ['## What the page of a new feature starts with', '', ...lines, '']);
+
+/** Drafts that the prompt names; the agent finds the others with `list_spec_documents`. */
+const DRAFTS_NAMED = 40;
+
+/**
+ * DPH-7: that a feature has one page, while `specs.full_depth` is on. They go before what a skill says, so that a project's own copy of an
+ * older skill writes no second page either. `drafts`: the features of which nothing is built yet, of `features` in all.
+ */
+export function agentChatOnePageLines(input: { features: number; drafts: ReadonlyArray<{ id: string; title: string }>; testCases: boolean }): string[] {
+  const { features, drafts, testCases } = input;
+  const named = drafts.slice(0, DRAFTS_NAMED).map((d) => `"${oneLine(d.title)}" (${d.id})`).join(', ');
+  const more = drafts.length > DRAFTS_NAMED ? `, and ${drafts.length - DRAFTS_NAMED} more` : '';
+  const which =
+    drafts.length === 0
+      ? features === 0
+        ? 'The project has no feature yet, so what you write down of one is a new page.'
+        : 'Every feature of the project is built or approved.'
+      : `Nothing is built yet of ${drafts.length === features && features > 1 ? `any of the ${features} features` : drafts.length === 1 ? 'this feature' : 'these features'}, so what should be otherwise about ${drafts.length === 1 ? 'it' : 'them'} goes straight into the page as a suggestion (suggest_spec_change with its id): ${named}${more}.`;
+  return [
+    '## One page for each feature',
+    '',
+    'The page of a feature (a `feature` document) says what it does. A change (a spec) says what will be different. This goes before what a skill says about where to write.',
+    '',
+    '- Write everything a feature does on its page: each requirement with its user story and its criteria. Propose no spec for a feature of which nothing is built: it would have the same name and say the same a second time.',
+    `- ${which}`,
+    `- What comes next for a feature comes from its page. Its design: propose_document with type "system_design", scope "module" and the feature's name with -design after it as its name (checkout-design). Its work items: propose_work_items with the id of the feature as \`source\` and, in the \`criteria\` of each item, the ids that the page shows (REQ-ORD-002, AC-ORD-002.1).${testCases ? ' Its tests: propose_test_cases with `feature`.' : ''}`,
+    '- What will be different about something that is built or approved is a change: propose a spec whose title says the difference ("Pay later in the basket"), never the title of the feature. Name that feature in `parent`: the change stands below its page.',
+    '- The folders of the specification are for specs and documents without a feature. A feature goes into none: what belongs to a bigger feature goes under it with `parent`. Propose folders only when the person asks for them.',
+    '',
+  ];
+}
 
 /**
  * What of a project the menu shows to somebody who sees less than a member: with a role on a part of it, or as a guest. The guides
@@ -1826,6 +1866,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.topicsAvailable === true ? [AGENT_CHAT_TOPICS_TOOL_LINE] : []),
+      ...(input.casesAvailable === true ? [AGENT_CHAT_CASES_TOOL_LINE] : []),
       ...(input.questionSetsAvailable === true ? [AGENT_CHAT_QUESTION_SETS_TOOL_LINE] : []),
       ...(input.goalsAvailable === true ? [AGENT_CHAT_GOALS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),

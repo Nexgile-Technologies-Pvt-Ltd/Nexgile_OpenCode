@@ -12,7 +12,7 @@ import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
 import { headerPatternMatches, headersForPath } from '../../apps/web/build/security-headers.ts'
 import { answerStatic, loadSite } from '../../apps/web/scripts/serve-dist.ts'
-import worker, { EDGE_SECRET_HEADER, type Env, fileFor, forgetHeadersTable, headersFor, isApiPath, MAX_BODY_BYTES, matches, SITES as WORKER_SITES } from '../../infra/cloudflare/worker/site.ts'
+import worker, { EDGE_SECRET_HEADER, type Env, fileFor, forgetHeadersTable, headersFor, isApiPath, MAX_BODY_BYTES, matches, PREVIEW_HOST_HEADER, SITES as WORKER_SITES } from '../../infra/cloudflare/worker/site.ts'
 import { ASSET_LIMIT_BYTES, PART_BYTES, prepareAssets } from '../deploy/cloudflare-assets.ts'
 import { SITES } from './fixtures/cdn-sites.ts'
 
@@ -34,7 +34,7 @@ function build(files: Record<string, string>): string {
 }
 
 /** The assets binding: exactly the build's files, each with a cookie a misconfigured store could add. */
-function assets(files: Record<string, string>): Env['ASSETS'] & { asked: string[] } {
+function assets(files: Record<string, string>): NonNullable<Env['ASSETS']> & { asked: string[] } {
   const asked: string[] = []
   return {
     asked,
@@ -200,6 +200,8 @@ describe('the Cloudflare Worker passes the API paths to platform-api', () => {
           // what a caller might write to pass for someone else, or for the edge
           'X-Forwarded-For': '198.51.100.1, 198.51.100.2',
           [EDGE_SECRET_HEADER]: 'guess',
+          // or to get the pages of a preview under the app's own address (SHW-1)
+          [PREVIEW_HOST_HEADER]: 'brave-otter-41.previews.test',
         },
       }),
       env(),
@@ -210,6 +212,7 @@ describe('the Cloudflare Worker passes the API paths to platform-api', () => {
     expect([sent.method, sent.url, await sent.text()]).toEqual(['POST', 'https://api.fly.test/api/v1/orgs/o1/workspaces?page=2', '{"name":"w"}'])
     expect(sent.headers.get('x-forwarded-for')).toBe('203.0.113.9')
     expect(sent.headers.get(EDGE_SECRET_HEADER)).toBe(SECRET)
+    expect(sent.headers.get(PREVIEW_HOST_HEADER)).toBeNull()
     const passed: [string, string][] = [['cookie', '__Host-nexgile_session=abc'], ['origin', 'https://app.test'], ['x-csrf-token', 'csrf'], ['idempotency-key', 'k1'], ['sec-fetch-site', 'same-origin'], ['x-hub-signature-256', 'sha256=abc'], ['content-type', 'application/json']]
     for (const [header, value] of passed) expect({ header, value: sent.headers.get(header) }).toEqual({ header, value })
   })
@@ -297,8 +300,51 @@ describe('the Cloudflare Worker passes the API paths to platform-api', () => {
     const frames = JSON.parse(readFileSync(join(ROOT, 'infra/cloudflare/staging/frames/wrangler.jsonc'), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as { vars: Record<string, string>; assets: Record<string, unknown>; ratelimits?: unknown }
     expect(frames.vars).toEqual({ SITE: 'frames' })
     expect(frames.ratelimits).toBeUndefined()
+    // the previews: no files, and nobody asks for their addresses in a log (SHW-1)
+    const previews = JSON.parse(readFileSync(join(ROOT, 'infra/cloudflare/staging/previews/wrangler.jsonc'), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as Record<string, unknown>
+    expect(previews.vars).toEqual({ SITE: 'previews', API_ORIGIN: 'https://nexgile-staging-api.fly.dev' })
+    expect([previews.assets, previews.observability, previews.workers_dev, previews.preview_urls]).toEqual([undefined, { enabled: false }, false, false])
+    expect(String(previews.compatibility_date) >= '2024-11-11').toBe(true)
     // every request runs the Worker, which alone decides what is served; the assets' own page rules are off
     for (const config of [app, frames]) expect(config.assets).toMatchObject({ binding: 'ASSETS', run_worker_first: true, html_handling: 'none', not_found_handling: 'none' })
+  })
+
+  it('passes everything of a preview to platform-api, with the host that was asked for, and keeps nothing of it', async () => {
+    const seen: { request: Request; init: RequestInit | undefined }[] = []
+    globalThis.fetch = (async (input: Request, init?: RequestInit) => {
+      seen.push({ request: input, init })
+      return new Response('of the app', { status: 201, headers: { 'Set-Cookie': 'sid=1', 'Cache-Control': 'public, max-age=60' } })
+    }) as unknown as typeof fetch
+    const previews: Env = { SITE: 'previews', API_ORIGIN: 'https://api.fly.test', EDGE_SECRET: SECRET }
+    const ask = (path: string, init: RequestInit = {}) => worker.fetch(new Request(`https://brave-otter-41.previews.test${path}`, { ...init, headers: { 'CF-Connecting-IP': '203.0.113.9', ...(init.headers as Record<string, string>) } }), previews)
+    const headers = { Cookie: '__Host-nexgile_preview=p; sid=1', 'X-Forwarded-For': '198.51.100.1', [EDGE_SECRET_HEADER]: 'guess', [PREVIEW_HOST_HEADER]: 'other-otter-42.previews.test', Host: 'app.test' }
+    // paths that are files or the API elsewhere, and bodies over the API's limit
+    for (const path of ['/', '/index.html', '/api/v1/me?x=1', '/assets/app.js', '/_headers.json', '/.well-known/security.txt', '/a%2Fb/../c']) {
+      const got = await ask(path, { headers })
+      expect([got.status, await got.text(), got.headers.get('set-cookie'), got.headers.get('cache-control')]).toEqual([201, 'of the app', 'sid=1', 'public, max-age=60'])
+    }
+    expect((await ask('/upload', { method: 'PUT', body: 'x', headers: { ...headers, 'Content-Length': String(MAX_BODY_BYTES * 6) } })).status).toBe(201)
+    expect(seen.map(({ request }) => new URL(request.url).host)).toEqual(seen.map(() => 'api.fly.test'))
+    expect(seen.map(({ request }) => new URL(request.url).pathname)).toEqual(['/', '/index.html', '/api/v1/me', '/assets/app.js', '/_headers.json', '/.well-known/security.txt', '/c', '/upload'])
+    for (const { request, init } of seen) {
+      expect([request.headers.get(PREVIEW_HOST_HEADER), request.headers.get(EDGE_SECRET_HEADER), request.headers.get('x-forwarded-for'), request.headers.get('cookie')]).toEqual(['brave-otter-41.previews.test', SECRET, '203.0.113.9', '__Host-nexgile_preview=p; sid=1'])
+      expect(init?.cache).toBe('no-store')
+    }
+    expect([seen.at(-1)!.request.method, await seen.at(-1)!.request.text()]).toEqual(['PUT', 'x'])
+  })
+
+  it('a preview without the secret, over the limit of an address, or while platform-api is away', async () => {
+    const seen = origin()
+    const previews: Env = { SITE: 'previews', API_ORIGIN: 'https://api.fly.test', EDGE_SECRET: SECRET }
+    const ask = (over: Partial<Env>) => worker.fetch(new Request('https://brave-otter-41.previews.test/', { headers: { 'CF-Connecting-IP': '203.0.113.9' } }), { ...previews, ...over })
+    expect((await ask({ EDGE_SECRET: undefined })).status).toBe(503)
+    const limited = await ask({ ADDRESS_LIMITER: { limit: async () => ({ success: false }) } })
+    expect([limited.status, limited.headers.get('retry-after')]).toEqual([429, '60'])
+    expect(seen).toEqual([])
+    globalThis.fetch = (async () => { throw new TypeError('connection refused') }) as unknown as typeof fetch
+    expect((await ask({})).status).toBe(502)
+    const http = await worker.fetch(new Request('http://brave-otter-41.previews.test/a?b=1'), previews)
+    expect([http.status, http.headers.get('location')]).toEqual([301, 'https://brave-otter-41.previews.test/a?b=1'])
   })
 
   it('the entry module exports the Worker and nothing else: Cloudflare refuses to start one that exports a constant', async () => {
@@ -306,7 +352,7 @@ describe('the Cloudflare Worker passes the API paths to platform-api', () => {
     const entry = await import('../../infra/cloudflare/worker/index.ts')
     expect(Object.keys(entry)).toEqual(['default'])
     expect(entry.default).toBe(worker)
-    for (const site of ['app', 'frames']) {
+    for (const site of ['app', 'frames', 'previews']) {
       const config = JSON.parse(readFileSync(join(ROOT, `infra/cloudflare/staging/${site}/wrangler.jsonc`), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as { main: string }
       expect(config.main).toBe('../../worker/index.ts')
     }
@@ -327,7 +373,7 @@ describe('a file over the asset limit is uploaded as parts and served whole', ()
   }
 
   /** The upload: every file of the folder that .assetsignore does not name, as bytes. */
-  function uploaded(dir: string): Env['ASSETS'] & { asked: string[]; drop: (path: string) => void } {
+  function uploaded(dir: string): NonNullable<Env['ASSETS']> & { asked: string[]; drop: (path: string) => void } {
     const ignore = readFileSync(join(dir, '.assetsignore'), 'utf-8').split('\n').filter(Boolean)
     const ignored = (path: string) => ignore.some((rule) => (rule.startsWith('*') ? path.endsWith(rule.slice(1)) : rule.endsWith('/') ? path.startsWith(rule) : path === rule))
     const files = new Map<string, Uint8Array>()

@@ -70,7 +70,7 @@
  * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the
  *   agent is read when its card is opened (`readHelper`), once; `stopHelper` ends one alone. Both are kept in `helperNotes`.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type DepthCheck, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
@@ -264,6 +264,10 @@ export interface ChatStore {
   subscribe(listener: () => void): () => void
   load(): Promise<void>
   open(chatId: string | null): Promise<void>
+  /** DPH-5: where the check of an answer's pages is now. */
+  putDepth(messageId: string, depth: DepthCheck): void
+  /** Reads the open chat again, as another tab's change does: what stands in the box and its problem stay. */
+  readAgain(): Promise<void>
   setDraft(text: string): void
   /** AGT-3.2: the skill the next question carries (null: none). */
   chooseSkill(skill: ChatSkill | null): void
@@ -1298,6 +1302,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     },
     load,
     open,
+    putDepth(messageId, depth) {
+      if (!stopped && state.messages.some((m) => m.id === messageId)) set({ messages: state.messages.map((m) => (m.id === messageId ? { ...m, depth } : m)) })
+    },
+    async readAgain() {
+      if (!stopped && state.chatId !== null && !state.busy && !state.opening) await openWithProblem(state.chatId)
+    },
 
     setDraft(text) {
       set({ draft: text })

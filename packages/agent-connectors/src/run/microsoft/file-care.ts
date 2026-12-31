@@ -89,7 +89,7 @@ const undoCheckOut: AppFunction = async (parts) => {
 const shownHeld: Show = async (parts) => {
   const item = await fileIn(parts, parts.input)
   if (!isOut(item) && parts.known === null) throw notOut(item.name)
-  return { parts: [{ title: item.name }], versions: await versionsOf(parts, parts.input, item.id, 5), facts: [{ kind: 'stands_in', value: item.webUrl ?? '' }] }
+  return { parts: [{ title: item.name }], versions: await versionsOf(parts, parts.input, item.id, 5, inWords), facts: [{ kind: 'stands_in', value: item.webUrl ?? '' }] }
 }
 
 // ── Versions ──────────────────────────────────────────────────────────────────────────
@@ -97,15 +97,17 @@ const shownHeld: Show = async (parts) => {
 interface Version { id: string; size?: number; lastModifiedBy?: By; lastModifiedDateTime?: string; publication?: { level?: string } }
 interface OfItem { id: string; fields?: JsonObject }
 const COMMENT = '_CheckinComment'
+/** For the person who is asked: "Mia Member", and the address where there is no name. */
+const inWords: typeof nameOfWho = (by) => by?.user?.displayName ?? nameOfWho(by)
 /** The newest first. What somebody wrote at the check-in stands only at the entry of the library (https://learn.microsoft.com/en-us/graph/api/listitem-list-versions). */
-async function versionsOf(parts: Asks, input: JsonObject, item: string, most: number): Promise<ShownVersion[]> {
+async function versionsOf(parts: Asks, input: JsonObject, item: string, most: number, nameOf = nameOfWho): Promise<ShownVersion[]> {
   const place = byNumber(input, item)
   const { all } = await listed<Version>(parts, `${place.path}/versions`, most, { values: place.values, page: 200, isSome: true })
   const { status, value } = await parts.ask({ method: 'GET', path: `${place.path}/listItem/versions`, query: { $expand: `fields($select=${COMMENT})` } }, place.values, { takes: [400, 403, 404] })
   const comments = new Map(status === 200 ? ((value as unknown as { value?: OfItem[] })?.value ?? []).map(({ id, fields }) => [id, fields?.[COMMENT]]) : [])
   return all.map(({ id, lastModifiedBy, lastModifiedDateTime }, at) => {
     const comment = comments.get(id)
-    return { version: id, by: nameOfWho(lastModifiedBy), at: lastModifiedDateTime === undefined ? null : timeOf(lastModifiedDateTime), comment: isText(comment) ? comment : null, ...(at === 0 && { isNow: true as const }) }
+    return { version: id, by: nameOf(lastModifiedBy), at: lastModifiedDateTime === undefined ? null : timeOf(lastModifiedDateTime), comment: isText(comment) ? comment : null, ...(at === 0 && { isNow: true as const }) }
   })
 }
 const listVersions: AppFunction = async (parts) => {
@@ -173,7 +175,7 @@ const shownBack: Show = async (parts) => {
   const { input } = parts
   const version = numberIn(input.version)
   const { id, name, webUrl } = await itemIn(parts, input, input.file)
-  const all = await versionsOf(parts, input, id, 1_000)
+  const all = await versionsOf(parts, input, id, 1_000, inWords)
   const [now, its] = [all[0], all.find((one) => one.version === version)]
   if (!now || !its) throw noVersion(name, version)
   return { parts: [{ title: name }], versions: now === its ? [now] : [now, its], facts: [{ kind: 'keeps', value: now.version }, { kind: 'stands_in', value: webUrl ?? '' }] }

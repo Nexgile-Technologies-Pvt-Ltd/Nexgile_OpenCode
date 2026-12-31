@@ -40,6 +40,8 @@ export interface ChannelGuardOptions {
   services?: Record<string, PlatformServiceEntry>
   /** Client and channel pairs remembered for the once-only refusal log. */
   maxRefusalsLogged?: number
+  /** MCH-1: what an allowed call waits for before its handler runs (`volume-hold.ts`); null when it runs at once. */
+  waitsFor?: (ctx: RequestContext) => Promise<void> | null
 }
 
 export const MAX_REFUSALS_LOGGED = 10_000
@@ -144,7 +146,8 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
           registered.add(channel)
           server.handle(channel, (ctx, ...args) => {
             check(ctx, channel)
-            return handler(ctx, ...args)
+            const waits = options.waitsFor?.(ctx)
+            return waits ? waits.then(() => handler(ctx, ...args)) : handler(ctx, ...args)
           })
         },
         push: (channel, target, ...args) => server.push(channel, target, ...args),

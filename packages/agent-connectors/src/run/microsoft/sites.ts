@@ -119,8 +119,14 @@ async function searched(parts: FunctionParts, entityTypes: readonly string[], qu
     if (!isMore || all.length > parts.limit || page + 1 === MOST_HIT_PAGES) return { all: all.slice(0, parts.limit + 1), more: isMore }
   }
 }
-/** Every word by itself between quotation marks: nothing in it can lead the search out of the site. */
-const inWords = (words: string): string => squeezed(words.replace(/["\u201c\u201d\u201e]/g, ' ')).split(' ').filter((one) => one !== '').map((one) => `"${one}"`).join(' ')
+/** Every word by itself between quotation marks: nothing in it can lead the search out of the site. A star at the end of a word stands behind them, for longer words that begin so. */
+const inWords = (words: string): string =>
+  squeezed(words.replace(/["\u201c\u201d\u201e]/g, ' '))
+    .split(' ')
+    .map((one) => ({ word: one.replace(/\*+/g, ''), star: one.endsWith('*') ? '*' : '' }))
+    .filter(({ word }) => /[\p{L}\p{N}]/u.test(word))
+    .map(({ word, star }) => `"${word}"${star}`)
+    .join(' ')
 const KINDS: Readonly<Record<string, readonly string[]>> = { page: ['listItem'], file: ['driveItem'], list: ['list'], entry: ['listItem'] }
 
 const findInSite: AppFunction = async (parts) => {
@@ -229,7 +235,7 @@ const listKinds: AppFunction = async (parts) => {
   const { input } = parts
   const { id } = await siteAt(parts, input.site)
   const { all } = await listed<Kind>(parts, '/sites/{site}/contentTypes', parts.limit + 1, { values: { site: id }, query: { $select: 'id,name,description,group,hidden,readOnly,isBuiltIn' }, page: null, isSome: true }, (page) => page.filter((one) => one.hidden !== true && (input.alsoBuiltIn === true || one.isBuiltIn !== true)))
-  return { kinds: all.map(({ id: kind, name = '', description, group, isBuiltIn }) => ({ kind, name, about: isText(description) ? description : null, group: group ?? null, isOfSharePoint: isBuiltIn === true })) }
+  return { kinds: all.map(({ id: kind, name = '', description, group, isBuiltIn }) => ({ kind, name, about: isText(description) ? description : null, group: group ?? null, isBuiltIn: isBuiltIn === true })) }
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {

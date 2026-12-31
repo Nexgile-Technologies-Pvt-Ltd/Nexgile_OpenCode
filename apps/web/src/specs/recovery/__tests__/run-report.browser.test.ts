@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { BrowserContextOptions, Page } from '@playwright/test'
 import type { RecoveryReportLine } from '@nexgile/platform-client'
 import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
-import { KIM, LINES, ORDERS, type ReportService } from './report-fixtures'
+import { KIM, LINES, ORDERS, RETURNS, type ReportService } from './report-fixtures'
 
 const fixture = await browserPage(join(import.meta.dir, 'browser/report-entry.tsx'))
 type InPage = Window & { service: ReportService; letGo?(): void }
@@ -61,7 +61,8 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await text(page, '[data-report-written]')).toBe('What was written Features 23 pages, 161 requirements Criteria 1,284, of them 402 for errors and limits Design 19 pages Map of the system 12 parts Checked against the code 1,262 of 1,284 agree Time and cost 52 minutes, $7.80')
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files')
     await page.locator('[data-report-next-step="in-step"]').waitFor()
-    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'Send the 3 questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
+    await page.locator('[data-report-next-step="past-work"]').waitFor()
+    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Send the 3 questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
     expect(await text(page, '[data-report-accept]')).toBe('Accept what is not flagged, 2 pages')
     // each number leads somewhere
     expect(await page.locator('[data-report-number]').evaluateAll((all) => all.every((one) => (one as HTMLAnchorElement).getAttribute('href')!.startsWith('/o/acme-dev/specs/SHOP/')))).toBe(true)
@@ -80,8 +81,29 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await bodies(page, 'change')).toEqual([{ line: PAID, seen: expect.any(String), documentId: ORDERS.documentId }])
   }), 60_000)
 
+  test('an answer goes into the text of a page that nobody took over yet, without a suggestion to accept (WHL-4)', () => open('', async (page) => {
+    await set(page, CHARGED, { pages: [RETURNS] })
+    await look(page)
+    await row(page, CHARGED).locator('[data-report-does]').click()
+    const one = sheet(page, CHARGED)
+    // the only page of its part is meant
+    await one.getByText('Have the agent write this into the page Send something back').waitFor()
+    expect(await one.locator('[data-report-with-page]').isChecked()).toBe(true)
+    await one.locator('[data-report-answer="code"]').check()
+    await one.locator('[data-report-save]').click()
+    await one.getByText('The agent writes this into the page.').waitFor()
+    expect(await bodies(page, 'change')).toEqual([{ line: CHARGED, seen: expect.any(String), pageId: RETURNS.pageId }])
+    await page.evaluate(() => (window as unknown as InPage).service.written(1, true))
+    await one.getByText('This is in the text of the page.').waitFor({ timeout: 10_000 })
+    expect(await one.locator('[data-report-change-open]').count()).toBe(0)
+  }), 60_000)
+
   test('two decisions of one page wait for each other', () => open(`?sheet=line:${CHARGED}`, async (page) => {
     await sheet(page, CHARGED).locator('[data-report-answer="code"]').check()
+    // it names no page of its own, so nobody has the agent write on one unless they say so
+    expect(await sheet(page, CHARGED).locator('[data-report-with-page]').isChecked()).toBe(false)
+    expect(await sheet(page, CHARGED).locator('[data-report-change-page]').count()).toBe(0)
+    await sheet(page, CHARGED).locator('[data-report-with-page]').check()
     await sheet(page, CHARGED).locator('[data-report-change-page]').selectOption(ORDERS.documentId)
     await sheet(page, CHARGED).locator('[data-report-save]').click()
     await sheet(page, CHARGED).locator('[data-report-change="working"]').waitFor()
@@ -209,6 +231,20 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await page.locator('[data-first-week-said="1"]').waitFor()
     expect(await bodies(page, 'switchLine')).toEqual([{ on: true }])
   }), 60_000)
+
+  test('the finished work of the past: its button leads to the page that says what it costs', () => open('', async (page) => {
+    await page.locator('[data-report-start="past-work"]').click()
+    await page.waitForURL('**/o/acme-dev/specs/SHOP/items/past?start=1')
+  }), 60_000)
+
+  test('it is not offered again once it was read, nor to who may not', async () => {
+    for (const past of ['read', 'refused'])
+      await open(`?past=${past}`, async (page) => {
+        await page.locator('[data-report-next-step="in-step"]').waitFor()
+        expect(await page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => c.name === 'specs.pastWork.get').length)).toBe(1)
+        expect(await page.locator('[data-report-next-step="past-work"]').count()).toBe(0)
+      })
+  }, 60_000)
 
   test('the pages could not be read: the rest of the report stands, and they are read again', () => open('', async (page) => {
     await page.locator('[data-report-accept]').waitFor()

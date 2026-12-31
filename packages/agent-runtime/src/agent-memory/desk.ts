@@ -8,7 +8,7 @@ import { spelled } from '../ledger/key.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   type AreaActor, type AreaTx, countEntriesOf, countMemory, deleteMemory, deleteMemoryEntry, endLegalHold, getLegalHold, getMemory, type LegalHold, listAgentsWithMemory, listHeldMemory, listIdleMemory, listMemories, listMemoriesAbout,
-  listMemoryEntries, listMemoryFields, listMemoryVersions, listOpenMemoryDeletions, type MemoryDeletion, type MemoryEntryKey, type MemoryEntryListed, type MemoryEntryRow, type MemoryMonth, type MemoryOrigin, type MemoryRow, ownerField, putLegalHold, sameHiddenOwner,
+  listMemoryEntries, listMemoryEntriesFor, listMemoryFields, listMemorySources, listMemoryVersions, listOpenMemoryDeletions, type MemoryDeletion, type MemoryEntryKey, type MemoryEntryListed, type MemoryEntryRow, type MemoryMonth, type MemoryOrigin, type MemoryRow, type MemoryWriters, ownerField, putLegalHold, sameHiddenOwner,
 } from '../store/index.ts'
 import { type BegunDeletion, beginDeletion } from './deletions.ts'
 import { type AgentMemoryOptions, HIDDEN, LONG, subjectOutside, subjectsOf, writeEntry } from './memory.ts'
@@ -45,6 +45,8 @@ export interface FoundInMemory {
   /** Why only words were compared. Null: the meaning was, too. */
   without: OnlyWords | null
   about: Array<ShownMemory & { entries: number; changedAt: Date }>
+  /** The systems from which programs have sent something. */
+  sources: string[]
   agents: Array<{ package: string; agent: string }>
 }
 
@@ -73,6 +75,17 @@ export interface MemoryQuestion {
   onlySubjects?: boolean
   after: { changedAt: Date; id: string } | null
   limit: number
+}
+
+/** Which entries of the area somebody asks for. What is null, or not there, makes no difference. */
+export interface EntriesOfArea {
+  from?: MemoryWriters | null
+  /** Of this agent, or of all agents of this package. */
+  package?: string | null
+  agent?: string | null
+  /** Where a program has it from, such as CRM. */
+  source?: string | null
+  kind?: string | null
 }
 
 /** The entry that the person had before them. */
@@ -109,12 +122,25 @@ export class MemoryDesk {
     }, 'memory.list')
   }
 
+  /** The entries of the whole area, what was written last first. One more than `limit` when there are more. */
+  async entries(areaId: string, question: EntriesOfArea & { after: ({ at: Date } & MemoryEntryKey) | null; limit: number }): Promise<{ entries: ShownListed[]; sources: string[]; agents: Array<{ package: string; agent: string }> }> {
+    const { store, clock } = this.options
+    return store.inArea(areaId, async (tx) => ({
+      entries: (await listMemoryEntriesFor(tx, { ...question, source: question.source ? spelled(question.source) : null, limit: question.limit + 1 }, clock.now())).map(shownListed),
+      sources: await listMemorySources(tx),
+      agents: await listAgentsWithMemory(tx),
+    }), 'memory.entries')
+  }
+
   /** The entries that these words are about, the best one first, and the memories whose subject has them in its name. `about`: one more than `most` when there are more. */
-  async find(areaId: string, { text, limit, most, ...of }: { text: string; package: string | null; agent: string | null; limit: number; most: number }): Promise<FoundInMemory> {
+  async find(areaId: string, { text, limit, most, from = null, package: name = null, agent = null, kind = null, source = null }: EntriesOfArea & { text: string; limit: number; most: number }): Promise<FoundInMemory> {
     const { search } = this.options
-    const { memories: about, agents } = await this.list(areaId, { ...of, text, onlySubjects: true, after: null, limit: most })
+    const whose = from === 'programs' ? { package: name ?? '', agent: agent ?? '' } : { package: name, agent }
+    const of = { ...whose, kind, source: source === null ? null : spelled(source), isOfAgents: from === 'agents' }
+    const { memories: about, agents } = await this.list(areaId, { ...whose, text, onlySubjects: true, after: null, limit: most })
     const { entries, ...rest } = search ? await search.inArea(areaId, { ...of, text, limit }) : { entries: [], more: false, without: null }
-    return { ...rest, entries: entries.map(({ by, likeness, ...entry }) => ({ ...shownListed(entry), by, likeness })), about, agents }
+    const sources = await this.options.store.inArea(areaId, listMemorySources, 'memory.sources')
+    return { ...rest, entries: entries.map(({ by, likeness, ...entry }) => ({ ...shownListed(entry), by, likeness })), about, sources, agents }
   }
 
   /** Null: it is not there, or nothing stands in it any more. */

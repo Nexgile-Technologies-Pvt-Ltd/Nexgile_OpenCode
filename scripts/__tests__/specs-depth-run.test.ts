@@ -404,11 +404,27 @@ describe('change', () => {
     expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2, errors: [{ at: 'Page b: 5,000 euros', code: 'changed_meanwhile' }] })
   })
 
-  test('with the switch off nobody looks for other places', async () => {
+  test('every decision comes with its criteria, and what nobody said stays a question of its page (SOU-4)', async () => {
     it.answers.push(...GET_STARTED)
-    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'New.', ticked: true, page: 'Matching' }] }
+    const needs = { criteria: ['IF the same person tries to approve twice THEN THE SYSTEM SHALL refuse it.'], questions: ['Who approves while both are away?'] }
+    it.meeting = { stops: 0, casesStop: 1, points: [{ id: 'm1', text: 'Two people approve.', ticked: true, page: 'Matching', needs }, { id: 'm2', text: 'Perhaps in dollars.', ticked: false, page: 'Matching' }] }
+    const result = await run(['new', 'change'])
+    const value = exportOf(result, 'change')
+    expect(value.requests.map((r) => [r.what.split(' ')[0], r.ended, r.code])).toEqual([['Read', 'written', null], ['Cases', 'failed', 'turn_failed'], ['Cases', 'written', null]])
+    expect(count('specs.meetings.cases')).toBe(1)
+    const page = value.pages.find((p) => p.markdown.includes('Two people approve.'))!
+    expect(page.markdown).toContain('tries to approve twice')
+    expect(value.questions.filter((q) => q.id.startsWith('m1'))).toEqual([{ id: 'm1-q0', page: page.id, text: 'Two people approve.: Who approves while both are away?' }])
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2 })
+  })
+
+  test('with the switch off nobody looks for other places, nor for cases', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'New.', ticked: true, page: 'Matching', needs: { criteria: ['More.'], questions: [] } }] }
     const result = await run(['new', 'change'], { switches: [] })
     expect(count('specs.valueChanges.list')).toBe(1)
+    expect(count('specs.meetings.cases')).toBe(0)
+    expect(exportOf(result, 'change').requests).toHaveLength(1)
     expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 1 })
   })
 

@@ -34,3 +34,28 @@ test('why a push starts a build', () => {
   expect(reasonToBuild(['api/go.sum'], 'web', [])).toBeNull()
   expect(reasonToBuild(['web/db/x.sql'], 'web', ['db/*.sql'])?.reason).toBe('watched')
 })
+
+test('patterns: the same answers as the regular expression that they stand for, for 20,000 pairs', () => {
+  const asExpression = (pattern: string) => {
+    const parts = pattern.split(/(\*\*\/|\*\*|\*|\?)/).map((part) => ({ '**/': '(?:[^/]+/)*', '**': '.*', '*': '[^/]*', '?': '[^/]' })[part] ?? part.replace(/[\\^$.|+()[\]{}]/g, '\\$&'))
+    return new RegExp(`^${parts.join('')}$`)
+  }
+  let seed = 7
+  const any = (list: readonly string[]) => list[(seed = (seed * 48_271) % 2_147_483_647) % list.length]!
+  const text = (list: readonly string[], n: number) => Array.from({ length: n }, () => any(list)).join('')
+  let yes = 0
+  for (let i = 0; i < 20_000; i++) {
+    const pattern = text(['a', 'b', '/', '*', '**/', '**', '?', '.'], 1 + (i % 6))
+    const path = text(['a', 'b', '/', '.', 'ab'], 1 + (i % 7))
+    const wanted = asExpression(pattern).test(path)
+    if (wanted) yes++
+    expect([pattern, path, matchesPattern(path, pattern)]).toEqual([pattern, path, wanted])
+  }
+  expect(yes).toBeGreaterThan(1_000)
+})
+
+test('a pattern that is made to take long takes no longer than any other', () => {
+  const started = performance.now()
+  for (let i = 0; i < 200; i++) expect(matchesPattern(`${'a/'.repeat(150)}c`, `${'**/a'.repeat(7)}b`)).toBe(false)
+  expect(performance.now() - started).toBeLessThan(2_000)
+})

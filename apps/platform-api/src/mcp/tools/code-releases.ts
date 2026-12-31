@@ -23,6 +23,7 @@ import { lockCodeRead, noteRelease } from '../../specs/agent-chat/code-read.ts'
 import { repositoryNotRead } from '../../specs/agent-jobs/person-scope.ts'
 import { opensOnDemand, readingSplit } from '../../specs/agent-jobs/project-repositories.ts'
 import { CODE_RELEASES_FLAG, releasesNamed, releasesWithCode, type CodeRelease, type ReleaseCodeAt } from '../../specs/releases/code.ts'
+import { mayReadRepository } from '../../specs/recovery/work-store.ts'
 import { agentTurnOf, type AgentTurnRef } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { codeSpan, fenceFor } from './code-span.ts'
@@ -119,7 +120,7 @@ function unreachable(err: unknown): never {
 async function checkWanted(deps: McpToolDeps, ctx: McpToolContext, place: Place, tool: string, wanted: readonly Wanted[]): Promise<void> {
   const { repositoryId, fullName } = wanted[0]!.code
   const { turn, userId } = place
-  if (turn.recovery && repositoryId !== turn.recovery.area?.repositoryId) throw new McpToolFailure('forbidden', 'You work on one area of a long run, which is in one repository: read that one only.')
+  if (turn.recovery && !mayReadRepository(turn.recovery, repositoryId)) throw new McpToolFailure('forbidden', 'You work on one area of a long run, which is in one repository: read that one only.')
   const hidden = await repositoryNotRead({ db: deps.app.db, git: deps.app.git }, { orgId: turn.orgId, userId, repositoryId })
   if (hidden) throw new McpToolFailure('forbidden', `${codeSpan(fullName)} is not read for this person: ${NOT_READ[hidden.reason]}. ${TELL}`)
   await inOrg(deps, ctx, place.org, tool, async (tx) => {

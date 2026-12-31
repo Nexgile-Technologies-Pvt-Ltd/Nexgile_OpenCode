@@ -10,6 +10,7 @@ import type { Calls } from '../call.ts'
 import { MADE_UP_HOSTED, MadeUpMachines } from '../made-up.ts'
 import { type HostedMachines, machinesOf } from '../machines.ts'
 import { bucketsOf } from './buckets.ts'
+import { copiesPlaceOf } from './copies/place.ts'
 import { HostedDoor, type HostedMeta } from './door.ts'
 import { answerToChallenge, type DomainsEnv, type LeadsTo, leadsToWith } from './domains.ts'
 import { ownKeysOf } from './keys.ts'
@@ -33,16 +34,16 @@ const reached = new WeakMap<HostedConfig, ReadonlyMap<string, HostedReach>>()
 export function reachOf(hosted: HostedConfig, now: () => number): ReadonlyMap<string, HostedReach> {
   let all = reached.get(hosted)
   if (!all) {
-    all = new Map(hosted.regions.map((region) => [region.code, { region, buckets: region.buckets && bucketsOf(region.buckets, now), calls: hostedCalls(region) }]))
+    all = new Map(hosted.regions.map((region) => [region.code, { region, buckets: region.buckets && bucketsOf(region.buckets, now), copies: region.copies && copiesPlaceOf(region.copies, now), calls: hostedCalls(region) }]))
     reached.set(hosted, all)
   }
   return all
 }
 
 /** The place where the machines of a region run. */
-function machinesIn(config: PlatformConfig, hosted: HostedConfig, { provider, runners, database, reaches }: HostedRegion, logger: Logger): HostedMachines {
-  if (provider === 'made-up' || !runners) return new MadeUpMachines({ database: database!, logger, kind: MADE_UP_HOSTED, reaches })
-  // the copies of a Runtime are in its bucket, where its end deletes them
+function machinesIn(config: PlatformConfig, hosted: HostedConfig, { provider, runners, database, postgres, reaches }: HostedRegion, logger: Logger): HostedMachines {
+  if (provider === 'made-up' || !runners) return new MadeUpMachines({ database, postgres, logger, kind: MADE_UP_HOSTED, reaches })
+  // the copies of a Runtime lie in the second place of the region, where its end deletes them
   const fly = runners.fly && { ...runners.fly, withoutCopies: true as const }
   return machinesOf(providerFor({ ...config, runners: { ...runners, fly } }, logger)!, hosted.image)
 }

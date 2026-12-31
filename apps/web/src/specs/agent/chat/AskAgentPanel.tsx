@@ -123,6 +123,8 @@ import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from 
 import { ModelPicker } from './ModelPicker'
 import { NothingWritten } from './NothingWritten'
 import { WorkEnd } from './WorkCard'
+import { LookLine } from '../../depth-check/LookLine'
+import { useLookOfChat, type ChatLook } from '../../depth-check/useLookOfChat'
 import { endedEarly, endWords, isNothingWritten, workNow } from './work'
 
 export const CHAT_PANEL_ID = 'agent-chat'
@@ -150,6 +152,8 @@ export interface AskAgentViewProps {
   onApplyAll?(messageId: string, proposalIds: readonly string[]): void
   /** BIG-2 (`specs.full_depth`): Create makes a new page with its text, and the page can be read whole before that. */
   withText?: boolean
+  /** DPH-5: what a person can do about the check of an answer's pages; absent: its line is read only. */
+  look?: ChatLook | undefined
   /** Takes back what a card made or changed, where nobody worked on it since. */
   onTakeBack?(messageId: string, proposalId: string): void
   /** DOC-7: sends this request of a button of an answer. */
@@ -781,6 +785,11 @@ function ProposalCard({
           {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
         </p>
       )}
+      {proposal.kind === 'document' && proposal.feature && !proposal.change && (
+        <p className="break-words text-label-sm text-foreground/70" data-proposal-feature={proposal.feature.id}>
+          {t('specs.agent.chat.proposal.changesFeature', { feature: proposal.feature.title })}
+        </p>
+      )}
       {proposal.kind === 'document' && proposal.folder && !proposal.change && (
         <p className="break-words text-label-sm text-foreground/70" data-proposal-folder="">
           {t('specs.agent.chat.proposal.inFolder', { path: proposal.folder.join(' / ') })}
@@ -1043,6 +1052,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
         </p>
       )}
+      {!streaming && message.depth && <LookLine check={message.depth} actions={props.look?.(message.id)} locale={props.locale} />}
       {!streaming && <AnswerChanges message={message} place={props.place} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />}
       {cardsInOrder(message.proposals).map((p) => (
         <Fragment key={p.id}>
@@ -1826,6 +1836,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // AGT-6: Share, for a person whose role may comment, while sharing is on
   // BIG-2: a page arrives with its text
   const withText = useSetFlag('specs.full_depth', changes?.orgId ?? pick?.orgId ?? null)
+  const look = useLookOfChat(store, state, withText ? changes?.client : undefined, changes?.orgId ?? null)
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ at: number | null } | null>(null)
@@ -2085,6 +2096,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onApply={(messageId, proposalId) => void create(messageId, proposalId)}
         onApplyAll={(messageId, proposalIds) => void createAll(messageId, proposalIds)}
         withText={withText}
+        look={look}
         onTakeBack={(messageId, proposalId) => void store.takeBack(messageId, proposalId)}
         onAsk={(text) => void store.ask(text)}
         onTell={() => question.current?.focus()}

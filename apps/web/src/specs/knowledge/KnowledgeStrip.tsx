@@ -7,11 +7,13 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { orgKnowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { AddedWithoutText, isWithoutText, LeftOutFiles, UnsentFiles } from './AddedFiles'
+import { AddedWithoutText, isWithoutText, LeftOutFiles, SameFiles, UnsentFiles } from './AddedFiles'
 import { stillWorking } from './model'
 import { REMOVED_ANCHOR } from './removal-model'
-import type { KnowledgeUploadProgress } from './upload'
-import type { LeftOut, Unsent } from './useKnowledgeUpload'
+import { AddingStrip } from './adding/AddingStrip'
+import { Elsewhere } from './adding/AddingList'
+import { SHORT_LIST } from './adding/line'
+import type { KnowledgeUpload } from './useKnowledgeUpload'
 
 /** So many of the added files are named; the others stand in the tree. */
 const NAMED = 5
@@ -24,11 +26,14 @@ export interface StripNews {
 
 export interface KnowledgeStripProps {
   orgSlug: string
-  progress: KnowledgeUploadProgress | null
+  /** The line of the place, and what a few files of it are told as. */
+  uploads: Pick<KnowledgeUpload, 'line' | 'now' | 'elsewhere' | 'forgetLost' | 'progress' | 'leftOut' | 'unsent' | 'unplaced'>
+  /** The page with the list of all of them. */
+  listHref: string
+  /** That page is open: it says everything of them itself. */
+  isListOpen: boolean
   problem: SpecsProblem | null
-  leftOut: LeftOut
-  unsent: Unsent | null
-  /** The files of the last upload, as they are now. */
+  /** The files that were added, as they are now. */
   added: readonly KnowledgeFile[]
   /** The ids of those that are a new version of a file that was there. */
   updated: ReadonlySet<string>
@@ -44,15 +49,11 @@ export interface KnowledgeStripProps {
   onNewsSeen(): void
 }
 
-/** How much of the whole pick is sent, also when it goes in groups. */
-export function percentOf({ percent, group }: KnowledgeUploadProgress): number {
-  if (!group) return percent
-  return Math.floor(((group.before + (group.here * percent) / 100) / group.all) * 100)
-}
-
-export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, unsent, added, updated, erased, hrefOf, onShow, onSeen, working, news, onNewsSeen }: KnowledgeStripProps) {
+export function KnowledgeStrip({ orgSlug, uploads, listHref, isListOpen, problem, added, updated, erased, hrefOf, onShow, onSeen, working, news, onNewsSeen }: KnowledgeStripProps) {
   const { t } = useTranslation()
   const erasedNote = useRef<HTMLParagraphElement>(null)
+  const { line, now, elsewhere, forgetLost, progress, leftOut, unsent, unplaced } = uploads
+  const isShort = !isListOpen && now.entries.length <= SHORT_LIST && now.later === 0
   // what had the focus is gone: the message with the way to the list has it
   useEffect(() => {
     if (erased !== null) erasedNote.current?.focus()
@@ -60,19 +61,25 @@ export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, unsent, ad
   const reading = added.filter((file) => stillWorking([file])).length
   const without = added.filter(isWithoutText)
   const fine = added.filter((file) => !isWithoutText(file))
+  // the message about added files has the button that closes all of it
+  const isAlone = added.length === 0 && line.isOver()
   const isNew = added.filter((file) => !updated.has(file.id)).length
   return (
     <div className="mb-4 flex min-w-0 flex-col gap-3 font-sans text-foreground empty:hidden" data-knowledge-strip="">
-      {progress && (
+      {!isListOpen && <Elsewhere elsewhere={elsewhere} onForgetLost={forgetLost} />}
+      {!isListOpen && !isShort && <AddingStrip now={now} href={listHref} onClose={line.isOver() ? onSeen : null} />}
+      {isShort && progress && (
         <div className="flex w-full flex-col gap-1" data-knowledge-progress="">
-          <span className="text-label-sm">{t(progress.phase === 'hashing' && !progress.group ? 'specs.knowledge.add.hashing' : 'specs.knowledge.add.sending', { percent: percentOf(progress) })}</span>
-          <progress className="h-2 w-full" max={100} value={percentOf(progress)} aria-label={t('specs.knowledge.add.progress')} />
+          <span className="text-label-sm">{t(progress.phase === 'hashing' ? 'specs.knowledge.add.hashing' : 'specs.knowledge.add.sending', { percent: progress.percent })}</span>
+          <progress className="h-2 w-full" max={100} value={progress.percent} aria-label={t('specs.knowledge.add.progress')} />
         </div>
       )}
       <SpecsProblemNotice problem={problem} />
-      <LeftOutFiles {...leftOut} />
-      <UnsentFiles unsent={unsent} />
-      {added.length > 0 && !progress && (
+      <UnsentFiles unsent={unplaced} />
+      {isShort && <LeftOutFiles {...leftOut} {...(isAlone ? { onSeen } : {})} />}
+      {isShort && <UnsentFiles unsent={unsent} />}
+      {isShort && <SameFiles files={now.entries.filter((e) => e.state === 'same')} hrefOf={hrefOf} onAnyway={() => line.addAnyway()} {...(isAlone ? { onSeen } : {})} />}
+      {isShort && added.length > 0 && !progress && (
         <section aria-label={t('specs.knowledge.strip.label')} className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-foreground/[0.03] py-1.5 ps-3 pe-1.5 text-label-sm" data-knowledge-added={added.length}>
           <div className="flex min-w-0 flex-1 flex-col gap-1 py-1">
             <p>

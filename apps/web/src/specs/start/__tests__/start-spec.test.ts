@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, SPEC_PROJECT_KEY_PATTERN, type SpecProjectListItem } from '@nexgile/platform-client'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { AddingServer } from '../../knowledge/__tests__/fixtures/adding-server'
 import { matchSpecsRoute } from '../../paths'
 import { ProjectStarter, projectKeys, specNameOf, startableProjects, twinOf } from '../start-spec'
 
@@ -77,18 +78,16 @@ describe('what is there already', () => {
   /** The files are read at the second look; `connected` answers for the repository. */
   function withDocuments(connected: () => unknown = () => ({ id: 'r1' })) {
     const calls: Call[] = []
-    const looks = new Map<string, number>()
-    const known = (id: string, status: string) => ({ id, name: id, status })
+    const server = new AddingServer()
+    let looks = 0
+    server.before = what => {
+      // the files are read when they are looked at for the second time
+      if (what.endsWith('.added') && ++looks === 2) for (const { file: one } of server.stored) one.status = one.name === 'secret.md' ? 'refused' : 'ready'
+    }
     const client = {
-      async call(id: string, { body, params }: { body?: Record<string, unknown>; params: Record<string, string> }, options?: { idempotencyKey?: string }) {
+      async call(id: string, { body, params, query }: { body?: Record<string, unknown>; params: Record<string, string>; query?: { since: string } }, options?: { idempotencyKey?: string }) {
         calls.push({ id, body: body ?? {}, params, key: options?.idempotencyKey ?? '' })
-        const names = ((body?.files ?? []) as Array<{ name: string }>).map(one => one.name)
-        if (id === 'specs.knowledge.project.upload') return { files: names.map(name => known(name, 'uploading')), uploads: names.map(name => ({ fileId: name, objectId: name, url: 'https://store.test', headers: {} })) }
-        if (id === 'specs.knowledge.get') {
-          const look = (looks.get(params.fileId!) ?? 0) + 1
-          looks.set(params.fileId!, look)
-          return { file: known(params.fileId!, look === 1 ? 'processing' : params.fileId === 'secret.md' ? 'refused' : 'ready') }
-        }
+        if ((id.startsWith('specs.knowledge.') && !id.includes('.sources.')) || id === 'objects.completeMany') return server.client.call(id, { body, params, query } as never, options)
         if (id === 'specs.repositories.connect') {
           const answer = connected()
           if (answer instanceof Error) throw answer
@@ -99,7 +98,7 @@ describe('what is there already', () => {
       },
     } as unknown as SpecsClient
     let time = 0
-    return { calls, starter: new ProjectStarter(client, 'org', { hash: async () => 'a'.repeat(64), put: async () => {}, sleep: async (ms: number) => { time += ms }, now: () => time } as never) }
+    return { calls, starter: new ProjectStarter(client, 'org', { ...server.deps, hash: async (one: { name?: string }) => one.name!, put: async (url: string) => { for (const { versions } of server.stored) for (const version of versions) if (url.endsWith(`/${version.objectId}`)) version.arrived = true }, sleep: async (ms: number) => { time += ms }, now: () => time } as never) }
   }
 
   test('the code is connected and the documents are read before the first page, and what cannot be read is named', async () => {
@@ -107,11 +106,11 @@ describe('what is there already', () => {
     const steps: string[] = []
     const { project, documents } = await start.prepare({ project: { name: 'Shop' }, repositoryId: 'repo', files: [file('rules.docx'), file('secret.md')], sourceIds: ['place'] }, step => steps.push(step.at === 'documents' ? `${step.at} ${step.read}/${step.total}` : step.at))
     expect(project).toMatchObject({ id: 'p-new', key: 'SHO' })
-    expect([documents.ready.map(({ id }) => id), documents.late, documents.unreadable]).toEqual([['rules.docx'], [], ['secret.md']])
-    expect(steps).toEqual(['project', 'code', 'documents 0/2', 'documents 0/2', 'documents 2/2', 'places'])
+    expect([documents.ready.map(({ name }) => name), documents.late, documents.unreadable]).toEqual([['rules.docx'], [], ['secret.md']])
+    expect(steps).toEqual(['project', 'code', 'documents 0/2', 'documents 2/2', 'places'])
     const order = calls.map(call => call.id)
     expect(order.indexOf('specs.repositories.connect')).toBeLessThan(order.indexOf('specs.knowledge.project.upload'))
-    expect(order.lastIndexOf('specs.knowledge.get')).toBeLessThan(order.indexOf('specs.knowledge.project.sources.list'))
+    expect(order.lastIndexOf('specs.knowledge.project.added')).toBeLessThan(order.indexOf('specs.knowledge.project.sources.list'))
     expect(calls.find(call => call.id === 'specs.repositories.connect')).toMatchObject({ params: { projectId: 'p-new' }, body: { gitRepositoryId: 'repo' } })
   })
   test('the other systems are switched on in the project', async () => {

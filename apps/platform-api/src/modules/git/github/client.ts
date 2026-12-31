@@ -80,7 +80,7 @@ export function isGitHubUnavailable(err: unknown): err is GitHubRateLimitError |
   return err instanceof GitHubRateLimitError || (err instanceof GitHubRequestError && err.retryable)
 }
 
-export type GitHubAuth = { kind: 'jwt'; jwt: string } | { kind: 'token'; token: string } | { kind: 'none' }
+export type GitHubAuth = { kind: 'jwt'; jwt: string } | { kind: 'token'; token: string } | /** The App's own client id and secret, for what it does with a person's token. */ { kind: 'app'; clientId: string; clientSecret: string } | { kind: 'none' }
 
 export interface GitHubRequest {
   /** Stable id for metrics and errors ('app.installation', 'installation.repositories', ...). */
@@ -183,6 +183,7 @@ export class GitHubClient {
     }
     if (req.auth.kind === 'jwt') headers.authorization = `Bearer ${req.auth.jwt}`
     else if (req.auth.kind === 'token') headers.authorization = `token ${req.auth.token}`
+    else if (req.auth.kind === 'app') headers.authorization = `Basic ${Buffer.from(`${req.auth.clientId}:${req.auth.clientSecret}`).toString('base64')}`
     if (req.json !== undefined) headers['content-type'] = 'application/json'
     let res: Response
     let at = url

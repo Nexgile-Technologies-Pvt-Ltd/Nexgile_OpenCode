@@ -18,8 +18,8 @@
  *   credentials expired or revoked more than a day ago and delivery records older than 30 days (control-cleanup.ts;
  *   logs `runner_control_cleanup`; the credential count is `bootstrap_and_session_rows_deleted`, since the logger redacts
  *   fields named like a credential).
- * Without a provider (staging or production with RUNNER_PROVIDER unset) only `runners.capacity` and `runner.control_cleanup` are registered:
- * rows written while a provider was set still age out.
+ * Without a provider (staging or production with RUNNER_PROVIDER unset) they lead only the workspaces on machines that organisations connected themselves
+ * (MCH-9); without those either, only `runners.capacity` and `runner.control_cleanup` are registered: rows written while a provider was set still age out.
  */
 import type { AuditSink } from '../../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
@@ -28,6 +28,7 @@ import type { HttpMetrics } from '../../observability/metrics.ts'
 import { CAPACITY_JOB, CAPACITY_RECOUNT_SECONDS, recountCapacity } from './capacity.ts'
 import { cleanupRunnerControl, CONTROL_CLEANUP_JOB } from './control-cleanup.ts'
 import type { RunnerServices } from './index.ts'
+import type { InOrg } from './machines.ts'
 import { IDLE_CHECK_SECONDS } from './idle.ts'
 import { forgetOldRows, LINE_ADVANCE_JOB } from './line/store.ts'
 import { IDLE_CHECK_JOB, ORPHAN_SWEEP_SECONDS, ORPHANS_JOB, RECONCILE_ALL_JOB, RECONCILE_JOB, RECONCILER_ACTOR, VOLUME_DELETE_JOB } from './reconciler.ts'
@@ -57,14 +58,17 @@ export async function deleteWorkspaceVolume(
   ctx: Pick<JobContext, 'db' | 'log'>,
   deletedAt?: string,
 ): Promise<'deleted' | 'not_deleted' | 'deleted_later'> {
-  const { provider } = deps.runners.require()
-  const ws = await ctx.db.withOrg(orgId, (tx) => tx.named('runners.volume_workspace')<{ state: string; volume_ref: string | null; deleted_at: Date | null }>`select state, volume_ref, deleted_at from workspaces where id = ${workspaceId}`, { name: 'runners.volume_workspace' })
+  const { runners } = deps
+  const inOrg: InOrg = (fn) => ctx.db.withOrg(orgId, fn, { name: 'runners.volume_machine' })
+  const ws = await ctx.db.withOrg(orgId, (tx) => tx.named('runners.volume_workspace')<{ state: string; volume_ref: string | null; deleted_at: Date | null; own_machine_id: string | null }>`select state, volume_ref, deleted_at, own_machine_id from workspaces where id = ${workspaceId}`, { name: 'runners.volume_workspace' })
   const row = ws[0]
   // A workspace restored within the retention time (by an operator, or with its organisation) keeps its volume.
   if (!row || row.state !== 'deleted') return 'not_deleted'
   // Restored and deleted again: its files are kept for the whole time after the last deletion.
   if (deletedAt && row.deleted_at && row.deleted_at.getTime() !== Date.parse(deletedAt)) return 'deleted_later'
-  if (row.volume_ref) await provider.deleteVolume(row.volume_ref)
+  // MCH-9: on a machine that is away as soon as it is back, so that its keys go now
+  if (row.volume_ref && row.own_machine_id) await runners.machines?.removeThere(inOrg, { orgId, machineId: row.own_machine_id }, 'volume', row.volume_ref)
+  else if (row.volume_ref) await runners.require().provider.deleteVolume(row.volume_ref)
   const removed = await deps.keys.deleteWorkspaceSecrets(orgId, workspaceId)
   await ctx.db.withOrg(
     orgId,
@@ -97,7 +101,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const r = await cleanupRunnerControl(ctx.db, ctx.now())
-        ctx.log.info('Runner control channel cleaned up', { event: 'runner_control_cleanup', events_deleted: r.events, bootstrap_and_session_rows_deleted: r.credentials, deliveries_deleted: r.deliveries, watches_deleted: r.watches, line_rows_deleted: await forgetOldRows(ctx.db, ctx.now()) })
+        ctx.log.info('Runner control channel cleaned up', { event: 'runner_control_cleanup', events_deleted: r.events, bootstrap_and_session_rows_deleted: r.credentials, deliveries_deleted: r.deliveries, watches_deleted: r.watches, machine_rows_deleted: r.machines, line_rows_deleted: await forgetOldRows(ctx.db, ctx.now()) })
       },
     })
   }
@@ -140,7 +144,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       schedule: { everySeconds: runners.config.reconcileIntervalSeconds },
       maxAttempts: 1,
       async handler(_payload, ctx) {
-        const result = await runners.require().reconciler.pass()
+        const result = await runners.reconciler!.pass()
         ctx.log.info('Reconciler pass done', { event: 'runner_reconcile_pass', workspaces: result.workspaces, woken: result.woken, duration_ms: Math.round(result.ms), ...result.results, actor: RECONCILER_ACTOR.id })
       },
     })
@@ -152,7 +156,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       async handler(payload, ctx) {
         const workspaceId = typeof payload.workspace_id === 'string' ? payload.workspace_id : null
         if (!workspaceId || !ctx.orgId) throw new Error(`${RECONCILE_JOB} needs an organisation and payload.workspace_id`)
-        await runners.require().reconciler.reconcileUntilSettled(ctx.orgId, workspaceId, { signal: ctx.signal })
+        await runners.reconciler!.reconcileUntilSettled(ctx.orgId, workspaceId, { signal: ctx.signal })
       },
     })
   }
@@ -162,7 +166,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       schedule: { everySeconds: IDLE_CHECK_SECONDS },
       maxAttempts: 1,
       async handler(_payload, ctx) {
-        const r = await runners.require().reconciler.idleCheck()
+        const r = await runners.reconciler!.idleCheck()
         ctx.log.info('Idle check done', { event: 'runner_idle_check', checked: r.checked, ...r.verdicts, stopped: r.stopped.length })
       },
     })
@@ -173,7 +177,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       schedule: { everySeconds: ORPHAN_SWEEP_SECONDS },
       maxAttempts: 1,
       async handler(_payload, ctx) {
-        const r = await runners.require().reconciler.sweepOrphans()
+        const r = await runners.reconciler!.sweepOrphans()
         ctx.log.info('Orphan clean-up done', {
           event: 'runner_orphan_sweep',
           runners_seen: r.runners.seen,

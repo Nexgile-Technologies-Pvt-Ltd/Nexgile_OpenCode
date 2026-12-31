@@ -94,7 +94,7 @@ export interface NamedModel {
   llmConnection: string
   model: string
 }
-const named = (choice: AgentChatModelChoice): NamedModel => ({ llmConnection: `${ORG_CONNECTION_SLUG_PREFIX}${choice.connection}`, model: choice.model })
+export const namedModel = (choice: AgentChatModelChoice): NamedModel => ({ llmConnection: `${ORG_CONNECTION_SLUG_PREFIX}${choice.connection}`, model: choice.model })
 
 /**
  * FDB-1: the quick model that short, frequent work runs on (sorting feedback, saying what a theme is): the one that the organisation
@@ -104,7 +104,7 @@ const named = (choice: AgentChatModelChoice): NamedModel => ({ llmConnection: `$
 export async function quickModelOf(tx: OrgTx, projectId: string, wordsOn: boolean): Promise<NamedModel | null> {
   const chosen = wordsOn ? await modelForWork(tx, await agentWorkspaceOf(tx, projectId), 'recommended', 'summary') : null
   const quick = chosen ?? pickQuickModel(await agentModelsOf(tx, projectId))
-  return quick ? named(quick) : null
+  return quick ? namedModel(quick) : null
 }
 
 /** CWK-7: how hard a piece of work is: the word that a person chose for it, and what it is where the word leaves that open. */
@@ -127,7 +127,7 @@ export async function modelOfAutomation(tx: OrgTx, projectId: string, { word, wo
 /** The model of a job that an automation started, or of an answer that follows a skill, by its word; null: the default. */
 export async function modelByWord(tx: OrgTx, projectId: string, { word, work }: WordedWork): Promise<NamedModel | null> {
   const model = await modelForWork(tx, await agentWorkspaceOf(tx, projectId), word, work)
-  return model ? named(model) : null
+  return model ? namedModel(model) : null
 }
 
 /** Whether `choice` is one of the listed models. */

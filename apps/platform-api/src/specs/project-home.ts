@@ -62,7 +62,7 @@
  * opened last is kept by their browser (step 3).
  */
 import type { OrgTx } from '@nexgile/db'
-import { PROJECT_HOME_LIMITS, type ProjectHome, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import { PROJECT_HOME_LIMITS, type ProjectDepth, type ProjectHome, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
@@ -78,6 +78,8 @@ import { codingAgentWorkedOn } from '../audit/recorded.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
 import { deputiesNow } from './deputies/store.ts'
+import { featuresTotal } from './depth/numbers.ts'
+import { fullDepthOn } from './full-depth.ts'
 import { readSpecTraceability } from './checks/handlers.ts'
 import { contractScopeOn } from './demands/handlers.ts'
 import { requirementStarters, starterSettingsOf } from './document-facts.ts'
@@ -100,7 +102,7 @@ import {
 } from './home-lists.ts'
 import { firstStepsHandlers } from './first-steps.ts'
 import { agentsAtWorkHandlers, homeAgentsAtWork, workReader } from './agents-at-work/handlers.ts'
-import { homeStageHandlers, projectStages, stageReader } from './home-stages.ts'
+import { homeStageHandlers, projectStages, stageReader, type StagesEnv } from './home-stages.ts'
 import { homeWaits, waitHandlers } from './home-waits/handlers.ts'
 import { waitReader } from './home-waits/read.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
@@ -284,6 +286,15 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
   ]
 }
 
+/** DPH-6: how complete the pages of the features are; null when it could not be counted. */
+const projectDepth = (env: StagesEnv, orgId: string, projectId: string, userId: string): Promise<ProjectDepth | null> =>
+  env.db
+    .withOrg(orgId, (tx) => featuresTotal(tx, projectId), { userId, name: 'specs.projects.home.depth' })
+    .catch((err: unknown) => {
+      env.logger.warn('How complete the features of a project are could not be counted', { event: 'specs.home.depth_failed', project_id: projectId, err })
+      return null
+    })
+
 // ---- the route ----
 
 export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_ROUTES> {
@@ -333,13 +344,14 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
         const waitsOf = waitReader(deps, orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }, query.tz)
         const workOf = workReader(deps, orgId, { userId, role, allowed, areas, guest })
         // Side by side: the lists alone take about as long as the rest, and nothing of the page is there before all of it is
-        const [home, stages, waits, agentsAtWork] = await Promise.all([
+        const [home, { stages, depth }, waits, agentsAtWork] = await Promise.all([
           deps.db.withOrg(orgId, read, { userId, name: 'specs.projects.home.read' }).then(async (home) => ({ ...home, prompts: await home.prompts() })),
-          projectStages(env, orgId, project.id, stagesOf),
+          // the stages catch up the facts of the pages, which say how complete they are
+          projectStages(env, orgId, project.id, stagesOf).then(async (stages) => ({ stages, depth: fullDepthOn(deps.flags, orgId, userId) ? await projectDepth(env, orgId, project.id, userId) : null })),
           homeWaits(env, orgId, project, waitsOf),
           workOf && homeAgentsAtWork(env, orgId, project.id, workOf),
         ])
-        return { ...home, stages, waits, ...(agentsAtWork ? { agentsAtWork } : {}) }
+        return { ...home, stages, waits, ...(agentsAtWork ? { agentsAtWork } : {}), ...(depth ? { depth } : {}) }
       },
     },
     ...homeStageHandlers(deps),

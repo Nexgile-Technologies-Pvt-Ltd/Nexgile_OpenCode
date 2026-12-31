@@ -26,14 +26,23 @@ export function connectionIssues(shape: OrgConnectionShape, env: NexgileEnv): Va
   return orgConnectionProblems(shape, allowHosts ? { allowHosts } : {}).map((p) => ({ path: `body.${p.field}`, message: p.reasonKey }))
 }
 
+const pricesOf = ({ inputPrice, outputPrice, cachedInputPrice }: AiModelDetails): AiModelDetails => ({
+  ...(inputPrice !== undefined ? { inputPrice } : {}),
+  ...(outputPrice !== undefined ? { outputPrice } : {}),
+  ...(cachedInputPrice !== undefined ? { cachedInputPrice } : {}),
+})
+
 /**
- * What is kept of the details of a connection's models: only of models it lists, and only on a server of the organisation's own.
- * An entry that says nothing is left out.
+ * What is kept of the details of a connection's models: only of models it lists; of a provider's own models, which are known by their names, only the
+ * prices of the organisation's contract. An entry that says nothing is left out.
  */
 export function modelDetailsFor(shape: { presetId: string; baseUrl: string | null; models: readonly string[] }, details: Readonly<Record<string, AiModelDetails>> | null | undefined): Record<string, AiModelDetails> {
-  if (!details || !orgConnectionTakesModelDetails(shape)) return {}
+  if (!details) return {}
   const listed = new Set(shape.models)
-  return Object.fromEntries(Object.entries(details).filter(([model, of]) => listed.has(model) && Object.keys(of).length > 0))
+  const takesAll = orgConnectionTakesModelDetails(shape)
+  const kept = takesAll ? details : Object.fromEntries(Object.entries(details).map(([model, of]) => [model, pricesOf(of)]))
+  // A connection that lists no models offers all of its provider's
+  return Object.fromEntries(Object.entries(kept).filter(([model, of]) => (listed.has(model) || (!takesAll && listed.size === 0)) && Object.keys(of).length > 0))
 }
 
 /** The problems of a workspace scope: `selected` names at least one workspace, `all` names none. */

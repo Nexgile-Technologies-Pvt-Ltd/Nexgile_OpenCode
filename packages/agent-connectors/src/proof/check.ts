@@ -244,7 +244,7 @@ export class Check {
       name: (words) => `${mark} ${words}`,
       day: (days) => dayOf(today.getTime() + days * 86_400_000),
       at: (minutes) => new Date(Math.ceil((today.getTime() + minutes * 60_000) / quarter) * quarter).toISOString().replace('.000Z', 'Z'),
-      file: (name, type, content) => this.file(name, type, content),
+      file: (name, type, content, link) => (lacks(link) === null ? this.file(name, type, content, link) : link),
       read: (action, input, how) => this.step('action', action, [input, how?.has], () => this.reads(action, input, how)),
       make: async (action, input, how) => {
         if (!may.changes) return this.not(action, 'not_allowed')
@@ -781,10 +781,10 @@ export class Check {
     return Object.fromEntries(Object.keys(bounds).filter((field) => input[field] !== undefined).map((field) => [field, said(field)]))
   }
 
-  private file(name: string, mediaType: string, content: string | Uint8Array): string {
+  private file(name: string, mediaType: string, content: string | Uint8Array, link?: string): string {
     const data = typeof content === 'string' ? new TextEncoder().encode(content) : content
     const id = `check-file-${this.files.size + 1}`
-    this.files.set(id, { id, name, mediaType, data })
+    this.files.set(id, { id, name, mediaType, data, ...(link !== undefined && { link }) })
     return id
   }
 

@@ -2,8 +2,8 @@
  * WHL-2 test data: the tree of a made-up shop for outdoor equipment as the platform answers it, one as large as somebody likes, and a
  * service that keeps a tree in memory by the rules of the real one (`apps/platform-api/src/specs/recovery/tree-service.ts`).
  */
-import { RECOVERY_TREE_LIMITS as L, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeDifference } from '@nexgile/platform-client'
-import { ASSUMED_TREE_RATES, changeTree, chosenBranches, treeCount, treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
+import { RECOVERY_TREE_LIMITS as L, type ProjectModelWords, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeDifference, type SetRecoveryModelBody } from '@nexgile/platform-client'
+import { ASSUMED_TREE_RATES, changeTree, chosenBranches, TREE_MODEL_FACTORS, treeCount, treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { AT, run, SHOP } from './fixtures'
 
@@ -78,6 +78,8 @@ export const tree = (over: Partial<RecoveryTree> = {}): RecoveryTree => {
     count: treeCount(features, { leftOut, shared }),
     closed: 0,
     rates: ASSUMED_TREE_RATES,
+    factors: TREE_MODEL_FACTORS,
+    mayBeWeaker: false,
     model: 'recommended',
     budgetUsd: 25,
     spentUsd: 0,
@@ -87,6 +89,60 @@ export const tree = (over: Partial<RecoveryTree> = {}): RecoveryTree => {
     ...over,
   }
 }
+
+/** WHL-7: the shop was planned here before a line of it was there. `all`: each feature has its page, and not only the orders, the basket and the assistant. */
+export function plannedTree(all = false): RecoveryTree {
+  const now = tree()
+  const isPlanned = (f: RecoveryFeature) => all || /^(?:ORD|BSK|AST)/.test(f.code)
+  const features = now.features.map((f): RecoveryFeature => {
+    if (!isPlanned(f)) return f
+    const own = { ...f, documentId: `${f.id.slice(0, 9)}1${f.id.slice(10)}`, documentName: f.name.toLowerCase().replaceAll(' ', '-') }
+    if (f.code === 'AST') return { ...own, files: 0, places: [] }
+    if (f.code === 'ORD-S') return { ...own, differences: [{ kind: 'differs', short: 'no invoice to load', text: 'The page asks for the invoice of an old order as a file, and nothing in the code makes one.', notBuilt: true }] }
+    return own
+  })
+  return tree({ features, budgetUsd: null })
+}
+
+const paper = (title: string) => ({ kind: 'document' as const, fileId: HANDBOOK, title, at: null })
+const told = { kind: 'description' as const, fileId: null, title: 'Description of the project', at: null }
+const said = { kind: 'answers' as const, fileId: null, title: 'Answers in Get started', at: null }
+const page = { kind: 'page' as const, fileId: null, documentId: treeId(0xf002), documentName: 'users', title: 'Users and journeys', at: null }
+const INVOICE_TREE: DraftFeature[] = [
+  { name: 'Handling invoices', code: 'INV', sentence: 'From the email to the ledger', requirements: 4, parts: [
+    { name: 'Receiving an invoice', code: 'INV-R', sentence: 'By email, or a clerk uploads the file', requirements: 8, sources: [paper('Brief.md')] },
+    { name: 'Correcting what was read', code: 'INV-C', sentence: 'A clerk sees the page beside the fields', requirements: 7, sources: [paper('Brief.md'), page] },
+    { name: 'Approving an invoice', code: 'INV-A', sentence: 'Who may say yes depends on the amount', requirements: 11, sources: [told, paper('Brief.md'), paper('Minutes.vtt'), said], differences: [{ kind: 'contradicts', short: '5,000 or 10,000 euros', text: 'The brief lets one person approve up to 5,000 euros, the minutes of 10 December up to 10,000.' }] },
+    { name: 'Naming a deputy', code: 'INV-D', sentence: 'For the days on which somebody is away', requirements: 5, sources: [paper('Minutes.vtt')] },
+  ] },
+  { name: 'Keeping the suppliers', code: 'SUP', sentence: 'New bank details need a second person', requirements: 7, sources: [paper('Brief.md')] },
+  { name: 'Seeing who did what', code: 'LOG', sentence: 'An auditor reads each step, and nobody can change it', requirements: 5, idea: 'An auditor asks for it from the first day.', parts: [{ name: 'Taking the record along', code: 'LOG-E', sentence: 'As a file for the auditor', requirements: 2, idea: 'Auditors work with files.' }] },
+  { name: 'Export for the tax adviser', code: 'EXP', sentence: 'Once a month, as a file', requirements: 4, later: true, sources: [paper('Brief.md')] },
+]
+
+/** WHL-7: a product that nobody built yet, made of what people wrote for it. */
+export const newTree = (over: Partial<RecoveryTree> = {}): RecoveryTree => ({
+  ...tree({ features: featuresOf(INVOICE_TREE, 0x3000) }),
+  isNew: true,
+  read: [
+    { kind: 'description', id: null, name: 'Description of the project', files: 1, read: 1, why: null },
+    { kind: 'page', id: treeId(0xf002), name: 'Users and journeys', files: 1, read: 1, why: null, date: '2026-12-01' },
+    { kind: 'answers', id: null, name: 'Answers in Get started', files: 1, read: 1, why: null, date: '2026-12-20' },
+    { kind: 'knowledge', id: HANDBOOK, name: 'Brief.md', files: 1, read: 1, why: null, date: '2026-11-24' },
+    { kind: 'knowledge', id: treeId(0xf003), name: 'Minutes.vtt', files: 1, read: 1, why: null, amount: { unit: 'minutes', count: 30 }, date: '2026-12-10' },
+  ],
+  leftOut: [{ why: 'not_wanted', text: 'Paying the invoices', files: 0, places: [] }],
+  shared: [],
+  count: { files: 0, inFeatures: 0, shared: 0, leftOut: 0 },
+  questions: [
+    { id: 'q1', text: 'Shall invoices on paper be scanned?', why: 'It adds a feature with its own screen.', options: [{ label: 'No, email only', pro: 'Less to build', con: 'Paper is typed by hand' }, { label: 'Yes, at the post desk', pro: 'Everything is in one place', con: 'Somebody has to scan every day' }], recommended: 0, answer: null },
+    { id: 'q2', text: 'May a supplier see the state of an invoice?', why: 'It opens the product to people outside.', options: [{ label: 'No', pro: 'Nobody outside signs in', con: 'Suppliers go on calling' }, { label: 'Yes, with a link', pro: 'Fewer calls', con: 'The link can be passed on' }], recommended: 0, answer: null },
+    { id: 'q3', text: 'Who enters the cost centre?', why: '', options: [{ label: 'The clerk', pro: '', con: '' }, { label: 'Whoever ordered', pro: 'They know it', con: '' }], recommended: 1, answer: { option: 1, text: 'Whoever ordered', person: { id: treeId(0xe2), name: 'Olivia Owner' }, at: AT } },
+  ],
+  needs: ['Who approves when a manager is away for months?', 'How long the invoices are kept'],
+  allowed: ['change', 'ask', 'answer', 'approve', 'budget'],
+  ...over,
+})
 
 /** `tops` features with nine parts each. */
 export const bigTree = (features: number): RecoveryTree => {
@@ -105,10 +161,14 @@ export const treeRun = (over: Partial<RecoveryRun> = {}): RecoveryRun =>
 /** An answer that is no success, as the platform client throws it. */
 export const refusedWith = (code: string, reason?: string, status = 409) => Object.assign(new Error(code), { code, status, ...(reason ? { details: { reason } } : {}) })
 
+/** TIM-3: an organisation with a strong model and a quick one. */
+export const TWO_MODELS: ProjectModelWords = { canChoose: true, isSet: true, words: { recommended: { model: 'middle-model', insteadOf: null }, strong: { model: 'large-model', insteadOf: null }, quick: { model: 'small-model', insteadOf: null } } }
+
 /** The service with one tree. `before` runs ahead of each call: it can wait, throw (nothing is done then) or return `lost` (it is done, and the answer does not come). */
 export class TreeService {
   now: RecoveryTree
   run: RecoveryRun
+  words: ProjectModelWords = { canChoose: false, isSet: false, words: null }
   readonly calls: Array<{ name: string; body?: unknown }> = []
   before: (name: string) => Promise<'lost' | void> | 'lost' | void = () => {}
   private readonly answered = new Map<string, unknown>()
@@ -128,6 +188,19 @@ export class TreeService {
     return made.touched
   }
 
+  /** All of it or nothing, and one step to take back. */
+  private changeAll(changes: readonly RecoveryTreeChange[]): void {
+    const [before, tree, run] = [this.undoable.length, this.now, this.run]
+    try {
+      for (const change of changes) this.change(change)
+    } catch (error) {
+      this.undoable.length = before
+      Object.assign(this, { now: tree, run })
+      throw error
+    }
+    this.undoable.length = before + 1
+  }
+
   put(over: Partial<RecoveryTree>): void {
     const next = { ...this.now, ...over }
     this.now = { ...next, version: this.now.version + 1, count: treeCount(next.features, next) }
@@ -139,6 +212,15 @@ export class TreeService {
     switch (name) {
       case 'specs.recovery.tree.get':
         return this.now
+      case 'specs.modelWords.get':
+        return this.words
+      case 'specs.recovery.setModel': {
+        const { word, mayBeWeaker, was } = body as SetRecoveryModelBody
+        const model = this.run.model!
+        if (model.word !== was.word || model.mayBeWeaker !== was.mayBeWeaker) throw refusedWith('conflict', 'recovery_model_changed')
+        this.run = { ...this.run, model: { ...model, word: word ?? model.word, mayBeWeaker: mayBeWeaker ?? model.mayBeWeaker } }
+        return this.run
+      }
       case 'specs.recovery.get':
         return this.run
       case 'specs.automations.overview':
@@ -149,7 +231,7 @@ export class TreeService {
       case 'specs.recovery.areas':
         return { items: [], next: null }
       case 'specs.recovery.tree.change':
-        for (const change of (body as { changes: RecoveryTreeChange[] }).changes) this.change(change)
+        this.changeAll((body as { changes: RecoveryTreeChange[] }).changes)
         return this.now
       case 'specs.recovery.tree.undo': {
         if ((body as { version: number }).version !== this.now.version) throw refusedWith('version_conflict')
@@ -161,6 +243,20 @@ export class TreeService {
       case 'specs.recovery.tree.ask':
         this.now = { ...this.now, allowed: this.now.allowed.filter((a) => a !== 'ask'), ask: { id: treeId(0x8000 + ++next), text: (body as { text: string }).text, person: { id: treeId(0xe1), name: 'Eddie Editor' }, at: AT, state: 'working', answer: null, error: null, featureIds: [], skipped: 0, jobId: treeId(0x7000) } }
         return this.now
+      case 'specs.recovery.tree.answer': {
+        const { questionId, option, text } = body as { questionId: string; option?: number; text?: string }
+        const question = this.now.questions?.find((q) => q.id === questionId)
+        if (!question || (option !== undefined && !question.options[option])) throw refusedWith('conflict', 'tree_question_gone')
+        if (this.now.ask?.state === 'working') throw refusedWith('conflict', 'tree_asked')
+        const said = text ?? question.options[option!]!.label
+        const isAsMade = option === question.recommended && question.answer === null
+        this.now = {
+          ...this.now,
+          questions: this.now.questions!.map((q) => (q === question ? { ...q, answer: { option: option ?? null, text: said, person: { id: treeId(0xe1), name: 'Eddie Editor' }, at: AT } } : q)),
+          ...(isAsMade ? {} : { ask: { id: treeId(0x8000 + ++next), text: `${question.text}\n→ ${said}`, person: { id: treeId(0xe1), name: 'Eddie Editor' }, at: AT, state: 'working', answer: null, error: null, featureIds: [], skipped: 0, jobId: null }, allowed: this.now.allowed.filter((a) => a !== 'ask' && a !== 'answer') }),
+        }
+        return this.now
+      }
       case 'specs.recovery.tree.approve': {
         const { version, only } = body as { version: number; only?: string[] }
         if (version !== this.now.version) throw refusedWith('version_conflict')

@@ -15,7 +15,8 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { fieldProblems, forServer, isProgram, mailboxesOf, type SignInWay, unsaidFor } from '@nexgile/agent-connectors/settings'
 import { type Chosen, missingRights, openIn, rightsIn, rightsNeeded, rightsOutOf, type SignedInAs } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
-import { type ActionDescription, type AppDescription, rightsOf, type Words } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type AppDescription, rightsOf, stepsOf, type Words } from '@nexgile/agent-connectors/schema'
+import { durationMs } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { HttpSettings } from '../http/settings.ts'
 import { type InOwnHeader, type KeyInAddress, type KeyInHeader, type OfInstalledApp, type OfProgram, type OfStatement, USUAL_TOKEN_SECONDS } from '../http/sign-ins/settings.ts'
@@ -187,12 +188,12 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   }
   // the file with the key says which account it is
   if ('service_account' in signIn) return { oauth: { token_url: at(app.sign_in.service_account!.token_url), client_id: NO_OWNER, signed: { as: 'grant', algorithm: 'RS256' } } }
-  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, pkce } = app.sign_in.consent!
+  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, pkce, answer_at, renews_itself: own } = app.sign_in.consent!
   const { client_id, acts_for } = 'area' in signIn ? signIn.area : signIn.person
   const needed = asks_rights === false ? [] : rightsNeeded(app, allowed, { hasMailboxes: acts_for !== undefined })
   const elsewhere = elsewhereOf(app, needed, fields)
   const scope = given === undefined ? [...new Set([...always, ...needed.filter((right) => !isElsewhere(app, right))])].join(between_rights) : filledLine(given, { settings: fields })
-  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(elsewhere && { elsewhere }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }) }
+  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(elsewhere && { elsewhere }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(told_in === 'permissions' && { rightsIn: told_in }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }), ...(answer_at && { answerAt: stepsOf(answer_at) }), ...(own && { renewsItself: { change: { ...own.change, url: at(own.change.url) }, renew: { ...own.renew, url: at(own.renew.url) }, afterMs: durationMs(own.after)! } }) }
   return 'area' in signIn ? { area: consent } : { person: consent }
 }
 

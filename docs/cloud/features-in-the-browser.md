@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (676 of the app's 907 client methods go to it). Another 77 are answered by the browser tab itself:
+run on the cloud runner (691 of the app's 919 client methods go to it). Another 77 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -62,7 +62,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (154 methods)
+## What is not in the browser (151 methods)
 
 The controls for these are not shown in the web app.
 
@@ -165,9 +165,6 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | specs | `openSpecInFinder` | Shows the runner's spec folder in a desktop file manager. |  |
 | threads | `threads.getWakeLink` | A nexgilecode:// wake link only the desktop app opens, for scripts on the person's computer; a hosted wake address is not planned. |  |
 | threads | `threads.openTrace` | Opens Playwright's trace viewer on the computer. |  |
-| tools | `getComputerUseSettings` | Computer use: there is no screen to control. |  |
-| tools | `getComputerUseStatus` | Computer use: there is no screen to control. |  |
-| tools | `setComputerUseSettings` | Computer use: there is no screen to control. |  |
 | update | `checkForUpdates` | The web app updates with each deploy and the runner with its image (RUN-02). |  |
 | update | `dismissUpdate` | The web app updates with each deploy and the runner with its image (RUN-02). |  |
 | update | `getDismissedUpdateVersion` | The web app updates with each deploy and the runner with its image (RUN-02). |  |

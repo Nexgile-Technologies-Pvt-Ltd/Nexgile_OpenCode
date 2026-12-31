@@ -67,6 +67,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   fileLinkMenu: 'shared',
   fileViewer: 'shared',
   filter: 'shared',
+  gitAccountCard: 'shared',
   hints: 'shared',
   historyMenu: 'shared',
   historyView: 'shared',
@@ -458,6 +459,10 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   wordChanges: 'specs',
   // BIG-2: the pages that the agent wrote, read and taken over.
   takeOver: 'specs',
+  // DPH-6: how complete a page is, and the cases of its requirements beside the text.
+  depth: 'specs',
+  // DPH-5: a second agent looks whether a page is complete.
+  depthCheck: 'specs',
   // SOU-3: a value, a name or a rule that changed, and every other place that still has the old one.
   valueChange: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
@@ -525,6 +530,25 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
+  // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
+  'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
+  // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
+  'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.confidence.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.state.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.source.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.file.columns.*': 'apps/platform-api/src/security/findings/csv.ts',
+  // SCN-1: what a finding is about, and the two kinds of files that the list is written into.
+  'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
+  'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
+  'web.notifications.inbox.findings.*': 'apps/web/src/notifications/catalogue.ts',
+  // EVR-1: the kinds of messages, what a message shows, and a device by what it is, what became of it and why it was taken off.
+  'web.notifications.push.kinds.*': 'apps/web/src/account/push/KindsCard.tsx',
+  'web.notifications.push.quiet.*': 'apps/web/src/account/push/QuietCard.tsx',
+  'web.notifications.push.shows.*': 'apps/web/src/account/push/QuietCard.tsx',
+  'web.notifications.push.devices.*': 'apps/web/src/account/push/DevicesCard.tsx',
+  'web.notifications.push.install.*': 'apps/web/src/account/push/InstallCard.tsx',
   // The menus of the document's toolbar, by the group of their actions.
   'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // LIV-2: what the agent did for an answer, by what was read, searched, written or asked.
@@ -533,6 +557,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.agent.chat.helpers.*': 'apps/web/src/specs/agent/chat/helpers.ts',
   // TIM-1: the card of an answer that writes for longer, by what it counts and by why it ended before all was there.
   'specs.agent.chat.work.*': 'apps/web/src/specs/agent/chat/work.ts',
+  // CTL-1: the kinds of work that a budget counts, by the kind that the e-mail names.
+  'web.budgets.work.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
   // WHL-5: the sentences that the report of a long run and its file have in common, by why, what and who.
   'specs.recovery.report.*': 'packages/spec-model/src/run-report-words.ts',
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
@@ -582,6 +608,16 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.controls.result.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
   // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
   'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/filters-model.ts',
+  // EAS-4: what becomes of a file that is being added, how many are how far, why one waits for somebody, and what is decided for many.
+  'specs.knowledge.adding.counts.*': 'apps/web/src/specs/knowledge/adding/AddingList.tsx',
+  'specs.knowledge.adding.decide.how.*': 'apps/web/src/specs/knowledge/adding/DecideForAllDialog.tsx',
+  'specs.knowledge.adding.decide.what.*': 'apps/web/src/specs/knowledge/adding/DecideForAllDialog.tsx',
+  'specs.knowledge.adding.group.*': 'apps/web/src/specs/knowledge/adding/AddingList.tsx',
+  'specs.knowledge.adding.head.*': 'apps/web/src/specs/knowledge/adding/entry-words.ts',
+  'specs.knowledge.adding.heads.*': 'apps/web/src/specs/knowledge/adding/AddingList.tsx',
+  'specs.knowledge.adding.short.*': 'apps/web/src/specs/knowledge/adding/entry-words.ts',
+  'specs.knowledge.adding.state.*': 'apps/web/src/specs/knowledge/adding/entry-words.ts',
+  'specs.knowledge.adding.why.*': 'apps/web/src/specs/knowledge/adding/entry-words.ts',
   // KNW-2: how much is deleted or copied together, by its kind, and why it stays, by the server's word.
   'specs.knowledge.pages.counted.*': 'apps/web/src/specs/knowledge/pages-model.ts',
   'specs.knowledge.pages.delete.refused.*': 'apps/web/src/specs/knowledge/PageWindows.tsx',
@@ -627,6 +663,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
+  'studio.use.file.*': 'apps/platform-api/src/studio/all-runtimes/use-file.ts',
+  'studio.builders.file.*': 'apps/platform-api/src/studio/builders/file.ts',
+  'studio.use.payer.*': 'apps/platform-api/src/studio/all-runtimes/use-file.ts',
   'studio.allRuntimes.csv.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
   'studio.allRuntimes.per.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
   'studio.allRuntimes.why.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',

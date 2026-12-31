@@ -153,7 +153,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
     ...(release.missingConnections.length > 0 ? [t('agents.release.missing.connections', { names: list(release.missingConnections) })] : []),
     ...(release.missingModels.length > 0 ? [t('agents.release.missing.models', { names: list(release.missingModels) })] : []),
     ...(release.missingLabels ?? []).map(({ role, agent, labels }) => t('agents.release.missing.labels', { role: visible(role), agent: visible(agent), names: list(labels) })),
-    ...missingBases.flatMap(({ base, why }) => (why === 'not_there' || why === 'not_open' ? [t(`agents.release.missing.base.${why}`, { base: visible(base) })] : [])),
+    ...missingBases.flatMap(({ base, why }) => (why === 'not_there' || why === 'not_open' || why === 'no_label' ? [t(`agents.release.missing.base.${why}`, { base: visible(base) })] : [])),
     ...(release.missingFeatures ? [t('agents.release.missing.features', { names: list(release.missingFeatures) })] : []),
     ...missingPackages.flatMap(({ why, package: other, called, message }) => (isLater(why) ? [] : [`${t(`agents.release.missing.package.${why}`, { package: visible(other), name: visible(called?.id ?? '') })} ${visible(message)}`])),
     ...reasons.map(({ message }) => visible(message)),

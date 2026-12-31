@@ -47,8 +47,9 @@ export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: Co
         {(as || isPublic) && (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {as && (
+              // with several accounts of one company, this is what goes wrong
               <span className="min-w-0 break-words">
-                <span className="text-label text-secondary">{t('inbox.comes.as')}</span> <bdi className="text-label-lg font-semibold">{visible(as.handle ?? as.name)}</bdi>
+                <span className="text-label text-secondary">{t('inbox.comes.as')}</span> <bdi className="text-title">{visible(as.handle ?? as.name)}</bdi>
               </span>
             )}
             {isPublic && <Pill tone="bad">{t('inbox.comes.public')}</Pill>}
@@ -109,7 +110,7 @@ function Letters({ area, shows: { as, parts, others }, files }: { area: string; 
   )
 }
 
-function Letter({ area, as, part: { to, title, text, files: named }, files }: { area: string; as: Comes['as']; part: Part; files: Approval['files'] }) {
+function Letter({ area, as, part: { to, title, text, files: named, described = [] }, files }: { area: string; as: Comes['as']; part: Part; files: Approval['files'] }) {
   const { t } = useTexts()
   const its = named.flatMap((id) => files.find((file) => file.id === id) ?? [])
   return (
@@ -124,6 +125,20 @@ function Letter({ area, as, part: { to, title, text, files: named }, files }: { 
       {title !== null && <p dir="auto" className="text-label-lg font-semibold wrap-anywhere">{visible(title)}</p>}
       {text !== null && <LongText text={text} label={title ?? to ?? ''} first={FIRST_SIGNS} />}
       {its.map((file) => <With key={file.id} area={area} file={file} />)}
+      {described.length > 0 && <Described all={described} />}
+    </div>
+  )
+}
+
+/** What the pictures show, for people who cannot see them. Where nobody has written it, that stands out. */
+function Described({ all }: { all: ReadonlyArray<string | null> }) {
+  const { t } = useTexts()
+  return (
+    <div className="space-y-1 text-label">
+      <p className="text-secondary">{t('inbox.comes.described', { count: all.length })}</p>
+      <ol className={all.length > 1 ? 'list-decimal space-y-1 ps-5' : ''}>
+        {all.map((words, index) => <li key={index} className="break-words" dir="auto">{words === null ? <span className="font-medium text-destructive">{t('inbox.comes.notDescribed')}</span> : visible(words)}</li>)}
+      </ol>
     </div>
   )
 }
@@ -188,7 +203,7 @@ function Facts({ shows, times }: { shows: Comes; times: Times }) {
     <dl className="@container divide-y divide-subtle text-label">
       {facts.map(({ kind, value }, index) => (
         <RuledRow key={index} name={t(`inbox.comes.fact.${kind}`)}>
-          {kind === 'at' && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
+          {(kind === 'at' || kind === 'until') && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
         </RuledRow>
       ))}
     </dl>

@@ -33,7 +33,7 @@ export interface Line {
 /** An email with hundreds of links is read by nobody. */
 export const MOST_LINES = 20
 
-const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text', base: 'a knowledge base', round: 'the judging that you started' }
+const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text', base: 'a knowledge base', round: 'the judging that you started', case_set: 'the tests that you asked for' }
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const CHANGED = 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.'

@@ -13,7 +13,7 @@ import { z } from 'zod'
 import { DocumentFieldsSchema } from './files.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { MadeUpRowsSchema } from './test-rows.ts'
-import { FieldNameSchema, RoleSchema, TitleSchema, text } from './text.ts'
+import { FieldNameSchema, IdSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { DateSchema, DurationSchema, MomentSchema } from './values.ts'
 import { TestPagesSchema } from './web.ts'
 
@@ -72,6 +72,7 @@ export type TestFact = z.infer<typeof TestFactSchema>
  * itself, a run keeps the one with which it began, and its owner approves a version as a whole: in a test they have.
  */
 export const TestBaseDocumentSchema = TestDocumentSchema.pick({ title: true, text: true, changed_at: true, seen_by: true }).extend({
+  base: IdSchema.describe('For a connection that searches several knowledge bases as one: in which of them it stands. In the first one when nothing is written, or in one that is called like the label.').optional(),
   key: text({ max: 500, lines: 'one' }).describe('Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it.').optional(),
   fields: DocumentFieldsSchema.describe('What is known about it beside its text, for a read with "where": "country: [DE, AT]".').optional(),
   facts: z.array(TestFactSchema).max(PACKAGE_LIMITS.factsOfDocument).describe('What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test.').optional(),
@@ -81,7 +82,7 @@ export const TestBaseDocumentsSchema = z
   .array(TestBaseDocumentSchema)
   .max(PACKAGE_LIMITS.expectations)
   .superRefine((all, ctx) => {
-    for (const [at, { key }] of all.entries()) if (key !== undefined && all.findIndex((one) => one.key === key) !== at) ctx.addIssue({ code: 'custom', path: [at, 'key'], message: `Two documents have the key "${key}", and the second one would replace the first.` })
+    for (const [at, { key, base }] of all.entries()) if (key !== undefined && all.findIndex((one) => one.key === key && one.base === base) !== at) ctx.addIssue({ code: 'custom', path: [at, 'key'], message: `Two documents have the key "${key}", and the second one would replace the first.` })
   })
 
 export const TestDocumentsSchema = z.array(TestDocumentSchema).max(PACKAGE_LIMITS.expectations)

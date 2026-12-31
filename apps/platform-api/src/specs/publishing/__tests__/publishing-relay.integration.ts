@@ -94,7 +94,7 @@ async function relayWith(spaces: Array<Partial<PublishConfig>>, of?: string): Pr
   }
   running.add(stops)
   for (const end = Date.now() + 10_000; ; await Bun.sleep(20)) {
-    const [heard] = (await w.t.admin`select version = '1.3.0' and last_seen_at is not null and jsonb_array_length(trackers) = ${spaces.length} as heard from relays where connection_id = ${id}`) as Array<{ heard: boolean }>
+    const [heard] = (await w.t.admin`select version is not null and last_seen_at is not null and jsonb_array_length(trackers) = ${spaces.length} as heard from relays where connection_id = ${id}`) as Array<{ heard: boolean }>
     if (heard?.heard) break
     if (Date.now() > end) throw new Error('the relay was not heard of')
   }

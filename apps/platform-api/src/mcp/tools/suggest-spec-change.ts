@@ -36,13 +36,13 @@
  * number that the list has already answers `invalid_input` with the next free one.
  * SOU-3: one that has another value in place of the old one ("10,000 euros" for "5,000 euros") says where else in the project the old one
  * stands, so that the same answer brings the new one there (specs/value-changes/for-agent.ts).
+ * DGN-2: an answer of a long run that writes a page of the system's design suggests in that page only, and is told of lines that its links do not open.
  * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
  * connected names, before anything is written.
  */
 import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { documentByteLimit, suggestionsIn } from '@nexgile/spec-editor'
-import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { secretIn } from '../../knowledge/hide-secrets.ts'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
@@ -54,7 +54,7 @@ import { fullDepthOn } from '../../specs/full-depth.ts'
 import { otherPlacesNote, type SuggestedText } from '../../specs/value-changes/for-agent.ts'
 import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, withdrawOwn, type MadeSuggestion, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { agentTurnOf, checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
-import { checkTurnRules } from '../turn-rules.ts'
+import { checkTurnRules, writingOf } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
@@ -62,6 +62,7 @@ import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { documentText } from './answer-markers.ts'
 import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
+import { linesNote, onlyOnPage, pageWorkOf } from './design-page.ts'
 import { newLinesAt, NOT_PLACED } from './new-lines.ts'
 import { firstFoundForm, insertedAfter, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
@@ -79,6 +80,9 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const orgs = await organisationsOf(deps, ctx, given.organisation)
   const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${given.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, given.document))
   const kind: string = found.hit.kind
+  // DGN-2: an answer that writes a page of the system's design suggests in that page alone
+  const page = pageWorkOf(agentTurnOf(ctx))
+  if (page) await onlyOnPage(deps, found.org.id, page, found.hit.id)
   const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, given.text ?? '', kind === 'knowledge')
   const input = given.text === undefined ? given : { ...given, text }
   // every other refusal sends the agent to another quote, and no quote leads there
@@ -95,7 +99,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   if (!where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
   await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
   // SSK-2.2: a turn suggests on a kind of document once it read the skills tied to it (turn-rules.ts)
-  await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
+  await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: writingOf(deps, ctx, found.org.id, found.hit.kind) })
   // what looks like a credential is refused before anything is written, as in a comment: a suggestion is stored, and read by everybody who opens the document
   const secret = secretIn(input.text ?? '') ?? secretIn(input.note)
   if (secret) throw new McpToolFailure('secret_found', 'The text looks like it holds a credential, so nothing was suggested: write where the credential is kept instead.', { rule: secret.rule })
@@ -172,11 +176,11 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const turn = agentTurnOf(ctx)
   // each spec has a document "Requirements": the page is known by the name of its spec
   const pageTitle = where.specTitle === null ? where.title : kind === 'requirements' || kind === 'bugfix' ? where.specTitle : `${where.specTitle}: ${where.title}`
-  const page =
+  const written =
     turn && input.text !== undefined && kind !== 'knowledge' && fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
       ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: input.text!, whole: false, outline: input.outline }))
       : null
-  const left = page ? leftNote(titlesLeft(page)) : ''
+  const left = (written ? leftNote(titlesLeft(written)) : '') + (page && input.text ? await linesNote(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.text) : '')
   const urlOf = (id: string) => `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${id}`
   if ('there' in made)
     return {

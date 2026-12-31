@@ -51,11 +51,13 @@ interface DocumentRow {
 /** The live designs of the project, the oldest first, without those of features that the product no longer has; then those of its specs that say something. */
 async function documentsOf(tx: OrgTx, projectId: string): Promise<DocumentRow[]> {
   return tx.named('specs.design_map.documents')<DocumentRow>`
+    with features as materialized (
+      select f.id, f.title, f.retired_at from spec_documents f where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.kind = 'feature' and f.deleted_at is null)
     select d.id, left(d.title, 200) as title, d.design_scope as scope, d.name, s.id as "specId", s.slug as spec, left(coalesce(s.title, f.title), 200) as feature, d.created_at as "createdAt",
            case when d.design_scope in ('overview', 'service', 'module', 'decision') then left(d.markdown, ${TEXT_CHARS}) end as text,
            ${documentRepositorySql(tx)} as "repositoryId"
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    left join spec_documents f on f.org_id = d.org_id and f.id = d.design_feature_id and f.deleted_at is null
+    left join features f on f.id = d.design_feature_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null and d.code_release_id is null and f.retired_at is null
       and (d.kind = 'system_design' or (d.kind = 'design' and s.id is not null and s.deleted_at is null and d.size_bytes > 0))
     order by (d.spec_id is not null), d.created_at, d.id
@@ -84,12 +86,16 @@ interface LinkRow {
   checkedAt: Date | null
 }
 
+/** The documents are read once: PostgreSQL went through all of them again for each link while its statistics did not know rows that were just written. */
 const linksOf = (tx: OrgTx, documents: readonly string[]) =>
   tx.named('specs.design_map.links')<LinkRow>`
+    with asked as materialized (select v::uuid as id from jsonb_array_elements_text((${{ v: [...documents] }}::jsonb) -> 'v') as v),
+    documents as materialized (
+      select d.id, d.org_id, d.project_id, d.kind, d.repository_id, d.design_scope from spec_documents d where d.org_id = ${tx.orgId} and d.id = any(array(select id from asked)))
     select l.document_id as "documentId", l.href, l.kind, l.target_document_id as "targetDocumentId", ${linkFilePathSql(tx)} as path,
            ${linkFileRepositorySql(tx)} as "repositoryId", l.link_repository as repository, l.status, l.checked_at as "checkedAt"
-    from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
-    where l.org_id = ${tx.orgId} and l.document_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: [...documents] }}::jsonb) -> 'v') as v))
+    from spec_document_links l join documents d on d.id = l.document_id
+    where l.org_id = ${tx.orgId} and l.document_id = any(array(select id from asked))
       and (l.kind = 'document' or (l.kind = 'code' and l.target_path is not null and d.design_scope in ('service', 'module')) or l.href like '%/design/components/%')
     order by l.document_id, l.position`
 

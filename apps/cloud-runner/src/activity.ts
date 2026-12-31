@@ -13,6 +13,7 @@
  * - `spec_tasks`: a spec's task run (the Specs panel's Run all Tasks);
  * - `workflow_run`: a Conductor workflow run on the Tasks board (step 10: its steps run as sessions, but a run
  *   waits between them, and an idle stop must not cut it off);
+ * - `environment_build`: the build of an environment runs, on the machine that was made for it (MCH-3);
  * - `person_active`: for 60 s after the last request of a person (RUN-10's guard calls `touch`). Requests of a
  *   platform principal never count (they start work that is busy by its own reasons).
  *
@@ -33,10 +34,11 @@ export type BusyReason =
   | 'debug_session'
   | 'spec_tasks'
   | 'workflow_run'
+  | 'environment_build'
   | 'person_active'
 
 /** The order reasons are listed in. */
-export const BUSY_REASONS: readonly BusyReason[] = ['session_processing', 'thread_working', 'coordinator_turn', 'clone', 'terminal', 'dev_server', 'debug_session', 'spec_tasks', 'workflow_run', 'person_active']
+export const BUSY_REASONS: readonly BusyReason[] = ['session_processing', 'thread_working', 'coordinator_turn', 'clone', 'terminal', 'dev_server', 'debug_session', 'spec_tasks', 'workflow_run', 'environment_build', 'person_active']
 
 /** How long a person's request keeps the runner busy. */
 export const PERSON_ACTIVE_MS = 60_000
@@ -70,6 +72,8 @@ export interface ActivitySources {
   debugSessions?: () => number
   specTasksRunning?: () => boolean
   workflowRuns?: () => number
+  /** MCH-3: the machine builds an environment. */
+  environmentBuild?: () => boolean
 }
 
 export interface ActivityTrackerOptions {
@@ -176,6 +180,7 @@ export class ActivityTracker {
       debug_session: read(s.debugSessions, 0) > 0,
       spec_tasks: read(s.specTasksRunning, false),
       workflow_run: read(s.workflowRuns, 0) > 0,
+      environment_build: read(s.environmentBuild, false),
       person_active: this.lastPersonAt !== null && at - this.lastPersonAt < this.personActiveMs,
     }
     return BUSY_REASONS.filter(r => on[r])

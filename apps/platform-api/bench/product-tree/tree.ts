@@ -15,7 +15,7 @@ import { documentItems } from '../../src/specs/recovery/reading-kind.ts'
 import type { ReadingAnswer, ReadingKind, ReadingPart, ReadingRow } from '../../src/specs/recovery/reading-store.ts'
 import { comparedOf, lastTree, nextStep, readProduct, toRepair, writtenTree } from '../../src/specs/recovery/reading-tree.ts'
 import { guidesOf } from '../../src/specs/recovery/reading-documents.ts'
-import { keptAnswer, type KeyMeaning } from '../../src/specs/recovery/tree-findings.ts'
+import { keptAnswer, sourceKey, type KeyMeaning } from '../../src/specs/recovery/tree-findings.ts'
 import { unreadRows } from '../../src/specs/recovery/tree-places.ts'
 
 const { values } = parseArgs({
@@ -81,7 +81,7 @@ const guides = repositories.flatMap((r) => guidesOf(r.id, r.files as never, () =
 const code = codeParts(repositories.map((r) => ({ id: r.id, code: r.code })))
 const papers = documentParts([...documents, ...guides])
 let position = 0
-const row = (kind: ReadingKind, repositoryId: string | null, part: ReadingPart): ReadingRow => ({ id: `r${++position}`, runId: 'run', projectId: 'project', position, kind, repositoryId, commitSha: null, part, state: 'waiting', tries: 0, agentJobId: null, maxCostUsd: null, costUsd: 0, answer: null, error: null, startedAt: null, endedAt: null })
+const row = (kind: ReadingKind, repositoryId: string | null, part: ReadingPart): ReadingRow => ({ id: `r${++position}`, runId: 'run', projectId: 'project', position, kind, repositoryId, commitSha: null, part, state: 'waiting', tries: 0, agentJobId: null, maxCostUsd: null, costUsd: 0, model: null, answer: null, error: null, startedAt: null, endedAt: null })
 const rows: ReadingRow[] = [
   ...code.parts.map((p) => row('code', p.repositoryId, { files: p.files, ...(p.rest.length > 0 ? { rest: p.rest } : {}), isWhole: code.isWhole })),
   ...papers.parts.map((pieces) => row('documents', null, { pieces })),
@@ -94,7 +94,8 @@ function promptOf(r: ReadingRow): { prompt: string; meaning: Map<string, KeyMean
   const place = { part: r.position, of: parts, language: values.language, repositories: repositories.length }
   if (r.kind === 'documents') {
     const text = (p: { kind: string; id: string; title: string }): string => (p.kind === 'knowledge' ? textOf.get(p.id)! : readFileSync(join(repositories.find((x) => x.id === p.id)!.dir, p.title), 'utf8'))
-    return { prompt: buildReadPartPrompt({ ...place, kind: 'documents', items: documentItems(r.part.pieces!, text, meaning) }), meaning }
+    const texts = new Map(r.part.pieces!.map((p) => [sourceKey(p), { text: text(p), counts: '', date: null }]))
+    return { prompt: buildReadPartPrompt({ ...place, kind: 'documents', items: documentItems(r.part.pieces!, texts, meaning) }), meaning }
   }
   const { dir } = repositories.find((x) => x.id === r.repositoryId)!
   const items = r.part.files!.map((path, i): PartItem => {

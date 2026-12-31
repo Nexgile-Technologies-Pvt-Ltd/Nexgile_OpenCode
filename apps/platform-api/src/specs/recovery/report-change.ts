@@ -8,10 +8,13 @@
  *   waits, is told to the agent again, and the new suggestions take the place of those.
  * - The agent gets the page, the lines and the decisions, no file and no tool. Its answer names sections by number and the edits are made
  *   here. A requirement that says something else afterwards has the decision as its source, where that stands at an open point.
+ * - A page that nobody took over yet (WHL-4) is a draft of the agent, so the same answer goes into its text at once (waiting-page.ts), with the
+ *   decision as what the changed requirement rests on. The job keeps what it wrote in place of what, so that taking the decision back puts the
+ *   words of before there again, as long as nobody changed them. Once somebody took the page over, its text is theirs.
  * - A decision that was taken back while the agent worked changes nothing.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ChangeReportPageBody } from '@nexgile/platform-client'
+import { openPointKey, type ChangeReportPageBody } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { sourceAnchorsOf } from '@nexgile/spec-model'
 import { applyPlaceChanges } from '@nexgile/spec-model/point-changes'
@@ -21,9 +24,11 @@ import { ApiError } from '../../http/errors.ts'
 import { planSuggestions } from '../agent-jobs/block-diff.ts'
 import { AgentJobTargetGone, invalidTarget, writeBlockSuggestions } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields } from '../agent-jobs/kinds/report.ts'
-import { createAgentJobWith, invalid, type AgentJobKind, type AgentJobsEnv } from '../agent-jobs/service.ts'
+import { createAgentJobWith, invalid, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv } from '../agent-jobs/service.ts'
+import type { ProposalSource } from '../agent-chat/proposals.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { statementOf } from '../open-points/service.ts'
+import type { OpenPointRow } from '../open-points/store.ts'
 import { sourcesByPart, type SourceOfText } from '../requirement-sources.ts'
 import { settledFeatureText } from '../rule-ids.ts'
 import { withdrawSuggestion } from '../suggestions.ts'
@@ -31,8 +36,10 @@ import { isWaiting } from './report-lines.ts'
 import { clearLineChanges, lockReport, setLineChanges } from './report-store.ts'
 import { changeJobs, pagesOfLine, REPORT_CHANGE_KIND } from './report-change-view.ts'
 import { lineSeen } from './report-decide.ts'
-import { hasReport, reportLines, reportRefused, sideText, type ReportLine } from './report.ts'
+import { hasLines, reportLines, reportRefused, sideText, type ReportLine } from './report.ts'
 import type { WeighEnv } from './report-weigh.ts'
+import { modelByStep } from './step-models.ts'
+import { waitingPage, withChanges, writeWaiting, type Wrote } from './waiting-page.ts'
 import { readRun, type RunRow } from './store.ts'
 
 /** Decisions that one job writes on a page. */
@@ -45,23 +52,27 @@ export async function changePage(env: WeighEnv, tx: OrgTx, projectId: string, ru
   await lockReport(tx, projectId)
   const run = await readRun(tx, runId, { projectId })
   if (!run) throw new ApiError('not_found')
-  if (!hasReport(run)) throw reportRefused('report_not_ready', 'There is a report once the run has ended or is paused.', { state: run.state })
+  if (!hasLines(run)) throw reportRefused('report_not_ready', 'There is a report once the run has written something.', { state: run.state })
   const { lines, pages } = await reportLines(tx, run, userId)
   const line = await lineSeen(tx, lines, body.line, body.seen)
   if (!line.decided?.text) throw reportRefused('report_nothing_to_change', 'Nobody decided anything here that a page could say.')
-  const page = pagesOfLine(line, pages).find((p) => p.documentId === body.documentId)
-  if (!page) throw reportRefused('report_nothing_to_change', 'This line is not about that page, or nobody took the page over.')
+  // one that waited when the person looked, and that somebody took over since, is changed as what it is now
+  const documentId = body.documentId ?? pages.find((p) => p.id === body.pageId)?.documentId ?? null
+  const pageId = documentId === null ? body.pageId! : null
+  const page = pagesOfLine(line, pages).find((p) => (documentId !== null ? p.documentId === documentId : p.pageId === pageId))
+  if (!page) throw reportRefused('report_nothing_to_change', 'This line is not about that page.')
   const [working] = await tx.named('specs.recovery.report_change_working')<{ id: string }>`
-    select id from agent_jobs where org_id = ${tx.orgId} and document_id = ${body.documentId} and kind = ${REPORT_CHANGE_KIND} and status in ('queued', 'dispatched', 'running') limit 1`
+    select id from agent_jobs where org_id = ${tx.orgId} and project_id = ${projectId} and kind = ${REPORT_CHANGE_KIND} and status in ('queued', 'dispatched', 'running')
+      and (document_id = ${documentId} or result ->> 'pageId' = ${pageId}) limit 1`
   if (working) throw reportRefused('report_changing', 'The agent is writing on this page. Ask again when it is done.')
   // what this person decided about the page before, and whose suggestion waits
   const jobs = await changeJobs(tx, lines.flatMap((l) => (l !== line && l.decided?.text ? (l.row?.changeJobId ?? []) : [])))
   const again = lines.filter((l) => {
     const job = l !== line && l.row?.changeJobId ? jobs.get(l.row.changeJobId) : undefined
-    return job !== undefined && l.decided?.text && job.waiting > 0 && job.by === userId && job.documentId === body.documentId
+    return job !== undefined && l.decided?.text && job.waiting > 0 && job.by === userId && job.documentId !== null && job.documentId === documentId
   })
   const same = [line, ...again].slice(0, DECISIONS)
-  const job = await createAgentJobWith(env.jobs(), tx, { projectId, kind: REPORT_CHANGE_KIND, reportChange: { runId, documentId: body.documentId, same: same.map((l) => l.same) }, requestedBy: userId, source: 'person' })
+  const job = await createAgentJobWith(env.jobs(), tx, { projectId, kind: REPORT_CHANGE_KIND, reportChange: { runId, documentId, pageId, same: same.map((l) => l.same) }, requestedBy: userId, source: 'person', ...(run.modelWord ? { model: run.modelWord } : {}) })
   await setLineChanges(tx, projectId, [line], job.id, new Date(env.jobs().now()))
   return run
 }
@@ -70,6 +81,8 @@ export async function changePage(env: WeighEnv, tx: OrgTx, projectId: string, ru
 
 interface Page {
   id: string
+  /** It is the draft of a page that nobody took over. */
+  waits: boolean
   kind: SpecDocumentKind
   title: string
   markdown: string
@@ -78,10 +91,18 @@ interface Page {
 }
 
 async function readPage(tx: OrgTx, projectId: string, id: string): Promise<Page | null> {
-  const [row] = await tx.named('specs.recovery.report_change_page')<Page>`
+  const [row] = await tx.named('specs.recovery.report_change_page')<Omit<Page, 'waits'>>`
     select id, kind, title, markdown, revision::float8 as revision, lock from spec_documents
     where org_id = ${tx.orgId} and id = ${id} and project_id = ${projectId} and spec_id is null and kind in ('feature', 'system_design') and deleted_at is null`
-  return row ?? null
+  return row ? { ...row, waits: false } : null
+}
+
+/** The page of a job: its document, or the draft that waits; the document of that one once somebody took it over. */
+async function pageOf(tx: OrgTx, projectId: string, at: { documentId: string | null; pageId: string | null }): Promise<Page | null> {
+  if (at.documentId) return readPage(tx, projectId, at.documentId)
+  const page = at.pageId ? await waitingPage(tx, projectId, at.pageId) : null
+  if (page?.documentId) return readPage(tx, projectId, page.documentId)
+  return page && { id: page.id, waits: true, kind: page.kind, title: page.title, markdown: page.markdown, revision: 0, lock: 'open' }
 }
 
 /** What `onResult` needs from the time the prompt was made. */
@@ -96,36 +117,43 @@ interface Shown {
 interface Asked {
   runId: string
   same: string[]
+  /** The page that waits (`recovery_documents`); null: the job's document. */
+  pageId: string | null
+  /** What it wrote into that page. */
+  wrote: Wrote[]
 }
 const askedOf = (result: Record<string, unknown> | null): Asked | null => {
-  const { runId, same } = (result ?? {}) as Partial<Asked>
-  return typeof runId === 'string' && Array.isArray(same) ? { runId, same: same.filter((s) => typeof s === 'string') } : null
+  const { runId, same, pageId, wrote } = (result ?? {}) as Partial<Asked>
+  return typeof runId === 'string' && Array.isArray(same) ? { runId, same: same.filter((s) => typeof s === 'string'), pageId: pageId ?? null, wrote: wrote ?? [] } : null
 }
 
 export function reportChangeKind(envOf: () => WeighEnv): AgentJobKind {
   return {
     kind: REPORT_CHANGE_KIND,
     automatable: false,
+    modelOf: modelByStep('change_page'),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])
       if (!input.reportChange) throw invalid('body.kind', 'is not a kind of agent job')
       await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.edit', { projectId: input.projectId })
-      const { runId, documentId, same } = input.reportChange
-      const page = await readPage(tx, input.projectId, documentId)
+      const { runId, documentId, pageId, same } = input.reportChange
+      const page = await pageOf(tx, input.projectId, { documentId, pageId })
       if (!page) throw invalidTarget('document_not_in_project', 'The page is not in this project any more.')
       if (page.lock === 'approved') throw new ApiError('phase_approved', 'This document is approved: reopen it before the agent works on it.')
-      return { specId: null, documentId, target: null, baseVersions: [{ documentId, revision: page.revision }], result: { kind: REPORT_CHANGE_KIND, runId, same, counts: { decisions: same.length } } }
+      const result = { kind: REPORT_CHANGE_KIND, runId, same, counts: { decisions: same.length } }
+      if (page.waits) return { specId: null, documentId: null, target: null, baseVersions: [], result: { ...result, pageId } }
+      return { specId: null, documentId: page.id, target: null, baseVersions: [{ documentId: page.id, revision: page.revision }], result }
     },
 
     async buildRequest(tx, job) {
       const asked = askedOf(job.result)
       const { requestedBy } = job
       if (!requestedBy) throw new AgentJobTargetGone('requester_deleted')
-      if (!asked || !job.documentId) throw new AgentJobTargetGone('document_deleted')
+      if (!asked || !(job.documentId ?? asked.pageId)) throw new AgentJobTargetGone('document_deleted')
       if (!envOf().isOn({ orgId: job.orgId, userId: requestedBy })) throw new AgentJobTargetGone('turned_off', 'feature_disabled')
       const run = await readRun(tx, asked.runId, { projectId: job.projectId })
-      const page = await readPage(tx, job.projectId, job.documentId)
+      const page = await pageOf(tx, job.projectId, { documentId: job.documentId, pageId: asked.pageId })
       if (!run || !page) throw new AgentJobTargetGone('document_deleted')
       const found = (await reportLines(tx, run, requestedBy)).lines
       const lines = asked.same.flatMap((same) => found.filter((l) => l.same === same && l.decided?.text))
@@ -159,6 +187,7 @@ export function reportChangeKind(envOf: () => WeighEnv): AgentJobKind {
       // taken back, or decided otherwise, while the agent worked: nothing it wrote holds
       if (now.length < lines.length) return { error: 'canceled', status: 'canceled' }
       if (changes.length === 0) return { suggestionCount: 0, skippedCount: 0 }
+      if (page.waits) return writeInto(env, job, page, changes.map((c) => ({ before: sections[c.section]!.text, after: c.text })), now)
       const { markdown, kind } = page
       const written = applyPlaceChanges(markdown, changes.map((c) => ({ place: sections[c.section]!, text: c.text })))
       // RUL-1: a rule that stays keeps its id, and a new one gets the next
@@ -174,10 +203,57 @@ export function reportChangeKind(envOf: () => WeighEnv): AgentJobKind {
   }
 }
 
+/** The changes into the draft of a page that waits, as it is at this moment. When somebody took it over since the agent read it, its text is theirs: they ask again. */
+async function writeInto(env: AgentJobsEnv, job: { id: string; orgId: string; projectId: string; requestedBy: string | null }, page: Page, changes: readonly Wrote[], decided: readonly ReportLine[]): Promise<AgentJobOutcome> {
+  return env.db.withOrg(
+    job.orgId,
+    async (tx): Promise<AgentJobOutcome> => {
+      const now = await waitingPage(tx, job.projectId, page.id, { lock: true })
+      if (!now) return { error: 'target_gone', detail: 'document_deleted' }
+      if (now.documentId || now.card.applied) return { error: 'target_gone', detail: 'taken_over' }
+      const { markdown, made } = withChanges(now.markdown, changes)
+      const point = pointOf(decided)
+      if (made.length > 0 && !(await writeWaiting(tx, now, markdown, point ? { add: (a) => ({ anchor: a.id, anchorText: a.text, point: openPointKey(point.number) }) } : {}))) return { error: 'turn_failed', detail: 'page_too_long' }
+      await tx.named('specs.recovery.report_change_wrote')`update agent_jobs set result = result || ${{ wrote: made }}::jsonb where org_id = ${tx.orgId} and id = ${job.id}`
+      return { suggestionCount: 0, skippedCount: changes.length - made.length }
+    },
+    { ...(job.requestedBy ? { userId: job.requestedBy } : {}), name: 'specs.recovery.report_change_into' },
+  )
+}
+
+/** The words of before in a page that still waits, wherever nobody changed them since. */
+async function putBack(env: AgentJobsEnv, orgId: string, jobId: string): Promise<void> {
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const [job] = await tx.named('specs.recovery.report_change_job')<{ projectId: string; result: Record<string, unknown> | null }>`
+        select project_id as "projectId", result from agent_jobs where org_id = ${tx.orgId} and id = ${jobId} and kind = ${REPORT_CHANGE_KIND} for no key update`
+      const asked = askedOf(job?.result ?? null)
+      if (!job || !asked?.pageId || asked.wrote.length === 0) return
+      const page = await waitingPage(tx, job.projectId, asked.pageId, { lock: true })
+      if (page && !page.documentId && !page.card.applied) {
+        const { markdown, made } = withChanges(page.markdown, asked.wrote.map(({ before, after }) => ({ before: after, after: before })))
+        // the lines that came with the decision rest on it no more
+        const isOf = (s: ProposalSource) => 'point' in s && made.some((m) => m.before.includes(s.anchorText) && !m.after.includes(s.anchorText))
+        if (made.length > 0) await writeWaiting(tx, page, markdown, { drop: isOf })
+      }
+      await tx.named('specs.recovery.report_change_unwrote')`update agent_jobs set result = result || '{"wrote": []}'::jsonb where org_id = ${tx.orgId} and id = ${jobId}`
+      await clearLineChanges(tx, jobId)
+    },
+    { name: 'specs.recovery.report_change_put_back' },
+  )
+}
+
+/** The one open point of these decisions, as far as it is decided there. */
+function pointOf(lines: readonly ReportLine[]): OpenPointRow | null {
+  const point = lines.length === 1 ? lines[0]!.point : null
+  return point?.decision && !isWaiting(point.state) ? point : null
+}
+
 /** The one decision that the changed requirements rest on; of several nobody can say which one belongs to which. */
 function decisionsAsSource(lines: readonly ReportLine[], before: string, after: string, kind: SpecDocumentKind): SourceOfText[] {
-  const point = lines.length === 1 ? lines[0]!.point : null
-  if (!point?.decision || isWaiting(point.state)) return []
+  const point = pointOf(lines)
+  if (!point) return []
   const there = new Set(sourceAnchorsOf(before, kind).map((a) => a.text))
   return sourceAnchorsOf(after, kind).filter((a) => a.kind !== 'heading' && !there.has(a.text)).map((anchor) => ({ anchor, checked: { ...statementOf(point), refId: point.id } }))
 }
@@ -207,6 +283,7 @@ async function withdraw(env: AgentJobsEnv, orgId: string, userId: string, jobId:
 
 /** After a decision was taken back or made anew: what the agent suggested because of it, and nobody accepted, goes. */
 export async function withdrawChange(env: AgentJobsEnv, orgId: string, jobId: string): Promise<void> {
+  await putBack(env, orgId, jobId)
   const rows = await env.db.withOrg(
     orgId,
     (tx) => tx.named('specs.recovery.report_change_waiting')<{ id: string; userId: string }>`

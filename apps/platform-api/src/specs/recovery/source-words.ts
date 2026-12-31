@@ -78,8 +78,25 @@ function yearOf(text: string, thisYear: number): string | null {
   return last === undefined ? null : `${last}-01-01`
 }
 
-/** `2025-03`, `2025_03_14`, `14.03.2025`, `03-2025` in a name. */
-function dayInName(name: string, thisYear: number): string | null {
+/** A day and its month in words, "10-december" or "Dec 10, 2026". Without a year it is the last such day that has been, never one to come. */
+const DAY_AND_MONTH = [/(?<![\p{L}\d])(?<day>\d{1,2})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?(?<month>\p{L}{3,12})(?!\p{L})(?:\.?,?\s+(?<year>\d{4})(?!\d))?/giu, /(?<!\p{L})(?<month>\p{L}{3,12})\.?\s+(?<day>\d{1,2})(?:st|nd|rd|th)?(?![\p{L}\d])(?:,?\s+(?<year>\d{4})(?!\d))?/giu]
+function dayAndMonth(text: string, today: string): string | null {
+  const plain = text.replace(/[\s_-]+/g, ' ')
+  for (const written of DAY_AND_MONTH)
+    for (const { groups } of plain.matchAll(written)) {
+      const { day, month, year } = groups!
+      const thisYear = Number(today.slice(0, 4))
+      const at = (y: number) => readDay(`${day} ${month} ${y}`, 'from')
+      if (year !== undefined && (Number(year) < FIRST_YEAR || Number(year) > thisYear + 1)) continue
+      const found = at(Number(year ?? thisYear))
+      if (found) return year === undefined && found > today ? at(thisYear - 1) : found
+    }
+  return null
+}
+
+/** `2025-03`, `2025_03_14`, `14.03.2025`, `03-2025`, `10-december` in a name. */
+function dayInName(name: string, today: string): string | null {
+  const thisYear = Number(today.slice(0, 4))
   const full = /(?<!\d)(\d{4})[-_. ](\d{2})[-_. ](\d{2})(?!\d)/.exec(name)
   if (full) return readDay(`${full[1]}-${full[2]}-${full[3]}`, 'from')
   const dotted = /(?<!\d)(\d{1,2}\.\s?\d{1,2}\.\s?\d{4})(?!\d)/.exec(name)
@@ -90,12 +107,15 @@ function dayInName(name: string, thisYear: number): string | null {
   const turned = /(?<![\d.,/-])(0?[1-9]|1[0-2])[-_./](\d{4})(?![\d.,/-])/.exec(name)
   if (turned && yearOf(turned[2]!, thisYear)) return readDay(`${turned[2]}-${turned[1]!.padStart(2, '0')}-01`, 'from')
   const together = /(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/.exec(name)
-  return together ? readDay(`${together[1]}-${together[2]}-${together[3]}`, 'from') : null
+  return together ? readDay(`${together[1]}-${together[2]}-${together[3]}`, 'from') : dayAndMonth(name, today)
 }
 
 /** What stands before the day of a document at its beginning, in the languages that Knowledge reads. */
 const CUES =
   /(?:stand|as of|version(?:\s+of)?|edition|issued?(?:\s+on)?|published|last (?:updated|changed|revised)|updated|revised|revision|date|datum|ausgabe|fassung|vom|version du|édition|mise à jour|fecha|edición|versión|versione|edizione|data|versie|uitgave|edição|versão|発行日?|改訂日?|版|更新日?|日付)\s*[:：-]?\s*/giu
+
+/** Who wrote it, and then the day: "Written by the head of finance, 24 November 2026". */
+const WRITTEN_BY = /(?:written|prepared|drawn up|verfasst|erstellt|geschrieben|rédigé|écrit|escrito|redactado|scritto|redatto|geschreven|opgesteld)\s+(?:by|von|par|por|da|door)\s[^\n]{1,160}?[,(]\s*(?=\d|\p{L}{3,12}\.?\s+\d)/giu
 
 const DAY_WRITTEN = [
   /^\d{4}[-/]\d{2}[-/]\d{2}/,
@@ -109,11 +129,12 @@ const DAY_WRITTEN = [
  * The day that a file says it is from: in its name ("Handbook 2019.pdf"), or in its first lines ("Stand: März 2025"), else in its
  * title there. Null: it says none, and the day of its last change stands for it.
  */
-export function writtenDay(name: string, begin: string, thisYear: number): string | null {
+export function writtenDay(name: string, begin: string, today: string): string | null {
+  const thisYear = Number(today.slice(0, 4))
   const title = name.replace(LAST_ENDING, '')
-  const named = dayInName(title, thisYear) ?? yearOf(title, thisYear)
+  const named = dayInName(title, today) ?? yearOf(title, thisYear)
   if (named) return named
-  for (const cue of begin.matchAll(CUES)) {
+  for (const cue of [...begin.matchAll(CUES), ...begin.matchAll(WRITTEN_BY)]) {
     const rest = begin.slice(cue.index + cue[0].length, cue.index + cue[0].length + 40)
     for (const written of DAY_WRITTEN) {
       const found = written.exec(rest)
@@ -123,7 +144,10 @@ export function writtenDay(name: string, begin: string, thisYear: number): strin
     const year = /^(\d{4})(?!\d)/.exec(rest)
     if (year && yearOf(year[1]!, thisYear)) return yearOf(year[1]!, thisYear)
   }
-  // a year at the end of the title: "Customer service handbook 2019", not "We sold 2015 bags"
+  // a day or a year at the end of the title: "Customer service handbook 2019", not "We sold 2015 bags"
   const heading = begin.split('\n').find((line) => line.trim() !== '')?.replace(/[\s*_#).\]]+$/, '')
-  return heading && /(?<!\d)\d{4}$/.test(heading) ? yearOf(heading, thisYear) : null
+  if (!heading || !/(?<!\d)\d{4}$/.test(heading)) return null
+  const whole = /(?:\d{1,2}\.\s?\d{1,2}\.\s?|(?:\d{1,2}(?:st|nd|rd|th|\.)?\s+(?:of\s+)?)?\p{L}{3,12}\.?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?)\d{4}$/iu.exec(heading)
+  const day = whole && readDay(whole[0].replace(/(\p{L})\./u, '$1'), 'from')
+  return day && Number(day.slice(0, 4)) >= FIRST_YEAR && Number(day.slice(0, 4)) <= thisYear + 1 ? day : yearOf(heading, thisYear)
 }

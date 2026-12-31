@@ -4,7 +4,7 @@ import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
-import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
+import type { CaseSetDesk, CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import type { StoredComputers } from '@nexgile/agent-runtime/computers'
@@ -27,8 +27,8 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
-import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
-import type { KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
+import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
@@ -61,6 +61,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
 import type { HelpDoors } from './help-doors.ts'
+import type { GuardInProgram } from './guard-part.ts'
 import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
@@ -72,6 +73,7 @@ import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { SecretDesk } from './secrets/desk.ts'
+import type { GraphDesk } from './graph-desk.ts'
 import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
@@ -93,6 +95,10 @@ export interface Runtime {
   readonly whole: Whole | null
   /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */
   readonly help: HelpDoors | null
+  /** After a restore: the actions of an area that went out after the moment of the copy, the oldest first. Null: nobody knows. */
+  doneSince(areaId: string): Promise<{ count: number; actions: ReadonlyArray<{ at: string; action: string; key: string; runId: string; isSure: boolean }> } | null>
+  /** It is a copy beside the Runtime that people only look into: nothing in it works, and nothing can be changed. */
+  readonly isLook: boolean
   /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
@@ -126,6 +132,8 @@ export interface Runtime {
   readonly secretDesk: SecretDesk
   /** Where each knowledge base is searched, for the page that says it (KBS-7). */
   readonly indexDesk: IndexDesk
+  /** Where the facts of each knowledge base lie, for the page that says it (KNW-4). */
+  readonly graphDesk: GraphDesk
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
@@ -147,7 +155,7 @@ export interface Runtime {
   /** The computers on which agents work, for the people who watch, stop and take over. */
   readonly computers: Pick<StoredComputers, 'look' | 'picture' | 'take' | 'giveBack' | 'hand'>
   /** The same for their workbenches, and the folders of those. */
-  readonly workbenches: Pick<StoredWorkbenches, 'look' | 'take' | 'giveBack' | 'hand' | 'mayWatch' | 'folder' | 'file' | 'cleanUp'>
+  readonly workbenches: Pick<StoredWorkbenches, 'changeOf' | 'pictureOfChange' | 'look' | 'take' | 'giveBack' | 'hand' | 'mayWatch' | 'folder' | 'file' | 'cleanUp'>
   /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
   hasBrowser?(): Promise<boolean>
   /** The accounts of people in these systems, for what is done in their name. */
@@ -242,11 +250,15 @@ export interface Runtime {
   readonly useReports: UseReports
   /** Sends those that go out by themselves. */
   readonly reportSender: ReportSender
+  /** The checks for programs with a model of their own. */
+  readonly guard: GuardInProgram
   readonly quality: QualityDesk
   /** The runs that people have judged at once (EVA-4). */
   readonly qualityRounds: RoundDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
+  /** Many of them in one go (EVA-6). */
+  readonly caseSets: CaseSetDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */
@@ -277,7 +289,11 @@ export interface Runtime {
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
+  /** Several knowledge bases that are searched as one: which there are, the search in them for people, and how well it finds the right base. */
+  readonly basesAsOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }
   readonly facts: KnowledgeFacts
+  /** What somebody has changed in a Neo4j where facts lie, for whoever takes it over or puts it back. */
+  readonly factsChangedThere: FactGraphDesk
   /** The websites and the places in document systems that they read again by themselves. */
   readonly sourcesOfBases: KnowledgeSources
   /** SharePoint, Google Drive, Confluence and Notion, with the accounts of the connections. */

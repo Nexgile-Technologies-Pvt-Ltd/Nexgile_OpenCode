@@ -120,8 +120,11 @@ export function createX(around: Around): AppService {
     return post
   }
 
+  /** What accounts call themselves by now. */
+  const names = new Map<string, string>()
   function reset(): void {
     signIn.reset()
+    names.clear()
     ;[posts, media, messages, lists, keys] = [[], [], [], [], new Map()]
     ;[count, credits, isWriteOnly, forgetsKeys, behind, worksFor] = [0, null, false, false, 0, 0]
     const start = now().getTime()
@@ -180,7 +183,8 @@ export function createX(around: Around): AppService {
   // ── What X shows ───────────────────────────────────────────
   const mayRead = (reader: string, by: string): boolean => reader === by || accountOf(by)?.isPrivate !== true
   function userShown(id: string, fields: readonly string[]): Record<string, unknown> {
-    const { handle, name, about, place, website, followers, since, verified, pays = false, isPrivate = false } = accountOf(id)!
+    const { handle, name: first, about, place, website, followers, since, verified, pays = false, isPrivate = false } = accountOf(id)!
+    const name = names.get(id) ?? first
     const all: Record<string, unknown> = {
       created_at: since, description: escaped(about), protected: isPrivate, verified_type: verified, verified: verified !== 'none', subscription_type: pays ? 'Premium' : 'None', ...(place !== undefined && { location: place }),
       url: website === undefined ? '' : shortOf(website), ...(website !== undefined && { entities: { url: { urls: [{ start: 0, end: 23, url: shortOf(website), expanded_url: website, display_url: website.replace(/^https?:\/\//, '') }] } } }),
@@ -722,6 +726,22 @@ export function createX(around: Around): AppService {
           const made: Message = { id: nextId(), from: byName(textIn(input, 'as', 'kim')), to: byName(textIn(input, 'to', 'mia')), text: textIn(input, 'text'), made: now().getTime(), media: null }
           messages.push(made)
           return { message: made.id }
+        },
+      },
+      renamed: {
+        takes: '{ as, name } an account calls itself something else from now on: { "as": "mia", "name": "Fabrikam Lamps" }',
+        run(input: Input) {
+          onlyFields(input, 'as', 'name')
+          names.set(byName(textIn(input, 'as')), textIn(input, 'name'))
+        },
+      },
+      delete_post: {
+        takes: '{ "post": number } whoever wrote it deletes a post in the app',
+        run(input: Input) {
+          onlyFields(input, 'post')
+          const gone = posts.find((one) => one.id === input.post && !one.isGone)
+          if (!gone) throw new BadCommand('there is no such post')
+          gone.isGone = true
         },
       },
       credits: {

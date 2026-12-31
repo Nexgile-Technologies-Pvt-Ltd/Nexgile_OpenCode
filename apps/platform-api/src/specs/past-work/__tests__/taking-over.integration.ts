@@ -424,6 +424,9 @@ describe('taken over', () => {
     await takenOver(s)
     expect((await workItems(s)).map((i) => [i.title, i.fromPast ?? false]).sort()).toEqual([['Keep a basket', true], ['Plan of today', false], ['Prices with tax', true], ['Search by colour', true], ['Share a basket', true]])
     expect((await workItems(s, 'fromPast=without')).map((i) => i.title)).toEqual(['Plan of today'])
+    // what the lists say while they are folded away
+    const inPhases = async () => ((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/phases`)).body as Json).itemsFromPast
+    expect(await inPhases()).toBe(4)
     expect((await workItems(s, 'fromPast=only')).length).toBe(4)
     expect((await workItems(s, 'fromPast=with')).length).toBe((await workItems(s)).length)
     const file = async (query: string) => {
@@ -436,6 +439,8 @@ describe('taken over', () => {
     expect(lines.slice(1).map((l) => [l[1], l[3]]).sort()).toEqual([['Keep a basket', 'Yes'], ['Plan of today', ''], ['Prices with tax', 'Yes'], ['Search by colour', 'Yes'], ['Share a basket', 'Yes']])
     // without any of them the file is as it always was
     expect((await file('&fromPast=without'))[0]).toEqual(['Key', 'Title', 'Status'])
+    await takenBack(s)
+    expect(await inPhases()).toBeUndefined()
   })
 
   test('search finds them by title and by what their pull requests say, and no longer when they went back', async () => {

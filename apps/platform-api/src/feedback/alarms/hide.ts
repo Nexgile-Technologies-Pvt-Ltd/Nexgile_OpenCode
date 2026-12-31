@@ -39,7 +39,7 @@ export function hideIn(text: string): string {
 
 const SERVER_KEY = /(?:^|[._-])(?:instance|host|hostname|host_?name|node|node_?name|server|server_?name|target|endpoint|addr|address|ip|ip_?address|machine|fqdn|peer|upstream|broker|bootstrap_servers)$/i
 /** A label that is a credential by its name, whatever it holds: `token`, `x-api-key`, `Authorization`. */
-const SECRET_KEY = /(?:^|[^a-z])(?:token|secret|password|passwd|pwd|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|authorization|credentials?|cookie|session(?:[_-]?id)?)$/i
+export const SECRET_KEY = /(?:^|[^a-z])(?:token|secret|password|passwd|pwd|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|authorization|credentials?|cookie|session(?:[_-]?id)?)$/i
 export const SECRET_HIDDEN = '[hidden]'
 /** `web-01` is a name; `web-01.shop.example`, `web-01:9100` and `localhost` with a port are where it can be reached. */
 const REACHES = /^(?!https?:\/\/)[^\s/]*(?:\.[a-z0-9-]*[a-z][a-z0-9-]*|:\d{1,5})(?:[,\s/].*)?$/i

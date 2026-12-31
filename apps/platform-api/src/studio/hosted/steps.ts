@@ -327,6 +327,7 @@ class Work {
 /** Its Runtime is none of the organisation any more: whoever waits for something in it hears so. */
 export async function dropRuntime(tx: OrgTx, id: string, at: Date): Promise<void> {
   await failOpenOrders(tx, id, 'key_taken_back', at)
+  await tx.named('studio.runtimes.keep_tries')`select studio_keep_tries(${id})`
   await tx.named('studio.trials.drop_runtime')`delete from studio_runtimes where org_id = ${tx.orgId} and id = ${id}`
   await tellRuntime(tx, id)
 }

@@ -5,7 +5,11 @@
  *
  * From here on the commit is fixed: a push while the readers work changes nothing of what they see. A repository that the
  * person who started the run may not open is not looked at, and the tree says so. One that has only tests, or nothing at all,
- * gives no part; when no repository has any code, the run ends with `no_code`.
+ * gives no part.
+ *
+ * WHL-7: a project without a repository, or whose repositories hold no code yet, is a new product: the run reads what people wrote for
+ * it, and nothing else differs. With nothing to read it ends (`no_source`, or `no_code` when there is a repository). A repository that could
+ * not be read may hold all of the product, so then nothing is said to be new.
  */
 import type { RecoveryError, RecoveryNotReadReason, RecoveryRepository, RecoveryTreeRead } from '@nexgile/platform-client'
 import { exclusionsOf, headCode, unreadable, type ProjectLinks } from '../design-docs/coverage.ts'
@@ -16,11 +20,13 @@ import type { JobContext } from '../../jobs/registry.ts'
 import { unusedFiles } from '../unused-code/service.ts'
 import { errorOrWait, planFiles, type RecoveryPlanEnv } from './jobs.ts'
 import { LeftOutFiles } from './plan.ts'
-import { codeParts, documentParts, sortFiles, type CodeFileToRead, type DocumentToRead, type UnreadKind } from './read-parts.ts'
-import { guidesOf, knowledgeRead, knowledgeToRead } from './reading-documents.ts'
+import { codeParts, sortFiles, type CodeFileToRead, type DocumentToRead, type UnreadKind } from './read-parts.ts'
+import { guidesOf, knowledgeToRead } from './reading-documents.ts'
 import type { NewReading } from './reading-store.ts'
+import { newProducts, writtenForProduct } from './new-product.ts'
 import type { RunRow } from './store.ts'
 import { unreadRows, type PlacedLeftOut } from './tree-places.ts'
+import { documentsToRead } from './whole-product.ts'
 
 /** What a repository that nobody read is said to be: the run's own list has the exact reason. */
 export const whyNotRead = (error: RecoveryError): RecoveryNotReadReason => (error === 'access_refused' ? 'no_access' : 'failed')
@@ -30,6 +36,8 @@ export interface ReadingPlan {
   readings: NewReading[]
   read: RecoveryTreeRead[]
   leftOut: PlacedLeftOut[]
+  /** Nothing of the product is built. */
+  isNew: boolean
   /** Why there is nothing to read. */
   error: RecoveryError | null
 }
@@ -47,7 +55,7 @@ interface Listed {
 
 export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunRow, project: ProjectLinks, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<ReadingPlan> {
   const userId = run.startedBy ?? run.createdBy
-  const none = (error: RecoveryError): ReadingPlan => ({ repositories: [], readings: [], read: [], leftOut: [], error })
+  const none = (error: RecoveryError): ReadingPlan => ({ repositories: [], readings: [], read: [], leftOut: [], isNew: false, error })
   // the account of the person who started it is gone
   if (userId === null) return none('access_refused')
   const chosen = run.repositoryIds ? project.repositories.filter((r) => run.repositoryIds!.includes(r.id)) : project.repositories.filter((r) => !r.forkOf)
@@ -96,8 +104,9 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
       without(errorOrWait(env, repo, err, job))
     }
   }
-  // the first error is said when no repository could be read; without any repository they were disconnected meanwhile
-  if (listed.length === 0) return { ...none(repositories[0]?.error ?? 'repository_removed'), repositories, read }
+  const isWithout = project.repositories.length === 0 && run.repositoryIds === null
+  // the first error is said when no repository could be read; without the ones that somebody chose they were disconnected meanwhile
+  if (listed.length === 0 && !isWithout) return { ...none(repositories[0]?.error ?? 'repository_removed'), repositories, read }
 
   // in the order of the project
   const order = new Map(chosen.map((r, i) => [r.id, i]))
@@ -108,17 +117,18 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
   }
   read.sort((a, b) => order.get(a.id!)! - order.get(b.id!)!)
   const leftOut = unreadRows(listed.map((l) => ({ repositoryId: l.repo.id, code: l.code.map((f) => f.path), unread: l.unread })))
-  if (parts.length === 0) return { repositories, readings: [], read, leftOut, error: 'no_code' }
+  const isNew = newProducts.isOn && parts.length === 0 && repositories.every((r) => r.error === null)
+  if (parts.length === 0 && !isNew) return { repositories, readings: [], read, leftOut, isNew, error: 'no_code' }
 
+  const written = isNew ? await env.db.withOrg(orgId, (tx) => writtenForProduct(tx, { userId, projectId: run.projectId }), { name: 'specs.recovery.new_product', userId }) : []
   const guides = listed.flatMap((l) => l.guides)
   const knowledge = env.knowledgeOn({ orgId, userId })
     ? await env.db.withOrg(orgId, (tx) => knowledgeToRead(tx, userId, run.projectId), { name: 'specs.recovery.knowledge', userId })
     : { documents: [], files: [], closed: 0 }
-  // what people wrote for the product comes first: a run reads only so many characters
-  const documents = documentParts([...knowledge.documents, ...guides])
-  const pieces = new Set(documents.parts.flat().map((p) => `${p.kind}:${p.id}:${p.title}`))
-  const readOf = (list: readonly DocumentToRead[]): number => list.filter((d) => pieces.has(`${d.kind}:${d.id}:${d.title}`)).length
-  read.push(...knowledgeRead(knowledge, new Set(documents.parts.flat().flatMap((p) => (p.kind === 'knowledge' ? [p.id] : [])))))
+  const documents = documentsToRead(written, knowledge, guides)
+  if (isNew && documents.parts.length === 0) return { repositories, readings: [], read, leftOut, isNew, error: isWithout ? 'no_source' : 'no_code' }
+  const readOf = (list: readonly DocumentToRead[]): number => list.filter(documents.isRead).length
+  read.push(...documents.read)
   for (const { repo, guides: own } of listed) if (own.length > 0) read.push({ kind: 'documents', id: repo.id, name: repo.fullName, files: own.length, read: readOf(own), why: readOf(own) < own.length ? 'too_many' : null })
 
   const commitOf = new Map(listed.map((l) => [l.repo.id, l.commitSha]))
@@ -126,5 +136,5 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
     ...parts.map((p) => ({ kind: 'code' as const, repositoryId: p.repositoryId, commitSha: commitOf.get(p.repositoryId)!, part: { files: p.files, ...(p.rest.length > 0 ? { rest: p.rest } : {}), isWhole } })),
     ...documents.parts.map((part) => ({ kind: 'documents' as const, repositoryId: null, commitSha: null, part: { pieces: part } })),
   ].map((r, i) => ({ ...r, id: Bun.randomUUIDv7(), position: i + 1 }))
-  return { repositories, readings, read, leftOut, error: null }
+  return { repositories, readings, read, leftOut, isNew, error: null }
 }

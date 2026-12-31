@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { contractSpec, runProviderContract } from '../provider-contract.ts'
+import { runVolumeCopiesContract, type CopiesHarness } from '../volume-copies-contract.ts'
 import { RESOURCE_CLASSES } from '../provider.ts'
 import { runSnapshotContract } from '../volume-snapshots-contract.ts'
 import { snapshotTags } from '../volume-snapshots.ts'
@@ -187,7 +188,7 @@ function hosted(fakeOptions: FakeKubernetesApiOptions = {}) {
   return { fake, host, provider, caPem: ca.certPem }
 }
 
-runProviderContract('hosted (kubernetes binding, fake API server)', async () => {
+const contractHarness = async (): Promise<CopiesHarness | { skip: string }> => {
   if (process.platform !== 'linux') return { skip: 'the fake kubelet gives each pod a 127.x.y.z address (Linux loopback)' }
   const { fake, provider } = hosted()
   return {
@@ -202,7 +203,10 @@ runProviderContract('hosted (kubernetes binding, fake API server)', async () => 
       },
     },
   }
-})
+}
+
+runProviderContract('hosted (kubernetes binding, fake API server)', contractHarness)
+runVolumeCopiesContract('hosted (kubernetes binding, fake API server)', contractHarness)
 
 runSnapshotContract('hosted (kubernetes binding, fake API server)', async () => {
   const { fake, host, provider } = hosted()

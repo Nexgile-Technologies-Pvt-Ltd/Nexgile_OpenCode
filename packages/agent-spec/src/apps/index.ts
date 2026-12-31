@@ -25,6 +25,10 @@ export interface AppActionFacts {
   own?: OwnFieldsFacts
   /** Which `choices` of the system a field of the input takes: a state, a project. */
   choices?: Readonly<Record<string, string>>
+  /** Files of these fields go over as an address, where the system gets them by itself. */
+  fetches?: readonly string[]
+  /** A field with pictures, and the field that says what they show for people who cannot see them. */
+  toldOf?: Readonly<Record<string, string>>
   rights: Array<{ name: string; title: string }>
 }
 

@@ -15,7 +15,8 @@
  *   website           infra/dev/fake-website.ts on 4166, with --features=knowledge: a made-up help site that a knowledge base can read, with a part behind a sign-in
  *   documents         infra/dev/fake-document-company.ts on 4172, with --features=knowledge: a made-up SharePoint, Google Drive, Confluence and Notion that a knowledge base can read, each reached under its real name through it as a proxy
  *   memories          infra/dev/fake-memories.ts on 4173, with --features=memory: a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0, where an area can keep what its agents remember, each reached under its real name through it as a proxy
- *   indexes           infra/dev/fake-indexes.ts on 4180 to 4188, with --features=knowledge,outside_index: a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search, RAG Engine, Neo4j, SingleStore and ArangoDB, with the index that a company has already
+ *   Git server        infra/dev/fake-git-host.ts on 4174, with --features=workbench,web,connections: a made-up server as GitHub is one, with the repositories of a shop, an issue and checks
+ *   indexes           infra/dev/fake-indexes.ts on 4180 to 4188, with --features=knowledge and outside_index or knowledge_facts: a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search, RAG Engine, Neo4j, SingleStore and ArangoDB, with the index that a company has already
  *   the console       apps/agent-console on 5182
  *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
@@ -41,6 +42,7 @@ import { parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
 import { ACCOUNT, PORTAL } from '../infra/dev/fake-web/portal.ts'
 import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../infra/dev/fake-web/searches.ts'
+import { DEV_GIT_TOKEN } from '../infra/dev/fake-git-token.ts'
 import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
 import { DEV_SERVICELY } from '../infra/dev/fake-business/servicely.ts'
 import { PORTS_AFTER_PAGE } from '../infra/dev/fake-warehouses/core.ts'
@@ -143,6 +145,7 @@ export const AGENTS_PORTS = {
   website: 'NEXGILE_DEV_WEBSITE_PORT',
   documents: 'NEXGILE_DEV_DOCUMENT_COMPANY_PORT',
   memories: 'NEXGILE_DEV_MEMORIES_PORT',
+  git: 'NEXGILE_DEV_GIT_HOST_PORT',
   indexes: 'NEXGILE_DEV_INDEXES_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
@@ -153,7 +156,7 @@ const PORTS_AFTER: Partial<Record<PortName, readonly number[]>> = { warehouses: 
 const portsOf = (name: PortName, ports: AgentsPorts): number[] => [0, ...(PORTS_AFTER[name] ?? [])].map((after) => ports[name] + after)
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', web: 'the made-up web', warehouses: 'the made-up warehouses', website: 'the made-up website', documents: 'the made-up document systems', memories: 'the made-up memory services', indexes: 'the made-up indexes', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', web: 'the made-up web', warehouses: 'the made-up warehouses', website: 'the made-up website', documents: 'the made-up document systems', memories: 'the made-up memory services', git: 'the made-up Git server', indexes: 'the made-up indexes', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -290,8 +293,8 @@ const BUILD_BROWSER = `docker build -f infra/agent-runtime/browser/Dockerfile -t
 const benchImage = (name: string): string => `nexgile/agent-workbench-${name}:dev`
 const buildBench = (name: string): string => `docker build -f infra/agent-runtime/workbench/Dockerfile --build-arg TOOLS=${name} -t ${benchImage(name)} .`
 const BENCH_IMAGES = ['general', 'python', 'node', 'java']
-/** The two of the example packages/agent-spec/fixtures/v1/data-delivery. */
-const BENCHES_OF_EXAMPLE = ['general', 'python'] as const
+/** The two of the example packages/agent-spec/fixtures/v1/data-delivery, and the one of small-repair. */
+const BENCHES_OF_EXAMPLE = ['general', 'python', 'node'] as const
 export const DEV_AREAS = ['finance', 'support'] as const
 /** With `--studio` one more, for the real work: it takes only what Studio has released with a second person and a report of the tests. */
 export const DEV_REAL_AREA = 'it-service'
@@ -312,7 +315,7 @@ export function signInClient(log: string): { id: string; secret: string } | null
 }
 
 /** What the connections of the area `finance` sign in with. All of it is made up and opens nothing but the systems of agents:dev. */
-export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password, AGENTS_DESK_PASSWORD: DEV_SERVICELY.users[DESK_USER].password, AGENTS_HELP_PASSWORD: FAKE_SITE_PASSWORD, AGENTS_WEB_KEY: SEARCH_KEYS.brave, AGENTS_PORTAL_PASSWORD: ACCOUNT.password } as const
+export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password, AGENTS_DESK_PASSWORD: DEV_SERVICELY.users[DESK_USER].password, AGENTS_HELP_PASSWORD: FAKE_SITE_PASSWORD, AGENTS_WEB_KEY: SEARCH_KEYS.brave, AGENTS_PORTAL_PASSWORD: ACCOUNT.password , AGENTS_GIT_TOKEN: DEV_GIT_TOKEN} as const
 
 /** The same for the bots of `--features=chat,channels` in the made-up chat programs. */
 export const BOT_SECRETS = { AGENTS_TEAMS_SECRET: DEV_ENTRA.bot.clientSecret, AGENTS_SLACK_TOKEN: DEV_SLACK_APP.botToken, AGENTS_SLACK_SIGNING_SECRET: DEV_SLACK_APP.signingSecret, AGENTS_TELEGRAM_TOKEN: DEV_TELEGRAM_BOT.token } as const
@@ -480,7 +483,13 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       # the public place only when an agent installs one: the example installs none
       computers:
         kind: web
-        settings: { sites: [files.example.test], programs: true, packages: { pypi: { address: "https://pypi.org", only: [charset-normalizer] } } }
+        settings: { sites: [files.example.test], programs: true, packages: { pypi: { address: "https://pypi.org", only: [charset-normalizer] }, npm: { address: "https://registry.npmjs.org" } } }
+        test: true
+` : ''}${withRepositories(features) && boxes ? `      # The made-up Git server, where the agent of the example packages/agent-spec/fixtures/v1/small-repair repairs the mistake of an issue
+      code:
+        kind: git
+        settings: { server: github, url: "http://127.0.0.1:${ports.git}", repositories: ["acme/*"], branches: agent/ }
+        secret: { env: AGENTS_GIT_TOKEN }
         test: true
 ` : ''}      # The own functions of the example packages/adk/examples/returned-goods
       return-desk-code: { kind: worker }
@@ -495,10 +504,13 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       finance-head: { people: [admin@acme.test] }
       shipping-lead: { people: [owner@acme.test] }
       shipping-head: { people: [admin@acme.test] }
+      buyer: { people: [owner@acme.test] }
       purchasing: { people: [owner@acme.test] }
       purchasing-head: { people: [admin@acme.test] }
       data-team: { people: [owner@acme.test] }
       data-head: { people: [admin@acme.test] }
+      shop-team: { people: [owner@acme.test] }
+      shop-head: { people: [admin@acme.test] }
       # and those of the projects of the app store for the IT desk
       it-lead: { people: [owner@acme.test] }
       it-head: { people: [admin@acme.test] }
@@ -583,6 +595,8 @@ ${withBrowser(docker, features) ? `# pages of the made-up web, for the connectio
 browser: { image: ${BROWSER_IMAGE}, most: 2 }${hasBrowserForWeb(docker, features) && features.includes('computers') ? `
 # computers that agents work on, which stay open for the time of a step
 computers: { most: 2 }` : ''}
+` : ''}${docker.hasGvisor && docker.benches.length > 0 && withRepositories(features) ? `# the made-up Git server is on this machine, and only this service asks it for a repository
+sitesInside: [127.0.0.1]
 ` : ''}${docker.hasGvisor && docker.benches.length > 0 && withBenches(features) ? `# workbenches with a shell, which stay open for the time of a step
 workbenches: { most: 4, images: { ${docker.benches.map((name) => `${name}: '${benchImage(name)}'`).join(', ')} } }
 ` : ''}${hasBrowserForWeb(docker, features) || withBenches(features) ? `network:
@@ -591,6 +605,8 @@ ${wayToMadeUp(ports, ['web'])}` : ''}`
 }
 /** A workbench goes out through a connection of the web. */
 const withBenches = (features: readonly string[]): boolean => features.includes('workbench') && features.includes('web')
+/** And to the repositories of a company through one to its Git server. */
+const withRepositories = (features: readonly string[]): boolean => withBenches(features) && features.includes('connections')
 /** Where a browser goes by itself. The one that reads a website for a knowledge base hands every request to the Runtime. */
 const hasBrowserForWeb = ({ hasBrowser }: DockerHere, features: readonly string[]): boolean => hasBrowser && features.includes('web')
 /** A browser is there for the web, and for the sources of knowledge bases. */
@@ -685,7 +701,7 @@ async function answers(url: string, holds: (body: string) => boolean = () => tru
 }
 
 interface Part {
-  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'web' | 'warehouses' | 'website' | 'indexes' | 'documents' | 'memories' | 'model' | 'signin' | 'boxes' | 'console'
+  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'web' | 'warehouses' | 'website' | 'indexes' | 'documents' | 'memories' | 'git' | 'model' | 'signin' | 'boxes' | 'console'
   label: string
   port: PortName
   /** Another one that it opens. */
@@ -702,7 +718,7 @@ interface Part {
   stopMs?: number
 }
 
-function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; documents: boolean; memories: boolean; ownNames?: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; documents: boolean; memories: boolean; git: boolean; ownNames?: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
   return [
     {
       name: 'business',
@@ -815,6 +831,17 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cwd: repoRoot,
       env: {},
     }] : []),
+    ...(isOn.git ? [{
+      name: 'git' as const,
+      label: 'Git server',
+      port: 'git' as const,
+      where: `${local(ports.git, '/acme/shop')}   (a made-up server with the repositories of a shop; its issue 214 is for the example packages/agent-spec/fixtures/v1/small-repair; what to change there: ${local(ports.git, '/_dev')})`,
+      health: local(ports.git, '/healthz'),
+      isOurs: (body: string) => body.includes('"fake-git-host"'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-git-host.ts', '--port', String(ports.git)],
+      cwd: repoRoot,
+      env: {},
+    }] : []),
     ...(isOn.indexes ? [{
       name: 'indexes' as const,
       label: 'indexes',
@@ -866,7 +893,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
 }
 
 /** Those that only a new part of an area needs. */
-const NO_MORE_PARTS = { boxes: false, web: false, warehouses: false, website: false, documents: false, memories: false, indexes: false, vectorModel: null }
+const NO_MORE_PARTS = { boxes: false, web: false, warehouses: false, website: false, documents: false, memories: false, git: false, indexes: false, vectorModel: null }
 
 const row = (state: 'up' | 'down', label: string, where: string) => `${state.padEnd(8)}${label.padEnd(18)}${where}`
 
@@ -1013,7 +1040,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     allUp &&= stocklyUp
     io.out(row(stocklyUp ? 'up' : 'down', 'Stockly', `${stocklyReader(at.postgres)}   (a made-up database of a company's stock)`))
     const wasStarted = (part: Part['name']): boolean => recorded?.children.some(({ name }) => name === part) ?? false
-    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), web: wasStarted('web'), warehouses: wasStarted('warehouses'), website: wasStarted('website'), documents: wasStarted('documents'), memories: wasStarted('memories'), indexes: wasStarted('indexes') })) {
+    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), web: wasStarted('web'), warehouses: wasStarted('warehouses'), website: wasStarted('website'), documents: wasStarted('documents'), memories: wasStarted('memories'), git: wasStarted('git'), indexes: wasStarted('indexes') })) {
       const up = await answers(part.health, part.isOurs)
       allUp &&= up
       io.out(row(up ? 'up' : 'down', part.label, part.where))
@@ -1169,7 +1196,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, memories: args.features?.includes('memory') ?? false, ownNames: haveOwnNames(args.features ?? []), indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
+  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, memories: args.features?.includes('memory') ?? false, git: docker !== null && withRepositories(args.features ?? []), ownNames: haveOwnNames(args.features ?? []), indexes: isSearching && ['outside_index', 'knowledge_facts'].some((one) => args.features!.includes(one)), vectorModel })) {
     for (const port of [part.port, part.secondPort]) if (port) for (const one of portsOf(port, ports)) if (!(await portFree(one))) return giveUp(portTaken(port, ports, '', one))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {

@@ -25,7 +25,7 @@ export async function makeBases({ store, clock }: { store: Store; clock: Clock }
   const bases = basesOf(pkg, examplesOf(pkg))
   if (bases.length === 0) return []
   await store.inArea(TRIAL_AREA, async (tx) => {
-    for (const { id, documents, connections: names } of bases) {
+    for (const { id, labels, documents, connections: names } of bases) {
       const before = await getBase(tx, id, { holds: true })
       if (before) {
         const isAsMade = before.madeBy.kind === 'system' && before.madeBy.id === BY && before.latest === before.startsAfter + 1
@@ -35,8 +35,9 @@ export async function makeBases({ store, clock }: { store: Store; clock: Clock }
         await addAreaEvent(tx, clock, { type: 'base.deleted', v: 1, actor, details: { base: id, version: before.latest } })
       }
       const at = clock.now()
-      const title = names.map((name) => connections[name]?.title).find((one) => one !== undefined) ?? id
-      const settings = { title, about: `Made for this trial from documents of “${pkg.manifest.title}”.`, owner: EVERYBODY[0]!, editors: EVERYBODY, searchers: EVERYBODY, agents: ['*'], writers: [pkg.manifest.name], needsApproval: true, forTests: true, keepDays: 365 }
+      // the title of a connection that names several bases is the one of none of them
+      const title = names.map((name) => connections[name]).find((one) => one?.base !== undefined && one.title !== undefined)?.title ?? id
+      const settings = { title, about: `Made for this trial from documents of “${pkg.manifest.title}”.`, owner: EVERYBODY[0]!, editors: EVERYBODY, searchers: EVERYBODY, agents: ['*'], writers: [pkg.manifest.name], labels, needsApproval: true, forTests: true, keepDays: 365 }
       await fillBase(tx, { ...settings, id, documents, by: BY, until: new Date(at.getTime() + YEAR_MS).toISOString().slice(0, 10) }, at)
       const { title: _title, about: _about, ...said } = settings
       await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor, details: { base: id, ...said } })

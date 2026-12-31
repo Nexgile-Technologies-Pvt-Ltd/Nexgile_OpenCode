@@ -1,6 +1,8 @@
 /** WHL-1: which texts of a repository are guides, and what the tree says of the files of Knowledge that were read or not. */
 import { describe, expect, test } from 'bun:test'
 import { guidesOf, knowledgeRead, type KnowledgeFileToRead } from '../reading-documents.ts'
+import { documentItems } from '../reading-kind.ts'
+import { sourceKey, type KeyMeaning } from '../tree-findings.ts'
 
 describe('the guides of a repository', () => {
   const guides = (paths: Record<string, number | { type?: string; link?: boolean; size?: number }>, isOut: (path: string) => boolean = () => false): string[] => {
@@ -24,6 +26,21 @@ describe('the guides of a repository', () => {
     const many = guides({ ...Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`docs/${String(i).padStart(2, '0')}.md`, 10])), 'zzz.md': 10 })
     expect(many).toHaveLength(60)
     expect(many.slice(0, 2)).toEqual(['zzz.md', 'docs/00.md'])
+  })
+})
+
+describe('the pieces of a prompt', () => {
+  const brief = { kind: 'knowledge' as const, id: 'k1', title: 'Brief.md', from: 0, to: 20, isLast: true as const }
+  const page = { kind: 'page' as const, id: 'p1', title: 'Users', from: 0, to: 20, isLast: true as const }
+  const texts = new Map([[sourceKey(brief), { text: 'One approval is enough.', counts: '', date: '2026-11-24' }], [sourceKey(page), { text: 'A clerk.', counts: 'a draft', date: null }]])
+  test('with its day only where the newer one counts, and what is known of its state', () => {
+    const meaning = new Map<string, KeyMeaning>()
+    expect(documentItems([brief, page], texts, meaning, { withDays: true })).toEqual([
+      { key: 'D1', name: 'Brief.md (2026-11-24)', text: 'One approval is enough.' },
+      { key: 'D2', name: 'Users (a draft)', text: 'A clerk.' },
+    ])
+    expect([...meaning.values()]).toEqual([{ kind: 'knowledge', id: 'k1', title: 'Brief.md', date: '2026-11-24' }, { kind: 'page', id: 'p1', title: 'Users' }])
+    expect(documentItems([brief], texts, new Map()).map((i) => i.name)).toEqual(['Brief.md'])
   })
 })
 

@@ -30,7 +30,7 @@ describe('what an area is about', () => {
 })
 
 describe('the day a file says it is from', () => {
-  const day = (name: string, begin = '') => writtenDay(name, begin, 2026)
+  const day = (name: string, begin = '') => writtenDay(name, begin, '2026-12-30')
   test('in its name', () => {
     expect(day('Handbook 2019.pdf')).toBe('2019-01-01')
     expect(day('Handbook_2025-03.docx')).toBe('2025-03-01')
@@ -40,12 +40,29 @@ describe('the day a file says it is from', () => {
     expect(day('Handbook-2019.pdf')).toBe('2019-01-01')
     expect(day('Handbuch 03.2025.pdf')).toBe('2025-03-01')
     expect(day('handbook_v2_11-2024.pdf')).toBe('2024-11-01')
+    expect(day('meeting-10-december-2025.vtt')).toBe('2025-12-10')
+    expect(day('Minutes Dec 3, 2026.md')).toBe('2026-12-03')
+  })
+  test('in its name without a year: the last such day that has been', () => {
+    expect(day('meeting-10-december.vtt')).toBe('2026-12-10')
+    expect(day('Besprechung 3. März.docx')).toBe('2026-03-03')
+    expect(writtenDay('meeting-10-december.vtt', '', '2027-01-04')).toBe('2026-12-10')
+    expect(day('Meeting 31 december.vtt')).toBe('2025-12-31')
+    expect(day('Top 10 ideas.md')).toBeNull()
+    expect(day('Meeting 45 december.md')).toBeNull()
   })
   test('in its first lines, in several languages', () => {
     expect(day('Handbuch.pdf', 'Handbuch\n\nStand: 1. März 2025\n')).toBe('2025-03-01')
     expect(day('Manual.pdf', '# Manual\n\nLast updated: 14 June 2024')).toBe('2024-06-14')
     expect(day('手引き.pdf', '手引き\n発行日：2025年4月1日')).toBe('2025-04-01')
     expect(day('Manual.md', '# Customer service handbook 2019\n\nHello.')).toBe('2019-01-01')
+    expect(day('Minutes.md', 'Meeting of 10 December 2026\n\nWe spoke about 2015.')).toBe('2026-12-10')
+    expect(day('Protokoll.md', '# Besprechung am 3.12.2026\n')).toBe('2026-12-03')
+  })
+  test('after the name of who wrote it', () => {
+    expect(day('brief.md', '# Invoices\n\nTarn Ltd, finance. Written by Runa Holt, head of finance, 24 November 2026.\n')).toBe('2026-11-24')
+    expect(day('Bericht.md', '# Bericht\n\nVerfasst von Runa Holt (24. November 2026)\n')).toBe('2026-11-24')
+    expect(day('brief.md', 'Written by the head of finance, who wants 3 things by May.\n')).toBeNull()
   })
   test('none that it does not say', () => {
     expect(day('Handbook.pdf', '# Handbook\n\nWe sold 2015 bags. The limit is 2000 euro.')).toBeNull()

@@ -15,8 +15,8 @@
  *   that copy is 24 h old (or there is none), the newest snapshot is copied. A copy keeps its source's `takenAt`, so a
  *   volume that did not change gets no copy.
  * - Pruning counts per volume and reason, after this cycle's snapshot and copy; `manual` and `environment` snapshots are never pruned.
- * - Deleted and deleting workspaces get nothing (OPS-07's deletion removes their snapshots), nor do workspaces without
- *   a volume or in a passing state (starting, stopping, provisioning, pending, failed).
+ * - Deleted and deleting workspaces get nothing (OPS-07's deletion removes their snapshots), nor do the machines of
+ *   builds (MCH-3, whose one copy the build itself makes) and workspaces without a volume or in a passing state (starting, stopping, provisioning, pending, failed).
  * - Every provider call is tried up to 4 times (1 s, 2 s and 4 s apart) unless the error is final (`invalid`,
  *   `not_found`, `exists`); then `backup_failures_total{kind}` counts it and `backup.snapshot.failed` is logged with the
  *   workspace, the operation, the provider's error code and the attempt. The rest of the cycle goes on.
@@ -132,14 +132,17 @@ export function copyOverdue(snapshots: readonly SnapshotRef[], at: Date, backupR
   return snapshots.some((s) => isHome(s, backupRegion) && Date.parse(s.takenAt) > copiedAt && at.getTime() - Date.parse(s.takenAt) > COPY_OVERDUE_AFTER_MS)
 }
 
-/** Every workspace that may hold a volume worth a snapshot (ids, state, volume ref, last change). */
+/**
+ * Every workspace that may hold a volume worth a snapshot (ids, state, volume ref, last change). The disk of one on a customer's machine (MCH-9) is in the
+ * customer's own backups, never in ours: its code does not leave the machine.
+ */
 export async function snapshotWorkspaces(db: Db): Promise<SnapshotWorkspace[]> {
   return db.system(
     'backups.snapshots',
     async (tx: Tx) => {
       const rows = await tx.named('backups.snapshot_workspaces')<{ org_id: string; id: string; state: string; volume_ref: string | null; state_changed_at: Date }>`
         select org_id, id, state, volume_ref, state_changed_at from workspaces
-        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null
+        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null and own_machine_id is null and kind <> 'environment_build'
         order by id`
       return rows.map((r) => ({ orgId: r.org_id, id: r.id, state: r.state, volumeRef: r.volume_ref, stateChangedAt: new Date(r.state_changed_at) }))
     },

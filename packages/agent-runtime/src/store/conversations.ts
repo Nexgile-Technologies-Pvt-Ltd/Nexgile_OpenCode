@@ -572,6 +572,8 @@ export interface TurnApproval extends TurnAsked {
   wantedBy: string[]
   peopleNeeded: number
   state: ApprovalRowState
+  /** Enough people have said yes for this time, and it is open until then. */
+  goesAt: Date | null
 }
 
 export interface TurnQuestion extends TurnAsked {
@@ -634,7 +636,7 @@ export async function listTurnApprovals(tx: AreaTx, runIds: readonly string[]): 
   if (runIds.length === 0) return []
   const rows = await sqlOf(tx)<Omit<TurnApproval, 'amount' | 'notBy' | 'wantedBy'> & { value: string | null; currency: string | null; notBy: string[] | null; wantedBy: string[] | null }>`
     select run_id as "runId", id, request_key as call, request->>'actionId' as action, effect, amount::text as value, currency, role, stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt",
-      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", people_needed as "peopleNeeded", state, created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
+      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", people_needed as "peopleNeeded", state, goes_at as "goesAt", created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
     from approvals where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by created_at, id`
   return rows.map(({ value, currency, notBy, wantedBy, ...row }) => ({ ...row, amount: value === null ? null : { value, currency: currency ?? '' }, notBy: notBy ?? [], wantedBy: wantedBy ?? [] }))
 }

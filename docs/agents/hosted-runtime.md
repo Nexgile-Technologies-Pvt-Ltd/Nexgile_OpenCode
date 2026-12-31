@@ -136,7 +136,7 @@ the `https` address follows [Standard Webhooks](https://www.standardwebhooks.com
 | Where | What is in it |
 | --- | --- |
 | The log of the machine | `time`, `level` and `event`: a name of our own, such as `hosted_changed`. Of an error its kind (`error`), its `code` and the place in our code (`at`). When PostgreSQL ends, its word for that (`says`). Numbers: `status`, `ms`, `generation`, `tries`, `port`, `bytes`, and the `version` of the Runtime |
-| What the machine says each minute | `version`, `generation`, `database`, `answers`, `signIn`, `connected`, `administratorAt`, `refused`, `exported` and `used`: whether its parts answer, when an administrator signed in first, what is wrong in the settings and at which place, the size of an export, and the [numbers of its use](#limits). `copies`: until when everything is copied, what waits, how large the last whole copy is and how many rows are in it. `lost`: whether there is something wrong with the database on its volume. `brought` and `tried`, of a machine that begins with a copy: how far it is, how many rows, runs and files it found, and the names of our own tables in which something is not the same |
+| What the machine says each minute | `version`, `generation`, `database`, `answers`, `signIn`, `connected`, `administratorAt`, `refused`, `exported` and `used`: whether its parts answer, when an administrator signed in first, what is wrong in the settings and at which place, the size of an export, and the [numbers of its use](#limits). `copies`: until when everything is copied, what waits, how large the last whole copy is and how many rows are in it. `lost`: whether there is something wrong with the database on its volume. `brought` and `tried`, of a machine that begins with a copy: how far it is, how many rows, runs and files it found, and the names of our own tables in which something is not the same. `takenOver`, after it began again: how many runs and conversations were open before and went on, and how many did not |
 | The small run that shows whether it works | `check` (passed, failed or none) and `ms` |
 | What you entered in Studio | The order, the names of the addresses, your sign-in service without its secret, the text of the settings, and the names of the secrets. The secrets themselves are [encrypted](#keys) |
 | The way in | That somebody calls your address, from which IP address, how often and how large the answers are: as with every program behind a shared door. No path and no content is written down |
@@ -146,6 +146,62 @@ No name that you have given to an area, an agent or a package is in the log that
 What your Runtime tells **Studio** is another thing, and you decide about it there: [what Studio hears](connect-studio.md).
 
 This is a rule of our programs. Whoever runs the machines could get at a volume or at the memory of a machine with the means of the place where they stand, as at every provider. That nobody does it is what the contract binds us and our people to, and with [your own key](#keys) you can take the volume out of our reach.
+
+## Backups and restore
+
+The page has a card **Backups and restore**, and **All backups, restores and updates** shows each one of them.
+
+| What | How long |
+| --- | --- |
+| Back to each moment, to the minute | The last 7 days |
+| Back to one moment of each day | The last 35 days |
+| Files, with what was in them before | As long as a backup that needs them |
+| What can be lost when the disk breaks | What came in the last minutes before, five at most |
+
+- **They are made by themselves,** from the first minute on. Each change goes to a second place in the same region, and once a day a whole backup. Everything is encrypted before it leaves the machine, and the keys lie in neither of the two places.
+- **Your Runtime cannot delete them.** Its login of the second place writes and reads, and nothing else. We delete what is older than its time, and everything at the [end](#leave).
+- **Each month one is tried.** A machine beside yours, without a way out, begins with the newest backup. It compares the number of rows in every table, proves the record of every area, and does a small run. The card says when it was and what came out. When it did not work, we get a message, and it is tried again the next day.
+- **When the disk is lost, it comes back by itself:** a new disk, the newest backup, and every change since. Your Owners and Admins get a message with the moment until when everything is there.
+
+### Back to a moment
+
+This is for a mistake inside, such as a release that wrote nonsense into many cases:
+
+1. **An Owner asks for it,** with the moment and a reason: **Restore …**
+2. **Somebody else says yes,** another Owner or an Admin, within 24 hours. Without a second person there is no restore.
+3. **A copy of that moment is made beside the Runtime,** which works on meanwhile. Count on some minutes, and about ten more for each 10 GB.
+4. **You look at it** for up to three days, at an address of its own and with your usual sign-in. It sends nothing: no mail, no message, no action. No agent works in it, and nothing can be changed in it.
+5. **An Owner decides:** **Put it in place …**, or **Throw it away**. In its place, everybody signs in again, and what came after that moment is gone from the Runtime. We keep the disk of before for 7 days: tell us when it was the wrong decision.
+
+**What agents did outside after that moment stays done:** a mail is sent, an invoice is booked. The Runtime knows nothing of it any more, and might do it once more. So it lists these actions in the Console, and every action waits until an operator of the area has [compared the systems](restore.md).
+
+A **legal hold** keeps a case in the Runtime for as long as it is set, and with it in every new backup. It does not keep an old backup longer than 35 days.
+
+### Another region
+
+Your data stays in the region that you chose, also when all of it is away. We bring your Runtime up in another one only when you tell us to, from the second place. Count on half a day, plus about ten minutes for each 10 GB.
+
+## Updates
+
+The card **Updates** shows your version, the newest one, and when it comes.
+
+- **You choose the hour,** with its day of the week and your time zone. An Owner or an Admin does. When the clocks change, it stays the same hour of your clock.
+- **You hear of it at least 72 hours before,** by mail and in Studio. An Owner can also say **Now**.
+- **A version that closes a security hole does not wait for your hour.** It comes 4 hours after you hear of it.
+- **It is tried first,** beside your Runtime, with a copy of your data and without a way out. When it does not work there, your Runtime keeps its version. You read that nothing was changed, and we look why.
+- **Then it takes the place of the old one.** Whoever works at that moment waits for some seconds. Runs, conversations and open questions to people go on where they were, and the page counts them.
+- **When much data has to be changed,** it takes longer. Then the page tells you before how many minutes your Runtime is away, and you hear of it once more 72 hours before.
+
+## Move to an own Runtime
+
+You can take everything along at any time, and go on with a Runtime that you run yourselves. **Move to an own Runtime** at the top of the page leads through it. Try it with a first file as often as you like, because your hosted Runtime works on meanwhile.
+
+1. **An Owner makes the file** and downloads it. It holds the database, the files, the releases and the settings. It is there for 7 days, and a new one takes its place.
+2. **The Owner downloads the keys** too. They open what is encrypted in the file, so keep them in another place than the file.
+3. **Install a Runtime** of the same version or a newer one, with an empty database: [install.md](install.md). The file has a text `README.txt` with each command: bring the database in, put the files into their place, name the keys.
+4. **Enter the new address in your sign-in service,** and sign in.
+5. **Let an operator of each area compare the systems.** Until then every action waits, as after each [restore](restore.md). Then open work goes on.
+6. **Let the hosted one end:** [Leave](#leave). What happened there after your first file is not in it. So for the real move stop it first, and take its last file.
 
 ## Support
 
@@ -171,7 +227,7 @@ Every secret of the Runtime, and what it encrypts in its database, is encrypted 
 
 ## What lies where
 
-Everything that holds data of yours lies in the region that you chose: the machine, its volume, the database, the files, the exports and the logs. The program of the platform does not start when one of these places is not named as a part of that region. These
+Everything that holds data of yours lies in the region that you chose: the machine, its volume, the database, the files, the exports, the logs and the copies, which lie in a second place of the same region. The program of the platform does not start when one of these places is not named as a part of that region. These
 services are used beside it, and the page lists them too:
 
 | Service | Where | What it gets |
@@ -182,12 +238,12 @@ services are used beside it, and the page lists them too:
 | The models that you set | where their maker is | What your agents send to them |
 | Your own key, when you chose it | in your cloud | The wrapped key, and no data |
 
-For the contract, in one sentence: "The Runtime of the customer, with its database, files, exports and logs, is operated in the region named in the order; outside of it only the services of the list above are used, each for the purpose named there."
+For the contract, in one sentence: "The Runtime of the customer, with its database, files, exports, backups and logs, is operated in the region named in the order; outside of it only the services of the list above are used, each for the purpose named there."
 
 ## Leave
 
-1. **Move to an own Runtime** or **Leave** stops the work and makes an export: one file with the database, the files and your settings. The people of the Runtime see a page that says so.
-2. An Owner downloads the file, and the keys that open what is encrypted in it. The file says inside how it gets into a [Runtime of your own](install.md).
+1. An Owner opens **Move to an own Runtime** and chooses **Stop it and make the file**. The work stops, and a last file is made with the database, the files and your settings. The people of the Runtime see a page that says so.
+2. An Owner downloads the file, and the keys that open what is encrypted in it. The file says inside how it gets into a [Runtime of your own](#move-to-an-own-runtime).
 3. After 30 days everything is deleted by itself, or earlier when an Owner says so. Until then an Owner can also let it go on.
 4. The page then shows the **proof**: the machine, the volume, its copies, the database, the files, the keys, the names and the connection, each with the time since when it is not there.
 
@@ -207,5 +263,5 @@ It needs Studio for no run: when Studio is away, the Runtime goes on, and the do
 
 ## What is not built here
 
-- Backups, a restore and updates without a break: [#2133](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2133).
+- A second region that takes over by itself. [A restore into another region](#another-region) is work of ours, and begins when you say so.
 - A private line: it is a request.

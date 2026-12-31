@@ -4,6 +4,8 @@
  *
  * - `runner` (PLT-15, a workspace runner): contents, pull requests and issues write; checks, statuses, actions and
  *   metadata read. A runner can never get checks write, so it cannot forge the drift check.
+ * - `runner_talk`, `runner_read` (PRQ-6, the same runner where commits stand in a person's name): what `runner` holds without
+ *   writing to the repository, and reading it alone. A session's commands work with these, so that no push goes past the choice.
  * - `drift_check` (SAG-06, inside platform-api only, never handed to a runner): checks write, contents and pull
  *   requests read, issues write (its optional comment), metadata read.
  * - `spec_export` (SPC-13): contents and pull requests write, metadata read.
@@ -17,6 +19,11 @@
  *   commit.
  * - `person_access` (BRN-4, person-access.ts): metadata read, to ask GitHub which permission a person's linked
  *   account has on a private repository (`GET /repos/{owner}/{name}/collaborators/{login}/permission`).
+ * - `review` (PRQ-1, inside platform-api only): checks write for its check run, pull requests write for the comments beside the
+ *   lines, issues write for the one summary, contents and metadata read. `review_resolve`: pull requests and contents write, for
+ *   the one call that closes a conversation of its own as solved (`resolveReviewThread`): GitHub's page about it names no
+ *   permission, and Apps with pull requests write alone were refused. A token of its own, so that nothing else runs with it, and
+ *   when it is refused the comment says "Solved" all the same.
  * - `repository_create` (BLD-8, new-repository.ts): makes one repository in an organisation, and nothing else there. Its right,
  *   "Repository creation", is optional (`OPTIONAL_PERMISSIONS`): the App works without it, and says that it is missing.
  *
@@ -52,6 +59,8 @@ export const APP_EVENTS = ['check_run', 'check_suite', 'issue_comment', 'pull_re
 
 export const PERMISSION_SETS = {
   runner: { contents: 'write', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' },
+  runner_talk: { contents: 'read', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' },
+  runner_read: { contents: 'read', metadata: 'read' },
   drift_check: { checks: 'write', contents: 'read', pull_requests: 'read', issues: 'write', metadata: 'read' },
   spec_export: { contents: 'write', pull_requests: 'write', metadata: 'read' },
   spec_pr_sync: { pull_requests: 'read', checks: 'read', statuses: 'read', contents: 'read', metadata: 'read' },
@@ -61,6 +70,8 @@ export const PERMISSION_SETS = {
   repository_read: { contents: 'read', metadata: 'read' },
   change_reason: { pull_requests: 'read', issues: 'read', metadata: 'read' },
   person_access: { metadata: 'read' },
+  review: { checks: 'write', pull_requests: 'write', issues: 'write', contents: 'read', metadata: 'read' },
+  review_resolve: { pull_requests: 'write', contents: 'write', metadata: 'read' },
   repository_create: { repository_creation: 'write', metadata: 'read' },
 } as const satisfies Record<string, PermissionMap>
 
@@ -70,7 +81,7 @@ export type PermissionSetName = keyof typeof PERMISSION_SETS
 export type TokenPurpose = 'runner' | 'platform' | 'dev_script'
 
 /** Sets that may be handed to a runner. */
-export const RUNNER_PERMISSION_SETS: readonly PermissionSetName[] = ['runner']
+export const RUNNER_PERMISSION_SETS: readonly PermissionSetName[] = ['runner', 'runner_talk', 'runner_read']
 
 const RANK: Record<string, number> = { read: 1, write: 2, admin: 3 }
 

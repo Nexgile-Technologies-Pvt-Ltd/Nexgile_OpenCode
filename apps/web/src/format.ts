@@ -58,8 +58,8 @@ function cached<T>(cache: Map<string, T>, locale: string, options: object, make:
 }
 
 /** Puts a long list in the order of a language: `localeCompare` with a language looks its rules up again for each pair. */
-export function collator(locale: string): Intl.Collator {
-  return cached(caches.order, locale, {}, l => new Intl.Collator(l))
+export function collator(locale: string, options: Intl.CollatorOptions = {}): Intl.Collator {
+  return cached(caches.order, locale, options, l => new Intl.Collator(l, options))
 }
 
 export function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions = {}): Intl.DateTimeFormat {

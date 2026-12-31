@@ -5,7 +5,9 @@
  */
 
 import type { MidStreamBehavior } from '@nexgile/shared/config'
+import type { RedirectMetadata } from '@nexgile/shared/agent/backend'
 import type { FileAttachment, SendMessageOptions } from '@nexgile/shared/protocol'
+import { outsideMessageNote } from '@nexgile/shared/threads/outside'
 import type { Message, StoredAttachment, TokenUsage } from '@nexgile/core/types'
 
 export interface AutoRetryPendingHost {
@@ -204,6 +206,23 @@ export function isInQueuedContinuation(queue: ReadonlyArray<{ message: string; m
     || queue.some(other => other.mergeWith === entry)
 }
 
+/** What goes with words that are steered into the running turn: who sent them, when not the person in the app. */
+export function steerMetadata(messageId: string | undefined, options: SendMessageOptions | undefined): RedirectMetadata {
+  const note = outsideNoteOf(options)
+  return {
+    ...(messageId ? { messageId } : {}),
+    ...(options?.sender ? { sender: options.sender } : {}),
+    ...(note ? { note } : {}),
+  }
+}
+
+/** DOR-1: what the model is told beside words that came from outside the app. */
+export function outsideNoteOf(options: Pick<SendMessageOptions, 'outside' | 'author' | 'hidden'> | undefined): string | undefined {
+  // The brief of a thread, which is hidden, says it itself
+  if (!options?.outside || options.hidden) return undefined
+  return outsideMessageNote({ ...options.outside, person: options.author ?? { id: '', name: '' } })
+}
+
 /** Text redirects cannot carry attachments or options that affect model input. */
 export function canSteerTextPayload(
   attachments?: FileAttachment[],
@@ -217,6 +236,8 @@ export function canSteerTextPayload(
     if (key === 'hidden' && value === false) return false
     // Only how the chat shows the message: the model reads the same words
     if (key === 'sender' || key === 'shownAs' || key === 'author' || key === 'actsFor') return false
+    // The model is told in the note that goes with the words (steerMetadata)
+    if (key === 'outside') return false
     // Unknown future options conservatively use the full-payload path.
     return true
   })

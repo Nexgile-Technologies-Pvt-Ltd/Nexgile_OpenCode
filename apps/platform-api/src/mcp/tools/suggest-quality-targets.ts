@@ -18,12 +18,11 @@ import { answerQuestions, type QualityAnswerIssue } from '@nexgile/spec-model/qu
 import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { qualityTargetsOf, sameTarget, systemCalledIn } from '@nexgile/spec-model/quality-targets'
 import { qualitySection, type QualityPlace, type QualitySectionInput } from '@nexgile/spec-editor/quality-section'
-import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { organisationEntries, QUALITY_FLAG } from '../../specs/quality.ts'
 import { createBlockSuggestion, suggestionJson } from '../../specs/suggestions.ts'
 import { withTurnWrite } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
-import { checkTurnRules } from '../turn-rules.ts'
+import { checkTurnRules, writingOf } from '../turn-rules.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, documentUrl, findVisibleDocument, inOrg } from './lookup.ts'
 import { turnPlace } from './propose.ts'
@@ -65,7 +64,7 @@ export const suggestQualityTargetsTool = defineSpecsTool('suggest_quality_target
     await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: visible.projectId, documentId: visible.id })
     return { doc: await qualityDocument(tx, visible.id), entries: await organisationEntries(tx) }
   })
-  await checkTurnRules(deps, ctx, { orgId: place.org.id, projectId: place.projectId, action: skillRuleActionOfKind(doc.kind) })
+  await checkTurnRules(deps, ctx, { orgId: place.org.id, projectId: place.projectId, action: writingOf(deps, ctx, place.org.id, doc.kind) })
 
   const { language } = doc
   const names = QUALITY_SYSTEM_NAMES[input.system]

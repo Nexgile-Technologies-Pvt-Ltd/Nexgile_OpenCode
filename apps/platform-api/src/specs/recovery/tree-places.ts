@@ -7,6 +7,7 @@
  */
 import type { TreeAnswer, TreeDiffersKind, AgentLeftOut } from '@nexgile/spec-model/product-reading'
 import { UNREAD_WHY, type UnreadKind, type UnreadWhy } from './read-parts.ts'
+import type { NamedSource } from './tree-findings.ts'
 
 export type LeftOutWhy = AgentLeftOut | UnreadWhy | 'not_sorted'
 
@@ -16,7 +17,7 @@ export interface FoundThing {
   /** Null: a document said it. */
   code: { repositoryId: string; files: readonly string[]; alsoReads: readonly string[] } | null
   /** The documents that say it. */
-  sources: ReadonlyArray<{ kind: string; id: string; title: string }>
+  sources: readonly NamedSource[]
 }
 
 export interface PlacedPath {
@@ -35,9 +36,14 @@ export interface PlacedFeature {
   under: string | null
   places: PlacedPath[]
   files: number
-  sources: Array<{ kind: string; id: string; title: string }>
-  differs: Array<{ kind: TreeDiffersKind; short: string; text: string; a: string | null; b: string | null }>
+  sources: NamedSource[]
+  /** `notBuilt`: a document asks for it, and nothing found in the code does it. */
+  differs: Array<{ kind: TreeDiffersKind; short: string; text: string; a: string | null; b: string | null; notBuilt?: true }>
   page: string | null
+  /** WHL-7: of a product without code. */
+  later?: true
+  idea?: string
+  requirements?: number
 }
 
 export interface PlacedLeftOut {
@@ -233,13 +239,16 @@ export function placeFiles(answer: TreeAnswer, found: readonly FoundThing[], rep
       places: [...places[i]!, ...largest(alsoRead(i, f.alsoReads))],
       files: counts[i]!,
       sources: [...sources.values()],
-      differs: f.differs.map((d) => ({ ...d, a: nameOf(d.a), b: nameOf(d.b) })),
+      differs: f.differs.map((d) => ({ ...d, a: nameOf(d.a), b: nameOf(d.b), ...(d.kind === 'differs' && d.b === null ? { notBuilt: true as const } : {}) })),
       page: f.page,
+      ...(f.later ? { later: true as const } : {}),
+      ...(f.idea === undefined ? {} : { idea: f.idea }),
+      ...(f.requirements === undefined ? {} : { requirements: f.requirements }),
     }
   })
   const placedShared = shared.flatMap((s, i) => (counts[n + i]! > 0 ? [{ name: s.name, sentence: s.does, files: counts[n + i]!, places: largest(places[n + i]!) }] : []))
   const agents = leftOut.map((o, i): PlacedLeftOut => ({ why: o.why, text: o.text, files: counts[n + shared.length + i]!, places: largest(places[n + shared.length + i]!) }))
-  const placedLeftOut = [...agents.filter((o) => o.files > 0 || o.why === 'plan_only'), ...(notSorted.files > 0 ? [{ ...notSorted, places: largest(notSorted.places) }] : []), ...unread]
+  const placedLeftOut = [...agents.filter((o) => o.files > 0 || o.why === 'plan_only' || o.why === 'not_wanted'), ...(notSorted.files > 0 ? [{ ...notSorted, places: largest(notSorted.places) }] : []), ...unread]
   const sum = (list: ReadonlyArray<{ files: number }>): number => list.reduce((m, x) => m + x.files, 0)
   return { features: placedFeatures, shared: placedShared, leftOut: placedLeftOut, count: { files, inFeatures: sum(placedFeatures), shared: sum(placedShared), leftOut: sum(placedLeftOut) } }
 }

@@ -44,7 +44,7 @@ describe('RUN-08 activity tracker', () => {
   })
 
   it('each source reason, in the fixed order, and a source that throws counts as not busy', () => {
-    const on = { threads: 0, coordinator: 0, cloning: false, terminals: 0, devServers: 0, debugSessions: 0, spec: false, workflows: 0 }
+    const on = { threads: 0, coordinator: 0, cloning: false, terminals: 0, devServers: 0, debugSessions: 0, spec: false, workflows: 0, build: false }
     const { t } = tracker({
       threadsWorking: () => on.threads,
       coordinatorTurns: () => on.coordinator,
@@ -54,14 +54,15 @@ describe('RUN-08 activity tracker', () => {
       debugSessions: () => on.debugSessions,
       specTasksRunning: () => on.spec,
       workflowRuns: () => on.workflows,
+      environmentBuild: () => on.build,
     })
     expect(t.state().busy).toBe(false)
-    Object.assign(on, { threads: 1, coordinator: 1, cloning: true, terminals: 2, devServers: 1, debugSessions: 1, spec: true, workflows: 1 })
+    Object.assign(on, { threads: 1, coordinator: 1, cloning: true, terminals: 2, devServers: 1, debugSessions: 1, spec: true, workflows: 1, build: true })
     t.sessionStarted()
     t.touch('person_active')
     expect(t.state().reasons).toEqual([...BUSY_REASONS])
     t.sessionStopped()
-    Object.assign(on, { threads: 0, coordinator: 0, cloning: false, terminals: 0, devServers: 0, debugSessions: 0, spec: false, workflows: 0 })
+    Object.assign(on, { threads: 0, coordinator: 0, cloning: false, terminals: 0, devServers: 0, debugSessions: 0, spec: false, workflows: 0, build: false })
     t.setSources({ threadsWorking: () => { throw new Error('threads.json unreadable') } })
     expect(t.state().reasons).toEqual(['person_active'])
   })
@@ -75,6 +76,7 @@ describe('RUN-08 activity tracker', () => {
     ['debug_session', { debugSessions: () => 2 }],
     ['spec_tasks', { specTasksRunning: () => true }],
     ['workflow_run', { workflowRuns: () => 1 }],
+    ['environment_build', { environmentBuild: () => true }],
   ] as const) {
     it(`${reason} alone makes it busy`, () => {
       const { t } = tracker(sources as ActivitySources)

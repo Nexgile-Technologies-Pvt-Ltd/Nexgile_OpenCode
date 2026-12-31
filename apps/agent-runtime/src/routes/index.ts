@@ -38,8 +38,10 @@ import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
+import { knowledgeGraphRoutes } from './knowledge-graph.ts'
 import { knowledgeIndexRoutes } from './knowledge-index.ts'
 import { knowledgeFactRoutes } from './knowledge-facts.ts'
+import { knowledgeGroupRoutes } from './knowledge-groups.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
@@ -57,6 +59,7 @@ import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
 import { programRoutes } from './programs.ts'
+import { caseSetRoutes } from './case-sets.ts'
 import { caseTestRoutes } from './case-tests.ts'
 import { qualityRoutes } from './quality.ts'
 import { qualityRoundRoutes } from './quality-rounds.ts'
@@ -88,6 +91,7 @@ import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
 import { timeRoutes } from './times.ts'
 import { toursRoutes } from './tours.ts'
+import { guardRoutes } from './guard.ts'
 import { usageRoutes } from './usage.ts'
 import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
@@ -121,9 +125,11 @@ export const ROUTES: readonly Route[] = [
   ...usageRoutes,
   ...useReportRoutes,
   ...usePlannedRoutes,
+  ...guardRoutes,
   ...qualityRoutes,
   ...qualityRoundRoutes,
   ...caseTestRoutes,
+  ...caseSetRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...runComputerRoutes,
@@ -143,6 +149,8 @@ export const ROUTES: readonly Route[] = [
   ...pageRoutes,
   ...knowledgeBaseRoutes,
   ...knowledgeIndexRoutes,
+  ...knowledgeGraphRoutes,
+  ...knowledgeGroupRoutes,
   ...knowledgeQuestionRoutes,
   ...knowledgeFactRoutes,
   ...knowledgeSourceRoutes,

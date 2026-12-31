@@ -6,6 +6,8 @@
  *   which orders are still worked on, so that nobody else gets them.
  * - **Requests to Git servers** (RPO-9), to a Jira, and to a space that is published to, have places of their own (git/work.ts), so a long clone and a large sync do not wait for each other.
  *   While all places of one kind are taken, a request for work is answered at once, and made again as soon as one is free, or in a second.
+ * - **A program's connection to a system** (MCH-12) has a line of its own to Nexgile (systems/work.ts). It is not named among what the relay is
+ *   busy with, because it is given once and ends with its line.
  * - **An order is done only when the relay's file allows it**: it names a source of the file, whose host the file lists. Otherwise the
  *   answer is `source_not_listed` or `host_not_listed`, and nothing was called.
  * - **An original** goes through a file of this computer, because its SHA-256 is signed before the first byte is sent. It is taken
@@ -23,6 +25,7 @@ import { RELAY_LIMITS, type RelayAnswerBody, type RelayOrder, type RelaySource }
 import { ConnectorError } from '@nexgile/document-systems/connector'
 import { HostNotListed } from './hosts.ts'
 import type { GitWork } from './git/work.ts'
+import type { SystemWork } from './systems/work.ts'
 import type { Identity } from './identity.ts'
 import { errorWords, type Log } from './log.ts'
 import { Refused, type Server } from './server.ts'
@@ -30,7 +33,7 @@ import type { Source, SourceState } from './sources.ts'
 import { VERSION } from './version.ts'
 
 /** Whoever asked waits for two minutes, and five for an original. */
-type DocumentOrder = Exclude<RelayOrder, { do: 'git' | 'git_repositories' }>
+type DocumentOrder = Exclude<RelayOrder, { do: 'git' | 'git_repositories' | 'tunnel' }>
 const ORDER_MS: Readonly<Record<DocumentOrder['do'], number>> = { list: 110_000, read: 280_000, readers: 110_000 }
 /** Orders that are worked on are named this often. */
 const BEAT_MS = 25_000
@@ -61,6 +64,7 @@ export interface WorkerDeps {
   identity(): Identity | null
   sources: readonly WorkerSource[]
   git?: GitWork
+  systems?: SystemWork
   /** A folder for the originals on their way. */
   temp: string
   log: Log
@@ -75,6 +79,9 @@ export class Worker {
   private readonly bySource: ReadonlyMap<string, WorkerSource>
   private checked = 0
   private checking: Promise<void> | null = null
+  /** The relay that Nexgile heard the systems of. */
+  private toldSystemsAs: string | null = null
+  private isToldNeeded = false
   private stopping = new AbortController()
 
   constructor(private readonly deps: WorkerDeps) {
@@ -99,7 +106,11 @@ export class Worker {
         continue
       }
       if (this.checked === 0) await this.check()
-      else if (Date.now() - this.checked > CHECK_EVERY_MS) void this.check()
+      if (this.toldSystemsAs !== me.relayId) await this.tellSystems(me)
+      else if (Date.now() - this.checked > CHECK_EVERY_MS) {
+        void this.check()
+        void this.tellSystems(me, this.isToldNeeded)
+      }
       const git = this.deps.git?.hasServers ? this.deps.git : null
       const full = [this.busy, ...(git ? [this.busyGit] : [])].filter((places) => places.size >= (places === this.busy ? RELAY_LIMITS.atOnce : RELAY_LIMITS.gitAtOnce))
       // without one of these servers there is nothing to ask for until a place is free
@@ -110,8 +121,9 @@ export class Worker {
       const wait = !git || (free > 0 && freeGit > 0)
       // a Nexgile from before there was any does not know the word
       const trackers = git?.toldOfTrackers() ?? []
+      const freeTunnels = this.deps.systems?.free ?? 0
       try {
-        const { orders, unknown, endsAt } = await this.deps.server.work(me, { version: VERSION, sources: this.told(), busy: [...this.busy.keys(), ...this.busyGit.keys()], free, ...(git ? { git: git.told(), freeGit, wait, ...(trackers.length > 0 ? { trackers } : {}) } : {}) }, signal)
+        const { orders, unknown, endsAt } = await this.deps.server.work(me, { version: VERSION, sources: this.told(), busy: [...this.busy.keys(), ...this.busyGit.keys()], free, ...(git ? { git: git.told(), freeGit, wait, ...(trackers.length > 0 ? { trackers } : {}) } : {}), ...(freeTunnels > 0 ? { freeTunnels } : {}) }, signal)
         if (failures > 0) log.info('relay.in_contact')
         failures = 0
         for (const order of orders) this.begin(me, order)
@@ -149,6 +161,21 @@ export class Worker {
     return this.deps.sources.map(({ ref, name, kind, source }) => ({ ref, name, kind, ...(source ? (this.states.get(ref) ?? { problem: null, readers: 'none' }) : { problem: 'host_not_listed', readers: 'none' }) }))
   }
 
+  /** Says which systems there are, once it is known who this relay is. Nexgile of before there were any does not know the way, and hears it again later. */
+  private async tellSystems(me: Identity, again = false): Promise<void> {
+    if (!this.deps.systems) return
+    try {
+      await this.deps.systems.check(me, this.stopping.signal, again)
+      this.toldSystemsAs = me.relayId
+      this.isToldNeeded = false
+    } catch (err) {
+      if (!this.isToldNeeded && this.deps.systems.hasSystems) this.deps.log.warn('systems.not_told', err instanceof Refused ? { status: err.status, code: err.code } : errorWords(err))
+      this.isToldNeeded = true
+      // the next look tries again; what else there is to do does not wait for it
+      this.toldSystemsAs = me.relayId
+    }
+  }
+
   /** Looks at each source and Git server; one at a time, however often it is asked for. */
   check(): Promise<void> {
     this.checked = Date.now()
@@ -172,6 +199,10 @@ export class Worker {
   private begin(me: Identity, order: RelayOrder): void {
     // the same order twice: its answer is on its way
     if (this.busy.has(order.id) || this.busyGit.has(order.id)) return
+    if (order.do === 'tunnel') {
+      void this.deps.systems?.work(me, order, this.stopping.signal).catch((err: unknown) => this.deps.log.warn('order.failed', { order: order.id, ...errorWords(err) }))
+      return
+    }
     const isGit = order.do === 'git' || order.do === 'git_repositories'
     const places = isGit ? this.busyGit : this.busy
     const work = (isGit ? this.workOnGit(me, order) : this.work(me, order))
@@ -180,7 +211,7 @@ export class Worker {
     places.set(order.id, work)
   }
 
-  private async workOnGit(me: Identity, order: Exclude<RelayOrder, DocumentOrder>): Promise<void> {
+  private async workOnGit(me: Identity, order: Extract<RelayOrder, { do: 'git' | 'git_repositories' }>): Promise<void> {
     // a file without any of these servers was asked for one all the same
     if (!this.deps.git) return this.send(() => this.deps.server.answer(me, order.id, { failed: 'source_not_listed' }))
     const looksWrong = await this.deps.git.work(me, order, this.stopping.signal)

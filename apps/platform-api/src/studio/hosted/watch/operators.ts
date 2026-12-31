@@ -25,6 +25,7 @@ import { cursorOf, lastOf, listBreaks, nowOf, plannedOf, readCursor } from './se
 import { hurryMessages } from './jobs.ts'
 import { holdWatched, readWindows } from './store.ts'
 import { putMessage, runtimeOf } from './tell.ts'
+import { planWork } from './planned.ts'
 import { AHEAD_MS } from './windows.ts'
 
 const LOOKS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
@@ -223,21 +224,11 @@ export function hostedOperatorHandlers(deps: AppDeps): Handlers<typeof HOSTED_OP
 
   /** False: it was announced already. */
   async function announce(tx: OrgTx, hostedId: string, { config, userId, ctx, begins, ends, note }: { config: HostedConfig; userId: string; ctx: RequestContext; begins: Date; ends: Date; note: string }): Promise<boolean> {
-    const watched = await holdWatched(tx, hostedId)
-    if (!watched) return false
-    const id = Bun.randomUUIDv7()
-    const made = await tx.named('studio.hosted.operator_plan')<{ id: string }>`
-      insert into studio_hosted_windows (org_id, id, hosted_id, kind, from_at, until_at, note, made_at, made_by) select ${tx.orgId}, ${id}, ${hostedId}, 'planned', ${begins}, ${ends}, ${note}, ${new Date(now())}, ${userId}
-      where not exists (select 1 from studio_hosted_windows where org_id = ${tx.orgId} and hosted_id = ${hostedId} and kind = 'planned' and from_at = ${begins} and until_at = ${ends}) returning id`
-    if (made.length === 0) return false
-    const [from, until] = [begins.toISOString(), ends.toISOString()]
-    await audit.record({ orgId: tx.orgId, actor: { type: 'user', id: userId }, action: 'admin.studio_hosted_announced', target: { type: 'studio_hosted', id: hostedId }, outcome: 'success', ...meta(ctx), details: { from, until } }, tx)
-    const recipients = await whoHears(tx, watched.orderedBy)
-    const key = `studio:hosted:planned:${id}`
-    if (recipients.length > 0) await notifier.notify(tx, { type: 'studio.hosted.planned', orgId: tx.orgId, recipients, actorId: null, dedupeKey: key, payload: { hostedId, from, until } })
-    const runtime = runtimeOf(config, watched)
-    if (watched.tellEmail) await notifier.notify(tx, { type: 'studio.hosted.elsewhere', orgId: tx.orgId, recipients: { email: watched.tellEmail }, actorId: null, dedupeKey: `${key}:${watched.tellEmail}`, payload: { runtime, what: 'planned', from, until, minutes: 0 } })
-    await putMessage(tx, { now, hurryMessages: hurryMessages(queue) }, watched, { type: 'runtime.work.planned', data: { runtime, from, until, note } })
+    const id = await planWork(tx, { config, notifier, now, hurryMessages: hurryMessages(queue) }, hostedId, { begins, ends, note, madeBy: userId })
+    if (id === null) return false
+    await audit.record({
+      orgId: tx.orgId, actor: { type: 'user', id: userId }, action: 'admin.studio_hosted_announced', target: { type: 'studio_hosted', id: hostedId }, outcome: 'success', ...meta(ctx), details: { from: begins.toISOString(), until: ends.toISOString() },
+    }, tx)
     return true
   }
 }

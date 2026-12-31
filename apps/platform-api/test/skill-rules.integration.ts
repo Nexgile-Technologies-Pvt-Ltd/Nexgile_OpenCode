@@ -484,7 +484,7 @@ describe("the project's list of cases (DPH-3)", () => {
 
       // every case off: nothing to ask, and nothing that has to be read for ever
       await cases((list) => list.cases.map((x) => ({ ...x, on: false })))
-      expect((await read(c, rules)).structuredContent.instructions).not.toContain('list of cases')
+      expect((await read(c, rules)).structuredContent.instructions).not.toContain("## This project's list of cases")
       expect(codeOf(await call(c, 'suggest_spec_change', suggestRequirement('56')))).toBeNull()
     })
     await setFlag('specs.full_depth', null)

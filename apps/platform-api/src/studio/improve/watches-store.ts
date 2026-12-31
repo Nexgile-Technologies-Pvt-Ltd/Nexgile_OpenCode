@@ -2,6 +2,7 @@
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { StudioSeverity, StudioWatch, StudioWatchProblem } from '@nexgile/platform-client'
 import type { OrderFailure } from '../runtimes/orders.ts'
+import { textList } from '../lists.ts'
 import { titleLine } from './findings-store.ts'
 
 export interface WatchPlace {
@@ -181,7 +182,7 @@ export async function wantsChange(tx: OrgTx, { projectId, runtimeId, area, agent
   const [row] = await tx.named('studio.watches.wants_change')<{ id: string; groupId: string }>`
     select f.id, f.group_id as "groupId" from studio_findings f
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.runtime_id = ${runtimeId} and f.area = ${area} and f.agent = ${agent} and f.joined_into is null
-      and f.state in ('new', 'seen', 'back') and f.cases > 1 and f.proposed_at is null and f.proposed_tries < ${tries} and f.severity in (select jsonb_array_elements_text(${JSON.stringify(from)}::text::jsonb))
+      and f.state in ('new', 'seen', 'back') and f.cases > 1 and f.proposed_at is null and f.proposed_tries < ${tries} and f.severity = any(${textList(tx, from)})
       and not exists (select 1 from studio_improvements i join studio_runtime_orders o on o.org_id = i.org_id and o.id = i.id
         where i.org_id = f.org_id and i.project_id = f.project_id and i.group_id = f.group_id and o.state in ('waiting', 'taken'))
     order by array_position(array['critical', 'high', 'medium', 'low'], f.severity), f.cases desc, f.id limit 1 for update of f`

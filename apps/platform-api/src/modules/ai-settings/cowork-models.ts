@@ -17,10 +17,11 @@ import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generati
 import { mistralConversationsApi } from '@earendil-works/pi-ai/api/mistral-conversations.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
-import { getSupportedThinkingLevels } from '@earendil-works/pi-ai/models'
+import { calculateCost, getSupportedThinkingLevels } from '@earendil-works/pi-ai/models'
 import { isContextOverflow } from '@earendil-works/pi-ai/utils/overflow'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { sortPiModelsByPreference } from '@nexgile/shared/config/llm-connections'
+import { enteredTokenPrices, type EnteredPrices } from '@nexgile/shared/config/model-prices'
 import { getPiCatalogModels, getPiModelsForAuthProvider } from '@nexgile/shared/config/models-pi'
 import { orgConnectionPresetProblem } from '@nexgile/shared/config/org-ai-connections'
 import { regionalProviderBaseUrl } from '@nexgile/shared/config/pi-provider-ids'
@@ -95,6 +96,26 @@ export function chatModelsOf(connection: ChatAddress): ChatModel[] {
     .sort((a, b) => (place.get(a.id) ?? known.length) - (place.get(b.id) ?? known.length))
 }
 
+/** The model as it is asked for, with what it costs here: at the organisation's own price, or the catalog's. `priced` false: nobody knows. */
+export function pricedModel(models: readonly ChatModel[], name: string, entered: EnteredPrices | undefined): { asked: ChatModel; priced: boolean } | null {
+  const asked = chatModelNamed(models, name)
+  if (!asked) return null
+  // The price of a relative says nothing about a newer model
+  const list = models.some(model => model.id === bare(name)) ? asked.cost : undefined
+  const own = enteredTokenPrices(entered, list)
+  return { asked: { ...asked, cost: own ?? list ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }, priced: Boolean(own ?? list) }
+}
+
+const CHARS_PER_TOKEN = 3.5
+const TOKENS_AROUND = 1_500
+
+/** What a question costs at most, and what it costs in any case once it was sent. In US dollars. */
+export function costOfQuestion(model: ChatModel, question: ChatQuestion): { most: number; certain: number } {
+  const chars = question.message.length + question.turns.reduce((n, turn) => n + turn.question.length + turn.answer.length, 0)
+  const certain = ((chars / CHARS_PER_TOKEN + TOKENS_AROUND) * Math.max(model.cost.input, model.cost.cacheWrite)) / 1e6
+  return { certain, most: certain + (Math.min(MOST_TOKENS, model.maxTokens) * model.cost.output) / 1e6 }
+}
+
 /** The names to offer when the connection lists none: those that a workspace offers too, in its order. */
 export function offeredModels(connection: ChatAddress, models: readonly ChatModel[]): string[] {
   const offered = new Set(getPiModelsForAuthProvider(connection.presetId).map(one => bare(one.id)))
@@ -160,11 +181,11 @@ const TOOL: Tool = {
   parameters: { type: 'object', properties: { scope: { type: 'string', enum: ['personal', 'repository'] } }, required: ['scope'] },
 }
 
-const NOTHING_USED: AssistantMessage['usage'] = {
+export const NOTHING_USED: AssistantMessage['usage'] = {
   input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 }
 
-export function contextOf(model: ChatModel, instructions: string, { turns, message }: ChatQuestion) {
+export function contextOf(model: ChatModel, instructions: string, { turns, message }: ChatQuestion, tools: Tool[] = [TOOL]) {
   const timestamp = Date.now()
   const messages: Message[] = turns.flatMap((turn): Message[] => [
     { role: 'user', content: turn.question, timestamp },
@@ -173,7 +194,7 @@ export function contextOf(model: ChatModel, instructions: string, { turns, messa
       usage: NOTHING_USED, stopReason: 'stop', timestamp,
     },
   ])
-  return normalizeContext({ systemPrompt: instructions, messages: [...messages, { role: 'user', content: message, timestamp }], tools: [TOOL] })
+  return normalizeContext({ systemPrompt: instructions, messages: [...messages, { role: 'user', content: message, timestamp }], ...(tools.length > 0 && { tools }) })
 }
 
 /** Sends to the model's own address and to no other, so that a key can never leave with a redirect. */
@@ -191,10 +212,29 @@ export function onlyTo(model: ChatModel, send: FetchFunction = fetch): FetchFunc
  * Asks once. Hands on only the text of the answer; what the model thinks and what a provider says of an error stay here.
  * A conversation needs a quick answer, so a model that always thinks is told to do so as little as it can.
  */
+function atLeast(model: ChatModel, said: AssistantMessage['usage'], question: ChatQuestion, size: number): AssistantMessage['usage'] {
+  const chars = question.message.length + question.turns.reduce((n, turn) => n + turn.question.length + turn.answer.length, 0)
+  const isRead = said.input + said.cacheRead + said.cacheWrite > 0
+  const usage = { ...said, input: isRead ? said.input : Math.ceil(chars / CHARS_PER_TOKEN), output: Math.max(said.output, Math.ceil(size / CHARS_PER_TOKEN)), cost: { ...said.cost } }
+  calculateCost(model, usage)
+  return usage
+}
+
 export async function askModel(
   model: ChatModel,
   question: ChatQuestion,
-  opts: { instructions: string; apiKey: string; signal: AbortSignal; onText: (text: string) => void; fetch?: FetchFunction; silenceMs?: number },
+  opts: {
+    instructions: string
+    apiKey: string
+    signal: AbortSignal
+    onText: (text: string) => void
+    fetch?: FetchFunction
+    silenceMs?: number
+    /** Only words are wanted: the model has no tool, not even the offer of a workspace. */
+    isPlain?: boolean
+    /** An answer of at most so many tokens, below what the chat takes. */
+    maxTokens?: number
+  },
 ): Promise<ChatReply> {
   const [least] = getSupportedThinkingLevels(model)
   const ended = new AbortController()
@@ -210,11 +250,11 @@ export async function askModel(
   let timer = setTimeout(tooQuiet, silence)
   let last: AssistantMessage | null = null
   try {
-    const stream = APIS[model.api]!.streamSimple(model, contextOf(model, opts.instructions, question), {
+    const stream = APIS[model.api]!.streamSimple(model, contextOf(model, opts.instructions, question, opts.isPlain ? [] : undefined), {
       apiKey: opts.apiKey,
       signal: AbortSignal.any([opts.signal, ended.signal]),
       fetch: onlyTo(model, opts.fetch),
-      maxTokens: Math.min(MOST_TOKENS, model.maxTokens),
+      maxTokens: Math.min(MOST_TOKENS, model.maxTokens, opts.maxTokens ?? MOST_TOKENS),
       maxRetries: 1,
       maxRetryDelayMs: 5_000,
       identity: { userAgent: { custom: 'nexgile-cloud' } },
@@ -243,7 +283,9 @@ export async function askModel(
     clearTimeout(timer)
   }
 
-  const usage = last?.usage ?? null
+  // A provider that was cut off in the middle has not said all it counted: at least what was read and what arrived counts
+  const isCut = isFull || isSilent || opts.signal.aborted
+  const usage = isCut && status !== null && status < 400 ? atLeast(model, last?.usage ?? NOTHING_USED, question, size) : (last?.usage ?? null)
   const problem = (code: ChatFailure) => new ChatProblem(code, status, usage)
   if (isFull) return { usage: usage ?? NOTHING_USED, scope: null, cut: true }
   if (isSilent || opts.signal.aborted) throw problem('timeout')

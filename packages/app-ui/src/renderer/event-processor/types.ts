@@ -279,6 +279,13 @@ export interface SkillProposalEvent {
   message: Message
 }
 
+/** An account at a Git server that something waits for (PRQ-6): added, then replaced once it is there */
+export interface GitAccountEvent {
+  type: 'git_account'
+  sessionId: string
+  message: Message
+}
+
 /** What a skill's or command's `!` commands did (SKL-07): the chat's "Ran N commands for X" row */
 export interface SkillCommandsRanEvent {
   type: 'skill_commands_ran'
@@ -663,6 +670,7 @@ export type AgentEvent =
   | PlanSubmittedEvent
   | HookConfirmEvent
   | SkillProposalEvent
+  | GitAccountEvent
   | SkillCommandsRanEvent
   | StatusEvent
   | InfoEvent

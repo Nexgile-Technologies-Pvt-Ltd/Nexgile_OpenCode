@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative, autonomous or prototype (code nobody works with yet, which goes on with the skill prototype-to-product), agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, a sheet for each outside system the code calls and an overview of the links between several repositories, and ends with a report note."
 category: general
-version: 41
+version: 42
 ---
 
 # Reverse engineering
@@ -193,6 +193,17 @@ After the last feature, when `links` holds any, `propose_document` one overview 
 Save its name as the state's `overview`. When the project has the document `services-overview` already, from an earlier run, propose no second one: read it, and suggest the services and links it lacks with `suggest_spec_change`.
 
 An answer holds at most 30 proposals: after about five features, or when the answer is long, save, and end the answer by saying how many features are left and that the person says "continue" to go on. Never end an answer with what you are about to do ("Let me read…"): do it in the same answer, or end by saying what the person does next. When every feature is done, and the overview is proposed when there are links, save `{ step: 'report' }` with the features, and end the answer by asking the person to press **Create** on the proposals (parents first), to accept the sections of the design documents (their code links count from then on), and to say "continue" for the run's report. Never propose the report or save the step `done` in the answer that proposes documents: the report counts the code links of documents the person created (step 9).
+
+### In full depth
+
+This part holds where a project writes its requirements in full depth. There it takes the place of "one requirement a line" in Requirements; everything else above still holds. Behaviour and rules keeps its lines, for what belongs to no single requirement.
+
+- **Each requirement has a story and criteria.** Its title is a heading with its id, `### REQ-BAP-001: Pay an invoice late`. Below it stands `**User Story:** As a …, I want …, so that …`: who does it comes from the roles, pages and callers in the code, and the last part is what this person gets from it, never a reason that you made up. Then `#### Acceptance Criteria` and one numbered list from 1, each item one sentence in the pattern of the requirement writing rules: when what happens, what the product does.
+- **First what a normal user notices:** what they see, enter, may do, are refused and are told. After it what the machine does inside: what it stores, sends, starts and tries again.
+- **Go through the project's list of cases** for each requirement, and look in the code for what it does in each one: nothing there, the limits, a wrong value, twice, two people at once, no right, a service that does not answer. What it does is a criterion. What nobody thought of is no criterion: ask as step 8 says what happens then, with two or three answers and what each one means. A case that cannot happen here is named as not needed.
+- **Evidence for each criterion:** `rule` is its number, the requirement's id with its place in the list: `AC-BAP-001.2` is item 2 of `REQ-BAP-001`. A title and a story need none.
+- **Before you propose:** a requirement with fewer than eight criteria mostly misses cases. Go through the list once more.
+- A page with more than four requirements is handed in in parts, a few whole requirements at a time. A page that is there with rules of one line keeps them, unless a person asks for the new form.
 
 ## 8. Questions and old specs
 

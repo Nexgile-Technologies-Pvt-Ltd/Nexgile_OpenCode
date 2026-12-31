@@ -44,18 +44,22 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
   askForSpecAgentAnswer,
   checkSpecAgentJobRequest,
+  goOnWith,
   holdsSpecAgentAnswer,
+  joinParts,
   specAgentAnswerTag,
   specAgentJobSourceSlug,
   SPEC_AGENT_DIFF_STAT_PLACEHOLDER,
+  SPEC_AGENT_PARTS_MAX,
   SPEC_AGENT_RAW_REPLY_MAX_CHARS,
+  writesInParts,
   type SpecAgentJobError,
   type SpecAgentJobRequest,
   type SpecAgentJobResult,
   type SpecAgentJobStart,
   type SpecAgentJobStop,
 } from '@nexgile/shared/specs'
-import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
+import { saysModelAway, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_MODEL_AWAY, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import {
   prepareAgentJobCheckout,
@@ -302,7 +306,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     let checkout: Extract<PreparedAgentJobCheckout, { ok: true }> | null = null
     let prompt = req.prompt
     if (req.checkout) {
-      const active = new Set([...running.keys(), ...starting.keys()])
+      const active = { has: (jobId: string) => running.has(jobId) || starting.has(jobId) }
       const prepared: PreparedAgentJobCheckout = checkouts
         ? await prepareAgentJobCheckout(checkouts, req.jobId, req.checkout, active)
         : { ok: false, error: 'ref_not_found', detail: 'no_repositories' }
@@ -387,7 +391,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       throw canceled()
     }
     const started = now()
-    let stopReason: Exclude<SpecAgentJobError, 'turn_failed'> | null = null
+    // Set in `stop`, which the compiler does not follow: with a type on the left it would think of it as null for good
+    let stopReason = null as Exclude<SpecAgentJobError, 'turn_failed'> | null
     const stop = async (reason: Exclude<SpecAgentJobError, 'turn_failed'>) => {
       if (stopReason) return
       stopReason = reason
@@ -408,9 +413,18 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       if (cost >= req.maxCostUsd) void stop('cost_limit')
     }, pollMs)
     const deadline = setTimeout(() => void stop('timeout'), req.timeoutMs)
+    /** TIM-3: the last request to the model was not answered. */
+    let modelAway = false
+    const offErrors = sessions.onSessionActivity(sessionId, (event) => {
+      const e = (event ?? {}) as { type?: string; error?: { code?: unknown } }
+      if (e.type === 'typed_error') modelAway = saysModelAway(e.error?.code)
+      else if (e.type === 'text_delta') modelAway = false
+    })
 
     void (async () => {
       let reply: string | undefined
+      /** DPH-4: of an answer in parts, what is whole when the time or the money ends in the middle of a later part. */
+      let wholeSoFar: string | undefined
       let failure: unknown
       const waits = { idleMs: req.timeoutMs + WAIT_GRACE_MS, maxMs: req.timeoutMs + WAIT_GRACE_MS, mayGoOn: () => !stopReason }
       const say = (text: string) => waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), waits)
@@ -419,23 +433,38 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         // Nobody watches this turn who could ask for the answer that is missing. One more message, in the same time and
         // for the same money; when it brings none either, platform-api words the first one
         const tag = specAgentAnswerTag(prompt)
+        const inParts = writesInParts(prompt)
         if (tag && !stopReason && !holdsSpecAgentAnswer(reply, tag)) {
           log.info(`SPECS_AGENT_JOB: job ${req.jobId} ended without its answer (${reply.length} characters) and is asked for it`)
           const second = await say(askForSpecAgentAnswer(tag)).catch(() => '')
           if (holdsSpecAgentAnswer(second, tag)) reply = second
         }
+        // DPH-4: the next requirements of its plan, or the rest of an answer that was cut, until the document is whole.
+        // A part that does not come leaves what is there; platform-api says what is missing
+        for (let part = 2; inParts && !stopReason && part <= SPEC_AGENT_PARTS_MAX; part++) {
+          const more = goOnWith(reply)
+          if (!more) break
+          reply = wholeSoFar = more.whole
+          log.info(`SPECS_AGENT_JOB: job ${req.jobId} goes on with part ${part} (${reply.length} characters so far)`)
+          const joined = joinParts(more, await say(more.ask).catch(() => ''))
+          if (joined === null || joined.length > SPEC_AGENT_RAW_REPLY_MAX_CHARS) break
+          reply = joined
+        }
+        if (inParts) reply = goOnWith(reply)?.whole ?? reply
       } catch (err) {
         failure = err
       } finally {
         clearInterval(poll)
         clearTimeout(deadline)
+        offErrors()
       }
       const usage = usageOf(sessions, sessionId, req.model)
       end(usage)
       let result: SpecAgentJobResult
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
-      if (stopReason) result = { jobId: req.jobId, sessionId, ok: false, error: stopReason, usage }
-      else if (failure !== undefined || reply === undefined) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: failureDetail(failure), usage }
+      if (wholeSoFar !== undefined && reply !== undefined && stopReason !== 'canceled') result = { jobId: req.jobId, sessionId, ok: true, reply, usage }
+      else if (stopReason) result = { jobId: req.jobId, sessionId, ok: false, error: stopReason, usage }
+      else if (failure !== undefined || reply === undefined) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: modelAway ? SPEC_AGENT_MODEL_AWAY : failureDetail(failure), usage }
       else if (reply.length > SPEC_AGENT_RAW_REPLY_MAX_CHARS) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: 'reply_too_large', usage }
       else result = { jobId: req.jobId, sessionId, ok: true, reply, usage }
       if (checkout) result.checkout = { commit: checkout.commit }

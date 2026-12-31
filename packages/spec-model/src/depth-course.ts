@@ -42,6 +42,8 @@ export interface AskedQuestion extends Omit<DepthQuestion, 'who'> {
   key: string;
   /** With a question that no agent wrote: both agents had their say and did not agree. */
   reasons: { writer: string; reader: string } | null;
+  /** Its comment, once it stands in a document. */
+  threadId?: string;
 }
 
 /** `gap`: waits for a writer. `changed`: the page says it now. `told`: a person has to see it. `none`: the writer found that it is no mistake. */
@@ -53,6 +55,8 @@ export interface FindingCourse extends LookedFinding {
   said: string;
   offer: { where: string; text: string | null } | null;
   question: AskedQuestion | null;
+  /** Its comment, once a person was told of it in a document. */
+  threadId?: string;
 }
 
 export type DepthStep = 'look' | 'fill' | 'done';

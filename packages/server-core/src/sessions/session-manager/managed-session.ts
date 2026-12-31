@@ -28,6 +28,7 @@ import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/ty
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
+import type { ActingAt } from '@nexgile/shared/git/person-git'
 import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
@@ -390,13 +391,17 @@ export interface ManagedSession {
   // Token refresh manager for OAuth token refresh with rate limiting
   tokenRefreshManager: TokenRefreshManager
   // Metadata for sessions created by automations
-  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number }
+  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string }
   // Promise that resolves when the agent instance is ready (for title gen to await)
   agentReady?: Promise<void>
   agentReadyResolve?: () => void
   // Per-session env overrides for SDK subprocess (e.g., ANTHROPIC_BASE_URL).
   // Stored on managed session so it persists across agent recreations (auth-retry, etc.)
   envOverrides?: Record<string, string>
+  /** Whose name counts at each Git server for the turn (PRQ-6), what the agent's program got for it, and that an account came. */
+  turnGit?: ActingAt[]
+  agentGitEnv?: string
+  gitAccountThere?: string
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.
@@ -462,6 +467,10 @@ export interface ManagedSession {
   specsNote?: string
   /** The part of it that the current turn carries, for a retry of the turn. */
   turnSpecsNote?: string | null
+  /** Whether the agent was told the first page of its repository's wiki (repository-wiki.ts); not any more after a compaction, which may have dropped it. Kept in the session's file. */
+  isWikiTold?: boolean
+  /** That page, when the current turn carries it, for a retry of the turn. */
+  turnWikiNote?: string | null
   /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */
   turnIntent?: IntentDetection | null
   /** Suggestion hint sent with the current request; an auth retry sends it again. */

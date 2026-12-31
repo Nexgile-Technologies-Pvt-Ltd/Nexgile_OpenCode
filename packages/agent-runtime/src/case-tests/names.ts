@@ -39,14 +39,22 @@ export class MadeUpNames {
   readonly words: Map<string, Word>
   private readonly counts = { given: 0, family: 0 }
 
-  /** `isTaken`: a word that stands in the case itself is no made-up one. */
-  constructor(known: Iterable<[string, Word]> = [], private readonly isTaken: (word: string) => boolean = () => false) {
-    this.words = new Map(known)
-    for (const { as } of this.words.values()) this.counts[as]++
+  /** `isTaken`: a word that stands in the case itself is no made-up one. `whole`: the names of all cases of a set, from which this case takes its own. */
+  constructor(known: Iterable<[string, Word]> = [], private readonly isTaken: (word: string) => boolean = () => false, private readonly whole?: MadeUpNames) {
+    this.words = new Map()
+    for (const [key, word] of known) this.know(key, word)
+  }
+
+  /** A word that has its made-up one already. */
+  know(key: string, word: Word): void {
+    if (this.words.has(key)) return
+    this.words.set(key, word)
+    this.counts[word.as]++
   }
 
   /** Learns which words of a name are the family name, from one that says it: call it with the longest names first. */
   learn(name: string, before = ''): void {
+    this.whole?.learn(name, before)
     const parts = partsOf(name)
     const own = parts.filter(({ is }) => is === 'word')
     if (own.length === 0) return
@@ -56,6 +64,10 @@ export class MadeUpNames {
     for (const { word, block, at } of own) {
       const key = fold(word)
       if (this.words.has(key)) continue
+      if (this.whole) {
+        this.know(key, this.whole.words.get(key)!)
+        continue
+      }
       // `Petras Rechnung`, `Petra's order`
       const owner = this.words.get(key.replace(/['’]?s$/, ''))
       if (owner) {
@@ -63,8 +75,13 @@ export class MadeUpNames {
         continue
       }
       const isFamily = isAlone ? BEFORE_FAMILY.test(before) : comma >= 0 ? at < comma : block === lastBlock
-      this.words.set(key, { made: this.next(isFamily ? 'family' : 'given'), as: isFamily ? 'family' : 'given' })
+      this.add(key, isFamily ? 'family' : 'given')
     }
+  }
+
+  private add(key: string, as: Word['as']): void {
+    if (this.whole && !this.whole.words.has(key)) this.whole.add(key, as)
+    this.words.set(key, this.whole?.words.get(key) ?? { made: this.next(as), as })
   }
 
   private next(as: Word['as']): string {
@@ -100,7 +117,7 @@ export class MadeUpNames {
     const known = words.map((word) => this.inOneWord(fold(word)))
     if (!known.some((found) => found !== null)) return null
     // whatever stands beside a name there belongs to it, also when it is a word, as in `petra.geld`
-    for (const [at, word] of words.entries()) if (known[at] === null && isPartOfName(word)) this.words.set(fold(word), { made: this.next('family'), as: 'family' })
+    for (const [at, word] of words.entries()) if (known[at] === null && isPartOfName(word)) this.add(fold(word), 'family')
     return box.replace(LETTERS, (word) => this.inOneWord(fold(word)) ?? word).normalize('NFKD').replace(/[^\p{ASCII}]/gu, '')
   }
 

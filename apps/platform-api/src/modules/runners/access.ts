@@ -20,7 +20,7 @@
  *   the people on its access list.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, WorkspaceKind, WorkspaceMemberRole, WorkspaceRole } from '@nexgile/platform-client'
+import type { MachineKind, OrgRole, WorkspaceMemberRole, WorkspaceRole } from '@nexgile/platform-client'
 import { WORKSPACE_ACCESS_MAX } from '@nexgile/platform-client'
 import { registerActivityVisibility } from '../../audit/activity.ts'
 import type { Action } from '../../authz/actions.ts'
@@ -37,12 +37,14 @@ export function effectiveRole(role: WorkspaceRole | null, orgRole: OrgRole | nul
   return role
 }
 
-const OWNER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect', 'workspace.secret.manage'])
-const MEMBER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect'])
+/** AUT-1: who may do what with the scheduled tasks is as in the workspace itself: everybody there sees them, only the owner makes and changes them. */
+const VIEWER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect', 'workspace.tasks.read'])
+const EDITOR_GRANTS: ReadonlySet<Action> = new Set<Action>([...VIEWER_GRANTS, 'workspace.tasks.run'])
+const OWNER_GRANTS: ReadonlySet<Action> = new Set<Action>([...EDITOR_GRANTS, 'workspace.tasks.manage', 'workspace.secret.manage'])
 const NO_GRANTS: ReadonlySet<Action> = new Set<Action>()
 
 interface RoleRow {
-  kind: WorkspaceKind
+  kind: MachineKind
   state: string
   desired_state: string
   role: WorkspaceRole | null
@@ -89,8 +91,7 @@ export const workspaceGrantResolver: ResourceGrantResolver = {
     if (!r || r.state === 'deleted') return null
     if (!userId || r.kind !== 'interactive' || r.state === 'deleting' || r.desired_state === 'deleted') return NO_GRANTS
     const role = effectiveRole(r.role, r.org_role)
-    if (role === 'owner') return OWNER_GRANTS
-    return role ? MEMBER_GRANTS : NO_GRANTS
+    return role === 'owner' ? OWNER_GRANTS : role === 'editor' ? EDITOR_GRANTS : role ? VIEWER_GRANTS : NO_GRANTS
   },
 }
 
@@ -208,7 +209,20 @@ export async function setOwner(tx: OrgTx, workspaceId: string, toUserId: string,
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${tx.orgId}, ${toUserId}, 'owner', ${addedBy}, ${at})`
 }
 
-/** The `workspace_access` notification, sent when the transaction commits. */
+/** What hears of a change of somebody's access, in the transaction of the change. */
+export type AccessListener = (tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null) => Promise<void>
+const accessListeners = new Map<string, AccessListener>()
+
+/** Adds a listener, once for each name; the answer takes it away again. */
+export function onAccessChanged(name: string, listener: AccessListener): () => void {
+  accessListeners.set(name, listener)
+  return () => {
+    if (accessListeners.get(name) === listener) accessListeners.delete(name)
+  }
+}
+
+/** The `workspace_access` notification, sent when the transaction commits; what listens here hears of it at once. */
 export async function notifyAccess(tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null): Promise<void> {
+  for (const listener of accessListeners.values()) await listener(tx, workspaceId, userId, role)
   await tx.named('runners.access_notify')`select pg_notify(${WORKSPACE_ACCESS_CHANNEL}, ${JSON.stringify({ org_id: tx.orgId, workspace_id: workspaceId, user_id: userId, role })})`
 }

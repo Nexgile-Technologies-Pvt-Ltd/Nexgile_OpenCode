@@ -110,6 +110,8 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'rv1' || row_to_json(t)::text from recovery_runs t where org_id = ${a}
       union all select 'rv2' || row_to_json(t)::text from recovery_areas t where org_id = ${a}
       union all select 'rv3' || row_to_json(t)::text from recovery_readings t where org_id = ${a}
+      union all select 'dc1' || row_to_json(t)::text from depth_checks t where org_id = ${a}
+      union all select 'dc2' || row_to_json(t)::text from depth_check_requirements t where org_id = ${a}
       union all select 'pc1' || row_to_json(t)::text from parity_closings t where org_id = ${a}
       union all select 'pc2' || row_to_json(t)::text from parity_closing_points t where org_id = ${a}
       union all select 'pc3' || row_to_json(t)::text from parity_closing_dates t where org_id = ${a}
@@ -557,7 +559,7 @@ export async function guestPass(input: PassInput, guest: Person, give: () => Pro
     if (named.has(id) || !setupOfExists(input.fixtures[id])) continue
     const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
     await give()
-    problems.push(...(await check(input, 'guest of A', guest, route, s.input, s.expect ?? 404, await standingOf(input.ctx, s))))
+    problems.push(...(await check(input, 'guest of A', guest, route, s.input, s.expectOfNoOrg ?? s.expect ?? 404, await standingOf(input.ctx, s))))
     calls++
   }
   return { problems, calls }

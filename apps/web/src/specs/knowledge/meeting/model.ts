@@ -69,9 +69,11 @@ export function openPointOf(t: TFunction, point: MeetingPoint, file: string | nu
 /** The same press may work the next time. After every other problem the point needs another place, or the meeting has to be read again. */
 const TRY_AGAIN: ReadonlySet<MeetingPointProblem> = new Set<MeetingPointProblem>(['failed', 'full', 'not_allowed'])
 
+export const mayTryAgain = (problem: MeetingPointProblem | null): boolean => problem === null || TRY_AGAIN.has(problem)
+
 /** Nothing became of it yet, and the person can do something about it. */
 export function canTake(p: MeetingPoint): boolean {
-  if (p.problem !== null && !TRY_AGAIN.has(p.problem)) return false
+  if (!mayTryAgain(p.problem)) return false
   return p.state === 'open' || (p.state === 'asked' && p.maySuggest)
 }
 /** What **Suggest these changes** sends. */
@@ -138,7 +140,7 @@ const OUTCOMES: Record<ResultType, Record<string, string> & { done: string }> = 
 }
 
 /** What became of a card. */
-export function outcomeWords(t: TFunction, p: MeetingPoint, me: string): string | null {
+export function outcomeWords(t: TFunction, p: Pick<MeetingPoint, 'state' | 'asked' | 'result' | 'doneBy'>, me: string): string | null {
   const name = (who: { id: string | null; name: string | null } | null) => who?.name ?? t('specs.knowledge.meeting.somebody')
   if (p.state === 'asked') {
     if (!p.asked) return null
@@ -164,7 +166,7 @@ export function pageHref({ orgSlug, projectKey }: PageAddress, place: MeetingPla
 }
 
 /** What the press made, on its page; null when it is gone, or the person may not open it. */
-export function resultHref(at: PageAddress, p: MeetingPoint): string | null {
+export function resultHref(at: PageAddress, p: Pick<MeetingPoint, 'result' | 'place'>): string | null {
   if (!p.result || p.result.status === 'gone') return null
   if (p.result.type === 'work_item') return p.result.key === null ? null : workItemPath(at.orgSlug, at.projectKey, p.result.key)
   const page = p.result.type === 'phase' ? workItemsPath(at.orgSlug, at.projectKey, 'roadmap') : pageHref(at, p.place)

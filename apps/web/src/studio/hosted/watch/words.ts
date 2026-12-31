@@ -22,7 +22,7 @@ export const NOWS: Readonly<Record<StudioHostedNow, { word: string; look: string
 /** The platform finds a break by the same English words (`causesWith` of apps/platform-api). */
 export const CAUSES: Readonly<Record<StudioHostedCause, string>> = {
   no_room: 'studio.hosted.cause.no_room', away: 'studio.hosted.cause.away', broken: 'studio.hosted.cause.broken', slow: 'studio.hosted.cause.slow', bucket: 'studio.hosted.cause.bucket', sign_in: 'studio.hosted.cause.sign_in',
-  settings: 'studio.hosted.cause.settings', key_away: 'studio.hosted.cause.key_away', export: 'studio.hosted.cause.export', platform: 'studio.hosted.cause.platform',
+  settings: 'studio.hosted.cause.settings', key_away: 'studio.hosted.cause.key_away', export: 'studio.hosted.cause.export', lost: 'studio.hosted.cause.lost', platform: 'studio.hosted.cause.platform',
 }
 export const WHATS: Readonly<Record<StudioHostedBreak['what'], string>> = { page: 'studio.hosted.break.what.page', health: 'studio.hosted.break.what.health', check: 'studio.hosted.break.what.check' }
 

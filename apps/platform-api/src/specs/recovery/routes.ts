@@ -3,10 +3,11 @@
  * project's documents reads its recovery runs; who edits them plans, starts, pauses and stops one; what it may cost is
  * said by who manages the project. While the kill switch `specs.recovery_runs` is off, everything can be read and nothing
  * changes (the route gates of the registry); the answers then say that the person may change nothing. The tree of a run
- * (`specs.recovery.tree.*`, WHL-2) has the same rights, behind `specs.full_depth`, and so has the report at its end (`specs.recovery.report.*`, WHL-5).
+ * (`specs.recovery.tree.*`, WHL-2) has the same rights, behind `specs.full_depth`, and so have the run while it works (`specs.recovery.work.*`,
+ * WHL-4) and the report at its end (`specs.recovery.report.*`, WHL-5).
  */
 import type { OrgTx } from '@nexgile/db'
-import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryReport, type RecoveryTree, type SPECS_RECOVERY_REPORT_ROUTES, type SPECS_RECOVERY_ROUTES, type SPECS_RECOVERY_TREE_ROUTES } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryReport, type RecoveryTree, type SPECS_RECOVERY_REPORT_ROUTES, type SPECS_RECOVERY_ROUTES, type SPECS_RECOVERY_TREE_ROUTES, type SPECS_RECOVERY_WORK_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -35,24 +36,31 @@ import { codeCheckEnv } from '../rule-evidence/env.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
 import { readingEnv } from './reading.ts'
 import type { RecoveryNoticeEnv } from './notices.ts'
-import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
+import { branchesNow } from './branch-work.ts'
+import { wordsCount } from './step-models.ts'
+import { dayLimitOf, isModelBack, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
-import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import { areaDocuments, areaPage, areasJson, continueRun, createRun, endRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, setModel, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
 import { askLines, decideLine, orderLine } from './report-decide.ts'
 import { changePage } from './report-change.ts'
 import { weighEnv, weighNow } from './report-weigh.ts'
 import { reportJson } from './report.ts'
 import { partOfReport, runsWithReport } from './report-part.ts'
+import { workJson, workPages } from './run-work.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 import { cutTree } from './cut.ts'
-import { askTree, treeAskEnv } from './tree-ask.ts'
+import { answerTree, askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, type TreeViewer } from './tree-service.ts'
+import { newProductOf } from './whole-product.ts'
 
-type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES
+type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES & typeof SPECS_RECOVERY_WORK_ROUTES
 
 /** A look at the files of a place asks the Git host. */
 const PLACE_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+
+/** WHL-4: a page that shows a run while it works asks every second and a half, and somebody may have it open more than once. */
+const WORK_READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 
 /** DGN-1: what draws the map of a run, which no request asks for. */
 export const runMapEnv = (deps: AppDeps): RunMapEnv => ({
@@ -95,6 +103,7 @@ export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
   config: deps.config.specsRecovery,
   flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
   chat: configuredAgentChatEnv() ?? agentChatEnvOf(deps),
+  workspacesMost: (tx) => deps.usage.runnerQuota.runningMax(tx, { lock: false }),
   notifier: createSpecsNotifier(deps.notifier),
   verdicts: ruleVerdictsEnv(deps),
   map: runMapEnv(deps),
@@ -113,20 +122,20 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     if (!project) throw new ApiError('not_found')
     const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { userId, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId) }
+    return { userId, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId), hasWords: wordsCount((key, who) => deps.flags.isEnabled(key, who), tx.orgId, userId) }
   }
   const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
     if (!row) throw new ApiError('not_found')
     const { tx } = orgScope(ctx)
     const at = new Date(deps.now())
-    return runJson(tx, row, await viewer(ctx, projectId), at, () => dayLimitOf(recoveryWorkEnv(deps), tx, row, at))
+    return runJson(tx, row, await viewer(ctx, projectId), at, () => dayLimitOf(recoveryWorkEnv(deps), tx, row, at), () => branchesNow(recoveryWorkEnv(deps), tx))
   }
   type Change<T> = (tx: OrgTx, sctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor) => Promise<T>
   const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, { ...specsContext(deps, ctx), notifier: createSpecsNotifier(deps.notifier) }, actorOf(ctx)))
-  const changeArea = async (ctx: RequestContext, runId: string, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, runId, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))]))[0]!
+  const changeArea = async (ctx: RequestContext, { runId, projectId }: { runId: string; projectId: string }, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, { id: runId, projectId }, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))], new Date(deps.now())))[0]!
   const tree = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryTree> => {
     if (!row) throw new ApiError('not_found')
-    return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId))
+    return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId), new Date(deps.now()))
   }
   const changeTreeOf = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryTree> => tree(ctx, projectId, await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx)))
   const report = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryReport> => {
@@ -172,7 +181,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const row = await readRun(tx, params.runId, { projectId: params.projectId })
         if (!row) throw new ApiError('not_found')
-        return areaPage(tx, row.id, query)
+        return areaPage(tx, row, query, new Date(deps.now()))
       },
     },
     'specs.recovery.sources': {
@@ -196,22 +205,49 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       },
     },
     'specs.recovery.setBudget': { ...manage, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => setBudget(tx, sctx, actor, params.projectId, params.runId, body.budgetUsd)) },
+    'specs.recovery.setModel': {
+      ...edit,
+      handle: async (ctx, { params, body }) => {
+        const may = await viewer(ctx, params.projectId)
+        return change(ctx, params.projectId, (tx, sctx, actor) => setModel(tx, sctx, actor, may, params.projectId, params.runId, body))
+      },
+    },
     'specs.recovery.start': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => startRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
     'specs.recovery.pause': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => pauseRun(tx, sctx, actor, params.projectId, params.runId)) },
-    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
+    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, { ready: ready(ctx, params.projectId), isModelThere: (row) => isModelBack(recoveryWorkEnv(deps), tx, row, new Date(deps.now())) }, params.projectId, params.runId)) },
     'specs.recovery.stop': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => stopRun(deps.db, tx, sctx, actor, params.projectId, params.runId)) },
-    'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
-    'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
-    'specs.recovery.mergeAreas': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => mergeAreas(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.mergeAreas': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => mergeAreas(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
     'specs.recovery.tree.get': { ...read, handle: async (ctx, { params }) => tree(ctx, params.projectId, await readRun(orgScope(ctx).tx, params.runId, { projectId: params.projectId })) },
     'specs.recovery.tree.change': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => changeRunTree(tx, sctx, actor, params.projectId, params.runId, body)) },
     'specs.recovery.tree.undo': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => undoTree(tx, sctx, actor, params.projectId, params.runId, body.version)) },
     'specs.recovery.tree.ask': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => askTree(treeAskEnv(deps), tx, sctx, actor, params.projectId, params.runId, body.text)) },
+    'specs.recovery.tree.answer': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => answerTree(treeAskEnv(deps), tx, sctx, actor, params.projectId, params.runId, body)) },
     'specs.recovery.tree.approve': {
       ...edit,
       handle: async (ctx, { params, body }) => {
         const may = await viewer(ctx, params.projectId)
-        return change(ctx, params.projectId, (tx, sctx, actor) => approveTree(tx, sctx, actor, may, { ready: ready(ctx, params.projectId), cut: cutTree }, params.projectId, params.runId, body))
+        return change(ctx, params.projectId, (tx, sctx, actor) => approveTree(tx, sctx, actor, may, { ready: ready(ctx, params.projectId), cut: cutTree, finish: (itsTx, row, at) => endRun(deps.db, itsTx, sctx, actor, row, 'done', at) }, params.projectId, params.runId, body))
+      },
+    },
+    'specs.recovery.work.get': {
+      ...read,
+      rateLimit: WORK_READS,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        const row = await readRun(tx, params.runId, { projectId: params.projectId })
+        if (!row) throw new ApiError('not_found')
+        return workJson(tx, row, actorOf(ctx).userId, new Date(deps.now()))
+      },
+    },
+    'specs.recovery.work.pages': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        const row = await readRun(tx, params.runId, { projectId: params.projectId })
+        if (!row) throw new ApiError('not_found')
+        return workPages(tx, row, actorOf(ctx).userId)
       },
     },
     'specs.recovery.report.runs': { ...read, handle: async (ctx, { params }) => ({ items: await runsWithReport(orgScope(ctx).tx, params.projectId, await hasPart(ctx, params.projectId)) }) },
@@ -238,6 +274,13 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       handle: async (ctx, { params, body }) => {
         await ready(ctx, params.projectId)()
         return report(ctx, params.projectId, await changePage(weighEnv(deps), orgScope(ctx).tx, params.projectId, params.runId, body, actorOf(ctx).userId))
+      },
+    },
+    'specs.recovery.newProduct': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { enabled } = await viewer(ctx, params.projectId)
+        return { product: enabled ? await newProductOf((key, who) => deps.flags.isEnabled(key, who), orgScope(ctx).tx, { userId: actorOf(ctx).userId, projectId: params.projectId }) : null }
       },
     },
     // the files are read at the Git host, outside of the transaction

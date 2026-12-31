@@ -938,7 +938,7 @@ interface WorkbenchOpened {
   ms: number
 }
 
-export const WORKBENCH_DOES = ['run', 'start', 'look_at', 'stop', 'read', 'write', 'change', 'list', 'find', 'bring_in', 'hand_out', 'ask_for_package'] as const
+export const WORKBENCH_DOES = ['run', 'start', 'look_at', 'stop', 'read', 'write', 'change', 'list', 'find', 'bring_in', 'hand_out', 'ask_for_package', 'fetch_repository', 'prepare_push', 'read_checks'] as const
 export type WorkbenchDoes = (typeof WORKBENCH_DOES)[number]
 /**
  * `failed`: a command that ended with another code than 0 or was ended by a limit, or something that could not be done. `runs`: it goes on in the background. `stopped`: somebody ended it.
@@ -1313,7 +1313,13 @@ interface ApprovalSaid2 extends Omit<ApprovalSaid1, 'v'> {
   channel: string | null
 }
 
-type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2
+/** `goesAt`: with a yes, when it is to go out; null: at once, or with a no. With several people it goes out when the last of their times has come. Until then the same person can say another time, or no. */
+interface ApprovalSaid3 extends Omit<ApprovalSaid2, 'v'> {
+  v: 3
+  goesAt: Time | null
+}
+
+type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2 | ApprovalSaid3
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -1723,7 +1729,7 @@ export const RUN_EVENTS = {
   'action.unknown': [1, 2],
   'action.looked_for': [1],
   'approval.asked': [1, 2, 3, 4],
-  'approval.said': [1, 2],
+  'approval.said': [1, 2, 3],
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],

@@ -3,6 +3,8 @@
  * closes it again. Both wait until the platform answers with the new value, so a page that loads afterwards has it.
  */
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import type { NewPartsGroup } from '@nexgile/agent-spec/new-parts'
+import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
 import { setFlag } from '../../support/admin.ts'
 import { platformClient } from '../../support/platform.ts'
 
@@ -19,10 +21,21 @@ async function reads(request: APIRequestContext, org: StudioOrg, on: boolean): P
   await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags['studio.enabled'], { timeout: 30_000 }).toBe(on)
 }
 
-export async function openStudio(request: APIRequestContext, org: StudioOrg): Promise<void> {
+/** With `NEXGILE_TEST_PARTS=all` a test has every group of new parts on, but for those that it turns off itself (`setGaps(…, false)`): RDY-2 (#2128), docs/agents/new-parts.md. */
+export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
+const GROUPS = Object.keys(STUDIO_GROUPS) as NewPartsGroup[]
+
+/** `tours`: as in `setGaps`, for the mode that turns on `lib` here. */
+export async function openStudio(request: APIRequestContext, org: StudioOrg, { tours = false }: { tours?: boolean } = {}): Promise<void> {
   await setFlag('studio.enabled', '--allow-org', org.slug)
+  if (ALL_ON) for (const group of GROUPS) await setFlag(`studio.gaps.${group}`, '--allow-org', org.slug)
   await reads(request, org, true)
+  if (!ALL_ON) return
+  const client = platformClient(request)
+  await expect.poll(async () => { const { flags } = await client.call('flags.org', { params: { orgId: org.id } }); return GROUPS.filter((group) => !flags[`studio.gaps.${group}`]) }, { timeout: 30_000 }).toEqual([])
+  if (!tours) await noTour(request, org)
 }
+const noTour = (request: APIRequestContext, org: StudioOrg) => platformClient(request).call('studio.tours.keep', { params: { orgId: org.id, tour: 'first_project' }, body: { step: null, address: null, quiet: true } })
 
 export async function closeStudio(request: APIRequestContext, org: StudioOrg): Promise<void> {
   await setFlag('studio.enabled', '--remove-allow-org', org.slug)
@@ -33,12 +46,12 @@ export async function closeStudio(request: APIRequestContext, org: StudioOrg): P
  * A group of new parts of Studio (plan #1959, `studio.gaps.<group>`), off by default like Studio. Close what a test opened. With `lib`, no short tour
  * comes to whoever asks: its card would lie on a page that the test is not about. A test of the tours (tours.e2e.ts) wants them.
  */
-export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht' | 'chn' | 'hst' | 'obs' | 'cnx' | 'mdl', on: boolean, { tours = false } = {}): Promise<void> {
+export async function setGaps(request: APIRequestContext, org: StudioOrg, group: NewPartsGroup, on: boolean, { tours = false } = {}): Promise<void> {
   const key = `studio.gaps.${group}` as const
   await setFlag(key, on ? '--allow-org' : '--remove-allow-org', org.slug)
   const client = platformClient(request)
   await expect.poll(async () => (await client.call('flags.org', { params: { orgId: org.id } })).flags[key], { timeout: 30_000 }).toBe(on)
-  if (group === 'lib' && on && !tours) await client.call('studio.tours.keep', { params: { orgId: org.id, tour: 'first_project' }, body: { step: null, address: null, quiet: true } })
+  if (group === 'lib' && on && !tours) await noTour(request, org)
 }
 
 /**

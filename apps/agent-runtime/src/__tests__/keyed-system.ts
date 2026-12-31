@@ -11,7 +11,7 @@ export interface KeyedSystem {
   stop(): Promise<void>
 }
 
-/** `delayMs`: so long each answer takes, so that calls are open while something else happens. */
+/** Whom it does not know it answers with their key, as some systems do. `delayMs`: so long each answer takes, so that calls are open while something else happens. */
 export function startKeyedSystem({ delayMs = 0 }: { delayMs?: number } = {}): KeyedSystem {
   const accepts = new Set<string>()
   const calls: KeyedSystem['calls'] = []
@@ -24,7 +24,7 @@ export function startKeyedSystem({ delayMs = 0 }: { delayMs?: number } = {}): Ke
       if (delayMs > 0) await Bun.sleep(delayMs)
       const status = isIn ? 200 : 401
       if (key !== '') calls.push({ path: new URL(request.url).pathname, key, status })
-      return Response.json(isIn ? { number: 'A-7' } : { error: 'who are you?' }, { status, headers: isIn ? {} : { 'www-authenticate': 'Bearer' } })
+      return Response.json(isIn ? { number: 'A-7' } : { error: `The key ${key} is not known here (****${key.slice(-4)}).` }, { status, headers: isIn ? {} : { 'www-authenticate': 'Bearer' } })
     },
   })
   return { url: `http://127.0.0.1:${server.port}`, accepts, calls, stop: () => server.stop(true) }

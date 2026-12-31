@@ -282,6 +282,22 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
       ['reply to a Tweet that is deleted', 403, 'server_refused', 'You attempted to reply to a Tweet that is deleted or not visible to you.'], ['cashtag', 403, 'server_refused', 'Posts created with this App can have one cashtag at most.'],
     ] as const).map(([entry, status, means, detail]) => ({ entry, status, body: { title: 'Forbidden', type: 'about:blank', detail, status }, means })),
   ],
+  // https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes, https://developers.facebook.com/docs/graph-api/guides/error-handling and .../instagram-api-with-instagram-login/messaging-api
+  instagram: ([
+    ['190', 'sign_in_needed', 400, 190, 463, 'Error validating access token: Session has expired.'], ['10', 'not_allowed', 403, 10, undefined, '(#10) Application does not have permission for this action'], ['200', 'not_allowed', 403, 200, undefined, 'Permissions error'],
+    ['4', 'too_many_calls', 400, 4, undefined, '(#4) Application request limit reached'], ['17', 'too_many_calls', 400, 17, undefined, 'User request limit reached'], ['32', 'too_many_calls', 400, 32, undefined, 'Page request limit reached'],
+    ['613', 'too_many_calls', 400, 613, undefined, 'Calls to this api have exceeded the rate limit.'], ['80002', 'too_many_calls', 400, 80002, undefined, 'There have been too many calls to this Instagram account.'],
+    ['33', 'not_found', 400, 100, 33, "Unsupported get request. Object with ID '12345' does not exist"], ['24', 'not_found', 400, 24, 2207006, 'The media with this number cannot be found'], ['2534014', 'not_found', 400, 100, 2534014, '(#100) No matching user found'],
+    ['2207042', 'day_used_up', 400, 9, 2207042, 'You reached maximum number of posts that is allowed to be published by Content Publishing API.'], ['2207051', 'server_refused', 400, 4, 2207051, 'We restrict certain activity to protect our community.'],
+    ['2207050', 'server_refused', 400, 25, 2207050, 'The Instagram account is restricted.'], ['25', 'server_refused', 400, 25, undefined, 'The Instagram account is restricted.'],
+    ['2534022', 'server_refused', 403, 10, 2534022, '(#10) This message is sent outside of allowed window.'], ['2018278', 'server_refused', 403, 10, 2018278, '(#10) This message is sent outside of allowed window.'], ['551', 'server_refused', 400, 551, undefined, "This person isn't available right now."],
+    ['9004', 'server_refused', 400, 9004, 2207052, 'The media could not be fetched from this uri'], ['36000', 'server_refused', 400, 36000, 2207004, 'The image is too large to download. It should be less than 8 MiB.'], ['36001', 'server_refused', 400, 36001, 2207005, 'The image format PNG is not supported.'],
+    ['36003', 'server_refused', 400, 36003, 2207009, 'The submitted image with aspect ratio (3.00:1) cannot be published.'], ['36004', 'server_refused', 400, 36004, 2207010, 'The caption was 2300 characters long.'], ['352', 'server_refused', 400, 352, 2207026, 'Unsupported format. Please check whether your video follows our specifications.'],
+  ] as const).map(([code, means, status, said, subcode, message]) => ({ entry: `codes.${code}`, status, body: { error: { message, type: 'OAuthException', code: said, ...(subcode !== undefined && { error_subcode: subcode }), fbtrace_id: 'A-made-up' } }, means })).concat([
+    { entry: 'not a professional account', status: 400, body: { error: { message: '(#10) The Instagram account is not a professional account.', type: 'OAuthException', code: 10, fbtrace_id: 'A-made-up' } }, means: 'server_refused' } as never,
+  ]),
+  // https://developer.instantly.ai/api-reference/campaign/create-campaign: a field that is wrong or does not exist
+  instantly: [{ entry: 'codes.FST_ERR_VALIDATION', status: 400, body: { statusCode: 400, code: 'FST_ERR_VALIDATION', error: 'Bad Request', message: 'body/name must NOT have fewer than 1 characters' }, means: 'server_refused' }],
   // https://docs.apollo.io/reference/error-codes, /reference/status-codes, and the examples on the pages of contacts, deals and conversations for what has no code yet
   apollo: [
     { entry: 'codes.AUTHENTICATION', status: 401, body: { error_details: { code: 'AUTH.AUTHENTICATION.API_KEY_INVALID', message: 'This API key is not valid.', suggestions: [], context: {} } }, means: 'sign_in_needed' },

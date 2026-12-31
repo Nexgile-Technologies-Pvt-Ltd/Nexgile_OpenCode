@@ -10,6 +10,9 @@
 // --hostname equal to GH_HOST is dropped (gh refuses a host with a port there), and a pull request or issue URL on
 // GH_HOST becomes its number with GH_REPO set (gh drops the URL's port).
 //
+// Where a session's pull requests stand in a person's name (PRQ-6), the runner answers with the folder of gh's settings
+// (`config`) and a word in place of a token: these settings lead gh to a socket of the session, where the runner asks GitHub.
+//
 // Without the socket (not on a runner) the real gh runs unchanged. The token is never printed.
 //
 // RUN-21: Bun starts with `--no-env-file --config=/dev/null` (the first line): this runs in a checkout, whose
@@ -61,6 +64,7 @@ if (answer.error === 'no_socket') {
 } else {
   for (const name of [...TOKEN_VARS, 'GH_HOST']) delete env[name]
   const host = answer.host
+  if (typeof answer.config === 'string') env.GH_CONFIG_DIR = answer.config
   const devOrTest = env.NEXGILE_ENV === 'development' || env.NEXGILE_ENV === 'test'
   const devHost = env.NEXGILE_DEV_GH_HOST
   if (devOrTest && /:\d+$/.test(host) && devHost) {

@@ -20,12 +20,14 @@ import { ApiError } from '../../http/errors.ts'
 import { findLiveProject } from '../authz.ts'
 import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
 import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
 import { minutesOf, peopleOfFiles, readReportLines, readRunReport, runBefore, type ReportLineRow, type RunReportRow } from './report-store.ts'
+import { whatModelsDid } from './run-models.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readAreas, readRepositories, readRun, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures, readBeside, readFeatures } from './tree-store.ts'
@@ -35,6 +37,9 @@ const L = RECOVERY_REPORT_LIMITS
 const TESTS_SHARE = 0.4
 
 export const reportRefused = (reason: RecoveryReportRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
+
+/** Whether what the run found can be read and decided: from the first page on. */
+export const hasLines = (run: Pick<RunRow, 'kind' | 'startedAt'>): boolean => run.kind === 'write' && run.startedAt !== null
 
 /** Whether there is a report of this run: it wrote documents, and is over or waits. */
 export const hasReport = (run: RunRow): boolean => run.kind === 'write' && run.startedAt !== null && run.state !== 'running'
@@ -211,6 +216,7 @@ async function whoKnows(db: Db, tx: OrgTx, run: RunRow, lines: readonly ReportLi
 
 /** Why a run ended before everything was written; null: it did all that it was to do. */
 async function earlyOf(tx: OrgTx, run: RunRow, row: RunReportRow | null, areas: readonly AreaRow[]): Promise<RecoveryReportEarly | null> {
+  if (run.state === 'running') return null
   if (run.state === 'paused') return run.pause
   if (run.state === 'stopped') return row?.early ?? 'person'
   if (run.state === 'failed') return 'failures'
@@ -250,7 +256,9 @@ async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pro
   if (run.treeVersion > 0) {
     for (const l of (await readBeside(tx, run.id)).leftOut) out.push({ why: l.why, text: l.text, files: l.files, names: names(l.places.map((p) => p.path)) })
     for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: 'person', text: f.reason, files: f.files, names: [f.name] })
-  } else for (const a of areas) if (a.state === 'left_out') out.push({ why: 'person', text: a.reason, files: a.files, names: [a.name] })
+  }
+  // the areas of a run with a tree are cut from its features; a page of the design is in no tree
+  for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push({ why: 'person', text: a.reason, files: a.files, names: [a.name] })
   return out.slice(0, 100)
 }
 
@@ -293,7 +301,7 @@ export async function productOf(tx: OrgTx, run: Pick<RunRow, 'projectId'>): Prom
 }
 
 export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportViewer, at: Date): Promise<RecoveryReport> {
-  if (!hasReport(run)) throw reportRefused('report_not_ready', 'There is a report once the run has ended or is paused.', { state: run.state })
+  if (!hasLines(run)) throw reportRefused('report_not_ready', 'There is a report once the run has written something.', { state: run.state })
   const all = await reportLines(tx, run, viewer.userId)
   const { lines, closed, before, pages, areas } = all
   const row = await readRunReport(tx, run.id)
@@ -306,6 +314,7 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
   const changes = await changesOf(tx, shown)
   const { criteria } = written
   const spent = run.spentUsd
+  const models = fullDepthOf(tx.orgId) ? await whatModelsDid(tx, run.id) : []
   return {
     runId: run.id,
     projectId: run.projectId,
@@ -317,8 +326,10 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
     minutes: await minutesOf(tx, run.id, run.endedAt ?? at),
     costUsd: spent > 0 ? spent + (row?.order?.costUsd ?? 0) : null,
     written: { ...written, parts: map[0]?.parts ?? null },
+    ...(models.length > 0 ? { models } : {}),
     checked: (await countVerdicts(tx, [run.id])).get(run.id) ?? null,
-    missing: await missingOf(tx, run, viewer.userId, all),
+    // of a run that works everything may still come
+    missing: run.state === 'running' ? [] : await missingOf(tx, run, viewer.userId, all),
     leftOut: await leftOutOf(tx, run, areas),
     counts: countLines(lines),
     lines: shown.map((l) => lineJson(l, people, { mayKnow: knows.get(l.id), pages: pagesOfLine(l, pages), change: changes.get(l.id) })),

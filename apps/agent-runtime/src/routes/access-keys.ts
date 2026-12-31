@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { addAccessKey, freeEndedClients, getConnection, hashOfClient, isKeyThere, type KeyRole, listAccessKeys, revokeAccessKey, ROLES, sha256 } from '@nexgile/agent-runtime/store'
+import { GUARD_ID, GUARD_LIMITS } from '@nexgile/agent-runtime/guard'
 import { z } from 'zod'
 import { choicesForKeys } from '../agents/for-keys.ts'
 import { hasFeature } from '../features.ts'
@@ -13,7 +14,7 @@ import { personOf } from './people.ts'
 
 const PAGE = 500
 /** An approval is the decision of a person, so no program has this role. */
-const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent', 'caller', 'costs', 'memory'] satisfies KeyRole[]
+const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent', 'caller', 'costs', 'memory', 'guard'] satisfies KeyRole[]
 
 /** What the key of an action worker may offer. Its functions get the secrets that the settings give them, so somebody has to name them. */
 const Worker = z.object({ connection: z.string().min(1).max(63), functions: z.array(z.string().min(1).max(200).regex(/^\P{Cc}*$/u, 'has signs in it that nobody can see')).min(1).max(200) })
@@ -26,18 +27,23 @@ const Agent = z.object({ package: PartId, agent: PartId, workflow: PartId })
 const Kinds = z.array(z.string().min(1).max(60)).max(100).transform((kinds) => [...new Set(kinds)])
 const Memory = z.object({ read: Kinds, write: Kinds })
 
+/** What a program may ask with that only asks for checks (GRD-6): the policies by name, or null for each one of the area, also those of later. And how often in a minute. */
+const Guard = z.object({ policies: z.array(z.string().regex(GUARD_ID, 'is not the name of a policy such as "shop"')).min(1).max(GUARD_LIMITS.policies).nullable(), perMinute: z.int().min(1).max(GUARD_LIMITS.requestsPerMinute).nullable() })
+
 const Key = z.object({
   id: Id,
   name: z.string(),
   /** The first characters of the key, to know it again. Empty: it comes with a token and no key. */
   start: z.string(),
-  role: z.enum([...ROLES, 'worker', 'agent', 'caller', 'costs', 'memory']),
+  role: z.enum([...ROLES, 'worker', 'agent', 'caller', 'costs', 'memory', 'guard']),
   /** Only for the role `worker`. */
   worker: Worker.nullable(),
   /** Only for the role `agent`. */
   agent: Agent.nullable(),
   /** Only for the role `memory`. */
-  memory: z.object({ read: z.array(z.string()), write: z.array(z.string()) }).nullable(),
+  memory: z.object({ read: z.array(z.string()), write: z.array(z.string()), /** One of these kinds of owners is about people who sign in here. */ people: z.boolean() }).nullable(),
+  /** Only for the role `guard`. */
+  guard: Guard.nullable(),
   /** Only for the role `caller`: the name that the sign-in service of the company has for the program, which then comes with a token and no key. */
   clientId: z.string().nullable(),
   createdBy: Id,
@@ -67,15 +73,17 @@ export const accessKeyRoutes = [
       search: Search.optional(),
       /** `working`: only those that still work. */
       only: z.enum(['working']).optional(),
+      role: Key.shape.role.optional(),
       /** `next` of the page before. */
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
     }),
     answer: z.object({ keys: z.array(Key), /** There are more keys than this list has. */ more: z.boolean(), next: z.string().nullable() }),
-    handle: async ({ runtime: { store, clock }, area, query: { search, only, before, limit } }) => {
-      const found = await store.inArea(area, (tx) => listAccessKeys(tx, { search, before, workingAt: only && clock.now(), limit: limit + 1 }), 'access_keys.list')
+    handle: async ({ runtime: { store, clock, programMemories }, area, query: { search, only, role, before, limit } }) => {
+      const found = await store.inArea(area, (tx) => listAccessKeys(tx, { search, before, workingAt: only && clock.now(), role, limit: limit + 1 }), 'access_keys.list')
       const [keys, last] = [found.slice(0, limit), found.length > limit ? found[limit - 1] : undefined]
-      return { keys, more: last !== undefined, next: last ? cursorOf(last.createdAt, last.id) : null }
+      const ofPeople = new Set(programMemories.kindsOf(area).owners.flatMap(({ name, isPeople }) => (isPeople ? [name] : [])))
+      return { keys: keys.map((key) => ({ ...key, memory: key.memory && { ...key.memory, people: [...key.memory.read, ...key.memory.write].some((kind) => ofPeople.has(kind)) } })), more: last !== undefined, next: last ? cursorOf(last.createdAt, last.id) : null }
     },
   }),
   route({
@@ -113,19 +121,22 @@ export const accessKeyRoutes = [
         worker: z.strictObject(Worker.shape).optional(),
         agent: z.strictObject(Agent.shape).optional(),
         memory: z.strictObject(Memory.shape).optional(),
+        guard: z.strictObject(Guard.shape).optional(),
         /** Of the role `caller`: a program that the sign-in service of the company knows under this name. It comes with a token of that service, and gets no key. */
         client: z.strictObject({ id: z.string().regex(/^[\x21-\x7e]{1,300}$/, 'is not the number or the name of a program at a sign-in service') }).optional(),
         endsAt: z.iso.datetime({ offset: true }),
       })
-      .superRefine(({ role, worker, agent, memory, client }, ctx) => {
+      .superRefine(({ role, worker, agent, memory, guard, client }, ctx) => {
         if (role !== 'caller' && client) ctx.addIssue({ code: 'custom', path: ['client'], message: 'belongs to the role caller' })
         if (role === 'worker' && !worker) ctx.addIssue({ code: 'custom', path: ['worker'], message: 'is missing: { "connection", "functions" }' })
         if (role !== 'worker' && worker) ctx.addIssue({ code: 'custom', path: ['worker'], message: 'belongs to the role worker' })
         if (role === 'agent' && !agent) ctx.addIssue({ code: 'custom', path: ['agent'], message: 'is missing: { "package", "agent", "workflow" }' })
         if (role !== 'agent' && agent) ctx.addIssue({ code: 'custom', path: ['agent'], message: 'belongs to the role agent' })
         if (role === 'memory' && !memory) ctx.addIssue({ code: 'custom', path: ['memory'], message: 'is missing: { "read", "write" }' })
+        if (role === 'guard' && !guard) ctx.addIssue({ code: 'custom', path: ['guard'], message: 'is missing: { "policies", "perMinute" }' })
         if (role !== 'memory' && memory) ctx.addIssue({ code: 'custom', path: ['memory'], message: 'belongs to the role memory' })
         if (memory && memory.read.length + memory.write.length === 0) ctx.addIssue({ code: 'custom', path: ['memory'], message: 'names no kind of owner, so the key could do nothing' })
+        if (role !== 'guard' && guard) ctx.addIssue({ code: 'custom', path: ['guard'], message: 'belongs to the role guard' })
       }),
     status: 201,
     errors: ['conflict'],
@@ -158,13 +169,14 @@ export const accessKeyRoutes = [
           throw new HttpError('bad_request', `This area has no connection "${worker.connection}" of the kind "worker". The settings of the installation name it.`, { fields: [{ field: 'worker.connection', message: 'is no connection of the kind worker' }] })
         }
         const agent = body.agent ?? null
+        const guard = body.guard ? { policies: body.guard.policies && [...new Set(body.guard.policies)], perMinute: body.guard.perMinute } : null
         const clientId = body.client?.id ?? null
         if (clientId !== null) {
           await freeEndedClients(tx, hash, at)
           if (await isKeyThere(tx, hash)) throw new HttpError('conflict', 'This program of the sign-in service is here already. Take that one back first.', { reason: 'there_already' })
         }
-        await addAccessKey(tx, { id, name: body.name, hash, start: key?.slice(0, keyStartOf(body.role).length + 6) ?? '', role: body.role, worker, agent, memory, clientId, by: actor.id, at, endsAt })
-        await addAreaEvent(tx, clock, { type: 'key.created', v: 1, actor, details: { id, name: body.name, role: body.role, ...(worker ? { worker } : {}), ...(agent ? { agent } : {}), ...(memory ? { memory } : {}), ...(clientId !== null ? { client: clientId } : {}), endsAt: endsAt.toISOString() } })
+        await addAccessKey(tx, { id, name: body.name, hash, start: key?.slice(0, keyStartOf(body.role).length + 6) ?? '', role: body.role, worker, agent, memory, guard, clientId, by: actor.id, at, endsAt })
+        await addAreaEvent(tx, clock, { type: 'key.created', v: 1, actor, details: { id, name: body.name, role: body.role, ...(worker ? { worker } : {}), ...(agent ? { agent } : {}), ...(memory ? { memory } : {}), ...(guard ? { guard } : {}), ...(clientId !== null ? { client: clientId } : {}), endsAt: endsAt.toISOString() } })
       })
       return { id, key, endsAt }
     },

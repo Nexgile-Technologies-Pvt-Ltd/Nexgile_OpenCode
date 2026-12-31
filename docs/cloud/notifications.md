@@ -3,7 +3,8 @@
 The control plane tells people about things that happen in their organisations: an invitation, a new member, an
 agent that needs them, a workspace that failed. Every notification has a **type** from one catalogue, goes to people
 the type allows, and reaches them **in the app** (the bell in the web app), **by email**, or both, as each person
-chooses (PLT-12, #488).
+chooses (PLT-12, #488). Some types also come as a message **on phones and computers** while the web app is closed (EVR-1,
+[on-the-phone.md](on-the-phone.md)).
 
 The code is in `apps/platform-api/src/notifications/`:
 
@@ -23,6 +24,7 @@ The code is in `apps/platform-api/src/notifications/`:
 | `jobs.ts` | The `email.send` and `notifications.retention` jobs. |
 | `metrics.ts` | The notification and email metrics. |
 | `unsubscribe-token.ts`, `unsubscribe.ts` | One-click unsubscribe: the signed tokens and the two public routes. |
+| `push/` | Messages on phones and computers ([on-the-phone.md](on-the-phone.md#how-it-works)). |
 | `stream.ts` | The live stream: one listener per instance, fanned out to each person's streams. |
 
 ## Types and defaults
@@ -57,12 +59,15 @@ an agent said or a credential.
 | `api_token.expiring` | security | PLT-14 | the owner of a personal token; for a service token its creator (while a member) and the owners and admins; for the token of the [company's directory](directory.md) the owners | on | on | Mandatory. Once per token, 7 days before it expires (a token made for 7 days or less, at the next hourly run); a token cannot be extended ([api-tokens.md](api-tokens.md)). |
 | `org.suspended` | security | OPS-13 | owners | on | on | Mandatory. Sent when an operator suspends the organisation (`bun run admin suspend --org`, [abuse.md](../runbooks/abuse.md)); says when, never why, and points to support. While suspended the organisation's pages answer 403, so the email is what reaches the owners. |
 | `git.token_expiring` | security | PLT-06 | owners and admins | on | on | A GitLab or generic connection's token expires within 14 days, then within 3 (the daily `git.token.validate`); once each for each token ([git-hosts.md](git-hosts.md#the-daily-validation)). |
+| `git.account_needed` | agents | PRQ-6 | the person | on | on | They link their account at a Git server for commits in their name ([person-git-tokens.md](../security/person-git-tokens.md)): the organisation chose that, or an owner or admin reminds those who have not (at most once a day for each person), or the server takes their access no more. |
 | `git.token_invalid` | security | PLT-06 | owners and admins | on | on | The host refused a connection's token (revoked, expired, scopes removed) or its expiry passed; once when it stops working (at most once a day for one token). For a server behind a relay the text says that the relay needs the new token, not Nexgile. |
 | `knowledge.connection_ending` | security | SRC-9 | the Owner or Admin who looks after the connection, and the owners | on | on | What a connection to SharePoint, Google Drive, Confluence, Jira or Figma signs in with ends: 30, 14, 7 and 1 day before and on the day, once each (the hourly `knowledge.connections_due`); or it was refused before that, once, after a check found the same ([knowledge.md](../specs/knowledge.md#when-a-person-leaves-and-when-the-sign-in-ends)). |
 | `knowledge.relay_away` | security | SRC-10 | the Owner or Admin who looks after the connection, and the owners | on | on | Nothing was heard for an hour of the relay that reads documents inside the company's network; once for each silence, from `relay.watch` every five minutes ([knowledge-sources.md](../specs/knowledge-sources.md)). |
 | `sso.break_glass_used` | security | PLT-18 | the other owners | on | on | An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token); once per session or token ([single-sign-on.md](single-sign-on.md#enforcement)). |
 | `sso.certificate_expiring` | security | PLT-18 | owners | on | on | The signing certificate of the organisation's SAML identity provider (the one that expires last) does so within 30 days, then within 7; once each, from the daily `sso.certificates.check` ([single-sign-on.md](single-sign-on.md#certificates)). |
 | `ai.connection_failing` | agents | QAL-1 | owners and admins | on | on | A shared AI connection of the organisation stopped working and does not start again by itself: the provider refuses the key, reports a billing problem, no longer offers the model, or its data policy refuses the requests. Once, then once a week while it lasts, and again when a connection that was repaired stops anew ([organisation-ai.md](organisation-ai.md#when-a-shared-connection-fails)). |
+| `security.findings.new` | agents | SCN-1 | owners and admins who may open the repository | on | on | Findings came into the [list of security findings](security-findings.md) that are at least as bad as the organisation chose there, or accepted ones are open again because their last day is over. One message for all that came at once. How many there are and how bad the worst is, in the app only; never what they are. |
+| `security.finding.assigned` | agents | SCN-1 | whoever is to look after a finding | on | on | Not when they took it themselves. |
 | `sso.domain_lapsed` | security | PLT-18 | owners | on | on | A verified domain's TXT record was missing at 7 daily checks in a row, so it is no longer verified and single sign-on no longer applies to its addresses; once when it lapses ([single-sign-on.md](single-sign-on.md)). |
 | `billing.payment_failed` | billing | PLT-16 | owners | on | on | Mandatory. When a subscription becomes past due, and again 2 days before its grace ends; the organisation then moves to the default plan ([billing.md](billing.md#mapping)). Once per past-due spell. |
 | `workspace.retention_warning` | agents | OPS-07 | the workspace's owner | on | on | Mandatory. A workspace not opened for 60 and 83 days: its volume and snapshots are deleted at 90 days ([privacy-requests.md](../runbooks/privacy-requests.md)). |
@@ -100,7 +105,8 @@ bun apps/platform-api/scripts/notification-types.ts
 1. Add it to `NOTIFICATION_TYPES` with its payload schema, `category`, `owner` (the issue that sends it) and
    `defaults`. Use `resource` when the people to tell are those who may do an action on a resource (PLT-04's
    catalogue of actions), `batch` when a burst of them should become one email, `mandatory` only for an email a person
-   must get (security, an invitation).
+   must get (security, an invitation), and `push` when it should also come on phones and computers: `waits` only when somebody has
+   to do something, because it is the kind that is on for everybody and may ring at once.
 2. Add `web.notifications.types.<type>.title` to en.json and run `bun run sort-locales`.
 3. Regenerate `NOTIFICATION_TYPES_PUBLIC` (above).
 4. Call `notify()` in the transaction of the event (below).
@@ -146,7 +152,7 @@ Tests use `recordingNotifier()` from `notify.ts`, which records what was sent in
 
 ## Preferences
 
-Each person has a switch per type and channel (`in_app`, `email`), for every organisation at once or for one
+Each person has a switch per type and channel (`in_app`, `email`, and `push` for the types with a kind of message on phones), for every organisation at once or for one
 organisation. For a notification in organisation O, the switch that counts is, in order:
 
 1. the person's switch for O;
@@ -208,6 +214,7 @@ with the first thing and `more`, the number of the others.
 | `notification_preferences` | The switches. |
 | `email_outbox` | Emails to send and sent, one per address and template: status, attempts, the last error, the provider's message id; insert and read only for the app role (the `email.send` job updates them). |
 | `email_suppressions` | Addresses that must not get email (a hard bounce, a complaint). Global: the app role has no access. |
+| `push_…` | Five tables of the messages on phones and computers ([on-the-phone.md](on-the-phone.md#what-is-kept)). |
 
 ## Email
 

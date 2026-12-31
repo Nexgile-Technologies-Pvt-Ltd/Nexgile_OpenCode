@@ -11,7 +11,7 @@ import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { type ConnectionSettings as ModelConnection, problemOfKey } from '@nexgile/agent-runtime/models'
 import { addAreaEvent, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import {
-  type AreaSecrets, EVENT_SECRET, forgetNamedSecret, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type OutsideLook, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, writeSecret,
+  type AreaSecrets, EVENT_SECRET, forgetNamedSecret, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type OutsideLook, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, withoutSecret, writeSecret,
 } from '@nexgile/agent-runtime/secrets'
 import { type AreaActor, type AreaTx, type ConnectionEventRow, getChannelSecret, getConnection, getSecret, listChannelSecrets, listNewestSettings, listSecretEvents, listSecrets, type Store } from '@nexgile/agent-runtime/store'
 import type { SecretPart } from '@nexgile/agent-connectors/secrets'
@@ -157,10 +157,6 @@ export class SecretDesk {
     const name = this.nameFor(wanted, setting)
     if (typeof name !== 'string') return name
     if (value !== null && setting.place !== 'stored') return no('wrong_value', 'It lies outside, so its value stands there already. Nobody gives it here.', 'value')
-    if (value !== null) {
-      const usable = usableAsNamed(value)
-      if ('kind' in usable) return usable
-    }
     await areaSettings.look()
     if (isInFile(areaId, name)) return no('exists', `The settings file has a secret "${name}" already.`, 'name')
     const { value: before, change: last } = desk.one(areaId, settingOf(name))
@@ -381,10 +377,10 @@ export class SecretDesk {
     const { of, name, part } = use
     if (of === 'memory') {
       const tried = await this.options.memory.tryKey(areaId, name, value)
-      return tried === null || tried.ok ? null : tried.message
+      return tried === null || tried.ok ? null : withoutSecret(tried.message, value)
     }
     const test = part === null && of === 'connection' ? await this.options.savedConnections.testOf(areaId, name, value) : null
-    if (test !== null) return test.ok ? null : (test.message ?? 'It gives no answer.')
+    if (test !== null) return test.ok ? null : withoutSecret(test.message ?? 'It gives no answer.', value)
     const [look] = await this.options.testsAsIf(areaId, setting, wanted).lookAt(areaId, use.secret, value, [use])
     return look?.state === 'refused' ? (look.message ?? 'It does not take it.') : null
   }

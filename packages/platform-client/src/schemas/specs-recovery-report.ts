@@ -23,7 +23,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
-import { RECOVERY_LEFT_OUT_REASONS } from './specs-recovery.ts'
+import { RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
 import { RECOVERY_NO_FEATURE_REASONS } from './specs-recovery-tree.ts'
 import { linesOfText } from './specs-open-point-words.ts'
 
@@ -166,13 +166,18 @@ export const RecoveryReportLine = z.strictObject({
   threadId: Id.nullable(),
   /** Who may know it: whoever owns the code, or brought the file. */
   mayKnow: Person.nullable(),
-  /** The pages on which the agent can write what is decided: those that the line may be about, and that somebody took over. */
-  pages: z.array(z.strictObject({ title: z.string(), documentId: Id })).max(L.pages),
+  /**
+   * The pages on which the agent can write what is decided: those that the line may be about. `documentId`: somebody took it over, and the agent
+   * suggests the change there. Null: it waits (`pageId`, the page of the run), and the agent writes into its draft.
+   */
+  pages: z.array(z.strictObject({ title: z.string(), documentId: Id.nullable(), pageId: Id.nullable() })).max(L.pages),
   /** What the agent did with the decision: null when nobody asked for it. */
   change: z
     .strictObject({
       state: z.enum(['working', 'done', 'failed']),
-      /** Suggestions that it made on the page, and those that nobody accepted or rejected yet. None at all: the page says it already. */
+      /** It is in the text of a page that waits: nobody has to accept it. */
+      isWritten: z.boolean(),
+      /** Changes that it made or suggested on the page, and suggestions that nobody accepted or rejected yet. None at all: the page says it already. */
       suggested: Count,
       waiting: Count,
       /** Why it failed: one of `AGENT_JOB_ERRORS`. */
@@ -183,7 +188,7 @@ export const RecoveryReportLine = z.strictObject({
 export type RecoveryReportLine = z.infer<typeof RecoveryReportLine>
 
 /** Why a run ended before everything was written: a person, a limit, failures, or some of its areas failed; null: it did all. */
-export const RECOVERY_REPORT_EARLY = ['person', 'budget', 'daily_limit', 'failures', 'agent_unavailable', 'part', 'areas_failed'] as const
+export const RECOVERY_REPORT_EARLY = ['person', 'budget', 'daily_limit', 'failures', 'agent_unavailable', 'part', 'model_away', 'areas_failed'] as const
 export type RecoveryReportEarly = (typeof RECOVERY_REPORT_EARLY)[number]
 
 /** What nobody wrote or checked. */
@@ -221,7 +226,8 @@ export const RecoveryReport = z.strictObject({
   product: z.string(),
   /** The reader may not read the whole project: it is the report of the pages that they may open, without the numbers of the rest and without the code. */
   isPart: z.boolean(),
-  state: z.enum(['done', 'stopped', 'paused', 'failed']),
+  /** While it works there is a report as well, of what is written until now: the page of the run shows its lines (WHL-4). */
+  state: z.enum(['running', 'done', 'stopped', 'paused', 'failed']),
   early: z.enum(RECOVERY_REPORT_EARLY).nullable(),
   /** Null while the run is only paused. */
   endedAt: Timestamp.nullable(),
@@ -243,6 +249,8 @@ export const RecoveryReport = z.strictObject({
     waiting: Count,
     gone: Count,
   }),
+  /** TIM-3: which model did what; absent: the default model did everything. */
+  models: RecoveryRunModel.shape.did.optional(),
   /** Rules beside the code; null: none was compared. */
   checked: RuleVerdictCounts.nullable(),
   missing: z.array(z.strictObject({ what: z.enum(RECOVERY_REPORT_MISSING), count: z.number().int().min(1), names: Named })).max(RECOVERY_REPORT_MISSING.length),
@@ -295,7 +303,9 @@ export const AskReportLinesBody = z.strictObject({
 })
 export type AskReportLinesBody = z.infer<typeof AskReportLinesBody>
 
-export const ChangeReportPageBody = z.strictObject({ line: LineId, seen: z.string().max(100), documentId: Id })
+export const ChangeReportPageBody = z
+  .strictObject({ line: LineId, seen: z.string().max(100), documentId: Id.optional(), pageId: Id.optional() })
+  .refine((b) => (b.documentId === undefined) !== (b.pageId === undefined), { message: 'names one page, by `documentId` or by `pageId`' })
 export type ChangeReportPageBody = z.infer<typeof ChangeReportPageBody>
 
 export const OrderReportLineBody = z

@@ -67,11 +67,15 @@ import * as autoModel from './session-manager/auto-model'
 import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
+import * as personGit from './session-manager/person-git'
+import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { actsForOf } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { PersonGitHost } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
+import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
 import * as permissions from './session-manager/permissions'
@@ -111,7 +115,7 @@ import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
-import { onComputerUseAllowedAppsRemoved, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import { onComputerUseAllowedAppsRemoved, setComputerUsePlace, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
 import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import * as specRequest from './session-manager/spec-request'
@@ -276,6 +280,11 @@ export class SessionManager implements ISessionManager {
   /** Where the specs of a Cowork workspace's repositories come from (CWK-1): the cloud runner sets it. */
   coworkSpecsHost: CoworkSpecsHost | null = null
   private stopCoworkSpecs: (() => void) | null = null
+  /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
+  personGitHost: PersonGitHost | null = null
+  private stopPersonGit: (() => void) | null = null
+  /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
+  repositoryWikiHost: RepositoryWikiHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -439,6 +448,7 @@ export class SessionManager implements ISessionManager {
   /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
+    setComputerUsePlace(host.place ?? 'computer')
     // An app taken off "Always allowed" in Settings asks again in open sessions too.
     this.stopRevokingComputerUseGrants ??= onComputerUseAllowedAppsRemoved((apps) => {
       for (const controller of this.computerUseControllers.values()) controller.revokeAppGrants(apps)
@@ -482,6 +492,12 @@ export class SessionManager implements ISessionManager {
     }
   }
 
+  setPersonGitHost(host: PersonGitHost | null): void {
+    this.personGitHost = host
+    this.stopPersonGit?.()
+    this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
+  }
+
   mayHaveCoworkSpecs(sessionId: string): boolean {
     const managed = this.sessions.get(sessionId)
     return !managed || coworkSpecs.mayHaveCoworkSpecs(managed)
@@ -498,6 +514,19 @@ export class SessionManager implements ISessionManager {
 
   takeCoworkSpecsNote(managed: ManagedSession, authRetry?: boolean): Promise<string | null> {
     return coworkSpecs.takeCoworkSpecsNote(managed, authRetry)
+  }
+
+  /** The wikis of this Cowork workspace's repositories (WIS-3): every chat starts with the first page and can read the others. */
+  setRepositoryWikiHost(host: RepositoryWikiHost | null): void {
+    this.repositoryWikiHost = host
+  }
+
+  lookForRepositoryWiki(managed: ManagedSession): Promise<void> {
+    return lookForRepositoryWiki(this.repositoryWikiHost, managed)
+  }
+
+  takeRepositoryWikiNote(managed: ManagedSession, authRetry?: boolean): Promise<string | null> {
+    return takeRepositoryWikiNote(this.repositoryWikiHost, managed, authRetry)
   }
 
   /** Binds the dev server host to a session for the `dev_server` tool. */
@@ -911,7 +940,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string },
+    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }
@@ -1699,8 +1728,23 @@ export class SessionManager implements ISessionManager {
   }
 
   /** THR-20: one run of a scheduled task now (Run now, a wake link); a project's starts a thread while Threads is on. */
-  runScheduledTask(input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link' | 'github'; text?: string; event?: import('@nexgile/shared/threads/github-events').GitHubEvent }): Promise<{ threadId?: string; sessionId?: string; skipped?: string }> {
+  runScheduledTask(input: import('@nexgile/server-core/handlers').RunScheduledTaskInput): Promise<import('@nexgile/server-core/handlers').RunScheduledTaskResult> {
     return automations.runScheduledTask.call(this, input)
+  }
+
+  /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */
+  startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartResult[]> {
+    return taskStarts.startTasks.call(this, workspaceId, starts)
+  }
+
+  /** AUT-1: the platform asks how the runs of these starts stand; each is told through `taskRunChanged`. */
+  tellTaskRuns(workspaceId: string, asked: readonly import('./session-manager/task-starts').AskedTaskRun[]): Promise<void> {
+    return taskStarts.tellTaskRuns.call(this, workspaceId, asked)
+  }
+
+  /** AUT-1: tells how the run stands that is this chat, when something from outside started it. */
+  tellChatRun(sessionId: string): void {
+    taskStarts.tellChatRun.call(this, sessionId)
   }
 
   resolveAutomationMentions(workspaceRootPath: string, mentions: string[]): { sourceSlugs: string[]; skillSlugs: string[] } | undefined {

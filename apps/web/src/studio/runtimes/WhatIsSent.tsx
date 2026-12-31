@@ -4,7 +4,7 @@ import { SUMMARY } from '../layout'
 
 /** One sentence for each kind of thing. `__tests__/what-is-sent.test.tsx` says which field of which message belongs to which, and fails when a new one belongs to none. */
 export const SENT = {
-  itself: 'studio.runtimes.sent.itself', areas: 'studio.runtimes.sent.areas', numbers: 'studio.runtimes.sent.numbers', now: 'studio.runtimes.sent.now', console: 'studio.runtimes.sent.console', rules: 'studio.runtimes.sent.rules',
+  itself: 'studio.runtimes.sent.itself', areas: 'studio.runtimes.sent.areas', numbers: 'studio.runtimes.sent.numbers', use: 'studio.runtimes.sent.use', now: 'studio.runtimes.sent.now', console: 'studio.runtimes.sent.console', rules: 'studio.runtimes.sent.rules',
   proofs: 'studio.runtimes.sent.proofs', asked: 'studio.runtimes.sent.asked', cases: 'studio.runtimes.sent.cases',
 } as const
 

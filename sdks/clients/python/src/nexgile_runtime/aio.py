@@ -17,6 +17,10 @@ from typing import Any, Concatenate, ParamSpec, TypeVar
 
 from ._line import Stop
 from .agents import Agent, Talk, Task
+from .api import GuardAnswer, GuardRestored
+from .errors import NexgileError
+from .guard import Guard
+from .memory import Memory
 from .runtime import Area, File, Result, Run, Runtime
 
 P = ParamSpec("P")
@@ -133,6 +137,24 @@ class AsyncAgent(_Around):
         return AsyncTalk(self._one.talk(context_id))
 
 
+class AsyncMemory(_Around):
+    put: Callable[..., Awaitable[Any]] = _awaited(Memory.put)
+    put_all: Callable[..., Awaitable[list[Any]]] = _awaited(Memory.put_all)
+    find: Callable[..., Awaitable[Any]] = _awaited(Memory.find)
+    get: Callable[..., Awaitable[Any]] = _awaited(Memory.get)
+    change: Callable[..., Awaitable[Any]] = _awaited(Memory.change)
+    delete: Callable[..., Awaitable[None]] = _awaited(Memory.delete)
+    entries = _each(Memory.entries)
+
+
+class AsyncGuard(_Around):
+    prompt = _awaited(Guard.prompt, GuardAnswer)
+    tool_call = _awaited(Guard.tool_call, GuardAnswer)
+    tool_answer = _awaited(Guard.tool_answer, GuardAnswer)
+    reply = _awaited(Guard.reply, GuardAnswer)
+    restore = _awaited(Guard.restore, GuardRestored)
+
+
 class AsyncArea(_Around):
     call: Callable[..., Awaitable[Any]] = _awaited(Area.call)
     start = _awaited(Area.start, AsyncRun)
@@ -149,6 +171,14 @@ class AsyncArea(_Around):
     def agent(self, name: str) -> AsyncAgent:
         return AsyncAgent(self._one.agent(name))
 
+    @property
+    def memory(self) -> AsyncMemory:
+        return AsyncMemory(self._one.memory)
+
+    def guard(self, *policies: str, when_away: Callable[[NexgileError], None] | None = None, limit: float = 10) -> AsyncGuard:
+        """As `guard` of the area without `async`. `when_away` is called in another thread."""
+        return AsyncGuard(self._one.guard(*policies, when_away=when_away, limit=limit))
+
 
 class AsyncRuntime(_Around):
     """`Runtime` for a program with `async`. It takes the same."""
@@ -160,4 +190,4 @@ class AsyncRuntime(_Around):
         return AsyncArea(self._one.area(name))
 
 
-__all__ = ["AsyncAgent", "AsyncArea", "AsyncRun", "AsyncRuntime", "AsyncTalk", "AsyncTask"]
+__all__ = ["AsyncAgent", "AsyncArea", "AsyncGuard", "AsyncMemory", "AsyncRun", "AsyncRuntime", "AsyncTalk", "AsyncTask"]

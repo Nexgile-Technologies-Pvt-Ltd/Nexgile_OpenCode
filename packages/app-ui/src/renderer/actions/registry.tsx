@@ -3,7 +3,7 @@ import { isEditorCommand, type KeybindingChange, type KeybindingEntry, type Keyb
 import { actions, type ActionId } from './definitions'
 import type { ActionDefinition, ActionHandler } from './types'
 import { isMac } from '@/lib/platform'
-import { getKeybindingContext, evaluateWhen, hotkeyAllowedInTerminal } from './keybinding-context'
+import { getKeybindingContext, evaluateWhen, hotkeyAllowedInTerminal, belongsToScreen } from './keybinding-context'
 import { isEditorChordKey } from '@/lib/editor-chords'
 import { formatHotkeyDisplay, formatHotkeyKeys, hotkeysEqual, matchesHotkey, writesInTextFields } from './hotkeys'
 import { defaultHotkeyOf, effectiveHotkey } from './effective-hotkey'
@@ -245,7 +245,7 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
       // The page's own words cover the app (a stopped cloud workspace): its keys are the page's, Tab included
       if (document.querySelector('[data-app-covered]')) return
       // Keys that start or finish a code editor chord (Cmd/Ctrl+K Cmd/Ctrl+C, ...) belong to the editor
-      if (isEditorChordKey(e)) return
+      if (isEditorChordKey(e) || belongsToScreen(e)) return
 
       // Build context snapshot from DOM state at event time
       const context = getKeybindingContext(e)

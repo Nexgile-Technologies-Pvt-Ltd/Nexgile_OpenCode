@@ -148,6 +148,7 @@ function KeyForm({ area, list, close, made, added }: { area: AreaOfMe; list: Key
           {known.data?.memory && draft.role === 'memory' && <ForMemory owners={known.data.memory.owners} draft={draft} change={change} errorOf={errorOf} />}
         </KnownPart>
       )}
+      {draft.role === 'guard' && <ForGuard area={area.id} draft={draft} change={change} errorOf={errorOf} />}
       <Field field="lastDay" label={t('keys.lastDay')} hint={t('keys.lastDay.more')} error={errorOf('lastDay')}>
         {(shared) => <input {...shared} type="date" min={days.least} max={days.most} value={draft.lastDay} onChange={(event) => change({ lastDay: event.target.value })} />}
       </Field>
@@ -266,6 +267,49 @@ function ForAgent({ choices: { agents }, draft, change, errorOf }: PartProps) {
           )}
         </Field>
       )}
+    </>
+  )
+}
+
+/** With which policies a program with a model of its own asks, and how often. */
+function ForGuard({ area, draft: { guard }, change, errorOf }: Omit<PartProps, 'choices'> & { area: string }) {
+  const { t } = useTexts()
+  const id = useId()
+  const known = useAnswer('guard.policies', { params: { area } })
+  const { policies, perMinute } = guard
+  return (
+    <>
+      <Choices field="policies" label={t('keys.guard')} hint={t('keys.guard.more')} error={errorOf('policies')}>
+        {([null, []] as const).map((way) => (
+          <label key={String(way === null)} className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
+            <input type="radio" name={`${id}-policies`} className="mt-1 size-4 shrink-0" checked={(policies === null) === (way === null)} onChange={() => change({ guard: { ...guard, policies: way } })} />
+            <span className="min-w-0 font-medium">{t(way === null ? 'keys.guard.all' : 'keys.guard.some')}</span>
+          </label>
+        ))}
+        {policies !== null && (
+          <KnownPart known={known} isSecond>
+            {known.data?.policies.length === 0 && <p className="ps-6 text-label text-secondary">{t('keys.guard.none')}</p>}
+            <div className="max-h-72 overflow-y-auto ps-6">
+              {known.data?.policies.map(({ name, title }) => (
+                <label key={name} className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
+                  <input
+                    type="checkbox"
+                    className="mt-1 size-4 shrink-0"
+                    checked={policies.includes(name)}
+                    onChange={(event) => change({ guard: { ...guard, policies: event.target.checked ? [...policies, name] : policies.filter((one) => one !== name) } })}
+                  />
+                  <span className="min-w-0 wrap-anywhere">
+                    <span className="font-medium">{name}</span> {title !== null && <span className="text-secondary">{visible(title)}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </KnownPart>
+        )}
+      </Choices>
+      <Field field="perMinute" label={t('keys.guard.perMinute')} hint={t('keys.guard.perMinute.more')} error={errorOf('perMinute')}>
+        {(shared) => <input {...shared} inputMode="numeric" maxLength={6} autoComplete="off" value={perMinute} onChange={(event) => change({ guard: { ...guard, perMinute: event.target.value } })} />}
+      </Field>
     </>
   )
 }

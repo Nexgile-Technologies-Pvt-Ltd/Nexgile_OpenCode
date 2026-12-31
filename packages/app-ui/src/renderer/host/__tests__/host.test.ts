@@ -199,12 +199,12 @@ describe('hostOffersMethod and hostShowsSavedFiles (code outside components)', (
 })
 
 describe('capabilities', () => {
-  test('the desktop offers everything and hides nothing but the live view of a cloud browser (WEB-08)', () => {
+  test('the desktop offers everything and hides nothing but the live view of a cloud browser (WEB-08) and a cloud workspace\'s screen (MCH-7)', () => {
     expect(DESKTOP_CAPABILITIES.kind).toBe('desktop')
     for (const flag of FLAGS) expect(DESKTOP_CAPABILITIES[flag]).toBe(true)
     expect(DESKTOP_CAPABILITIES.isMethodAvailable('setBackgroundSettings')).toBe(true)
     expect(DESKTOP_CAPABILITIES.isMethodAvailable('browserPane.dock')).toBe(true)
-    expect([...CLOUD_LIVE_VIEW_METHODS].sort()).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch'])
+    expect([...CLOUD_LIVE_VIEW_METHODS].sort()).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch', 'screen.copy', 'screen.frameAck', 'screen.input', 'screen.onFrame', 'screen.onStateChanged', 'screen.setSize', 'screen.start', 'screen.state', 'screen.stop', 'screen.takeover', 'screen.unwatch', 'screen.watch'])
     for (const method of CLOUD_LIVE_VIEW_METHODS) expect(DESKTOP_CAPABILITIES.isMethodAvailable(method)).toBe(false)
     expect(DESKTOP_CAPABILITIES.isSettingsPageAvailable('app')).toBe(true)
     expect(Object.isFrozen(DESKTOP_CAPABILITIES)).toBe(true)

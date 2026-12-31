@@ -178,6 +178,7 @@ For each requirement of a requirements document and each rule of a feature docum
 - **An agent never overwrites a person.** What each of them said stands in a row of its own. A person's "not needed" always
   counts; a person's question counts until an agent finds the criteria that answer it; taken back, what the agent found
   is there again. Nobody can say "answered" by hand.
+- **What the agent only suggests waits too.** It may name a criterion of a suggestion: the case is `missing` until a person accepts it.
 - **It follows the text**, also when the requirement gets another number or title, or is cut out of one page and pasted
   into another page of the project. A copy gets nothing. `isOutdated` says that the requirement reads differently than
   when the agent looked.

@@ -40,7 +40,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
   const allHeld = data !== undefined && data.entries.every(({ isHeld }) => isHeld)
   return (
     <Page
-      title={data ? aboutText(texts, data.about) : t('memory.title')}
+      title={data ? aboutText(texts, data.about, data.agent === '') : t('memory.title')}
       known={known}
       actions={
         data && mayChange ? (
@@ -138,7 +138,7 @@ function DeleteSubject({ area, id, memory, at, refresh, onLost, onDone }: DeedPr
   const { t } = texts
   const { client } = useConsole()
   const begun = useRef<Answer<'memory.delete_subject'> | null>(null)
-  const about = aboutText(texts, memory.about)
+  const about = aboutText(texts, memory.about, memory.agent === '')
   return (
     <ReasonDialog
       label={t('memories.subject.delete')}

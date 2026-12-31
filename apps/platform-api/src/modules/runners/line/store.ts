@@ -3,7 +3,7 @@
  * from the module's clock, as in the other runner tables.
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
-import type { WorkspaceDesiredState, WorkspaceKind, WorkspaceState } from '@nexgile/platform-client'
+import type { MachineKind, WorkspaceDesiredState, WorkspaceState } from '@nexgile/platform-client'
 import type { Took } from './estimate.ts'
 import type { BlockedBy, LineKind, LineRank } from './order.ts'
 
@@ -185,7 +185,7 @@ export async function endOfWorkspace(tx: OrgTx, workspaceId: string, since: Date
 export interface MachineRow {
   id: string
   name: string
-  kind: WorkspaceKind
+  kind: MachineKind
   projectId: string | null
   ownerUserId: string
   desiredState: WorkspaceDesiredState
@@ -214,6 +214,13 @@ export async function machines(tx: OrgTx, at: Date): Promise<MachineRow[]> {
       or (w.state = 'deleting' and w.state_changed_at > ${new Date(at.getTime() - REMOVAL_MS)}
         and exists (select 1 from runner_instances i where i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null)))
     order by w.id`
+}
+
+/** Which of these workspaces run on a machine of the organisation (MCH-9), and not in our environment. */
+export async function onOwnMachines(tx: OrgTx, workspaceIds: readonly string[]): Promise<Set<string>> {
+  const rows = await tx.named('runners.line_elsewhere')<{ id: string }>`
+    select id from workspaces where org_id = ${tx.orgId} and own_machine_id is not null and id = any(${[...new Set(workspaceIds)]}::uuid[])`
+  return new Set(rows.map((r) => r.id))
 }
 
 export interface AtWorkRow {
@@ -310,7 +317,7 @@ export async function quietAgentWorkspaces(db: Db, before: Date): Promise<Array<
     async (tx: Tx) => {
       const rows = await tx.named('runners.line_quiet')<{ org_id: string }>`
         select org_id, min(greatest(last_active_at, state_changed_at)) as quiet from workspaces
-        where kind in ('specs_agent', 'studio_agent') and state = 'running' and desired_state = 'running' and greatest(last_active_at, state_changed_at) <= ${before}
+        where kind <> 'interactive' and state = 'running' and desired_state = 'running' and greatest(last_active_at, state_changed_at) <= ${before}
         group by org_id order by quiet, org_id limit 20`
       return rows.map((r) => ({ orgId: r.org_id }))
     },

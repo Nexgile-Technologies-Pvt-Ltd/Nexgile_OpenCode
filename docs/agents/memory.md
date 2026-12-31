@@ -125,7 +125,7 @@ A sentence in a memory can still be false: somebody can say in a letter what is 
 A CRM, a contract system or a tool for the staff knows things that an agent should know in its next case: that this customer has 30 days to pay, that this colleague is on leave. In an area with the part `memory` such a program writes them into the memory by itself, finds what is there, changes it and deletes it.
 
 - **An entry belongs to somebody, not to one agent.** Its `owner` is `{ "customer": "cus-1001" }`, `{ "person": "kim@example.com" }`, `{ "case": "credit-8817" }` or `{ "area": true }`. Every agent of the area whose memory is about the same one gets the entry with `recall`, beside what it remembers by itself. It cannot change it.
-- **It says what it is and where it is from**: `kind` is one of `person`, `preference`, `decision`, `date`, `product`, `process`, `agreement`, `contact` and `problem`, or one that the area names. `source` is the system that knows it, such as `CRM`, `at` the day since when it is so, and `until` the day on which it ends. The page Memory shows "CRM, 4 Jan 2027".
+- **It says what it is and where it is from**: `kind` is one of `person`, `preference`, `decision`, `date`, `product`, `process`, `agreement`, `contact` and `problem`, or one that the area names. `source` is the system that knows it, such as `CRM`, `at` the day since when it is so, and `until` the day on which it ends. The [page Memory](#how-it-grows-and-what-nobody-uses) shows "CRM, 4 Jan 2027".
 - **It has the key of the program.** The same `key` of the same `source` is the same entry, however often it is sent, also twice at the same moment. With another text it becomes the next version of this entry, and what stood there before stays readable.
 
 ```sh
@@ -134,7 +134,7 @@ curl -X POST https://agents.example.com/api/v1/areas/finance/memory-entries \
   -d '{ "entries": [{ "owner": { "customer": "cus-1001" }, "kind": "agreement", "text": "30 days to pay", "key": "crm-8817", "source": "CRM" }] }'
 ```
 
-One call takes up to 100 entries and answers what became of each one, in the same order. One that is wrong does not hold up the others.
+One call takes up to 100 entries and answers what became of each one, in the same order. One that is wrong does not hold up the others. The [libraries for Python, TypeScript, Java and C#](program-libraries.md#what-agents-remember) do it in one line, and send as many as you have.
 
 | `is` | What was done |
 | --- | --- |
@@ -151,7 +151,7 @@ One call takes up to 100 entries and answers what became of each one, in the sam
 They are those of an agent, and more of them where a program could do harm:
 
 - **The [content checks](content-checks.md)** read each text before anything is written. What the area hides is hidden, and what it refuses, what looks like an order to an agent and what can hurt people is not kept.
-- **200 entries about one owner**, together with what waits for a yes. A text has at most 2,000 characters.
+- **200 entries about one owner**, together with new ones that wait for a yes. A text has at most 2,000 characters.
 - **What a person did stays.** After a correction by hand the entry stays as the person wrote it until the program has something new to say. What a person deleted does not come back when the program sends it once more. When the program has another text, that is something new.
 - **A person who objects** gets nothing more: see [What is kept about me](#what-is-kept-about-me).
 - What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be corrected and cannot be deleted.
@@ -184,7 +184,7 @@ A program needs an [access key](runtime.md#access-keys) of the role `memory`. Th
 | `GET memory-entries` | Lists what this key may read, by owner, kind, source or key of the program |
 | `GET memory-entries-found?search=…` | Finds entries by their meaning, as [above](#found-by-its-meaning) |
 | `GET memory-entries/{entry}` | One entry with all its versions, and who wrote each |
-| `PUT memory-entries/{entry}` | Changes the version that was read. Another one by now is refused with `changed` |
+| `PUT memory-entries/{entry}` | Changes the version that was read. Another one by now is refused with `changed`, except when that one says the same: then your program has asked a second time, and the answer is `known` |
 | `DELETE memory-entries/{entry}` | Deletes an entry of programs with its history. Then the program may send it again |
 
 ## For people: the page Memory
@@ -201,6 +201,8 @@ The same is there [as an API](http.md): `GET /api/v1/areas/{area}/memory` and wh
 
 In an area with the part `memory` ([**New parts**](new-parts.md#turn-a-part-on-and-off), or `features: [memory]` in its settings), the page shows more:
 
+- **Every entry in one table**, what was written last first: what it says, its kind, whom it is about, and where it is from. That is "CRM, 4 Jan 2027" for what a [program](#what-programs-know) has sent, "Agent “service”, 4 Jan 2027" with the way to its run for what an agent has kept, and the name of a person who has corrected it. Under **From** you ask for the entries of agents, of one agent, of programs, or of one of their systems. As an API: `GET /api/v1/areas/{area}/memory-list`.
+- **From a program**: the call with which a program writes here, and what each access key for the memory may write and read. Administrators and auditors see the keys, and the way to all of them.
 - **What you look for, in your own words**: with something in the search field, the page has the entries that say it, the best one first, each with whom it is about, how it was found and the case that it is from. "By meaning 0.88" is how much it says the same, up to 1. Whoever writes the number of a customer gets their memory. When only words were compared, the page says why. As an API: `GET /api/v1/areas/{area}/memory-found?search=…`.
 - **How it grows**: the entries at the end of each month, those that were used within a year and those that were not, for one agent or for all. The numbers are in a table too.
 - **Not used for a year**: every entry that no agent has read and nobody has written for a year. An operator takes out what shall stay and deletes the rest together, up to 10,000 entries at once. What an agent reads in the meantime stays.
@@ -232,6 +234,9 @@ areas:
 - **Take only fields that a system or the person themselves fills in.** When a model reads the number out of a letter, whoever writes the letter decides on whose page the entry stands.
 - Whoever has no role in the area and nothing that is kept about them gets the same answer as for an area that does not exist.
 - The person sees who has corrected an entry and when, but not the reason, which is written for the record.
+- What a program has sent about them says which program it was and from which system.
+
+**Whoever wants nothing to be remembered about them** presses **Remember nothing about me** and then **Remember nothing new**. From then on no agent and no program of this area writes anything new about them, and what waits for a yes is dropped. A program that sends something about them gets `refused` with `objected`. What is there already stays until they delete it. **Allow it again** takes it back. It holds for one area, and for the values by which the sign-in finds this person there. As an API: `PUT` and `DELETE /api/v1/areas/{area}/my-memory/objection`.
 
 ### What has to stay for a legal case
 
@@ -384,7 +389,7 @@ What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) 
 
 What programs do is in the record of the area: `memory.program_wrote` says with which key, from which `sources`, how many entries were kept, changed, known already, refused or wait, and which ones. `memory.program_deleted` names the entry. An agent that read entries of programs has them in `memory.used` under `programs`.
 
-What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason.
+What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason, and neither do `memory.objected` and `memory.objection_ended`, when they want that nothing is remembered about them and when they take that back.
 
 Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number, and `from` when they stood in another service before), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) `conversation.deleted_there` (copies of conversations, with their number) and `memory.service_given_up`. None has the key or a text.
 

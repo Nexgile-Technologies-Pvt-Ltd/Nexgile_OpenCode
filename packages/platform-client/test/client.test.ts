@@ -592,6 +592,7 @@ describe('If-None-Match (PLT-09 secrets)', () => {
       name: 'DEPLOY_TOKEN',
       kind: 'env',
       shareWithWorkspaces: false,
+      forBuilds: false,
       valueHint: null,
       createdAt: '2026-11-29T10:00:00.000Z',
       updatedAt: '2026-11-29T10:00:00.000Z',

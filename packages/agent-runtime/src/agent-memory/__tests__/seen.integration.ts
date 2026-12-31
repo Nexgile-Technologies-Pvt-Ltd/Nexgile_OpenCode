@@ -71,7 +71,7 @@ describe('whom a memory is about', () => {
       const { entries, count: all, agents, held } = await own.list('finance', one, PAGE)
       expect([one.email, entries.map(({ text }) => text).sort(), all, agents, held]).toEqual([one.email, texts.get(one.id)!.sort(), 4, 2, 0])
       expect((await own.all('finance', one)).map(({ text }) => text).sort()).toEqual(texts.get(one.id)!.sort())
-      expect(await own.count('finance', one)).toEqual({ entries: 4, proposals: 0 })
+      expect(await own.count('finance', one)).toEqual({ entries: 4, proposals: 0, objectedAt: null })
       // the other area names no field
       expect(await own.list('sales', one, PAGE)).toMatchObject({ values: [], entries: [], count: 0 })
     }

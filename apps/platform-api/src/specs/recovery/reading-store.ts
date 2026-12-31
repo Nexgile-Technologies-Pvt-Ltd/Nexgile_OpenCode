@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { TreeAnswer, TreeDiffers } from '@nexgile/spec-model/product-reading'
 import type { DocumentPiece } from './read-parts.ts'
 import type { KnownPage } from './reading-tree.ts'
+import type { WorkModel } from './step-models.ts'
 import type { RunRow } from './store.ts'
 import type { KeptFinding } from './tree-findings.ts'
 
@@ -52,6 +53,8 @@ export interface ReadingRow {
   costUsd: number
   answer: ReadingAnswer | null
   error: string | null
+  /** TIM-3: the model of its last agent job; null: the default. */
+  model: WorkModel | null
   startedAt: Date | null
   endedAt: Date | null
 }
@@ -60,7 +63,7 @@ export type NewReading = Pick<ReadingRow, 'id' | 'position' | 'kind' | 'reposito
 
 const READING = (tx: OrgTx) => tx.fragment`
   id, run_id as "runId", project_id as "projectId", position, kind, repository_id as "repositoryId", commit_sha as "commitSha", part, state, tries, agent_job_id as "agentJobId", max_cost_usd::float8 as "maxCostUsd",
-  cost_usd::float8 as "costUsd", answer, error, started_at as "startedAt", ended_at as "endedAt"`
+  cost_usd::float8 as "costUsd", answer, error, model, started_at as "startedAt", ended_at as "endedAt"`
 
 /** Rows of one statement: a part can name the many thousand files that nobody opens. */
 const AT_ONCE = 20
@@ -84,7 +87,7 @@ export type ReadingHead = Omit<ReadingRow, 'part' | 'answer'>
 export async function readReadingHeads(tx: OrgTx, runId: string): Promise<ReadingHead[]> {
   return tx.named('specs.recovery.reading_heads')<ReadingHead>`
     select id, run_id as "runId", project_id as "projectId", position, kind, repository_id as "repositoryId", commit_sha as "commitSha", state, tries, agent_job_id as "agentJobId", max_cost_usd::float8 as "maxCostUsd",
-      cost_usd::float8 as "costUsd", error, started_at as "startedAt", ended_at as "endedAt"
+      cost_usd::float8 as "costUsd", error, model, started_at as "startedAt", ended_at as "endedAt"
     from recovery_readings where org_id = ${tx.orgId} and run_id = ${runId} order by position, id`
 }
 
@@ -96,7 +99,7 @@ export async function readingOfJob(tx: OrgTx, agentJobId: string): Promise<Readi
 /** Writes what changes of a piece while it is worked on. */
 export async function writeReading(tx: OrgTx, row: ReadingHead & { answer?: ReadingAnswer | null; part?: ReadingPart }): Promise<void> {
   await tx.named('specs.recovery.reading_write')`
-    update recovery_readings set state = ${row.state}, tries = ${row.tries}, agent_job_id = ${row.agentJobId}, max_cost_usd = ${row.maxCostUsd}, cost_usd = ${row.costUsd}, error = ${row.error}, started_at = ${row.startedAt}, ended_at = ${row.endedAt},
+    update recovery_readings set state = ${row.state}, tries = ${row.tries}, agent_job_id = ${row.agentJobId}, max_cost_usd = ${row.maxCostUsd}, cost_usd = ${row.costUsd}, error = ${row.error}, model = nullif((${{ v: row.model }}::jsonb) -> 'v', 'null'::jsonb), started_at = ${row.startedAt}, ended_at = ${row.endedAt},
       answer = ${row.answer === undefined ? tx.fragment`answer` : row.answer === null ? null : tx.fragment`(${{ v: row.answer }}::jsonb) -> 'v'`},
       part = ${row.part === undefined ? tx.fragment`part` : tx.fragment`(${{ v: row.part }}::jsonb) -> 'v'`}
     where org_id = ${tx.orgId} and id = ${row.id}`

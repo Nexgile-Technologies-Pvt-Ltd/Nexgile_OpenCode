@@ -107,6 +107,8 @@ describe('One secret for three connections', () => {
     const tested = await api('POST', '/secrets/supplier-key/test')
     expect(tested).toMatchObject({ status: 200, isNew: true, isGood: false, id: wrong.id })
     expect(looks(tested)).toEqual(names.toSorted().map((one) => `connections.${one}: refused`))
+    // the system says the key back, whole and its last signs, and nobody reads it here
+    for (const { message } of tested.places) expect(message).toContain('The key [secret] is not known here ([secret]).')
     const refused = await api('POST', '/secrets/supplier-key/take', { id: wrong.id })
     expect(refused).toMatchObject({ status: 409, error: { reason: 'places_missing' } })
     expect(refused.error.fields.map(({ field }: { field: string }) => field)).toEqual(names.toSorted().map((one) => `connections.${one}`))
@@ -230,6 +232,10 @@ describe('The secret that a connection has for itself', () => {
     expect((await get('ada-gave-it')).value).toMatchObject({ by: { name: 'Ada' } })
     expect(await connect('elsewhere', { named: { '': 'ada-gave-it' } }, { url: other.url, who: max })).toMatchObject({ state: 'waits' })
     expect(await connect('same-place', { named: { '': 'ada-gave-it' } }, { who: max })).toMatchObject({ state: 'changed' })
+    // it still belongs there when nothing goes there any more
+    for (const one of ['same-place', 'secret-of-ada']) expect((await gone(one)).status).toBe(200)
+    expect((await get('ada-gave-it')).uses).toEqual([])
+    expect(await connect('same-place-again', { named: { '': 'ada-gave-it' } }, { who: max })).toMatchObject({ state: 'changed' })
   })
 })
 
@@ -239,6 +245,8 @@ describe('Making one', () => {
     expect(await api('POST', '/secrets', { value: 'x', ...why })).toMatchObject({ status: 400, error: { fields: [{ field: 'title' }] } })
     expect(await api('POST', '/secrets', { title: '★ ★', ...why })).toMatchObject({ status: 400, error: { fields: [{ field: 'name' }] } })
     expect(await make('Not-Good')).toMatchObject({ status: 400 })
+    expect(await make('of-the-file', 'x-y-z')).toMatchObject({ status: 409, error: { reason: 'exists', message: 'The settings file has a secret "of-the-file" already.' } })
+    expect(await make('odd', 'x-y-z', { place: { vault: 'kv/finance/odd#key' } })).toMatchObject({ status: 400, error: { fields: [{ field: 'value' }] } })
     for (const value of ['with a zero \0 sign', ' ', '\n']) expect(await make('odd', value)).toMatchObject({ status: 400, error: { fields: [{ field: 'value' }] } })
     expect(await make('odd', 'v'.repeat(70_000))).toMatchObject({ status: 400, error: { fields: [{ field: 'value' }] } })
     expect(await make('odd', undefined, { renewBy: '2027-02-30' })).toMatchObject({ status: 400, error: { fields: [{ field: 'renewBy' }] } })
@@ -254,7 +262,10 @@ describe('Making one', () => {
   })
   test('is done once when the same request comes twice, and says so of two with the same value', async () => {
     expect((await Promise.all([make('twice', 'v-1'), make('twice', 'v-1')])).map(({ status }) => status)).toEqual([201, 201])
+    // the answer to the first one was lost, and somebody sends it again
+    expect(await make('twice', 'v-1')).toMatchObject({ status: 201 })
     expect(await make('twice', 'v-2')).toMatchObject({ status: 409 })
+    expect(await make('twice', 'v-1', {}, max)).toMatchObject({ status: 409 })
     expect(await make('twin', 'v-1')).toMatchObject({ status: 201 })
     expect(await history('twice')).toEqual(['value_given', 'made'])
   })
@@ -409,6 +420,22 @@ describe('Outside', () => {
       expect((await api('PUT', `/secrets/${name}`, { title: 'Mine', replaces: null, ...why })).status).toBe(403)
       expect((await api('DELETE', `/secrets/${name}`, why)).status).toBe(403)
     }
+  })
+})
+
+describe('While the area is stopped', () => {
+  test('a new value is tested and holds all the same, and the calls go on with it when the stop is taken away', async () => {
+    shop.accepts.add('stop-key-1').add('stop-key-2')
+    await make('for-the-stop', 'stop-key-1')
+    expect(await connect('shop-stop', { named: { '': 'for-the-stop' } })).toMatchObject({ status: 200, state: 'changed' })
+    const { stop } = await api('POST', '/stops', { covers: 'area', form: 'pause', reason: 'We look at something' }, olga)
+    const next = await put('for-the-stop', 'stop-key-2')
+    expect(next).toMatchObject({ status: 200, state: 'waits' })
+    expect(looks(await api('POST', '/secrets/for-the-stop/test'))).toEqual(['connections.shop-stop: works'])
+    expect(await api('POST', '/secrets/for-the-stop/take', { id: next.id })).toMatchObject({ status: 200 })
+    expect((await api('DELETE', `/stops/${stop.stopId}`, { reason: 'It is good' }, olga)).status).toBe(204)
+    expect(await order(program, 'finance', 'shop-stop')).toBe('A-7')
+    await gone('shop-stop')
   })
 })
 

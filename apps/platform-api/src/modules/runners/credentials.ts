@@ -59,6 +59,8 @@ export interface CredentialRow {
   revokedAt: Date | null
   /** When the runner instance stopped (null while it is active). */
   instanceStoppedAt: Date | null
+  /** MCH-9: the machine of the organisation on which its workspace lies; null: our cloud. */
+  ownMachineId: string | null
 }
 
 /**
@@ -85,6 +87,7 @@ interface RawCredential {
   used_at: Date | null
   revoked_at: Date | null
   stopped_at: Date | null
+  own_machine_id: string | null
 }
 
 function credentialOf(r: RawCredential): CredentialRow {
@@ -98,6 +101,7 @@ function credentialOf(r: RawCredential): CredentialRow {
     usedAt: r.used_at ? new Date(r.used_at) : null,
     revokedAt: r.revoked_at ? new Date(r.revoked_at) : null,
     instanceStoppedAt: r.stopped_at ? new Date(r.stopped_at) : null,
+    ownMachineId: r.own_machine_id,
   }
 }
 
@@ -107,8 +111,9 @@ export async function findCredential(db: Db, token: string): Promise<CredentialR
   const rows = await db.system(
     'runner.auth',
     (tx: Tx) => tx.named('runners.credential_find')<RawCredential>`
-      select c.id, c.org_id, c.workspace_id, c.runner_instance_id, c.kind, c.expires_at, c.used_at, c.revoked_at, i.stopped_at
+      select c.id, c.org_id, c.workspace_id, c.runner_instance_id, c.kind, c.expires_at, c.used_at, c.revoked_at, i.stopped_at, w.own_machine_id
       from runner_credentials c join runner_instances i on i.org_id = c.org_id and i.id = c.runner_instance_id
+      join workspaces w on w.org_id = c.org_id and w.id = c.workspace_id
       where c.token_hash = ${Buffer.from(hash)}`,
     { name: 'runners.credential_find' },
   )
@@ -118,8 +123,9 @@ export async function findCredential(db: Db, token: string): Promise<CredentialR
 /** The credential `id` of the transaction's organisation, locked until the transaction ends (register, refresh). */
 export async function lockCredential(tx: OrgTx, id: string): Promise<CredentialRow | null> {
   const rows = await tx.named('runners.credential_lock')<RawCredential>`
-    select c.id, c.org_id, c.workspace_id, c.runner_instance_id, c.kind, c.expires_at, c.used_at, c.revoked_at, i.stopped_at
+    select c.id, c.org_id, c.workspace_id, c.runner_instance_id, c.kind, c.expires_at, c.used_at, c.revoked_at, i.stopped_at, w.own_machine_id
     from runner_credentials c join runner_instances i on i.org_id = c.org_id and i.id = c.runner_instance_id
+    join workspaces w on w.org_id = c.org_id and w.id = c.workspace_id
     where c.org_id = ${tx.orgId} and c.id = ${id}
     for update of c`
   return rows[0] ? credentialOf(rows[0]) : null

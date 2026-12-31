@@ -7,7 +7,7 @@
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
@@ -60,11 +60,13 @@ type LineOf = Line & { request?: Kept }
 /** Where the owner of a knowledge base looks at its new version. */
 export const baseLink = (address: string, areaId: string, base: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}`
 
+/** The tests that were made of many real cases. */
+export const caseSetLink = (address: string, areaId: string, set: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/test-sets/${encodeURIComponent(set)}`
 /** What came of a round of judging. */
 export const roundLink = (address: string, areaId: string, round: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/rounds/${encodeURIComponent(round)}`
 
 /** What does not wait in the inbox. */
-const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink }
+const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
 
 type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
@@ -231,6 +233,10 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     const round = await getRound(tx, notice.aboutId)
     return round !== null && round.endedAt !== null && person.roles.length > 0 ? { until: null } : null
   }
+  if (notice.about === 'case_set') {
+    const set = await getCaseSet(tx, notice.aboutId)
+    return set?.state === 'draft' && person.roles.includes(OPERATOR_ROLE) ? { until: null } : null
+  }
   if (notice.about === 'stop') {
     const stop = await getStop(tx, notice.aboutId)
     return stop?.endedAt === null && person.roles.includes(OPERATOR_ROLE) ? { until: null } : null
@@ -241,7 +247,7 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     return approval !== null && approval.state !== 'used' && person.roles.length > 0 ? { until: null } : null
   }
   const row = notice.about === 'approval' ? await getApproval(tx, notice.aboutId) : await getQuestion(tx, { id: notice.aboutId })
-  if (row === null || row.state !== 'open') return null
+  if (row === null || row.state !== 'open' || ('goesAt' in row && row.goesAt !== null)) return null
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'
   const may = isForOperators ? person.roles.includes(OPERATOR_ROLE) : notice.about === 'approval' ? await canStillDecide(tx, row as ApprovalRow, person) : canStillAnswer(row as QuestionRow, person)
   if (!may) return null

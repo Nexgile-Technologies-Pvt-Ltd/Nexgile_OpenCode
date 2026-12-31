@@ -13,7 +13,7 @@ import type { CodePlace, NotedPlace } from './place.ts'
 
 export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'memory', 'calculate', 'workbench', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'keepFiles', 'connections', 'models', 'contents'] as const
-export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
+export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'bases', 'label', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
 export type SkillEntry = Entry<'skills'>
@@ -427,6 +427,10 @@ export interface ConnectionSpec {
   app?: string
   /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */
   base?: string
+  /** Only for "knowledge", in place of `base`: several of the area that are searched as one, such as ['travel', 'it-help']. Up to four are all asked; of more, those that fit the question. */
+  bases?: readonly string[]
+  /** Only for "knowledge", in place of `base`: all of the area that carry this label are searched as one, such as "service". */
+  label?: string
   /** Only for "knowledge": what stands in for the knowledge base when somebody tries a draft, and in tests: `[refundRules]`, from `document()`. */
   testDocuments?: readonly Ref<Entry<'documents'>>[]
   /** Only for "web": only these sites, such as 'customs.example.com', or '*.example.com' for everything below it. Without it, every site that the area allows. */

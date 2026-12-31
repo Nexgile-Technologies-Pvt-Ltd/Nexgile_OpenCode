@@ -8,7 +8,7 @@
 
 import { execFile } from 'node:child_process'
 import type { ComputerUseMouseButton, ComputerUseRect, ComputerUseScrollDirection, ComputerUseTypeResult, ComputerUseWindow } from '@nexgile/shared/computer-use/types'
-import type { KeyCombo } from './keys'
+import type { KeyCombo } from '@nexgile/shared/computer-use/keys'
 
 export interface ComputerUseDriver {
   /**

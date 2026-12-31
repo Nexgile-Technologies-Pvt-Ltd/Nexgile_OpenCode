@@ -116,6 +116,25 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
     expect(made).toMatchObject({ lost: null, tried: null, copies: { problem: null, base: { id, state: 'made', rows: expect.any(Number) } } })
     return id
   }
+  /** A row of the small run, as one of the area of the people. */
+  const copyOf = async (sql: SQL, table: string, other: object) => {
+    const names = ((await sql`select column_name as name from information_schema.columns where table_schema = current_schema() and table_name = ${table} and is_generated = 'NEVER'`) as Array<{ name: string }>).map(({ name }) => `"${name}"`).join()
+    await sql.unsafe(`insert into ${table} (${names}) select ${names} from (select (jsonb_populate_record(r, $1::text::jsonb)).* from ${table} r where area_id = 'nexgile-check' limit 1) as one`, [JSON.stringify({ area_id: 'service', ...other })])
+  }
+  /** Two things that were done before the moment and three that were done after it, or of which nobody knows it, in the area of the people. One that failed did nothing. */
+  const didOutside = (volume: string, moment: string) =>
+    inDatabase(volume, async (sql) => {
+      const [at, before] = [new Date(Date.parse(moment) + 1_000), new Date(Date.parse(moment) - 1_000)]
+      await copyOf(sql, 'releases', {})
+      await copyOf(sql, 'cases', { id: 'made-up' })
+      await copyOf(sql, 'runs', { id: 'made-up', case_id: 'made-up' })
+      const all = [['0', 'done', before, before], ['1', 'done', before, at], ['2', 'sent', new Date(before.getTime() + 1), null], ['3', 'unknown', at, null], ['4', 'failed', at, at], ['5', 'claimed', null, null]] as const
+      // the way of an attempt is guarded: these come as they were in the end
+      await sql`set session_replication_role = replica`
+      for (const [n, state, sent, ended] of all)
+        await sql`insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_canonical, input_digest, state, claimed_at, sent_at, ended_at)
+          select 'service', ${n}, id, case_id, 'x', ${n}, 'book', ${`claim-${n}`}, '[]', '{}', '{}', 'x', ${state}, ${before}, ${sent}, ${ended} from runs where area_id = 'service'`
+    })
   /** They read, measure, and make indexes in their own database. */
   const ALWAYS = ['sign-in', 'whole', 'search_indexes']
   const partsOf = (volume: string): string[] => lines.filter((line) => line.startsWith(`${volume} `) && line.includes('"part_started"')).map((line) => (JSON.parse(line.slice(volume.length + 1)) as { part: string }).part)
@@ -168,16 +187,35 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
     const refused = await go(looking.port, '/api/v1/areas/service/recovery/open', { cookie: ada, method: 'POST', body: '{}' })
     expect([refused.status, await refused.json()]).toMatchObject([403, { error: { reason: 'only_look' } }])
     expect(partsOf('two')).toEqual(['area-settings', 'recovery', ...ALWAYS])
+    expect(await (await go(looking.port, '/api/v1/areas/service/recovery', { cookie: ada })).json()).toMatchObject({ isLook: true, since: null })
 
+    // what was done outside after that moment is in the database of before alone. While its Runtime works, more can come
+    const id2 = (spec.begin as { id: string }).id
+    const since = (of: Machine, query = `after=${encodeURIComponent(at)}`) => go(of.port, `/.nexgile/since/${id2}?${query}`, { method: 'POST' })
+    expect((await (await go(machine.port, '/.nexgile/check')).json()) as object).toMatchObject({ check: 'passed' })
+    await didOutside('one', at)
+    expect((await since(machine)).status).toBe(409)
+    await put(machine, specOf(service.issuer, { copies, generation: 2, isPaused: true }))
+    await until(machine, ({ generation }) => generation === 2)
+    expect((await since(machine, 'after=yesterday')).status).toBe(422)
+    expect(await (await since(machine)).json()).toEqual({ count: 3 })
+    // told once more, it is the same
+    expect(await (await since(machine)).json()).toEqual({ count: 3 })
+    // the names of cases lie there sealed
+    for (const one of await readdir(join(folder, 'second', 'since'))) expect(await readFile(join(folder, 'second', 'since', one), 'latin1')).not.toContain('claim')
     // the one of before has ended, and the copy goes on in its place
     await machine.stop()
     await put(looking, { ...spec, generation: 2, use: 'work' })
     const works = await until(looking, ({ generation, answers }) => generation === 2 && answers)
-    expect(works).toMatchObject({ brought: { files: 1, at }, copies: { chain: expect.any(String) } })
+    // the one of people, and one of the small run
+    expect(works).toMatchObject({ brought: { files: 2, at }, copies: { chain: expect.any(String) } })
     expect(await readFile(file('two', 'one.bin'), 'utf8')).toBe('the first file')
     expect(await (await go(looking.port, '/.nexgile/check')).json()).toMatchObject({ check: 'passed' })
-    // everybody signs in again, and the actions of each area wait for an operator
+    // everybody signs in again, and the actions of each area wait for an operator, who finds what the database does not know
     expect((await go(looking.port, '/api/v1/me', { cookie: ada })).status).toBe(401)
+    const again = await signIn(looking.port, 'ada@acme.test')
+    const recovery = await (await go(looking.port, '/api/v1/areas/service/recovery', { cookie: again })).json()
+    expect(recovery).toMatchObject({ isLook: false, since: { count: 3, actions: [{ action: 'book', key: 'claim-1', isSure: true }, { action: 'book', key: 'claim-2', isSure: false }, { action: 'book', key: 'claim-3', isSure: false }] } })
     // it has copies of its own, and they come back too
     await note('two', 'two')
     const next = await copy(looking)
@@ -187,12 +225,19 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
     await put(third, specOf(service.issuer, { copies, begin: begin(next, { kind: 'end' }) }))
     await until(third, ({ answers }) => answers)
     expect(await notes('three')).toEqual(['one', 'two', 'three'])
-    // the next machine with this volume does nothing once more
+    // the next machine with this volume does nothing once more, and says what went over to it
+    await go(third.port, '/.nexgile/check')
+    await inDatabase('three', async (sql) => {
+      await copyOf(sql, 'runs', { area_id: 'nexgile-check', id: 'open', ended_at: null, state: 'waiting' })
+    })
     await third.stop()
+    const left = JSON.parse(await readFile(join(folder, 'three', 'left.json'), 'utf8')) as { version: string; runs: string[]; answers: number; conversations: string[] }
+    expect(left).toEqual({ version: '0.0.0', runs: ['open'], answers: 0, conversations: [] })
+    await writeFile(join(folder, 'three', 'left.json'), JSON.stringify({ ...left, runs: ['open', 'not-there'] }))
     lines = []
     const fourth = await start('three')
     await put(fourth, specOf(service.issuer, { copies, begin: { kind: 'there' } }))
-    expect(await until(fourth, ({ answers }) => answers)).toMatchObject({ brought: null, lost: null })
+    expect(await until(fourth, ({ answers }) => answers)).toMatchObject({ brought: null, lost: null, takenOver: { from: '0.0.0', runs: 2, conversations: 0, lost: 1 } })
     expect(lines.some((line) => /hosted_copy_taken_up|hosted_brought_back/.test(line))).toBe(false)
   }, 180_000)
 
@@ -211,6 +256,13 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
     expect(await until(broken, ({ lost }) => lost !== null)).toMatchObject({ lost: 'broken', database: false, answers: false })
     // what is there stays there, for whoever looks into it
     expect((await stat(join(folder, 'one', 'pg', 'global', 'pg_control'))).size).toBe(8192)
+    await broken.stop()
+
+    // with an empty one PostgreSQL ends itself with a signal and not with a code
+    await writeFile(join(folder, 'one', 'pg', 'global', 'pg_control'), '')
+    const empty = await start('one')
+    await put(empty, specOf(service.issuer, { copies, begin: { kind: 'there' } }))
+    expect(await until(empty, ({ lost }) => lost !== null)).toMatchObject({ lost: 'broken', database: false, answers: false })
   }, 120_000)
 
   test('the volume breaks in the middle of work: what was written until a moment before is there again, and a copy that was changed brings nothing', async () => {

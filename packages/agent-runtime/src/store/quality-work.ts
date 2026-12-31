@@ -11,6 +11,7 @@ import type { Decimal } from '../contracts/json.ts'
 import { type AreaTx, partOf, sqlOf } from './internal.ts'
 import { roughOf } from './run-facts.ts'
 import { addStudioScore } from './studio.ts'
+import { noteUseDays } from './use-told.ts'
 
 export interface AgentOfPackage {
   package: string
@@ -465,7 +466,10 @@ export async function endJudging(tx: AreaTx, work: WorkToJudge, { program, score
     where ${isIt(tx, work)} and taken_by = ${program} and state = 'waits' returning why`
   if (!ended) return false
   // only a sample says how good the agent is: the others are there because something was wrong, or because they went on
-  if (ended.why === 'sample') await countJudged(tx, work, { score, scores, isLow, isCritical: severity === 'critical', problem })
+  if (ended.why === 'sample') {
+    await countJudged(tx, work, { score, scores, isLow, isCritical: severity === 'critical', problem })
+    if (score !== null) await noteUseDays(tx, { runs: [work.runId] })
+  }
   return true
 }
 

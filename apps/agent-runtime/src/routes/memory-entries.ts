@@ -68,9 +68,10 @@ const { $schema: _, ...ENTRY_FORM } = z.toJSONSchema(EntryShown, { io: 'input' }
 
 const Agent = z.object({ package: z.string(), agent: z.string() })
 const By = z.enum(['program', 'agent', 'person'])
+const Version = z.int().min(1)
 const Entry = z.object({
   id: z.string(),
-  version: z.number(),
+  version: Version,
   /** Whom it is about: one name and its value. Null for the value: the area hides it, or it is very long. */
   owner: z.record(z.string(), z.union([z.string(), z.literal(true)]).nullable()),
   text: z.string(),
@@ -103,7 +104,7 @@ const Result = z.object({
   is: z.enum(['kept', 'changed', 'known', 'waits', 'refused']),
   /** The key that your program has sent. */
   key: z.string().nullable(),
-  entry: z.object({ id: z.string(), version: z.number() }).nullable(),
+  entry: z.object({ id: z.string(), version: Version }).nullable(),
   /** Which kinds of values the rules of the area have hidden in the text, such as `iban`. `[iban hidden]` stands there in place of the value. */
   hidden: z.array(z.string()),
   why: z.enum(WHY).nullable(),
@@ -176,7 +177,7 @@ function askedAbout(runtime: Runtime, area: string, { memory }: { memory: { read
     if (!memory.read.includes(ownerKind)) throw new HttpError('forbidden', `This access key may not read what is remembered about "${ownerKind}".`)
     if (owner !== undefined && !isOwnerRight({ kind: ownerKind, value: owner })) throw wrong('owner', ownerKind === 'person' ? 'is not an email address' : 'cannot stand here')
   }
-  return { owner: owner !== undefined ? { kind: ownerKind!, value: owner } : ownerKind === 'area' ? { kind: 'area', value: '' } : null, ownerKind: ownerKind ?? null, from: from ?? null }
+  return { owner: owner === undefined ? null : { kind: ownerKind!, value: owner }, ownerKind: ownerKind ?? null, from: from ?? null }
 }
 
 const NOT_THERE = 'There is no such entry, or this access key may not read it.'
@@ -240,6 +241,7 @@ export const memoryEntryRoutes = [
     answer: z.object({ entries: z.array(Entry), next: z.string().nullable() }),
     async handle({ runtime, area, caller, query: { kind, source, key, after, limit, ...about } }) {
       const { memory } = keyOf(caller)
+      if (about.owner !== undefined) await runtime.areaSettings.look()
       const found = await runtime.programMemories.list(area, memory, { ...askedAbout(runtime, area, { memory }, about), kind: kind ?? null, source: source ?? null, key: key ?? null }, { after: after ?? null, limit })
       const page = found.slice(0, limit)
       const last = page.at(-1)
@@ -278,7 +280,7 @@ export const memoryEntryRoutes = [
     params: entryParams,
     answer: Entry.extend({
       versions: z.array(z.object({
-        version: z.number(), text: z.string(), kind: z.string().nullable(), source: z.string().nullable(), at: Time, writtenAt: Time, by: By,
+        version: Version, text: z.string(), kind: z.string().nullable(), source: z.string().nullable(), at: Time, writtenAt: Time, by: By,
         /** The name of the access key of the program that wrote it. */
         program: z.string().nullable(),
       })),

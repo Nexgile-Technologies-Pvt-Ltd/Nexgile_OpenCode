@@ -5073,7 +5073,7 @@ actions:
     - input: {library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c, file: "01XKMTSV3ILHTLKXPIPEZ7ACPYP2TG6LBE"}
       agreed:
         parts: [{title: Travel policy.docx}]
-        versions: [{version: "1.0", by: editor@acme.test, at: "2027-03-22T09:00:00Z", comment: null, isNow: true}]
+        versions: [{version: "1.0", by: Eddie Editor, at: "2027-03-22T09:00:00Z", comment: null, isNow: true}]
         facts: [{kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx}]
       request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01XKMTSV3ILHTLKXPIPEZ7ACPYP2TG6LBE}
       answer:
@@ -5173,7 +5173,7 @@ actions:
       known: {begun: true}
       agreed:
         parts: [{title: Travel policy.docx}]
-        versions: [{version: "1.0", by: editor@acme.test, at: "2027-03-22T09:00:00Z", comment: null, isNow: true}]
+        versions: [{version: "1.0", by: Eddie Editor, at: "2027-03-22T09:00:00Z", comment: null, isNow: true}]
         facts: [{kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx}]
       request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01XKMTSV3ILHTLKXPIPEZ7ACPYP2TG6LBE}
       answer:
@@ -5530,8 +5530,8 @@ actions:
       agreed:
         parts: [{title: Travel policy.docx}]
         versions:
-          - {version: "2.0", by: member@acme.test, at: "2027-03-22T09:01:00Z", comment: null, isNow: true}
-          - {version: "1.0", by: editor@acme.test, at: "2027-03-22T09:00:00Z", comment: null}
+          - {version: "2.0", by: Mia Member, at: "2027-03-22T09:01:00Z", comment: null, isNow: true}
+          - {version: "1.0", by: Eddie Editor, at: "2027-03-22T09:00:00Z", comment: null}
         facts: [{kind: keeps, value: "2.0"}, {kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx}]
       request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01BTKV7L7DWDSGMYKXCBOG5LEFZBFAV6IR}
       answer:
@@ -5603,8 +5603,8 @@ actions:
       agreed:
         parts: [{title: Travel policy.docx}]
         versions:
-          - {version: "2.0", by: member@acme.test, at: "2027-03-22T09:01:00Z", comment: null, isNow: true}
-          - {version: "1.0", by: editor@acme.test, at: "2027-03-22T09:00:00Z", comment: null}
+          - {version: "2.0", by: Mia Member, at: "2027-03-22T09:01:00Z", comment: null, isNow: true}
+          - {version: "1.0", by: Eddie Editor, at: "2027-03-22T09:00:00Z", comment: null}
         facts: [{kind: keeps, value: "2.0"}, {kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx}]
       request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01BTKV7L7DWDSGMYKXCBOG5LEFZBFAV6IR}
       answer:
@@ -5657,8 +5657,8 @@ actions:
       agreed:
         parts: [{title: Travel policy.docx}]
         versions:
-          - {version: "3.0", by: member@acme.test, at: "2027-03-22T09:01:00Z", comment: null, isNow: true}
-          - {version: "2.0", by: member@acme.test, at: "2027-03-22T09:01:00Z", comment: null}
+          - {version: "3.0", by: Mia Member, at: "2027-03-22T09:01:00Z", comment: null, isNow: true}
+          - {version: "2.0", by: Mia Member, at: "2027-03-22T09:01:00Z", comment: null}
         facts: [{kind: keeps, value: "3.0"}, {kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx}]
       request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01MZM2XLYS72YHNVNE4ARXCF3CSXG5EAQD}
       answer:
@@ -5742,8 +5742,8 @@ actions:
       agreed:
         parts: [{title: Travel policy.docx}]
         versions:
-          - {version: "3.0", by: member@acme.test, at: "2027-03-22T09:01:00Z", comment: null, isNow: true}
-          - {version: "2.0", by: member@acme.test, at: "2027-03-22T09:01:00Z", comment: null}
+          - {version: "3.0", by: Mia Member, at: "2027-03-22T09:01:00Z", comment: null, isNow: true}
+          - {version: "2.0", by: Mia Member, at: "2027-03-22T09:01:00Z", comment: null}
         facts: [{kind: keeps, value: "3.0"}, {kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx}]
       request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01MZM2XLYS72YHNVNE4ARXCF3CSXG5EAQD}
       answer:
@@ -7459,8 +7459,8 @@ actions:
                 PrincipalType: 7
           answer:
             value: "{\"Key\":\"i:0#.f|membership|viewer@acme.test\",\"DisplayText\":\"Victor Viewer\",\"IsResolved\":true,\"Description\":\"viewer@acme.test\",\"EntityType\":\"User\",\"EntityData\":{\"Email\":\"viewer@acme.test\",\"PrincipalType\":\"User\"},\"MultipleMatches\":[]}"
+          prepares: true
           repeats: true
-          takes: [500]
         - request: {method: GET, path: /sites/finance/_api/web/siteusers, query: {$filter: "LoginName eq 'i:0#.f|membership|viewer@acme.test'", $top: "1"}}
           answer:
             value:
@@ -22753,7 +22753,6 @@ actions:
             _UIVersionString: "2.0"
             Attachments: false
             LinkTitle: Northwind
-          repeats: true
       written: {version: "${run.version}"}
       output: {item: "1", title: Northwind, link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/1_.000}
     - input:
@@ -23649,7 +23648,6 @@ actions:
                 assignedBy:
                   user: {id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: null}
                   application: {id: 93e32699-254c-481d-a3f3-d8c38d1300bb, displayName: null}
-          repeats: true
           takes: [409, 412]
         - request: {method: GET, path: /planner/tasks/XF63o4K1zvIjNFWpK8RHoD18w1Ce/details}
           answer:
@@ -23670,7 +23668,6 @@ actions:
                 accca887-bb91-5914-bf14-70efba936000: {"@odata.type": microsoft.graph.plannerChecklistItem, title: Tax, isChecked: false, orderHint: 85847001 !}
                 443565ba-61d2-5eee-a86c-868ea55a6800: {"@odata.type": microsoft.graph.plannerChecklistItem, title: Amount, isChecked: true}
           status: 204
-          repeats: true
           takes: [400, 403, 404, 409, 412]
       written: {version: W/"MS1UYXNrQEBAQEBAQEBAQEBAQEBAQDAwMDAwMQ==" W/"MS1EZXRhaWxzQEBAQEBAQEBAQEBAQDAwMDAwMg=="}
       output:
@@ -23776,7 +23773,6 @@ actions:
               - {id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member, mail: member@acme.test, userPrincipalName: member@acme.test}
         - request: {method: PATCH, path: /planner/tasks/XF63o4K1zvIjNFWpK8RHoD18w1Ce/details, body: {description: It was right.}}
           status: 204
-          repeats: true
           takes: [409, 412]
       output:
         task: XF63o4K1zvIjNFWpK8RHoD18w1Ce
@@ -28521,3 +28517,65 @@ tasks:
   - {language: de, text: Erstelle einen Link für ein Online-Meeting ohne Kalendereintrag, finds: make-online-meeting}
   - {language: de, text: Lösche den Link des Online-Meetings, finds: cancel-online-meeting}
   - {language: de, text: Was wurde im Meeting gesagt? Lies das Transkript, finds: read-meeting-notes}
+  - {language: en, text: Reply to everybody who got this email, finds: answer-all}
+  - {language: en, text: Forward this email to the accounting department, finds: forward-mail}
+  - {language: en, text: Delete the email, finds: delete-mail}
+  - {language: en, text: Make a new folder in the mailbox for complaints, finds: make-mail-folder}
+  - {language: en, text: What has changed in the mail folder since yesterday?, finds: list-mail-changes}
+  - {language: en, text: Rename the contract file, finds: rename-file}
+  - {language: en, text: Move the document into the folder for paid invoices, finds: move-file}
+  - {language: en, text: Make a copy of the template file, finds: copy-file}
+  - {language: en, text: Which documents were changed last week?, finds: list-recent-files}
+  - {language: en, text: Check the contract out so that nobody else changes it, finds: check-out-file}
+  - {language: en, text: Check the contract in with a comment, finds: check-in-file}
+  - {language: en, text: "Who changed the contract, and which versions are there?", finds: list-versions}
+  - {language: en, text: Restore the older version of the document, finds: go-back-to-version}
+  - {language: en, text: Restore the file that was deleted from SharePoint, finds: bring-back-file}
+  - {language: en, text: What is in the recycle bin of the SharePoint site?, finds: list-thrown-away}
+  - {language: en, text: Who has access to this list?, finds: read-who-may-open}
+  - {language: en, text: Give Adam access to the list, finds: give-right}
+  - {language: en, text: Revoke the access of our former colleague, finds: take-right-away}
+  - {language: en, text: Break the inheritance of permissions for this library, finds: end-inherited-rights}
+  - {language: en, text: Search the SharePoint site for the travel policy, finds: find-in-site}
+  - {language: en, text: Which subsites does the site have?, finds: list-sites-below}
+  - {language: en, text: Create a subsite for the audit, finds: make-site-below}
+  - {language: en, text: Which news pages are on the intranet site?, finds: list-pages}
+  - {language: en, text: What does the page about travel say?, finds: read-page}
+  - {language: en, text: Write a new SharePoint page about the travel limits, finds: make-page}
+  - {language: en, text: Update the table on the SharePoint page, finds: change-page}
+  - {language: en, text: Publish the page so that everybody can see it, finds: publish-page}
+  - {language: en, text: Set up a new SharePoint list for suppliers, finds: make-list}
+  - {language: en, text: Add a column for the cost center to the list, finds: add-list-column}
+  - {language: en, text: Which attachments does the list entry have?, finds: list-item-files}
+  - {language: en, text: Attach the offer to the list entry, finds: add-item-file}
+  - {language: de, text: "Antworte allen, die diese E-Mail bekommen haben", finds: answer-all}
+  - {language: de, text: Leite diese E-Mail an die Buchhaltung weiter, finds: forward-mail}
+  - {language: de, text: Lösch die E-Mail, finds: delete-mail}
+  - {language: de, text: Leg im Postfach einen neuen Ordner für Beschwerden an, finds: make-mail-folder}
+  - {language: de, text: Was hat sich seit gestern im Mailordner geändert?, finds: list-mail-changes}
+  - {language: de, text: Benenne die Vertragsdatei um, finds: rename-file}
+  - {language: de, text: Verschieb das Dokument in den Ordner für bezahlte Rechnungen, finds: move-file}
+  - {language: de, text: Mach eine Kopie der Vorlagendatei, finds: copy-file}
+  - {language: de, text: Welche Dokumente wurden zuletzt geändert?, finds: list-recent-files}
+  - {language: de, text: "Check den Vertrag aus, damit ihn niemand sonst ändert", finds: check-out-file}
+  - {language: de, text: Check den Vertrag mit einem Kommentar ein, finds: check-in-file}
+  - {language: de, text: "Wer hat den Vertrag geändert, und welche Versionen gibt es?", finds: list-versions}
+  - {language: de, text: Stell die ältere Version des Dokuments wieder her, finds: go-back-to-version}
+  - {language: de, text: Hol die gelöschte Datei aus dem Papierkorb zurück, finds: bring-back-file}
+  - {language: de, text: Was liegt im Papierkorb der Website?, finds: list-thrown-away}
+  - {language: de, text: Wer hat Zugriff auf diese Liste?, finds: read-who-may-open}
+  - {language: de, text: Gib Adam Zugriff auf die Liste, finds: give-right}
+  - {language: de, text: Entzieh dem früheren Kollegen das Recht, finds: take-right-away}
+  - {language: de, text: Heb die Vererbung der Rechte für diese Bibliothek auf, finds: end-inherited-rights}
+  - {language: de, text: Durchsuch die Website nach der Reiserichtlinie, finds: find-in-site}
+  - {language: de, text: Welche Unterwebsites hat die Website?, finds: list-sites-below}
+  - {language: de, text: Leg eine Unterwebsite für die Prüfung an, finds: make-site-below}
+  - {language: de, text: Welche Seiten gibt es auf der Website?, finds: list-pages}
+  - {language: de, text: Was steht auf der Seite über Reisen?, finds: read-page}
+  - {language: de, text: Leg eine neue SharePoint-Seite über die Reisegrenzen an, finds: make-page}
+  - {language: de, text: Ändere die Tabelle auf der SharePoint-Seite, finds: change-page}
+  - {language: de, text: "Veröffentliche die Seite, damit alle sie sehen", finds: publish-page}
+  - {language: de, text: Leg eine neue SharePoint-Liste für Lieferanten an, finds: make-list}
+  - {language: de, text: Füg der Liste eine Spalte für die Kostenstelle hinzu, finds: add-list-column}
+  - {language: de, text: Welche Anlagen hat der Listeneintrag?, finds: list-item-files}
+  - {language: de, text: Häng das Angebot an den Listeneintrag, finds: add-item-file}

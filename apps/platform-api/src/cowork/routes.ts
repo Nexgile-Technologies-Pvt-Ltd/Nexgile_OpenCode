@@ -29,6 +29,7 @@ export function coworkRunnerHandlers(deps: AppDeps): { 'runner.specsAccess': Han
       audit: { none: 'it changes nothing: each call made with the access is audited as mcp.tool_called' },
       async handle(ctx, { body }): Promise<RunnerSpecsAccess> {
         const p = runnerPrincipal(ctx)
+        const { mcpUrl } = deps.config.specsAgent
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const now = new Date(deps.now())
         const userId = body.userId.toLowerCase()
@@ -44,7 +45,7 @@ export function coworkRunnerHandlers(deps: AppDeps): { 'runner.specsAccess': Han
           projects: specs.projects.length,
           access: given !== null,
         })
-        return { ...specs, access: given ? { url: deps.config.specsAgent.mcpUrl, token: given.accessToken, expiresAt: given.expiresAt.toISOString() } : null }
+        return { ...specs, access: given ? { url: p.ownMachineId ? (deps.runners.providerOf({ orgId: p.orgId, ownMachineId: p.ownMachineId })?.reachableFromRunner(mcpUrl) ?? mcpUrl) : mcpUrl, token: given.accessToken, expiresAt: given.expiresAt.toISOString() } : null }
       },
     },
   }

@@ -43,6 +43,8 @@ nothing wakes it by itself: not a connection, not a schedule. Its volume, files 
      daemon, a missing image, the network, a quota at the hosting provider).
    - `crash_loop`: the runner starts and dies. Its logs before each exit say why; a full disk shows as `diskFull` in
      its last heartbeat (RUN-09).
+   - `machine_away`, `machine_removed`: the workspace runs on a machine that the organisation connected itself. Nothing of ours is broken: an administrator of
+     the organisation looks at the machine under Settings, Your own machines ([own-machines.md](../cloud/own-machines.md)).
 5. When the cause is fixed, someone with access to the workspace (or an organisation admin) presses **Start**
    (`POST /api/v1/orgs/:orgId/workspaces/:workspaceId/start`), which resets `restart_count`. Tell the person; do not
    start it for them unless they ask, since a start uses their organisation's running-workspace limit.

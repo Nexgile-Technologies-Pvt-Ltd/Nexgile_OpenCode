@@ -22,6 +22,7 @@ import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { atMost } from '../at-most.ts'
+import { sortingModel } from '../recovery/step-models.ts'
 import { CODE_FILE_MAX_BYTES, codeRepositories, READS_AT_ONCE, type CodeRepository } from '../rule-evidence/check.ts'
 import { codeFileText } from '../rule-evidence/file-text.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -79,6 +80,7 @@ export function sortCodeKind(envOf: () => CodeSortsEnv): AgentJobKind {
   return {
     kind: SORT_CODE_KIND,
     automatable: false,
+    modelOf: (tx, job) => sortingModel(tx, job.projectId),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])

@@ -49,8 +49,8 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
 /** The file of the case behind a number in the input. */
 export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal: AbortSignal, bad: (message: string) => CallFailure): AppFile {
   const file = fileOf(files, String(id), bad)
-  const { name, mediaType: type, size, digest } = file
-  return { name, type, size, digest, read: () => readFile(file, signal) }
+  const { name, mediaType: type, size, digest, link } = file
+  return { name, type, size, digest, ...(link !== undefined && { link }), read: () => readFile(file, signal) }
 }
 
 /** What it writes down are numbers of what it has made, and no more. */
@@ -165,6 +165,14 @@ async function writtenDown(write: () => Promise<unknown>, signal: AbortSignal): 
 /** The function has read before the change that it cannot be: the record is not the one that the decision rests on, or the account may not. */
 export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure =>
   new (error instanceof KeptClosed ? NoRightHelps : CallFailure)('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
+
+/** What a function says that only asks, so nothing was changed, whatever it is. Everything else stays as it is. */
+export function saidByQuestion(error: unknown): unknown {
+  if (error instanceof NotYet) return new CallFailure('not_sent', 'timeout', error.message, true, error.clearInMs)
+  if (error instanceof NotReady) return new CallFailure('not_sent', TOO_MANY_CALLS, error.message)
+  if (error instanceof NotDone) return new CallFailure('refused', 'server_refused', error.message)
+  return error
+}
 
 /** A question before a change that went wrong: whatever came of it, nothing was changed. */
 export function beforeChange(failure: unknown): unknown {

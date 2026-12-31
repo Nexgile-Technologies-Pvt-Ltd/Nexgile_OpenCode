@@ -11,7 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { isRegistered } from './credentials.ts'
-import type { RunnerStatus } from './provider.ts'
+import { proxyTo, type RunnerStatus } from './provider.ts'
 
 export interface ReadinessInput {
   orgId: string
@@ -56,7 +56,7 @@ export const healthCheckThrough = (proxy: string | null): RunnerReadinessCheck =
   if (!url) return false
   try {
     // (`proxy` is Bun's own option of fetch, not in the DOM type)
-    const res = await fetch(url, { signal: AbortSignal.timeout(proxy ? HEALTH_TIMEOUT_MS * 3 : HEALTH_TIMEOUT_MS), redirect: 'manual', ...(proxy ? { proxy } : {}) } as RequestInit)
+    const res = await fetch(url, { signal: AbortSignal.timeout(proxy ? HEALTH_TIMEOUT_MS * 3 : HEALTH_TIMEOUT_MS), redirect: 'manual', ...proxyTo(url, proxy) } as RequestInit)
     await res.body?.cancel().catch(() => {})
     return res.status === 200
   } catch {

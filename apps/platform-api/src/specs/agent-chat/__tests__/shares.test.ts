@@ -24,6 +24,7 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     citations: [],
     proposals: [],
     work: null,
+    depth: null,
     pages: [],
     writes: 0,
     toolsUnreachable: false,

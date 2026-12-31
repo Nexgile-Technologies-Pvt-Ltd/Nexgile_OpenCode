@@ -23,6 +23,13 @@ describe('withAuthor', () => {
     expect(withAuthor(undefined, erin)).toEqual({ author: { id: 'user-erin', name: 'Erin Editor' } })
   })
 
+  test('drops a claimed place outside the app: only a door of the platform says that (DOR-1)', () => {
+    const outside = { door: 'slack', from: '#shop' }
+    expect(withAuthor({ outside }, erin)).toEqual({ author: { id: 'user-erin', name: 'Erin Editor' } })
+    expect(withAuthor({ hidden: true, outside }, undefined)).toEqual({ hidden: true })
+    expect(withAuthor({ outside }, { ...erin, sub: 'platform:automations', kind: 'platform', role: 'platform' })).toEqual({})
+  })
+
   test('drops a claimed author where the connection names nobody', () => {
     expect(withAuthor({ hidden: true, author: { id: 'x', name: 'X' } }, undefined)).toEqual({ hidden: true })
     expect(withAuthor(undefined, undefined)).toBeUndefined()

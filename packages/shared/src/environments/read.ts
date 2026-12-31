@@ -14,6 +14,7 @@
 import { LineCounter, parseDocument } from 'yaml'
 import { stripJsonComments } from '../keybindings/format.ts'
 import { projectEnvNameProblem } from '../projects/environment.ts'
+import { PATTERN_STARS, starsOf } from './lock-files.ts'
 import {
   emptyDescription,
   ENVIRONMENT_FILE,
@@ -25,6 +26,7 @@ import {
   type EnvironmentStep,
   type ReadEnvironment,
   type RebuildWhen,
+  type SingleCommand,
   type StepCommand,
 } from './types.ts'
 
@@ -126,7 +128,7 @@ export function fillVariables(text: string, path: string, container: (name: stri
 
 /** One command of the format: a line for the shell, a program with arguments, or named ones that run beside each other. */
 function devCommand(value: unknown, fill: (text: string) => string): StepCommand | null {
-  const single = (v: unknown): { line: string } | { argv: string[] } | null => {
+  const single = (v: unknown): SingleCommand | null => {
     if (typeof v === 'string') return v.trim() ? { line: fill(v.trim()) } : null
     if (Array.isArray(v) && v.length > 0 && v.every((x): x is string => typeof x === 'string') && v[0]!.trim()) return { argv: v.map(fill) }
     return null
@@ -416,7 +418,7 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
       problem(`${field}.name`, 'The name has to be a text')
       return null
     }
-    return { label: oneLine((from.name as string | undefined)?.trim() || run), command: { line: run }, folder, minutes, ...(repository ? { repository } : {}) }
+    return { label: oneLine((from.name as string | undefined)?.trim() || run), command: { line: run, strict: true }, folder, minutes, ...(repository ? { repository } : {}) }
   }
 
   if (typeof data.name === 'string' && data.name.trim()) d.name = oneLine(data.name, 80)
@@ -456,7 +458,7 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
     r.note(file, 'rebuild', 'used')
   }
 
-  d.watch = texts('watch', L.watch, (t) => (t.length <= 300 && t !== '' && folderInside(t.replace(/\*+/g, 'x')) !== null ? null : 'This has to be a file inside the repository, such as requirements/*.txt'), 'A file is a text')
+  d.watch = texts('watch', L.watch, (t) => (t.length > 300 || t === '' || folderInside(t.replace(/\*+/g, 'x')) === null ? 'This has to be a file inside the repository, such as requirements/*.txt' : starsOf(t) > PATTERN_STARS ? `At most ${PATTERN_STARS} * are allowed in one pattern` : null), 'A file is a text')
   d.secrets = texts('secrets', L.secrets, (t) => (/^[A-Z_][A-Z0-9_]{0,127}$/.test(t) ? null : 'The name of a secret has capital letters, digits and _'), 'The name of a secret is a text')
 
   if (data.variables !== undefined && data.variables !== null) {
@@ -528,7 +530,8 @@ export function readEnvironment(files: EnvironmentFiles, o: ReadOptions = {}): R
     else if (from.trim() === 'none') skip = true
     else place = from.trim()
   }
-  if (!(ownName && !own) && !skip) {
+  if (o.organisation && place !== null) r.problem(ownName!, 'An organisation\'s description has no file to start from: leave this out, or write none so that the repositories\' own descriptions are not read', 'from', own!.lineOf('from'))
+  else if (!(ownName && !own) && !skip) {
     const file = devcontainerFile(r, files, place)
     if (file) {
       if (files[file]!.length > L.fileBytes) r.problem(file, `The file is larger than ${L.fileBytes / 1024} KB`)
@@ -539,7 +542,7 @@ export function readEnvironment(files: EnvironmentFiles, o: ReadOptions = {}): R
     r.files.unshift(ownName)
     readOwn(r, ownName, own)
   }
-  return { description: r.description, files: r.files, notes: r.notes, problems: r.problems }
+  return { description: r.description, files: r.files, notes: r.notes, problems: r.problems, alone: skip }
 }
 
 /** The description that an organisation wrote for several repositories (`text` is our own format). */

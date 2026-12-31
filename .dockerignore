@@ -89,6 +89,7 @@ infra/
 !infra/runner/etc/
 !infra/runner/gitconfig
 !infra/runner/fonts/
+!infra/runner/screen/
 # ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
 !infra/runner/security/provider-hosts.json
 # OPS-13: the abuse detector's blocklist (platform-api image)

@@ -66,6 +66,26 @@ describe('rights of its own', () => {
     // the library around it stays as it was
     expect(await w.out('read-who-may-open', { library })).toMatchObject({ isInherited: true })
   })
+  test('SharePoint has a fault of its own while it is only asked who somebody is: it is asked again, before the yes and after it', async () => {
+    await w.agreed('end-inherited-rights', at)
+    const [input, faults] = [{ ...at, who: ADAM, may: 'read' }, [] as string[]]
+    /** Once for each time that the action is looked at or done. */
+    const faultOnce = () => {
+      let isOver = false
+      w.onTheWay(async ([, { pathname }], send) => {
+        const answer = await send()
+        if (isOver || !pathname.endsWith('clientPeoplePickerResolveUser')) return answer
+        isOver = true
+        faults.push(pathname)
+        return new Response('{"error":"Internal error"}', { status: 500 })
+      })
+    }
+    faultOnce()
+    expect(rows(await w.shown('give-right', input))[0]).toEqual(['Adam Admin', null, 'read'])
+    faultOnce()
+    await w.agreed('give-right', input)
+    expect([await opens('adam'), faults.length]).toEqual([true, 2])
+  })
   test('somebody gets a right, somebody loses one, and each step goes back', async () => {
     await w.refused('give-right', { ...at, who: ADAM, may: 'read' }, /"end-inherited-rights"/)
     await w.refused('take-right-away', { ...at, who: 'Finance Visitors' }, /"end-inherited-rights"/)

@@ -164,6 +164,12 @@ export interface SpecAgentChatStart {
 /** `context_full`: the question, its documents and what the agent read fill the model's context window. */
 export type SpecAgentChatError = 'cost_limit' | 'timeout' | 'canceled' | 'turn_failed' | 'context_full';
 
+/** TIM-3: the `detail` of a turn, and of a job, that failed because its model did not answer: the provider is overloaded or away, or knows the model no more. */
+export const SPEC_AGENT_MODEL_AWAY = 'model_away';
+/** Errors of a request to the model that say so, after the session asked it again by itself. A bill that nobody paid is none of them: waiting changes nothing. */
+const MODEL_AWAY_ERRORS: ReadonlySet<unknown> = new Set(['rate_limited', 'service_error', 'service_unavailable', 'network_error', 'proxy_error', 'provider_error', 'invalid_model']);
+export const saysModelAway = (code: unknown): boolean => MODEL_AWAY_ERRORS.has(code);
+
 export interface SpecAgentChatUsage {
   inputTokens: number;
   outputTokens: number;
@@ -472,6 +478,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'suggest_measured_targets',
   // SCP-12: which topics no document speaks of, on the project's page Topics
   'record_topics',
+  // DPH-6: which cases of a page's requirements have an answer, beside what people said of them
+  'record_requirement_cases',
   // SCP-1: what a tender asks for, and the requirements that answer it; both wait for a person
   'propose_demands',
   'propose_demand_links',

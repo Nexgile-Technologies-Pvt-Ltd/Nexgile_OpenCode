@@ -387,6 +387,7 @@ export class Runs {
         return `waits for a yes of ${roleText(event.role)}: ${event.title}`
       case 'approval.said':
         // the word that ends it is told by the next event
+        if (event.moreNeeded === 0 && event.goesAt) return `${people[event.person as string] ?? event.person} said yes, for ${event.goesAt}`
         return event.moreNeeded > 0 ? `${people[event.person as string] ?? event.person} said yes, and ${event.moreNeeded === 1 ? 'one more person has' : `${event.moreNeeded} more people have`} to` : null
       case 'approval.decided': {
         const by = (event.people as string[]).map((id) => people[id] ?? id).join(' and ')

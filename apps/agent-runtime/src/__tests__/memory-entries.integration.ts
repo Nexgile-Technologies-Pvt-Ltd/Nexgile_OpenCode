@@ -3,6 +3,7 @@
  * case, and an access key can do what its right says and nothing else. The rules themselves: packages/agent-runtime/src/agent-memory/__tests__/programs.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { type KeyMemory, listAreaEvents } from '@nexgile/agent-runtime/store'
 import { type ScriptAnswer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
@@ -50,6 +51,11 @@ const put = async (entries: unknown[], caller = crm, path = ENTRIES) => {
   const { status, body } = await call(program, caller, 'POST', path, { entries })
   if (status !== 200) throw new Error(`${status} ${JSON.stringify(body)}`)
   return body.entries as Array<{ is: string; key: string | null; entry: { id: string; version: number } | null; hidden: string[]; why: string | null; message: string | null }>
+}
+/** What an agent has kept by itself in a case. */
+async function agentRemembers(customer: string, text: string): Promise<void> {
+  const { store, clock, content, settings } = program.runtime
+  await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, 'finance', [{ package: 'letters', agent: 'writer', about: { field: 'customer_id', value: customer }, text, keepMs: DAY }])
 }
 const get = (path: string, caller = crm) => call(program, caller, 'GET', path)
 const refusal = ({ status, body }: { status: number; body: any }) => [status, body?.error?.reason ?? body?.error?.fields?.map(({ field }: { field: string }) => field) ?? null]
@@ -113,6 +119,8 @@ describe('a CRM fills the memory of the agents', () => {
       after = body.next
     }
     expect([seen.length, new Set(seen).size]).toEqual([500, 500])
+    // a page that is just full is the last one
+    expect((await get(`${ENTRIES}?ownerKind=customer&owner=cus-1003&limit=2`)).body.next).toBeNull()
     const keys = async (query: string) => (await get(`${ENTRIES}?${query}`)).body.entries.map(({ key }: { key: string }) => key).sort()
     expect(await keys('ownerKind=customer&owner=cus-1003')).toEqual(['crm-3', 'crm-503'])
     expect(await keys('ownerKind=customer&owner=cus-1003&kind=contact')).toEqual(['crm-503'])
@@ -120,7 +128,7 @@ describe('a CRM fills the memory of the agents', () => {
     expect(await keys('source=crm')).toEqual([])
     expect(await keys('from=agents&ownerKind=customer&owner=cus-1003')).toEqual([])
     const found = (await get(`${AREA}/memory-entries-found?search=${encodeURIComponent('desk 903')}&ownerKind=customer&owner=cus-1403`)).body
-    expect(found.entries[0]).toMatchObject({ text: 'Ask for desk 903', found: 'words', likeness: null, owner: { customer: 'cus-1403' }, source: 'CRM' })
+    expect(found.entries[0]).toMatchObject({ text: 'Ask for desk 903', found: 'words', likeness: null, owner: { customer: 'cus-1403' }, source: 'CRM', key: 'crm-903' })
   }, 30_000)
 })
 
@@ -190,6 +198,9 @@ describe('the right of a key', () => {
     ]
     expect(await all(reads)).toEqual([403, 200, 200, 200, 403, 403])
     expect(await all(writes)).toEqual([200, 403, 403, 403, 200, 404])
+    // it sees this one, and may delete only what is about people
+    const both = await keyWith({ read: ['customer'], write: ['person'] })
+    expect([(await call(program, both, 'DELETE', one)).status, (await call(program, both, 'PUT', one, { version: 1, text: '7 days to pay' })).status, (await get(one, both)).body.text]).toEqual([403, 403, '30 days to pay'])
     // it may read and write, but not about customers: for it there is no such entry
     expect(await all(ofPeople)).toEqual([403, 200, 200, 404, 404, 404])
     expect(await all(ofSales)).toEqual([404, 404, 404, 404, 404, 404])
@@ -275,6 +286,11 @@ describe('the rules of the area hold for a program as for an agent', () => {
     const change = (body: object, path = one) => call(program, crm, 'PUT', path, body)
     expect((await change({ version: 1, text: '14 days to pay' })).body).toEqual({ is: 'changed', key: null, entry: { id, version: 2 }, hidden: [], why: null, message: null })
     expect(refusal(await change({ version: 1, text: '7 days to pay' }))).toEqual([409, 'changed'])
+    // asked a second time, because the line broke before the answer came
+    expect((await change({ version: 1, text: '14 days to pay' })).body).toMatchObject({ is: 'known', entry: { id, version: 2 } })
+    expect((await change({ version: 1, text: '14 days to pay', kind: 'agreement' })).body).toMatchObject({ is: 'known', entry: { id, version: 2 } })
+    for (const body of [{ version: 1, text: '14 days to pay', kind: 'contact' }, { version: 1, text: '14 days to pay', at: '2020-01-01T00:00:00Z' }]) expect(refusal(await change(body))).toEqual([409, 'changed'])
+    expect((await call(program, crm, 'GET', one)).body.versions).toHaveLength(2)
     expect((await change({ version: 2, text: '14 days to pay' })).body.is).toBe('known')
     expect((await change({ version: 2, kind: 'nothing' })).body).toMatchObject({ is: 'refused', why: 'kind', entry: null, message: expect.stringContaining('"nothing"') })
     for (const body of [{ version: 2 }, { version: 0, text: 'x' }, { version: 2, text: ' ' }, { version: 2, text: 'x'.repeat(2001) }, { version: 2, owner: { customer: 'x' } }]) expect([body, (await change(body)).status]).toEqual([body, 400])
@@ -288,10 +304,26 @@ describe('the rules of the area hold for a program as for an agent', () => {
     expect((await put([entry({ owner: { customer: 'cus-other' }, key: 'change-1' })]))[0]!.is).toBe('kept')
   })
 
+  test('the rules are those of this moment, also when another copy of the Runtime has just changed them', async () => {
+    const [kept] = await put([entry({ owner: { customer: 'cus-rules' } })])
+    const { areaSettings } = program.runtime
+    const look = areaSettings.look.bind(areaSettings)
+    let looks = 0
+    areaSettings.look = () => (looks++, look())
+    try {
+      const asks = [() => put([entry({ owner: { customer: 'cus-rules' } })]), () => call(program, crm, 'PUT', `${ENTRIES}/${kept!.entry!.id}`, { version: 1, text: '14 days to pay' }), () => get(`${ENTRIES}?ownerKind=customer&owner=cus-rules`), () => get(`${AREA}/memory-entries-found?search=pay`)]
+      for (const [at, ask] of asks.entries()) {
+        looks = 0
+        await ask()
+        expect([at, looks]).toEqual([at, 1])
+      }
+    } finally {
+      areaSettings.look = look
+    }
+  })
+
   test('what an agent remembers by itself, a program reads and does not change', async () => {
-    const { store, clock, content, settings } = program.runtime
-    const { fillMemory } = await import('@nexgile/agent-runtime/agent-memory')
-    await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, 'finance', [{ package: 'letters', agent: 'writer', about: { field: 'customer_id', value: 'cus-agent' }, text: 'Wants to be called Kim.', keepMs: DAY }])
+    await agentRemembers('cus-agent', 'Wants to be called Kim.')
     const { body: { entries: [own] } } = await get(`${ENTRIES}?ownerKind=customer&owner=cus-agent`)
     expect(own).toMatchObject({ owner: { customer: 'cus-agent' }, text: 'Wants to be called Kim.', kind: null, source: null, key: null, agent: { package: 'letters', agent: 'writer' } })
     // the name of a person who corrected it is nothing for a program
@@ -307,4 +339,47 @@ describe('the rules of the area hold for a program as for an agent', () => {
     expect(events.filter(({ actor }) => actor.kind === 'access_key' && actor.id === crm.id).length).toBeGreaterThan(15)
     expect(JSON.stringify(events)).not.toMatch(/cus-|crm-|days to pay|Wants/)
   })
+})
+
+test('people see the entries of programs beside those of agents, what was written last first, by the system, the kind, the agent, and in pages', async () => {
+  const bo = await addPerson(program, 'Bo', { sales: ['auditor'] })
+  const [hr, shop] = [await keyWith({ read: [], write: ['customer'] }), await addKey(program, 'finance', 'memory', { memory: CUSTOMERS, name: 'shop' })]
+  const [source, other] = [`ERP ${crypto.randomUUID().slice(0, 8)}`, `Shop ${crypto.randomUUID().slice(0, 8)}`]
+  await put(Array.from({ length: 60 }, (_, at) => entry({ source, kind: 'problem', text: `Problem ${at}`, at: '2026-01-04T08:00:00Z' })), hr)
+  await put([entry({ source: other, kind: 'Delivery terms', text: 'Free above 50 euros' })], shop)
+  const list = async (query = '', caller = olga) => (await get(`${AREA}/memory-list${query}`, caller)).body
+  const first = await list(`?source=${encodeURIComponent(source)}`)
+  const rest = await list(`?source=${encodeURIComponent(source)}&after=${encodeURIComponent(first.next)}`)
+  expect([first.entries.length, rest.entries.length, rest.next, new Set([...first.entries, ...rest.entries].map(({ text }: { text: string }) => text)).size]).toEqual([50, 10, null, 60])
+  expect(first.entries[0]).toMatchObject({ package: '', agent: '', about: { field: 'customer', is: 'plain', value: 'cus-1' }, kind: 'problem', program: { source, at: '2026-01-04T08:00:00.000Z' }, by: null, run: null, isHeld: false })
+  expect([first.sources.includes(source), first.sources.includes(other), first.sources.toSorted().join() === first.sources.join(), first.kinds.at(-1), first.timeZone]).toEqual([true, true, true, 'Delivery terms', 'Europe/Berlin'])
+  const terms = await list(`?kind=Delivery%20terms&source=${encodeURIComponent(other)}`)
+  expect(terms.entries.map(({ text, program: from }: any) => [text, from.name, from.source])).toEqual([['Free above 50 euros', 'shop', other]])
+  // what an agent remembers by itself, and what programs know
+  await agentRemembers('cus-88', 'Rings in the morning.')
+  const [agents, programs] = [await list('?from=agents'), await list('?from=programs')]
+  expect([agents.entries.some(({ agent }: any) => agent === ''), programs.entries.some(({ agent }: any) => agent !== ''), agents.entries.length > 0]).toEqual([false, false, true])
+  const [one] = agents.agents
+  expect((await list(`?package=${one.package}&agent=${one.agent}`)).entries.every(({ agent }: any) => agent === one.agent)).toBe(true)
+  expect((await list(`?package=${one.package}&agent=nobody`)).entries).toEqual([])
+  // whoever looks for words finds within the same bounds
+  const found = async (query: string) => (await get(`${AREA}/memory-found?search=euros%20morning%20problem${query}`, olga)).body.entries.map(({ kind, program: from, agent }: any) => [kind, from?.source ?? null, agent])
+  expect(await found(`&source=${encodeURIComponent(other)}`)).toEqual([['Delivery terms', other, '']])
+  expect((await found(`&kind=problem&source=${encodeURIComponent(source)}`)).every(([kind, of]: any) => kind === 'problem' && of === source)).toBe(true)
+  expect((await found('&from=agents')).map(([, , agent]: any) => agent)).toEqual(['writer'])
+  expect((await found('&from=programs')).some(([, of]: any) => of === null)).toBe(false)
+  // of its own area alone, and nobody else than operators and auditors
+  expect((await get('/api/v1/areas/sales/memory-list', bo)).body).toMatchObject({ sources: ['CRM'], next: null, timeZone: 'America/New_York' })
+  expect([(await get(`${AREA}/memory-list`, bo)).status, (await get(`${AREA}/memory-list`, adam)).status, (await get(`${AREA}/memory-list`, crm)).status]).toEqual([404, 403, 403])
+  for (const query of ['?from=people', '?after=x', '?source=', `?kind=${'x'.repeat(61)}`]) expect([query, (await get(`${AREA}/memory-list${query}`, olga)).status]).toEqual([query, 400])
+})
+
+test('an administrator sees which key may write and read about whom, also whether that is about people', async () => {
+  const [name, people] = [`crm ${crypto.randomUUID()}`, `hr ${crypto.randomUUID()}`]
+  await addKey(program, 'finance', 'memory', { memory: CUSTOMERS, name })
+  await addKey(program, 'finance', 'memory', { memory: { read: [], write: ['person', 'customer'] }, name: people })
+  const { keys } = (await get(`${AREA}/access-keys?role=memory&only=working`, adam)).body
+  expect(keys.every(({ role }: any) => role === 'memory')).toBe(true)
+  expect([name, people].map((one) => keys.find((key: any) => key.name === one).memory)).toEqual([{ ...CUSTOMERS, people: false }, { read: [], write: ['person', 'customer'], people: true }])
+  expect(refusal(await get(`${AREA}/access-keys?role=boss`, adam))).toEqual([400, ['role']])
 })

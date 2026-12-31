@@ -64,7 +64,7 @@ function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerP
       now: () => Date.parse('2026-11-29T12:00:00.000Z'),
     }),
     keys: {} as never,
-    provider: () => options.provider,
+    providerOf: () => options.provider,
     now: () => Date.parse('2026-11-29T12:00:00.000Z'),
   })
   const { logger } = createCapturingLogger()
@@ -100,6 +100,16 @@ describe('git-credentials, per provider', () => {
       },
     ])
     expect(asked).toEqual([{ orgId: ORG, installationId: INST, repositoryIds: REPOS.map((r) => r.id), permissionSet: 'runner', purpose: 'runner', runnerInstanceId: principal.runnerInstanceId, requestId: 'req_1' }])
+  })
+
+  test('for less than a runner may have, a token of the smaller set (PRQ-6)', async () => {
+    const { d, meta, asked } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null })
+    await d.gitCredentials(principal, { use: 'read' }, meta)
+    await d.gitCredentials(principal, { use: 'talk', repositoryIds: [REPOS[1]!.id] }, meta)
+    expect(asked.map((a) => [a.permissionSet, a.purpose, a.repositoryIds])).toEqual([
+      ['runner_read', 'runner', REPOS.map((r) => r.id)],
+      ['runner_talk', 'runner', [REPOS[1]!.id]],
+    ])
   })
 
   test('github.com: host github.com', async () => {

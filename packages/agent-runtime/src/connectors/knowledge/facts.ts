@@ -31,10 +31,11 @@ const CANNOT: Record<Exclude<CannotSay, 'not_asked'>, string> = {
   nothing: 'The question was looked up, and no approved fact leads to an answer. Say so. It does not mean that there is none: a document can say something that nobody has approved as a fact.',
   too_many: `The question goes over more than ${PATH_LIMITS.onTheWay} things. Ask about something smaller.`,
   too_long: 'The question took too long. Ask about something smaller.',
+  graph_away: `The answer stands in a graph of the company that cannot be asked at the moment. Say that you could not look it up, and do not guess. ${TRY_DOCUMENTS}`,
 }
 
 /** What whoever reads the answer has to know. */
-export function notesOnFacts({ cannot, why, path, answers, count, more, facts, gone, isUndecided, isComparing, notAsked }: FactAnswer): string[] {
+export function notesOnFacts({ cannot, why, path, answers, count, more, facts, gone, isUndecided, isComparing, notAsked, missing }: FactAnswer): string[] {
   return [
     // names that the owner of the base has chosen, in small letters and without a space
     ...(path ? [`Looked up from one "${path.start.kind}" over ${path.steps.length === 1 ? 'the link' : 'the links'} ${path.steps.map(({ link, isBack }) => `"${link.id}"${isBack ? ' (backwards)' : ''}`).join(', ')}.`] : []),
@@ -45,6 +46,8 @@ export function notesOnFacts({ cannot, why, path, answers, count, more, facts, g
     ...(isUndecided ? ['The thing that is asked about can be the same as another one with a similar name, and nobody has decided it yet. Say that something can be missing.'] : []),
     ...(gone > 0 ? [`${gone === 1 ? 'A document' : 'Some documents'} said more about this once and ${gone === 1 ? 'does' : 'do'} not say it any more. That is left out.`] : []),
     ...(isComparing ? ['Some documents have changed just now, and nobody has compared their facts yet. Say that something can be missing.'] : []),
+    ...(facts.some((fact) => fact.graph) ? ['Some of these facts stand in a graph of the company, and in no document: their "title" says in which. Name it as the source of these.'] : []),
+    ...(missing !== null && cannot !== 'graph_away' ? [missing === 'away' ? 'A graph of the company could not be asked now. Say that something can be missing.' : 'The rules of this area keep a name from the graph of the company. Say that something can be missing.'] : []),
     ...notAsked.map((title) => `Nobody could say now who may read some documents of "${title}", so their facts are left out. Say that something can be missing.`),
   ]
 }
@@ -58,21 +61,25 @@ export function rowsOfFacts({ path, answers, facts }: FactAnswer, about: (fact: 
   const answerOf = new Map(answers.map(({ thing, way }) => [way.at(-1)!, thing.name]))
   const isText = schema?.type === 'array' && schema.items.type === 'string'
   return facts.map((fact) => {
-    const { address, addressAt, version, changedAt } = about(fact)
+    const { address, addressAt, version, changedAt } = fact.graph ? { address: '', version: '', changedAt: null } as AboutRow : about(fact)
     const row = {
-      from: fact.from.main, from_kind: kinds.get(fact.from.kind)!, relation: links.get(fact.link)!, to: fact.to.main, to_kind: kinds.get(fact.to.kind)!, words: fact.words,
-      title: fact.document.title, address: addressAt?.(fact.place) ?? address, version, changed_at: changedAt, place: fact.place, contradicts: fact.contradicts, step: fact.step,
+      from: fact.from.main, from_kind: kinds.get(fact.from.kind)!, relation: links.get(fact.link)!, to: fact.to.main, to_kind: kinds.get(fact.to.kind)!, words: fact.graph ? shownIn(fact.graph, fact) : fact.words,
+      title: fact.graph?.title ?? fact.document!.title, address: addressAt?.(fact.place) ?? address, version, changed_at: changedAt, place: fact.place, contradicts: fact.contradicts, step: fact.step,
       answer: answerOf.get(fact.id) ?? null,
     }
     return isText ? textOf(row) : row
   })
 }
 
+/** What the graph says beside the names: "M-17: site Hall 3, built 2019. since 2021". */
+const shownIn = ({ from, to, link }: NonNullable<FactOnTheWay['graph']>, fact: FactOnTheWay): string => {
+  const said = (values: Record<string, string>): string => Object.entries(values).map(([name, value]) => `${name}: ${value}`).join(', ')
+  return [[fact.from.main, said(from)], [fact.to.main, said(to)], ['', said(link)]].flatMap(([name, text]) => (text === '' ? [] : [name === '' ? text! : `${name} (${text})`])).join('; ')
+}
 const textOf = (row: { from: string; from_kind: string; relation: string; to: string; to_kind: string; words: string; title: string; address: string; version: string; place: string; contradicts: boolean; answer: string | null }): string =>
   [
     `${row.from} (${row.from_kind}) | ${row.relation} | ${row.to} (${row.to_kind})`,
     ...(row.answer === null ? [] : [`An answer to the question: ${row.answer}`]),
     ...(row.contradicts ? ['Another fact of this answer says otherwise.'] : []),
-    `"${row.words}"`,
-    `${row.title}${row.place === '' ? '' : `, ${row.place}`}, ${row.address}, version ${row.version}`,
+    ...(row.version === '' ? [...(row.words === '' ? [] : [row.words]), row.title] : [`"${row.words}"`, `${row.title}${row.place === '' ? '' : `, ${row.place}`}, ${row.address}, version ${row.version}`]),
   ].join('\n')

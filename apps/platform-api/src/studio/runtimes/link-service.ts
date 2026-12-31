@@ -24,7 +24,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkUse, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -51,6 +51,7 @@ import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
 import type { LimitDesk } from '../units/limit-desk.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
 import { forgetNow, storeNow } from './now.ts'
+import { storeUseDays } from './use-days.ts'
 import { storeProofDays } from './proof-days.ts'
 import type { HostedHeard } from '../hosted/real/heard.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
@@ -496,6 +497,22 @@ export class StudioLinkService {
       { name: 'studio.link.proofs' },
     )
     if (leftOut > 0) this.deps.logger.warn('A Runtime told of more areas for a day than Studio keeps', { event: 'studio.link.proofs_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
+    return leftOut > 0 ? { leftOut } : {}
+  }
+
+  /** The use of agents on whole days, of areas that let Studio know it (SEE-4). */
+  async use(me: SignedIn, { days }: StudioLinkUse): Promise<StudioLinkTold> {
+    const now = this.deps.now()
+    const kept = days.filter(isOfRuntime(now))
+    const leftOut = await this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return storeUseDays(tx, me.runtimeId, kept, new Date(now))
+      },
+      { name: 'studio.link.use' },
+    )
+    if (leftOut > 0) this.deps.logger.warn('A Runtime told of more lines of use for a day than Studio keeps', { event: 'studio.link.use_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
     return leftOut > 0 ? { leftOut } : {}
   }
 

@@ -21,8 +21,8 @@ export function authorOf(principal: Principal | undefined): MessageAuthor | unde
 export function withAuthor(options: SendMessageOptions | undefined, principal: Principal | undefined): SendMessageOptions | undefined {
   const author = authorOf(principal)
   const actsFor = principal?.kind === 'platform' && principal.actingFor ? [principal.actingFor.sub] : undefined
-  if (!author && !actsFor && !options?.author && !options?.actsFor) return options
-  const { author: _claimed, actsFor: _named, ...rest } = options ?? {}
+  if (!author && !actsFor && !options?.author && !options?.actsFor && !options?.outside) return options
+  const { author: _claimed, actsFor: _named, outside: _said, ...rest } = options ?? {}
   return { ...rest, ...(author ? { author } : actsFor ? { actsFor } : {}) }
 }
 

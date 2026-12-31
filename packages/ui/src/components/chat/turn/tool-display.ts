@@ -174,6 +174,7 @@ export function getToolDisplayName(name: string): string {
     'nxgraph_callees': 'Find Callees',
     'nxgraph_impact': 'Check Change Impact',
     'code_history': 'Look Up Code History',
+    'read_repository_wiki': 'Read the Wiki',
     'fetch_large_file': 'Fetch Large File',
     'ask_helpers': 'Ask Helpers',
     'send_agent_message': 'Send Agent Message',

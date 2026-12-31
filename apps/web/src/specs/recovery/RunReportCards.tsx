@@ -4,21 +4,22 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FlaskConical, RefreshCw, Users, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, type AutomationOfferId, type PagesToTake, type RecoveryReport, type RecoveryReportMissing, type SpecProjectDetail } from '@nexgile/platform-client'
+import { FlaskConical, History, RefreshCw, Users, type LucideIcon } from 'lucide-react'
+import { createIdempotencyKey, PAST_WORK_LIMITS, type AutomationOfferId, type PagesToTake, type RecoveryReport, type RecoveryReportMissing, type SpecProjectDetail } from '@nexgile/platform-client'
 import { leftOutFiles, leftOutWords, missingWords } from '@nexgile/spec-model/run-report-words'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { navigateShell } from '../../shell/router'
 import { FirstWeek, FirstWeekSaid, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { about as aboutMoney } from '../automations/offers-model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_LINK } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { designPath, featuresPath, knowledgePath, projectSettingsPath, recoveryPath, takeOverPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { designPath, featuresPath, knowledgePath, pastWorkPath, projectSettingsPath, recoveryPath, takeOverPath } from '../paths'
+import { mayChangeFeatures, projectAllows } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { draftFlagsOn, draftTestCasesWithAgent } from '../tests/draft-with-agent'
 import { Buttons } from './dialogs'
@@ -26,6 +27,7 @@ import { Card } from './ProductTreeCards'
 import type { RecoveryProblem } from './model'
 import { askable, reportProblem, sayOf, type RunReportStore } from './run-report'
 import type { LinePlace } from './RunReportLines'
+import { ModelsDid } from './WorkModel'
 
 const K = 'specs.recovery.report'
 
@@ -58,6 +60,7 @@ export function WhatWasWritten({ report, place }: { report: RecoveryReport; plac
         ))}
       </dl>
       {w.gone > 0 && <p className="text-label-sm text-foreground/70" data-report-gone={w.gone}>{n('gone', w.gone)}</p>}
+      {report.models && <ModelsDid did={report.models} />}
     </Card>
   )
 }
@@ -255,6 +258,25 @@ function OffersRow({ org, project, client, onDone }: Pick<NextProps, 'report' | 
   )
 }
 
+/** PAS-2: the documents say what the product does; its history also says what was built, and when. Offered until somebody lets it be read. */
+function ListPastWork({ org, project, client }: NextProps) {
+  const { t } = useTranslation()
+  const [isOffered, setOffered] = useState(false)
+  const mayAsk = mayChangeFeatures(project)
+  const [orgId, projectId] = [org.orgId, project.id]
+  useEffect(() => {
+    if (!mayAsk) return
+    let isCurrent = true
+    // unread it is not offered here: the page of the finished work has its own button
+    client.call('specs.pastWork.get', { params: { orgId, projectId } }).then((past) => isCurrent && setOffered(past.reading === null && past.allowed.includes('start')), () => {})
+    return () => {
+      isCurrent = false
+    }
+  }, [mayAsk, client, orgId, projectId])
+  if (!isOffered) return null
+  return <NextRow icon={History} name="past-work" words={t('specs.pastWork.offer')} price={t(`${K}.next.atMost`, { cost: aboutMoney(PAST_WORK_LIMITS.budgetUsd) })} onStart={() => navigateShell(pastWorkPath(org.slug, project.key, { start: true }))} />
+}
+
 export function WhatComesNext(props: NextProps) {
   const { t } = useTranslation()
   // each row says itself whether there is something to start; without any the card has nothing to say
@@ -273,6 +295,7 @@ export function WhatComesNext(props: NextProps) {
       <Card title={t(`${K}.next.title`)} data-report-next="">
         <ul ref={setList} role="list" className="flex min-w-0 flex-col divide-y divide-border text-label-sm">
           <DraftTests {...props} />
+          <ListPastWork {...props} />
           <SendQuestions {...props} />
           <StayInStep {...props} />
         </ul>

@@ -20,6 +20,7 @@ const HERE: Partial<Record<TextKey, TextKey>> = {
   'shell.back': 'work.shell.back',
   'shell.error.badAddress': 'work.shell.error.badAddress',
   'shell.error.diskFull': 'work.shell.error.diskFull',
+  'shell.error.onlyLook': 'work.shell.error.onlyLook',
   'shell.error.other': 'work.shell.error.other',
   'shell.error.runtimeFull': 'work.shell.error.runtimeFull',
   'shell.error.tooLarge': 'work.shell.error.tooLarge',

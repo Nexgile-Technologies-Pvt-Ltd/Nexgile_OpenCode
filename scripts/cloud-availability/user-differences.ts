@@ -97,11 +97,6 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
     match: ['chromeBrowser', 'browserCookies'],
   },
   {
-    what: 'Computer use: the agent controlling a screen',
-    instead: 'A workspace has no screen to control.',
-    match: ['tools'],
-  },
-  {
     what: 'Git Bash on Windows',
     instead: 'Workspaces run Linux, with Git and a shell built in.',
     match: ['gitbash'],

@@ -14,10 +14,10 @@ export type LeftOut = (typeof LEFT_OUT)[number]
 
 /**
  * What a person reads beside the text, each with a value: the record that it belongs to, where it is written down, the template that it was made
- * from, the files of the system that go with it, which version stays in the history, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, what it costs,
- * how much of that is left before, and the branch into which it goes.
+ * from, the files of the system that go with it, which version stays in the history, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, until when the system takes it,
+ * what it costs, how much of that is left before, the branch or the campaign into which it goes, and which value of the text is not there for how many of those who get it.
  */
-export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left', 'into'] as const
+export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks'] as const
 export type ShownFact = (typeof SHOWN_FACTS)[number]
 
 /** What somebody may do, as SharePoint and others have it. Any other word is the name that the system itself has for a right. */
@@ -28,8 +28,8 @@ export const isMay = (right: string): right is May => (MAY as readonly string[])
 /** The whole of it, as the system says it. */
 export interface ComesOfIt {
   as?: { name: string; handle?: string }
-  /** `raw`: only for whoever sends it. */
-  parts: ReadonlyArray<{ to?: string; title?: string; text?: string; files?: readonly string[]; raw?: unknown }>
+  /** `raw`: only for whoever sends it. `described`: what each of the pictures shows, for people who cannot see it, and null where nobody has written that. */
+  parts: ReadonlyArray<{ to?: string; title?: string; text?: string; files?: readonly string[]; described?: ReadonlyArray<string | null>; raw?: unknown }>
   people?: number
   records?: number
   leftOut?: ReadonlyArray<{ name: string; why: LeftOut }>
@@ -44,8 +44,11 @@ export interface ComesOfIt {
 export const ShownBeforeView = z.object({
   /** In whose name everybody sees it. */
   as: z.object({ name: z.string(), handle: z.string().nullable() }).nullable(),
-  /** The first ones of what goes out, each whole: a letter, a post, a record. `files`: their numbers. */
-  parts: z.array(z.object({ to: z.string().nullable(), title: z.string().nullable(), text: z.string().nullable(), files: z.array(z.string()) })),
+  /**
+   * The first ones of what goes out, each whole: a letter, a post, a record. `files`: their numbers. `described`: what each picture shows, for people
+   * who cannot see it, and null where nobody has written that. Not there when the system takes no such words, or there is no picture.
+   */
+  parts: z.array(z.object({ to: z.string().nullable(), title: z.string().nullable(), text: z.string().nullable(), files: z.array(z.string()), described: z.array(z.string().nullable()).optional() })),
   /** Of the ones after them: who gets each, or which record it is. The yes holds for them too. */
   others: z.array(z.string()),
   /** To how many people it goes, or how many records it changes. */
@@ -73,7 +76,7 @@ export function shownBefore({ as, parts, people, records, leftOut = [], facts = 
   const [first, after] = cut < 0 ? [parts, []] : [parts.slice(0, cut), parts.slice(cut)]
   return {
     as: as ? { name: as.name, handle: as.handle ?? null } : null,
-    parts: first.map(({ to, title, text, files }) => ({ to: to ?? null, title: title ?? null, text: text ?? null, files: [...(files ?? [])] })),
+    parts: first.map(({ to, title, text, files, described }) => ({ to: to ?? null, title: title ?? null, text: text ?? null, files: [...(files ?? [])], ...(described && { described: [...described] }) })),
     others: after.map(({ to, title }) => to ?? title ?? ''),
     people: people ?? null, records: records ?? null, leftOut: leftOut.map(({ name, why }) => ({ name, why })), facts: facts.map(({ kind, value }) => ({ kind, value })),
     ...(rights.length > 0 && {

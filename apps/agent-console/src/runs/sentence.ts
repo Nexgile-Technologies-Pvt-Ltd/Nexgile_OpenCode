@@ -450,9 +450,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'approval.said': {
       const values = { who: words.person(event.person), tool: toolOf(event.requestKey) }
-      const more = [fact('runs.fact.reason', event.reason), fact('runs.fact.channel', event.v === 2 ? words.channels([event.channel]) : null), fact('runs.fact.saw', event.saw), words.version()]
+      const more = [fact('runs.fact.reason', event.reason), fact('runs.fact.channel', event.v === 1 ? null : words.channels([event.channel])), fact('runs.fact.saw', event.saw), words.version()]
+      const at = event.v === 3 && event.goesAt !== null ? words.times.moment(event.goesAt) : null
       if (event.answer === 'no') return say('bad', sentence('runs.story.saidNo', values), ...more)
-      return event.moreNeeded > 0 ? say('plain', sentence('runs.story.saidYesFirst', { ...values, count: event.moreNeeded }), ...more) : say('good', sentence('runs.story.saidYes', values), ...more)
+      if (event.moreNeeded > 0) return say('plain', sentence('runs.story.saidYesFirst', { ...values, count: event.moreNeeded }), fact('runs.fact.goesAt', at), ...more)
+      return at !== null ? say('good', sentence('runs.story.saidYesLater', { ...values, at }), ...more) : say('good', sentence('runs.story.saidYes', values), ...more)
     }
     case 'approval.decided': {
       const tool = toolOf(event.requestKey)

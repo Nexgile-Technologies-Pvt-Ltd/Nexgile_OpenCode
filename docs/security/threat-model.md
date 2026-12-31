@@ -37,6 +37,7 @@ Each mitigation is built and tested in its owner issue. A threat is closed for l
 | C17 | Email | Notifications, invitations and sign-in mail | PLT-12 |
 | C18 | Customer's AI providers | Anthropic, OpenAI, DeepSeek and others, reached with the customer's keys or sign-ins | RUN-11 |
 | C19 | Relay | `apps/relay`: a program that a customer runs inside their own network. It reads the sources its own file names, passes on requests to the Git servers, the Jiras and the spaces of Confluence to publish to that it names, and calls platform-api. It opens no port, except the one for the webhooks of a Git server when its file has one ([connect-relay.md](../specs/connect-relay.md), [git-relay.md](../cloud/git-relay.md), ADR 0031, ADR 0032) | SRC-10, RPO-9 |
+| C20 | Program on a customer's own machines | `apps/own-machine` (`nexgile-machine`): a program that a customer runs on machines of its own, so that workspaces of its organisation run there. It opens one connection to platform-api from inside, with a key that never leaves the machine, and no port ([own-machines.md](../cloud/own-machines.md), ADR 0046) | MCH-9 |
 
 ## Data flow
 
@@ -75,6 +76,7 @@ flowchart LR
   subgraph company["A customer's own network"]
     relay["Relay (C19)"]
     sources["Confluence, SharePoint Server, file shares, Git servers"]
+    machine["Own machine with workspaces (C20)"]
   end
   subgraph cicd["CI/CD (C12)"]
     actions["GitHub Actions"]
@@ -107,6 +109,7 @@ flowchart LR
   relay -- "signed requests" --> api
   runner -- "git, through the relay" --> api
   relay -- "the customer's account" --> sources
+  machine -- "one signed connection" --> api
   actions --> registry --> runner
   actions --> api
 ```
@@ -123,6 +126,7 @@ flowchart LR
 | B6 | Control plane to data stores and keys | database, storage and secret-manager credentials | least-privilege roles (`infra/db/bootstrap-roles.sql`, OPS-02), keys only in the secret manager (PLT-09) |
 | B7 | CI/CD to environments | deploys and promotions | `pull_request` events only, production promotion only from a merged promotion pull request with Aryan's code-owner review (`deploy/promotions/**`), OIDC roles per environment (OPS-02, OPS-03) |
 | B8 | A customer's network to the control plane | the relay's requests, always from the inside out | a one-time pairing code, then a signature over each request with the relay's own key, its time and a nonce; in the other direction the relay takes three fixed orders for documents and holds each to the list of hosts and sources in its own file (SRC-10), and single requests to a Git server, a Jira or a Confluence to publish to, which it reads, holds to a fixed list and to the repositories, projects or spaces in its file, and writes anew (RPO-9). A Git server's webhook ends at the relay, which compares its secret |
+| B9 | A customer's own machine to the control plane | one WebSocket that the program opens, which carries what a runner in our cloud is asked and asks | a one-time key that works for an hour, then a signature over the server's challenge with the machine's own key, for each connection; over the connection a machine reaches only the routes that runners have, and there only with the token of a workspace that lies on it; platform-api reaches only the machine of the workspace that it asks about, in the workspace's organisation (MCH-9) |
 
 ## Threats
 
@@ -149,6 +153,7 @@ Launch: **blocking** means OPS-10's launch checklist stays open until the test p
 | T17 | Single sign-on: an organisation claiming a domain it does not own (or keeping one it lost), a forged, wrapped or replayed SAML assertion, sign-in through another organisation's provider | C10 | DNS TXT domain verification, re-checked daily, a domain lapsing after missed checks, one organisation per domain (unique index), public email domains refused; SAML: a `DOCTYPE` or entity refused before parsing, the assertion signed by one of the provider's certificates (a response signature verified too), one assertion only, signature-wrapping shapes refused, encrypted assertions refused, issuer, audience, `Recipient` and `Destination` exact, 120 s of clock skew, `InResponseTo` bound to the open attempt of this browser, a replay cache every instance shares; OpenID Connect: PKCE, `state`, `nonce` and the ID token checked against the issuer's keys; no linking by email and no invitation accepted outside the organisation's verified domains (PLT-18, done) | `saml-checks.test.ts`, `oidc-provider.test.ts`, `domains.test.ts`, `sso-domains.integration.ts`, `sso-oidc.integration.ts`, `sso-saml.integration.ts` (PLT-18), penetration test (OPS-15, area 16) | after launch |
 | T26 | Single sign-on enforcement: a member getting around the organisation's enforced provider, or a broken provider locking everyone out | C2, C10 | enforcement in PLT-04's `decide()` for every session and personal API token of a member at a verified domain (exact match), answered 403 `sso_required`; owners get past it (the break-glass), recorded once per session or token in the audit log, told to the other owners and alerted on when it is frequent (`SsoBreakGlassFrequent`); the platform kill switch `PLATFORM_SSO_ENFORCEMENT_OFF`; turning the provider off turns enforcement off (PLT-18, done) | `enforcement.test.ts`, `sso-enforcement.integration.ts`, the web case `apps/web/e2e/sso.e2e.ts` (PLT-18), penetration test (OPS-15, area 16) | after launch |
 | T27 | The relay inside a customer's network: Nexgile, or whoever got into it, makes it read a system the customer did not name, or read or change a repository or a setting of the Git server, a ticket of a Jira's project, or a page of a space of Confluence, that its file does not name; a pairing code or a request is used by somebody else; the account of the source or of the Git server leaves the network; a workspace reaches another workspace's repositories through it | C2, C19 | three fixed orders that name a source by the relay's own word for it, a list of hosts in the customer's file that no order can change, a code that works once and for 15 minutes, requests signed with a key that never leaves the server, each nonce once, no credential in any order, answer or log, no port (SRC-10); for Git one list of requests that both sides read with the same code, each below one repository, whose path is made anew; the relay's file says for each repository whether it is reached and may be pushed to; an answer that repeats the credential is not passed on; a workspace's token opens only its own repositories and is of no use at the Git server; code on its way lies encrypted and for milliseconds (RPO-9) | relay suites (SRC-10, RPO-9, `apps/relay/test/`, `apps/platform-api/src/relay/__tests__/`), two of them with the relay, the source or the Git server and the API in processes of their own and the traffic recorded; an outside security test before the first customer (#1104) | after launch |
+| T28 | A machine of a customer: somebody pairs one with a key that is not theirs, copies the certificate of one, or takes over the program and uses its connection to reach workspaces of other organisations, or orders reach a machine that Nexgile did not give | C2, C20 | a key that works once, for one hour, and is stored as its hash; a certificate for 30 days whose private key never leaves the machine and is renewed for a new key while connected; one connection for each certificate, and a second program with the same one is refused and said on the page; the organisation comes from the certificate, never from what the program says; requests of runners that come over a connection are answered only for workspaces of this machine; a removed machine is refused at once; a program is taken only when it is signed with a key that is not on our servers; every pairing, refusal and removal in the audit log (MCH-9) | `machines.integration.ts` (pairing, copies, forged signatures, other organisations, removal), `mux.test.ts` (limits of a connection) (MCH-9) | after launch |
 | T18 | Platform-to-runner calls: a stolen call token, or a platform service calling runner channels beyond its need | C9 | 60-second tokens signed with PLT-09 keys, subject `platform:<service>` with an `act` claim naming the person, a per-service channel allow-list (`PLATFORM_SERVICES`, PLT-15) enforced again by the runner (RUN-01), every call logged (PLT-10) | call tests (PLT-15, RUN-01), cross-tenant cases (OPS-12) | blocking |
 | T19 | Theft of the platform master key that wraps every organisation's data key | C7 | key only in the secret manager, mounted as a file, never in state or logs, rotation command (PLT-09, OPS-02); in production, the key provider of the environment's cloud (D2: `aws-kms`, `gcp-kms`, `azure-key-vault`, `oci-vault`; PLT-09) | accepted risk in staging only (AR1); production opens only with its cloud's key provider | blocking |
 | T20 | Abuse of the public feedback form, or of a copied key of a customer's feedback button or address for alarms: an unauthenticated write used for spam, cross-site posting or poisoned content | C15 | CSRF and `Origin` rule on the form route, per-project daily cap, no IP address stored, content treated as untrusted input for agents (SAG-05); for a customer's application a key that can only send, a list of allowed addresses, limits for each address and each sender, files checked by content behind one-time addresses, an optional signature (BTN-1, [feedback-senders.md](feedback-senders.md)); for alarms a secret address that is kept as a hash and ends at once, 600 calls a minute and 50 items an hour, servers and keys hidden (BTN-4) | form tests (SAG-05), the attack list (BTN-1), the address for alarms (BTN-4), poisoned feedback case (OPS-12), penetration test (OPS-15) | after launch |
@@ -158,7 +163,7 @@ Launch: **blocking** means OPS-10's launch checklist stays open until the test p
 | T24 | Email used against people: spoofed Nexgile mail, or names and titles that inject links or markup into notifications | C17 | SPF, DKIM and DMARC with `p=quarantine` (OPS-02 `dns-tls` module), interpolated values escaped (`tHtml`, FND-08), no person-supplied text in sender or subject headers (PLT-12) | DNS record tests (OPS-02), notification rendering tests (PLT-12) | blocking |
 | T25 | A customer's AI provider key is sent to a host the customer did not choose, or a provider's terms are broken by hosted use | C4, C18 | keys stored per connection and sent only to that connection's endpoint, endpoint changes need the key again, hosted sign-ins only where the provider's terms allow (RUN-11) | provider connection tests (RUN-11) | blocking |
 
-T21 to T25 are added by this model; their mitigations are proposals for the owner issues, which confirm or change them. T26 is added by PLT-18 with its enforcement, T27 by SRC-10 with the relay.
+T21 to T25 are added by this model; their mitigations are proposals for the owner issues, which confirm or change them. T26 is added by PLT-18 with its enforcement, T27 by SRC-10 with the relay, T28 by MCH-9 with the machines of customers.
 
 ## STRIDE by component
 
@@ -167,7 +172,7 @@ Each cell names the threats above that apply, or why the category does not.
 | Component | Spoofing | Tampering | Repudiation | Information disclosure | Denial of service | Elevation of privilege |
 |---|---|---|---|---|---|---|
 | C1 Web app | T8 | T9 | T21 | T4 (cookies), T9 | T15 (edge limits) | T9 |
-| C2 platform-api REST | T4, T8, T27 | T1 | T21 | T1, T5 | T7, T15 (edge limits, OPS-13) | T1, T26 |
+| C2 platform-api REST | T4, T8, T27, T28 | T1 | T21 | T1, T5 | T7, T15 (edge limits, OPS-13) | T1, T26 |
 | C3 Gateway | T4 (runner access token) | T2 (RPC to another runner) | T21 | T1 | T15 | T2 |
 | C4 Runner | T18 | T3, T6 | T21 | T3, T4, T5, T25 | T7 | T2 |
 | C5 PostgreSQL | T14 | T1 | T21 | T1, T2, T12 | T15 (connection pool behind the API) | T14 |
@@ -185,6 +190,7 @@ Each cell names the threats above that apply, or why the category does not.
 | C17 Email | T24 | T24 | T21 | T24 | T7 (sending caps, OPS-13) | none: sends only |
 | C18 Customer's AI providers | T25 | T3 | T21 | T4, T25 | T7 (provider quotas belong to the customer) | T25 |
 | C19 Relay | T27 | T27 | T21 | T27 | none: it only calls out, and Nexgile waits for it | T27 |
+| C20 Program on a customer's own machines | T28 | T28 | T21 | T28 | T15 (limits of streams and bytes for each connection) | T28 |
 
 ## Accepted risks
 

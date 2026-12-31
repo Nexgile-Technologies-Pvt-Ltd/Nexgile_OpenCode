@@ -66,7 +66,8 @@ export async function runnableWorkspaces(tx: OrgTx, userId: string, repositoryId
     select w.id, w.name, w.state, a.role, m.role as "orgRole", w.last_active_at as "lastActive",
       array(select wr.repository_id::text from workspace_repositories wr
             where wr.org_id = w.org_id and wr.workspace_id = w.id and wr.repository_id = any(${uuidArray(repositoryIds)}::uuid[]) order by wr.position) as repositories,
-      (select max(x.created_at) from work_item_runs x where x.org_id = w.org_id and x.workspace_id = w.id and x.requested_by = ${userId}) as "lastRun"
+      greatest((select max(x.created_at) from work_item_runs x where x.org_id = w.org_id and x.workspace_id = w.id and x.requested_by = ${userId}),
+        (select max(t.created_at) from cowork_threads t where t.org_id = w.org_id and t.workspace_id = w.id and t.acts_for = ${userId})) as "lastRun"
     from workspaces w
       join workspace_access a on a.workspace_id = w.id and a.user_id = ${userId}
       join memberships m on m.org_id = w.org_id and m.user_id = ${userId}

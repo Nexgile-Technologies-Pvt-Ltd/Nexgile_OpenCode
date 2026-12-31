@@ -105,6 +105,8 @@ function goingOn(body: Json, next: AppAnswer['next'], isMore: boolean): Json {
   return end === undefined ? said : withAt(said, end, !isMore)
 }
 
+/** Where a system that takes no bytes gets a file of an example, by its name. */
+const LINKS = 'https://files.fabrikam.test/'
 /** Files can lie at many hosts below one name: `/*.files.example.com` is the host of this request then. */
 const baseOf = (address: string, path: string): string => {
   const host = /^\/[^/]+/.exec(path)?.[0] ?? ''
@@ -193,15 +195,15 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** What is asked before `mine`, such as which fields there are. */
   const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? []), ...account].find((one) => isAsked(seen, one)))
   /** The files that the input of an example names: their names are their numbers. */
-  const filesOf = (files: ActionExample['files'] = {}): ReadonlyMap<string, SentFile> => new Map(Object.entries(files).map(([name, { type, text }]) => {
+  const filesOf = (files: ActionExample['files'] = {}, hasLinks = false): ReadonlyMap<string, SentFile> => new Map(Object.entries(files).map(([name, { type, text }]) => {
     const bytes = text.startsWith(BYTES) ? Buffer.from(text.slice(BYTES.length), 'base64') : Buffer.from(text, 'utf8')
-    return [name, { id: name, name, mediaType: type, size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'), read: () => piecesOf(bytes) }]
+    return [name, { id: name, name, mediaType: type, size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'), read: () => piecesOf(bytes), ...(hasLinks && { link: `${LINKS}${name}` }) }]
   }))
   /** The call of an example, with what its function has written down before. */
   const callFor = (id: string, action: ActionDescription, example: ActionExample, more: Partial<ToolCall> = {}, known: JsonObject | null = (example.known as JsonObject | undefined) ?? null): ToolCall & { written: JsonObject[] } => {
     const written: JsonObject[] = []
     // what a person sees before the yes has its own requests, and its own tests: an example begins after the yes
-    const call = callOf(id, action, example.input as JsonObject, { ...(action.shows !== undefined && { agreed: (example.agreed as unknown as ShownBefore | undefined) ?? { parts: [], facts: [] } }), outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
+    const call = callOf(id, action, example.input as JsonObject, { ...(action.shows !== undefined && { agreed: (example.agreed as unknown as ShownBefore | undefined) ?? { parts: [], facts: [] } }), outputSchema: schemaOf(action, example.own), files: filesOf(example.files, action.fetches !== undefined), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
     if (example.limit !== undefined && more.operation === undefined) call.operation = { ...call.operation, limit: example.limit }
     return { ...call, written }
   }

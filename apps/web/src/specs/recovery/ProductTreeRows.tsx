@@ -9,7 +9,7 @@
  */
 import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, ChevronRight, Combine, Eye, ListPlus, Move, MoreHorizontal, Pencil, Split, Undo2, UserCheck } from 'lucide-react'
+import { CalendarClock, CalendarCheck, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, Combine, Eye, FileText, Lightbulb, ListPlus, Move, MoreHorizontal, Pencil, Split, Undo2, UserCheck, type LucideIcon } from 'lucide-react'
 import type { RecoveryFeature } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../format'
@@ -18,9 +18,9 @@ import { KIND_LOOK } from '../components/KindChip'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { swallowClick, swallowClickOnRelease } from '../components/swallow-click'
 import { dropZoneAt } from '../features/tree-model'
-import { dropOn, isUnsent, isWaiting, markOf, treeKey, treeRows, type Arrow, type DropZone, type Tick, type TreeRow } from './product-tree'
+import { askedBy, BUILT_KEYS, dropOn, isUnsent, isWaiting, markOf, treeKey, treeRows, type Arrow, type BuiltState, type DropZone, type Tick, type TreeRow } from './product-tree'
 
-export type FeatureAct = 'show' | 'rename' | 'move' | 'join' | 'divide' | 'add_part' | 'leave_out' | 'first'
+export type FeatureAct = 'show' | 'rename' | 'move' | 'join' | 'divide' | 'add_part' | 'leave_out' | 'first' | 'later' | 'into_first'
 export const featureSheetName = (id: string): string => `feature:${id}`
 
 const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent'
@@ -30,10 +30,21 @@ const DRAG_FROM_PX = 5
 const EDGE_PX = 48
 const EDGE_STEP = 10
 
+/** Its page is there, so the words are quiet: only what is missing in the code is to be seen at once. */
+const BUILT_LOOK: Record<BuiltState, { icon: LucideIcon; look: string }> = {
+  built: { icon: CircleCheck, look: 'border-transparent text-secondary' },
+  partly: { icon: CircleDot, look: 'border-border text-foreground' },
+  not_built: { icon: CircleDashed, look: 'border-dashed border-strong text-foreground font-medium' },
+}
+
 export interface ProductTreeRowsProps {
   features: readonly RecoveryFeature[]
   label: string
   mayChange: boolean
+  /** WHL-7: the product has no code: a row says who asks for it, whether it is only an idea, and whether it comes later. */
+  isNew?: boolean
+  /** How far the code is with the pages that the project has already (`builtOf`). */
+  built: ReadonlyMap<string, BuiltState>
   /** With it branches are chosen, and each row has a box. */
   ticks: ReadonlyMap<string, Tick> | null
   mayChoose: boolean
@@ -61,7 +72,7 @@ interface Hands {
 }
 
 export function ProductTreeRows(props: ProductTreeRowsProps) {
-  const { features, label, mayChange, ticks, mayChoose, shownId, fresh } = props
+  const { features, label, mayChange, isNew = false, built, ticks, mayChoose, shownId, fresh } = props
   const { t } = useTranslation()
   const helpId = useId()
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
@@ -143,7 +154,9 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
             isMenuOpen={row.feature.id === menuOf}
             tick={ticks?.get(row.feature.id) ?? null}
             mayChange={mayChange}
+            isNew={isNew}
             mayChoose={mayChoose}
+            built={built.get(row.feature.id) ?? null}
             isShown={row.feature.id === shownId}
             isFresh={fresh.has(row.feature.id)}
             isHeld={row.feature.id === held}
@@ -166,7 +179,10 @@ interface RowProps {
   isMenuOpen: boolean
   tick: Tick | null
   mayChange: boolean
+  isNew: boolean
   mayChoose: boolean
+  /** How far the code is with the page that the project has of it; null: it has none. */
+  built: BuiltState | null
   isShown: boolean
   isFresh: boolean
   isHeld: boolean
@@ -178,7 +194,7 @@ interface RowProps {
 const sameRow = (a: RowProps, b: RowProps): boolean =>
   (Object.keys(b) as Array<keyof RowProps>).every((key) => (key === 'row' ? (Object.keys(b.row) as Array<keyof TreeRow>).every((k) => a.row[k] === b.row[k]) : a[key] === b[key]))
 
-const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayChoose, isShown, isFresh, isHeld, zone, hands }: RowProps) {
+const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew, mayChoose, built, isShown, isFresh, isHeld, zone, hands }: RowProps) {
   const { t } = useTranslation()
   const words = useId()
   const { feature: f, level, parts, isOpen } = row
@@ -188,6 +204,8 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayCho
   const differences = f.differences.length
   const differs = differences === 0 ? null : differences === 1 ? f.differences[0]!.short : t('specs.recovery.tree.differ', { count: differences, number: formatNumber(differences) })
   const DiffersIcon = KIND_LOOK.differs.icon
+  const BuiltIcon = BUILT_LOOK[built ?? 'built'].icon
+  const asked = isNew ? askedBy(f, t, (list) => formatList(list)) : null
   const show = (event: MouseEvent) => {
     event.stopPropagation()
     hands.focus(f.id)
@@ -268,6 +286,10 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayCho
           )}
         </span>
         <span className="ms-auto flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @md/tree:shrink-0 @md/tree:flex-nowrap">
+          {asked && <span title={asked.said} className="inline-flex max-w-44 min-w-0 items-center gap-1 text-caption text-secondary" data-tree-asked-by={f.sources.length}><FileText aria-hidden="true" className="size-3.5 shrink-0" /><span aria-hidden="true" dir="auto" className="truncate">{asked.name}</span>{asked.more > 0 && <span aria-hidden="true" className="shrink-0">{t('specs.recovery.tree.new.fromMore', { more: formatNumber(asked.more) })}</span>}<span className="sr-only">{asked.said}</span></span>}
+          {f.idea !== undefined && <span title={t('specs.recovery.tree.new.ideaWhy', { why: f.idea })} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption font-medium text-secondary" data-tree-idea=""><Lightbulb aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.new.idea')}</span>}
+          {f.later && <span title={t('specs.recovery.tree.new.laterWhy')} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-caption text-secondary" data-tree-later=""><CalendarClock aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.new.later')}</span>}
+          {built && <span title={t(BUILT_KEYS[built].why)} className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-caption ${BUILT_LOOK[built].look}`} data-tree-built={built}><BuiltIcon aria-hidden="true" className="size-3.5" />{t(BUILT_KEYS[built].word)}</span>}
           {isApproved && <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-success-tint px-1.5 py-0.5 text-caption text-success" data-tree-approved=""><Check aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.approved')}</span>}
           {mark && <span title={mark.said} className="rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-secondary" data-tree-mark={f.changed.join(' ')}>{mark.word}</span>}
           {differs !== null && (
@@ -280,7 +302,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayCho
       </span>
       {mark && <span id={`${words}-by`} hidden>{mark.said}</span>}
       {isStop ? (
-        <FeatureMenu key={String(isMenuOpen)} feature={f} opensAtOnce={isMenuOpen} isBusy={!isSent} mayChange={mayChange && !isApproved} mayChoose={mayChoose && !isApproved} hands={hands} />
+        <FeatureMenu key={String(isMenuOpen)} feature={f} opensAtOnce={isMenuOpen} isBusy={!isSent} isNew={isNew} mayChange={mayChange && !isApproved} mayChoose={mayChoose && !isApproved} hands={hands} />
       ) : (
         <button
           type="button"
@@ -302,7 +324,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayCho
 }, sameRow)
 
 /** All that can be done with a feature, at the end of the row where somebody is. */
-function FeatureMenu({ feature, opensAtOnce, isBusy, mayChange, mayChoose, hands }: { feature: RecoveryFeature; opensAtOnce: boolean; isBusy: boolean; mayChange: boolean; mayChoose: boolean; hands: Hands }) {
+function FeatureMenu({ feature, opensAtOnce, isBusy, isNew, mayChange, mayChoose, hands }: { feature: RecoveryFeature; opensAtOnce: boolean; isBusy: boolean; isNew: boolean; mayChange: boolean; mayChoose: boolean; hands: Hands }) {
   const { t } = useTranslation()
   const { menu, beside } = useRowMenu(isBusy)
   const { onOpenChange } = menu.root
@@ -320,6 +342,7 @@ function FeatureMenu({ feature, opensAtOnce, isBusy, mayChange, mayChoose, hands
           act('join', Combine, 'specs.recovery.tree.act.join'),
           act('divide', Split, 'specs.recovery.tree.act.divide'),
           act('add_part', ListPlus, 'specs.recovery.tree.act.addPart'),
+          ...(isNew || feature.later ? [feature.later ? act('into_first', CalendarCheck, 'specs.recovery.tree.act.intoFirst') : act('later', CalendarClock, 'specs.recovery.tree.act.later')] : []),
         ]
       : []),
     ...(mayChoose ? [act('first', UserCheck, 'specs.recovery.tree.act.first', { apart: true })] : []),

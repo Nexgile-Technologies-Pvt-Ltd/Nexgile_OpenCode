@@ -112,7 +112,11 @@ installation tokens).
 | `GET /internal/v1/runner/library-skills` | session | 30 per hour | none (reads only): the Skills Library skills the workspace loads (SAG-03) |
 | `GET /internal/v1/runner/library-skills/:name/versions/:version/bundle` | session | 200 per hour | none (reads only): the tar of a version that list may hold, streamed, never a signed address (SAG-03) |
 | `POST /internal/v1/runner/specs-access` | session | 600 per hour | none: the spec projects of the workspace's repositories that a person there can open, and with `call: true` an access of 15 minutes for the calls of their sessions (CWK-1, [cowork-specs-access.md](../security/cowork-specs-access.md)); each call made with it is `mcp.tool_called` |
+| `POST /internal/v1/runner/person-git` | session | 600 per hour | none: whose name stands on commits for one person in the workspace ([PRQ-6](../security/person-git-tokens.md)): the organisation's choice, and for each Git server the name and the address to commit with, or what is missing |
+| `POST /internal/v1/runner/person-git/push` | session | 600 per hour | none: an access of ten minutes for pushing to one repository through `/api/v1/git-person/<repository>.git`. 404 `not_here`, 409 `account_needed` (`needs`: `not_linked`, `ended`, `sso`) |
+| `POST /internal/v1/runner/person-git/pull` | session | 120 per hour | `git.person_pull_request`: opens one pull request in the person's name. Also 409 `host_refused` with the Git server's reason, and 503 `host_away` |
 | `POST /internal/v1/runner/code-index` | session | 60 per minute | none: which of a repository's files are generated, binary or too large, for the code coverage (CIX-5, [code-index.md](code-index.md#which-files-are-the-repositorys-own-code)) |
+| `POST /internal/v1/runner/tasks` | session | 1,200 per hour | none: the scheduled tasks that the workspace has, all of them each time, with the names of the fields that they ask for and never their instructions (AUT-1, [start-a-task.md](start-a-task.md#for-who-runs-it)). The answer names runs that the platform has heard nothing of for a while |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,
@@ -182,7 +186,7 @@ Every `settings.heartbeatSeconds` the runner posts a `RunnerHeartbeat`:
 answer:
 
 ```json
-{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "aiSettingsVersion": 3, "disabledFeatures": ["cloud.tasks.start"] }
+{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "aiSettingsVersion": 3, "disabledFeatures": ["cloud.tasks.start"], "enabledFeatures": [] }
 ```
 
 - `desiredState: 'stopped'` tells the runner to drain (RUN-08 finishes or saves its work, then exits) before the
@@ -200,6 +204,10 @@ answer:
   throws or takes longer than 500 ms gives the organisation's last list (kept in memory, at most 10,000
   organisations; `[]` when there is none) and logs `disabled_features_source_failed`. Keys are deduplicated, empty
   ones dropped, at most 200 of at most 100 characters.
+- `enabledFeatures` are the keys of `RUNNER_ROLLOUT_FLAGS` (`packages/platform-client/src/internal/runner-control.ts`) that
+  are **on** for the organisation: features that the runner must keep off until somebody opened them. The list above cannot say
+  that, because it is cut at 200 keys and empty when the rules cannot be read; this one is then empty too, so such a
+  feature stays off. A runner keeps the last list on its volume, so its first terminal after a start already has the feature.
 
 **Lock order.** A heartbeat changes the workspace row first (only when it is in use or its wake time changed), then
 the instance row, as the reconciler does, so the two never wait on each other in a circle.
@@ -253,7 +261,7 @@ repo, event }]`, where `event` is an event name such as `push` or `event.action`
 
 ### git-credentials
 
-`POST /internal/v1/runner/git-credentials` with `{ "repositoryIds"?: [...] }` (RUN-03 asks before each fetch or push,
+`POST /internal/v1/runner/git-credentials` with `{ "repositoryIds"?: [...], "use"?: "read" | "talk" }` (RUN-03 asks before each fetch or push,
 and when a token is near its end):
 
 ```json
@@ -269,6 +277,9 @@ and when a token is near its end):
   workspace's repositories answers 403 `forbidden` (`details.reason: repository_not_in_workspace`) before GitHub is
   called, and logs `runner_git_credentials_refused`. An empty list, or a workspace whose repositories were all
   removed, answers `{ "credentials": [] }`.
+- `use` asks for less, of GitHub's installations alone (PRQ-6): `read` gives tokens that read the repositories (set
+  `runner_read`), `talk` those that also write pull requests and issues and still not the repository (`runner_talk`). A
+  session whose commits stand in a person's name works with these ([person-git-tokens.md](../security/person-git-tokens.md)).
 - `host` (with its port when it has one, as Git's credential protocol sends it) and `apiUrl` are `GITHUB_WEB_URL` and
   `GITHUB_API_URL` as the runner reaches them (the provider's `reachableFromRunner`), so `host` always matches the
   `cloneUrl` hosts of `register`.
@@ -354,6 +365,7 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `thread.needs_you`, `thread.turn_finished`, `thread.coordinator_posted`, `thread.reminder`, `thread.resume_limit` | a reason, counts or a time | stored; PLT-12 will notify |
 | `session.turn_finished` | model, counts; with the person who started the turn, the event's `title` is the chat's | stored; PLT-11 counts turns; the first page lists a person's last chats from it ([home.md](home.md)) |
 | `task.finished` | task id, outcome, duration | activity rows |
+| `task_start.changed` | how the run stands that a message to a task's address started (AUT-1): the message's id, the task, its thread or chat, a state, the cost | `cowork/task-starts/heard.ts`: the list of what came in for the task |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
 | `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 
@@ -503,6 +515,17 @@ asked for its steps, `work_item_thread.steps`: how each step of the round stands
 it cost, and once the thread has reported what the second agent's checks left for the person, never a file's text, and `work_item_thread.tried`: how its change was tried out in the running application, with
 a result, a sentence and the second of the recording for each "Done when" line;
 [handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
+
+DOR-1's `cowork-doors` service (`sub: platform:cowork-doors`) calls `workspaces:get`, `threads:startOutsideThread`,
+`threads:sendToOutsideThread`, `threads:stopThread` and `threads:getProject`, acting for the person who started the thread from
+outside the app. It receives no pushes: such a thread reports back through the runner event `outside_thread.changed`, with its state,
+its question or its last report (secrets masked, 8 KiB at most), its pull request and what it cost
+([threads-from-outside.md](threads-from-outside.md)).
+
+EVR-1's `push` service (`sub: platform:push`) calls `threads:getWait` and `threads:answerWait`: what a thread waits for,
+asked when the message to a person's phone is sent (the platform keeps no word of it), and one of the answers that the
+question suggests, by its place, acting for the person who pressed it. It receives no pushes; that a thread does not wait
+any more comes as the runner event `thread.wait_over` ([on-the-phone.md](on-the-phone.md)).
 
 Each call:
 

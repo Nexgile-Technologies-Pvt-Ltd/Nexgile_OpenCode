@@ -52,12 +52,15 @@ export function foldedNow(folds: Folds, group: WorkItemGroupField | null, phases
   return new Set([...folds.closed, ...finished])
 }
 
-/** How the finished phases stand in the list: whether their one line is open, and which of them are folded because nothing was found there. */
-export function finishedNow(folds: Folds, groups: readonly ListGroup[], isFiltered: boolean): { isOpen: boolean; folded: readonly string[] } {
+/**
+ * How the finished phases stand in the list: whether their one line is open, and which of them are folded because nothing was found there. Whoever
+ * asked for the work from before (PAS-2) sees its phases at once: one press shows it, not two.
+ */
+export function finishedNow(folds: Folds, groups: readonly ListGroup[], isFiltered: boolean, isPastFolded = true): { isOpen: boolean; folded: readonly string[] } {
   const hasFound = ({ section }: ListGroup) => (section.count ?? section.items.length) > 0
   const finished = groups.filter((g) => g.isFinished)
   return {
-    isOpen: folds.opened.has(FINISHED) || (isFiltered && !folds.closed.has(FINISHED) && finished.some(hasFound)),
+    isOpen: folds.opened.has(FINISHED) || (!folds.closed.has(FINISHED) && finished.some((g) => hasFound(g) && (isFiltered || (!isPastFolded && g.phase?.fromPast === true)))),
     folded: isFiltered ? finished.filter((g) => !hasFound(g) && !folds.opened.has(g.section.id)).map((g) => g.section.id) : [],
   }
 }
@@ -76,7 +79,7 @@ export function toggleFold(folds: Folds, id: string, isFolded: boolean): Folds {
 }
 
 /** The groups in the order of the list. */
-export function listGroups(sections: readonly Section[], group: WorkItemGroupField | null, phases: readonly WorkItemPhase[], { today, isFiltered }: { today: string; isFiltered: boolean }): ListGroup[] {
+export function listGroups(sections: readonly Section[], group: WorkItemGroupField | null, phases: readonly WorkItemPhase[], { today, isFiltered, isPastFolded = false }: { today: string; isFiltered: boolean; isPastFolded?: boolean }): ListGroup[] {
   const plain = (section: Section): ListGroup => ({ section, phase: null, isFinished: false, hidden: 0 })
   if (group !== 'phase') return sections.map(plain)
   const read = new Map(sections.map((s) => [s.id, s]))
@@ -86,7 +89,7 @@ export function listGroups(sections: readonly Section[], group: WorkItemGroupFie
     ...phasesInOrder(phases, today).map((phase): ListGroup => {
       const section = read.get(phase.id) ?? { ...emptySection(phase.id, phase.id, phase.name, 0), complete: true }
       const shown = section.count ?? section.items.length
-      return { section, phase, isFinished: isFinished(phase), hidden: isFiltered ? Math.max(0, phase.itemCount - shown) : 0 }
+      return { section, phase, isFinished: isFinished(phase), hidden: isFiltered && !(phase.fromPast && isPastFolded) ? Math.max(0, phase.itemCount - shown) : 0 }
     }),
     ...gone.map(plain),
     ...none.filter((s) => (s.count ?? s.items.length) > 0).map(plain),

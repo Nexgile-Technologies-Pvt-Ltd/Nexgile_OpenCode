@@ -48,6 +48,18 @@ test('what everybody can see says so first, in the name of the account and with 
   expect(read({ parts: [letter({ files: ['file_1'] })] }, { files: [{ ...file, values: 'other_person' }] })).not.toContain('<img')
 })
 
+test('what a picture shows stands there for people who cannot see it, and that nobody has written it', () => {
+  const post = (described?: Array<string | null>, language: Language = 'en') => textOf(read({ parts: [letter({ to: null, title: null, text: 'Back', files: ['file_1'], ...(described && { described }) })], facts: [{ kind: 'until', value: '2027-01-21T13:00:00Z' }] }, { asksFirst: ['public'], language }))
+  expect(post(['A lamp on a desk'])).toContain('A lamp on a desk')
+  for (const language of ['en', 'de'] as const) {
+    const [none, some, untold] = [post([null], language), post(['A lamp'], language), post(undefined, language)]
+    expect(new Set([none, some, untold]).size).toBe(3)
+    for (const text of [none, some, untold]) expect(text).not.toContain('inbox.comes')
+  }
+  // the end is a time of the area
+  expect(post()).toMatch(/14:00/)
+})
+
 test('a change of many records is a list of names with a button for the rest', () => {
   const text = textOf(read({ parts: Array.from({ length: 200 }, (_, at) => letter({ to: `Account ${at + 1}.`, title: null, text: null })), records: 200, facts: [{ kind: 'goes_to', value: 'Lee Sample' }] }))
   for (const words of ['What it changes', 'Account 10.', 'Show all 200', 'Changes 200 records', 'Belongs afterwards to Lee Sample']) expect(text).toContain(words)

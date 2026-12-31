@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { contractSpec, runProviderContract } from '../provider-contract.ts'
+import { runVolumeCopiesContract, type CopiesHarness } from '../volume-copies-contract.ts'
 import { RESOURCE_CLASSES, volumeSpec, type ResourceClass, type RunnerSpec } from '../provider.ts'
 import { runSnapshotContract } from '../volume-snapshots-contract.ts'
 import { snapshotTags } from '../volume-snapshots.ts'
@@ -79,7 +80,7 @@ async function rejection(p: Promise<unknown>): Promise<HostedProviderError> {
 
 // ── The shared suites ─────────────────────────────────────────────────────────────────────────────────────────
 
-runProviderContract('hosted (mock host)', async () => {
+const contractHarness = async (): Promise<CopiesHarness | { skip: string }> => {
   const { host, provider } = make()
   return {
     provider,
@@ -93,7 +94,10 @@ runProviderContract('hosted (mock host)', async () => {
       },
     },
   }
-})
+}
+
+runProviderContract('hosted (mock host)', contractHarness)
+runVolumeCopiesContract('hosted (mock host)', contractHarness)
 
 runSnapshotContract('hosted (mock host)', async () => {
   const { host, provider } = make()

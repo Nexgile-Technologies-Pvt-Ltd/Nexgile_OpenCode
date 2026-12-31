@@ -21,6 +21,7 @@ export const page = (over: Partial<PageToTake> = {}): PageToTake => ({
   sources: 0,
   code: 0,
   checking: 0,
+  isLookedAt: false,
   flag: null,
   flags: 0,
   ...over,

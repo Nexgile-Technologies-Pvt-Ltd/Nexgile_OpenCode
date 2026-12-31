@@ -8,7 +8,7 @@ import type { RunScope } from '../../contracts/index.ts'
 import { dayOf } from '../../ledger/window.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import {
-  countsByMonth, forgetUsagePerson, listRunsToPay, notePaid, payOldRuns, roughMs, sumUsage, sumUse, USE_BY, type UseBy, type UsageBy, type UseDays, type UseKey, type UseLine, type UseQuestion, type UseReport, type UseSums,
+  countsByMonth, forgetUsagePerson, listRunsToPay, listUntoldUse, markUseTold, notePaid, noteUseDays, payOldRuns, readToldUse, roughMs, setToldUse, sumUsage, sumUse, timeOfPart, type ToldTimes, type ToldUse, USE_BY, type UseBy, type UsageBy, type UseDays, type UseKey, type UseLine, type UseQuestion, type UseReport, type UseSums,
 } from '../../store/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
 import { KEYS, StartsWorld, type TestArea } from '../../triggers/__tests__/world.ts'
@@ -54,15 +54,16 @@ let events = 0
 interface Call {
   agent?: string
   model?: string
+  connection?: string
   usd?: string | null
   tokens?: [input: number, cacheRead: number, output: number]
   thinking?: number | null
 }
-async function spend(runId: string, { agent = 'clerk', model = 'a', usd = '0.10', tokens = [1_000, 0, 100], thinking = null }: Call = {}): Promise<void> {
+async function spend(runId: string, { agent = 'clerk', model = 'a', connection = 'house', usd = '0.10', tokens = [1_000, 0, 100], thinking = null }: Call = {}): Promise<void> {
   const [{ caseId, digest }] = (await world.sql`select r.case_id as "caseId", l.digest from runs r join releases l on l.id = r.release_id where r.id = ${runId}`) as [{ caseId: string; digest: string }]
   const scope: RunScope = { areaId: area.id, runId, caseId, releaseDigest: digest }
   await record.append({ scope, actor: { kind: 'agent', id: agent }, eventKey: `event ${events++}`, event: {
-    type: 'model.called', v: thinking === null ? 1 : 5, step: 'ask-1', role: 'main', model: { connection: 'house', model, version: null },
+    type: 'model.called', v: thinking === null ? 1 : 5, step: 'ask-1', role: 'main', model: { connection, model, version: null },
     usage: { input: tokens[0], cacheRead: tokens[1], cacheWrite: 0, output: tokens[2], estimated: false }, costUsd: usd, failure: null,
     ...(thinking !== null && { measured: {
       beganAt: area.clock.now().toISOString(), ms: 900, sentMs: null, firstPieceMs: null, firstWordMs: null, writingMs: null, words: 1, thinking, thinkingUsd: null, cached: 0, stopped: null, tries: [], savedUsd: null,
@@ -323,6 +324,137 @@ describe('any days, by one thing or by two', () => {
   }, 300_000)
 })
 
+describe('what Studio is told', () => {
+  /** What the told lines come to that `isIn` says yes to: as Studio adds them up. */
+  const added = (lines: readonly ToldUse[]) => {
+    const all = (of: (one: ToldUse) => number): number => lines.reduce((sum, one) => sum + of(one), 0)
+    const timesOf = (of: (one: ToldUse) => ToldTimes) => {
+      const steps = new Map<number, number>()
+      for (const [ms, n] of lines.flatMap((one) => of(one).steps)) steps.set(ms, (steps.get(ms) ?? 0) + n)
+      const sorted = [...steps].toSorted(([a], [b]) => a - b)
+      const count = sorted.reduce((sum, [, n]) => sum + n, 0)
+      return count === 0 ? null : { runs: count, middle: timeOfPart(sorted, count, 0.5), mean: Math.round(all((one) => of(one).sum) / count), p95: timeOfPart(sorted, count, 0.95) }
+    }
+    const saved = lines.flatMap(({ savedMinutes }) => savedMinutes ?? [])
+    const thinking = lines.flatMap(({ tokensThinking }) => tokensThinking ?? [])
+    const judged = all((one) => one.judged)
+    return {
+      costUsd: exact(unitsOf(lines.map(({ costUsd }) => costUsd))), calls: all((one) => one.calls), callsWithoutPrice: all((one) => one.callsWithoutPrice), tokensIn: all((one) => one.tokensIn), tokensCached: all((one) => one.tokensCached),
+      tokensOut: all((one) => one.tokensOut), tokensThinking: thinking.length === 0 ? null : thinking.reduce((sum, one) => sum + one, 0), runs: all((one) => one.runs), firstWord: timesOf((one) => one.firstWord),
+      ofRuns: { all: all((one) => one.allRuns), talks: all((one) => one.talks), failed: all((one) => one.failed), waited: all((one) => one.waited), worked: timesOf((one) => one.worked), savedMinutes: saved.length === 0 ? null : saved.reduce((sum, one) => sum + Number(one), 0) },
+      score: judged === 0 ? null : { judged, mean: all((one) => Number(one.scoreSum)) / judged },
+    }
+  }
+  const same = ({ costUsd, calls, callsWithoutPrice, tokensIn, tokensCached, tokensOut, tokensThinking, runs, ofRuns, firstWord, score }: UseSums) =>
+    ({ costUsd, calls, callsWithoutPrice, tokensIn, tokensCached, tokensOut, tokensThinking, runs, firstWord, ofRuns, score })
+  const daysFrom = (from: string, to: string): string[] => Array.from({ length: Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1 }, (_, n) => new Date(Date.parse(from) + n * DAY).toISOString().slice(0, 10))
+
+  test('adds up day by day to the reports of the area, by whatever they are, and names people only when it may', async () => {
+    await open('2026-08-20T08:00:00.000Z')
+    await area.addKey('mailbox', 'olga')
+    await area.activate(PACKAGE)
+    await desk.ready(area.id)
+    await work(150, 91)
+    const saves = [{ package: 'orders', workflow: 'returns', minutes: 12 }, { package: 'orders', agent: 'clerk', minutes: 4.5 }]
+    const told = new Map<string, ToldUse[]>()
+    for (const day of daysFrom('2026-08-18', dayOf(area.clock.now(), ZONE))) told.set(day, await area.inArea((tx) => readToldUse(tx, day, { people: true, saves })))
+    const next = dice(17)
+    let compared = 0
+    for (let n = 0; n < 40; n++) {
+      const from = dayOf(new Date(Date.parse('2026-08-20T12:00:00Z') + next(70) * DAY), ZONE)
+      const days = { from, to: dayOf(new Date(Date.parse(`${from}T12:00:00Z`) + next(60) * DAY), ZONE) }
+      const by = (['package', 'agent', 'workflow', 'release', 'model', 'person', 'cost_centre'] as const)[n % 7]!
+      // a report of one month counts a run in each month in which it asked a model, and Studio does not
+      if (countsByMonth({ days, beside: null, by, then: null })) continue
+      const report = await ask({ days, by, saves })
+      const lines = daysFrom(days.from, days.to).flatMap((day) => told.get(day) ?? [])
+      expect(added(lines.filter(({ of }) => of === 'all'))).toEqual(same(report.total) as never)
+      const [of, keyOf] = by === 'person' ? (['all', (one: ToldUse) => `${one.who!.kind} ${one.who!.id}`.trim()] as const)
+        : by === 'cost_centre' ? (['all', (one: ToldUse) => one.costCentre] as const) : by === 'package' ? (['all', (one: ToldUse) => one.package] as const)
+        : by === 'model' ? (['model', (one: ToldUse) => (one.name === '' ? '/' : `house/${one.name}`)] as const) : ([by, (one: ToldUse) => `${one.package} ${one.name}`] as const)
+      const groups = Map.groupBy(lines.filter((one) => one.of === of), keyOf)
+      const expected = new Map(report.lines.map(({ key, sums }) => [key.by === 'release' ? `${key.package} ${key.version}` : nameOf(key), same(sums)]))
+      expect([...groups.keys()].toSorted()).toEqual([...expected.keys()].toSorted())
+      for (const [key, some] of groups) expect({ by, key, ...added(some) }).toEqual({ by, key, ...expected.get(key)! } as never)
+      compared += groups.size
+    }
+    expect(compared).toBeGreaterThan(60)
+    expect([...told.values()].flat().find(({ who }) => who?.id === 'mia')?.who).toEqual({ kind: 'person', id: 'mia', name: 'Mia', email: 'mia@acme.test' })
+
+    // Studio knows no connections: a run that asked one model over two of them has it once
+    await area.clock.advance(2 * DAY)
+    const twice = await area.started({ order: 'twice' }, PEOPLE)
+    await spend(twice)
+    await spend(twice, { connection: 'spare' })
+    const today = await area.inArea((tx) => readToldUse(tx, dayOf(area.clock.now(), ZONE), { people: false, saves: [] }))
+    expect(today.filter(({ of }) => of === 'model')).toMatchObject([{ name: 'a', runs: 1, allRuns: 1, calls: 2, costUsd: '0.2' }])
+
+    // without people the same day has the same sums, and nobody in it
+    const busy = [...told].toSorted(([, a], [, b]) => b.length - a.length)[0]!
+    const unnamed = await area.inArea((tx) => readToldUse(tx, busy[0], { people: false, saves }))
+    expect(unnamed.every(({ who }) => who === null) && unnamed.length < busy[1].length).toBe(true)
+    expect(added(unnamed.filter(({ of }) => of === 'all'))).toEqual(added(busy[1].filter(({ of }) => of === 'all')))
+    expect(JSON.stringify(unnamed)).not.toMatch(/mia|tom|olga|mailbox|daily/i)
+  }, 120_000)
+
+  test('each day that changed is told again, once: after a call, an end and a score, when somebody left, and all of them to another place', async () => {
+    await active()
+    const untold = async (): Promise<string[]> => (await area.inArea((tx) => listUntoldUse(tx, 1_000))).map(({ day }) => day)
+    const tellAll = async (to = 'studio'): Promise<void> => area.inArea(async (tx) => markUseTold(tx, await listUntoldUse(tx, 1_000), to))
+    const run = await area.started({ order: '1' }, PEOPLE)
+    await spend(run)
+    // nobody has said that Studio may know it
+    await area.inArea((tx) => noteUseDays(tx, { runs: [run], times: [area.clock.now()] }))
+    expect(await untold()).toEqual([])
+    await area.inArea((tx) => setToldUse(tx, 'numbers', 'studio'))
+    const first = await untold()
+    expect(first).toContain('2026-12-14')
+    await tellAll()
+    expect(await untold()).toEqual([])
+    await area.inArea((tx) => setToldUse(tx, 'numbers', 'studio'))
+    expect(await untold()).toEqual([])
+
+    // it began on the 14th and is over on the 16th: both days are others now
+    await area.clock.advance(2 * DAY)
+    await end(run)
+    await area.inArea((tx) => noteUseDays(tx, { runs: [run], times: [area.clock.now()] }))
+    expect(await untold()).toEqual(['2026-12-16', '2026-12-14'])
+    // something came while it was on its way: that is still to be told
+    const sent = await area.inArea((tx) => listUntoldUse(tx, 1_000))
+    await area.inArea((tx) => noteUseDays(tx, { runs: [run] }))
+    await area.inArea((tx) => markUseTold(tx, sent, 'studio'))
+    expect(await untold()).toEqual(['2026-12-14'])
+    await tellAll()
+
+    // more than before, and another place: every day once more. What an old place got does not count for the new one
+    await area.inArea((tx) => setToldUse(tx, 'people', 'studio'))
+    expect(await untold()).toEqual(expect.arrayContaining(['2026-12-14', '2026-12-16']))
+    await tellAll()
+    await area.inArea((tx) => setToldUse(tx, 'people', 'another'))
+    await tellAll('studio')
+    expect((await untold()).length).toBeGreaterThan(1)
+    await tellAll('another')
+
+    // Mia has left: the days in which Mia stood are told again, with a number in that place
+    await area.inArea((tx) => forgetUsagePerson(tx, 'mia', area.clock.now()))
+    await forgetRunsOfLeavers(world.t.store, area.id)
+    expect(await untold()).toEqual(expect.arrayContaining(['2026-12-14', '2026-12-16']))
+    const after = await area.inArea((tx) => readToldUse(tx, '2026-12-14', { people: true, saves: [] }))
+    expect(new Set(after.map(({ who }) => who!.kind))).toEqual(new Set(['gone']))
+    expect(JSON.stringify(after)).not.toMatch(/mia/i)
+    await tellAll('another')
+
+    // nobody is named any more
+    rules = { ...rules, byPerson: false }
+    await desk.ready(area.id)
+    expect((await untold()).length).toBeGreaterThan(1)
+    await area.inArea((tx) => setToldUse(tx, 'no', 'another'))
+    expect(await untold()).toEqual([])
+    await area.inArea((tx) => noteUseDays(tx, { runs: [run] }))
+    expect(await untold()).toEqual([])
+  })
+})
+
 const DECEMBER = { from: '2026-12-01', to: '2026-12-31' }
 const NOVEMBER = { from: '2026-11-01', to: '2026-11-30' }
 const PEOPLE = { by: { kind: 'person', id: 'mia' } } as const
@@ -394,6 +526,29 @@ describe('what else a line says', () => {
     // one conversation with two answers has saved the six minutes once, also when its second answer has failed
     expect(shown(lines, ({ tokensThinking, ofRuns, score }) => [tokensThinking, ofRuns!.talks, ofRuns!.savedMinutes, score?.mean ?? null])).toEqual({ 'orders clerk': [40, 1, 6, 4], 'orders writer': [5, 0, 30, null] })
     expect(shown((await ask({ days: DECEMBER, by: 'model' })).lines, ({ tokensThinking }) => tokensThinking)).toEqual({ 'house/a': 45, 'house/b': null })
+  })
+
+  test('a new price counts from then on, a call without a price is told and adds nothing, and one run alone is its own middle and its own slowest', async () => {
+    await active()
+    const spent = async (agent: string, usd: string | null, facts: Facts): Promise<void> => {
+      const run = await area.started({ order: `n${events}` })
+      await spend(run, { agent, usd })
+      await end(run, facts)
+    }
+    await spent('clerk', '0.10', { workedMs: 4_000 })
+    await area.clock.advance(DAY)
+    // the same call for the price of today, and one of a model that nobody has given a price
+    await spent('clerk', '0.137', { workedMs: 8_000 })
+    await spent('clerk', null, { workedMs: 6_000 })
+    await spent('writer', '0.000000000001', { workedMs: 47_300, firstWordMs: 1_300, state: 'failed' })
+    const { total, lines } = await ask({ days: DECEMBER, by: 'agent', then: 'day' })
+    expect([total.costUsd, total.calls, total.callsWithoutPrice, total.ofRuns!.all]).toEqual(['0.237000000001', 4, 1, 4])
+    expect(shown(lines, ({ costUsd, callsWithoutPrice }) => [costUsd, callsWithoutPrice])).toEqual({ 'orders clerk': ['0.237', 1], 'orders writer': ['0.000000000001', 0] })
+    expect(shown(lines.find(({ key }) => key.by === 'agent' && key.agent === 'clerk')!.lines, ({ costUsd, callsWithoutPrice }) => [costUsd, callsWithoutPrice])).toEqual({ '2026-12-14': ['0.1', 0], '2026-12-15': ['0.137', 1] })
+    const one = lines.find(({ key }) => key.by === 'agent' && key.agent === 'writer')!.sums
+    // a time is told to 2 percent, and its mean exactly
+    expect(one).toMatchObject({ runs: 1, ofRuns: { all: 1, failed: 1, worked: { runs: 1, middle: roughMs(47_300), mean: 47_300, p95: roughMs(47_300) } }, firstWord: { runs: 1, mean: 1_300, middle: roughMs(1_300), p95: roughMs(1_300) } })
+    for (const [rough, exact] of [[one.ofRuns!.worked!.p95, 47_300], [one.firstWord!.p95, 1_300]] as const) expect(Math.abs(rough - exact) / exact).toBeLessThan(0.02)
   })
 
   test('nothing is there yet, and an area that counts nothing', async () => {

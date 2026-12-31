@@ -197,5 +197,47 @@
         ]
       }
     ]
+  },
+  "caseSet": {
+    "id": "0194b6a2-0000-7000-8000-0000000000e1",
+    "name": "After the new form",
+    "package": "refund",
+    "replaced": [
+      {
+        "kind": "name",
+        "values": 31,
+        "places": 64,
+        "made": [
+          "Ada Muster",
+          "Ben Beispiel"
+        ]
+      }
+    ],
+    "moved": 41,
+    "tests": 2,
+    "rows": [
+      {
+        "id": "0194b6a200007000",
+        "version": "1.4.0",
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "says": "wrong",
+        "note": "Ada Muster never got an answer.",
+        "made": [
+          "Ada Muster",
+          "inv-7001"
+        ],
+        "test": "id: from-a-case\ntitle: From a real case\nworkflow: refund\ninput: { invoiceId: inv-7001 }\nexpect: { result: refused }\n"
+      },
+      {
+        "id": "0194b6a200007001",
+        "version": "1.4.0",
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "says": "open",
+        "note": null,
+        "made": [],
+        "test": "id: from-a-case\ntitle: From a real case\nworkflow: refund\ninput: { invoiceId: inv-7002 }\nexpect: { result: refunded }\n"
+      }
+    ],
+    "isLast": true
   }
 }

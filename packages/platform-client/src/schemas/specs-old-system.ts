@@ -82,6 +82,8 @@ export const OLD_SYSTEM_REASONS = [
   'daily_limit',
   'failures',
   'agent_unavailable',
+  /** TIM-3: the run waits for a model that is away. */
+  'model_away',
   /** WHL-2: what somebody approved first of the tree is written, and the rest waits for them. */
   'part',
 ] as const

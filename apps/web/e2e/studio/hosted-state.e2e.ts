@@ -17,6 +17,7 @@ import { percentile, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { answerCopies, copiesOf } from './support/hosted-copies.ts'
 import { answerState, type AnsweredState, breakOf, doorOf, manyBreaks, watchOf } from './support/hosted-watch.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths, type StudioOrg } from './support/studio.ts'
 import { theirSignIn } from './support/their-sign-in.ts'
@@ -255,6 +256,8 @@ const READY: StudioHosted = {
 const LOOK: StudioHostedLook = { hosted: READY, may: { order: true, manage: true }, offer: { regions: [], keyProviders: [], ownDomains: false } }
 async function answered(page: Page, org: StudioOrg, first: Partial<AnsweredState> = {}, may = LOOK.may) {
   await page.route(`**/api/v1/orgs/${org.id}/studio/hosted`, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { ...LOOK, may } }) : route.fallback()))
+  // hosted-copies.e2e.ts is about these
+  await answerCopies(page, org.id, { copies: copiesOf(READY.id) })
   return answerState(page, org.id, { watch: watchOf(READY.id), breaks: [breakOf()], doors: [], ...first })
 }
 const isReady = (page: Page) => page.locator('[data-studio-hosted-state][data-ready]')

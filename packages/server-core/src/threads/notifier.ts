@@ -14,7 +14,7 @@
 import { i18n } from '@nexgile/shared/i18n'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { readProjectChat, readRemindedWaits, readThreadsIndex, writeRemindedWaits } from '@nexgile/shared/threads'
-import { noticeSnapshot, projectNotices, reminderNotice, type NoticeSnapshot, type NoticeView, type ThreadNotice } from '@nexgile/shared/threads/lifecycle'
+import { noticeSnapshot, projectNotices, reminderNotice, waitsOver, type NoticeSnapshot, type NoticeView, type ThreadNotice } from '@nexgile/shared/threads/lifecycle'
 import { isWaiting, needsYouKeys } from '@nexgile/shared/threads/overview'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { threadState } from '@nexgile/shared/threads/state'
@@ -31,6 +31,15 @@ export interface ThreadNotification {
   threadId?: string
 }
 
+/** EVR-1: a thread that waited on the person and does not any more. */
+export interface ThreadWaitOver {
+  workspaceId: string
+  projectId: string
+  /** Absent when its project was deleted. */
+  projectSlug?: string
+  threadId: string
+}
+
 export interface NotifierTimers {
   setTimeout(fn: () => void, ms: number): unknown
   clearTimeout(handle: unknown): void
@@ -41,6 +50,8 @@ export interface ThreadNotifierHost {
   /** Where the person is now, for this project. */
   view(workspaceId: string, projectId: string): NoticeView
   notify(notification: ThreadNotification): void
+  /** EVR-1: a thread that waited on the person does not any more, however that came. */
+  waitOver?(over: ThreadWaitOver): void
   timers?: NotifierTimers
   /** How long a burst of changes is gathered before one look (default 300 ms). */
   settleMs?: number
@@ -111,6 +122,7 @@ export class ThreadNotifier {
     const after = noticeSnapshot(threads, chat)
     const before = this.last.get(key)
     this.last.set(key, after)
+    for (const threadId of waitsOver(before, after)) this.host.waitOver?.({ workspaceId, projectId: config.id, projectSlug: config.slug, threadId })
     if (config.archivedAt) return
     const settings = projectThreadSettings(config).notifications
     const view = this.host.view(workspaceId, config.id)
@@ -179,6 +191,7 @@ export class ThreadNotifier {
 
   private forget(workspaceId: string, projectId: string): void {
     const key = `${workspaceId}/${projectId}`
+    for (const threadId of waitsOver(this.last.get(key), { threads: {}, posts: [] })) this.host.waitOver?.({ workspaceId, projectId, threadId })
     this.last.delete(key)
     for (const [waitKey, wait] of this.waits) {
       if (!waitKey.startsWith(`${key}/`)) continue

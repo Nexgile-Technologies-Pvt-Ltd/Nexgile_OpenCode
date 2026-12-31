@@ -1,8 +1,8 @@
-# X and YouTube
+# X, YouTube, Instagram and Instantly
 
-This page says how an administrator connects X and YouTube, two of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. Both were tried with a [made-up copy](made-up-apps.md) only. The checks with a real account are on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+This page says how an administrator connects X, YouTube, Instagram and Instantly, four of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All were tried with a [made-up copy](made-up-apps.md) only. The checks with a real account are on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
-What goes out here is public, and most of it cannot be taken back in the eyes of those who have seen it. So by default [a person says yes first](ready-connections.md#a-person-says-yes-first), also when a package forgot to ask. They see in whose name it goes out, the finished text and the pictures.
+What goes out here is public or reaches many people at once, and most of it cannot be taken back in the eyes of those who have seen it. So by default [a person says yes first](ready-connections.md#a-person-says-yes-first), also when a package forgot to ask. They see in large letters in whose name it goes out, the finished text and the pictures. Their yes can say [when it goes out](approvals.md#a-yes-for-later), and until then they can stop it.
 
 ## X
 
@@ -52,7 +52,7 @@ Reading messages is off until the settings name `read-messages`, because it open
 
 - **An answer needs an invitation.** With the plan that you pay by use, X lets a program answer only those who have named the account or have quoted a post of it. Everything else X refuses, and the step says why.
 - **What the approval shows** is the finished post with its pictures, the account, and who can see it. An own post that it answers or quotes stands there with its words. Of somebody else's post there is only the way to it, because [their words may not stay](#what-stays-and-what-leaves-x).
-- **A picture needs words** for people who cannot see it (`pictureTexts`, one for each picture). When they are missing, the approval says "Nobody has written what it shows."
+- **A picture needs words** for people who cannot see it (`pictureTexts`, one for each picture). When they are missing, the check of a package says so, and the approval says for each picture that nobody has written what it shows.
 - **How long a text may be:** 280 signs, or 25,000 for an account that pays X for it. A link counts as 23 signs, however long it is, and an emoji as two. We count as X does, before anything goes out.
 - **A row of posts** (`row`) has up to 25 of them. Each is written down before it goes out. When the way breaks in the middle, the next try goes on where it stopped. "Undo" deletes the whole row.
 - **Pictures** are JPG, PNG, GIF or WEBP of up to 5 MB, and a post has up to four. A post has pictures or one video, and not both. A long video is still worked on at X after it was brought: then the step waits, and goes on by itself.
@@ -125,3 +125,130 @@ areas:
 ### What stays, and what leaves: YouTube
 
 [YouTube lets a program keep](https://developers.google.com/youtube/terms/developer-policies) what it reads for 30 days. So titles, texts, comments, names, captions and numbers [leave the record](record.md#what-a-system-does-not-allow-to-keep) 30 days after the run. The numbers by which YouTube knows a video, a channel, a playlist and a comment stay, and so does what your own channel has written.
+
+## Instagram
+
+### Before you connect it: a business account, and an app at Meta
+
+1. The account has to be a **business or creator account**. A person changes that in the settings of the app of Instagram. Instagram shows a program nothing of any other account.
+2. [Make an app in the App Dashboard of Meta](https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app): the use case is **Other**, the type of the app **Business**. Then add the product **Instagram** to it, and open "API setup with Instagram login". This way needs no page at Facebook.
+3. Under "Set up Instagram business login", "Business login settings", enter `https://<address of the Runtime>/connect/callback` as the OAuth redirect URI. Copy the **Instagram app ID** and the **Instagram app secret** there. The app has another number and another secret at the top of its page, and those do not work here.
+4. Add your account to the app, under "App roles", "Roles", or on the page "API setup with Instagram login", where you sign in to it. For [accounts of your own](https://developers.facebook.com/documentation/instagram-platform/overview#access-levels) that is all. For an account that belongs to somebody else, Meta wants to look at the app first.
+5. **Instagram takes no bytes of a picture.** It wants an address and fetches the file. So the area needs [links to its files](files.md#links-to-a-file), and Instagram has to reach the paths below `/api/v1/file-links/` of the Runtime. Only posts and pictures in a message need it. Everything else works without.
+
+### Connect it
+
+13 actions: posts, comments, messages, the account and its numbers. A workflow can start when somebody comments or writes a message.
+
+```yaml
+areas:
+  marketing:
+    features: [connections, files]
+    files:
+      links: { minutes: 30 }                                     # Instagram gets pictures and videos from here
+    connections:
+      instagram:
+        kind: app
+        settings:
+          app: instagram
+          sign_in: { area: { client_id: the-instagram-app-id } }   # the account of the company, which an administrator connects
+          actions: [list-posts, write-post, read-comments, answer-comment, hide-comment, read-numbers]
+          starts: [comment-came]
+        secret: { env: INSTAGRAM_APP_SECRET }
+```
+
+For two accounts of one company make two connections. When somebody signs in, Instagram asks for the name and the password, also when the browser is signed in to an account there already. So nobody connects the wrong one by accident.
+
+<!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
+| Right | What it opens | What needs it |
+| --- | --- | --- |
+| `instagram_business_basic` | Read the account and its posts | Read the account, List the posts, Read a post, Write a post, Read comments, Answer a comment, Delete a comment, Hide a comment, Show a hidden comment again, Read the numbers, Read messages, Answer a message, A new comment, A new message |
+| `instagram_business_content_publish` | Publish posts | Write a post |
+| `instagram_business_manage_comments` | Read, answer and hide comments | Read comments, Answer a comment, Delete a comment, Hide a comment, Show a hidden comment again, A new comment |
+| `instagram_business_manage_messages` | Read and answer messages | Read messages, Answer a message, A new message |
+| `instagram_business_manage_insights` | Read numbers | Read the numbers |
+<!-- /rights -->
+
+### What to know
+
+- **A post needs a picture or a video.** There is no post of words alone. It has one picture, a row of up to 10, or one video, which Instagram shows as a reel.
+- **Pictures** are JPG of up to 8 MB, between 4 to 5 and 1.91 to 1. The Runtime looks at the size before it asks a person, and says which picture has to be cut. The first picture of a row says how all of them are cut.
+- **A picture needs words** for people who cannot see it (`pictureTexts`, one for each picture). When a package gives none, the check of the package says so, and the approval says it for each picture. Instagram has no such words for a video.
+- **What the approval shows** is the finished post with its pictures, their words, and the account in whose name it goes out. An answer to a comment shows to whom it goes and the way to the post. The comment itself does not stand there, because the words of strangers may not stay for years.
+- **A post cannot be deleted by a program,** and its text cannot be changed. Both go only in the app of Instagram. So there is no "Undo" for a post.
+- **100 posts in 24 hours** are the most that Instagram takes from programs. A row counts as one. "Read the account" says how many are left. When the day is used up, only posts wait, and everything else goes on.
+- **A video is worked on first,** for seconds or minutes. The step waits, and goes on by itself. A file of the Runtime has [at most 50 MB](files.md), and the video 15 minutes.
+- **When an answer gets lost**, nothing is posted twice. Instagram gets the post first in a form that nobody sees, and that has a number. This number can be published once. So the next try asks what became of it.
+- **Comments:** Instagram tells of a comment without its address, so the link leads to the post. An answer has at most 300 signs and stands below the first comment. A hidden comment is seen only by your account and by whoever wrote it. To delete one is for good, so hide it when you are not sure.
+- **Messages can be answered for 24 hours** after the last one of the person. `answerUntil` says when that ends, and the approval shows it too. After that a person can still answer in the app. Nobody can write to somebody who has not written first.
+- **"A new comment" looks at the 50 newest posts,** every five minutes. For an older post name it in `post`.
+- **Numbers** come up to two days late. Those of the whole account are for at most 30 days in one question, and an account with fewer than 100 followers gets less.
+- **The sign-in lasts 60 days and is renewed whenever the connection is used.** One that nobody has used for 60 days has to be connected anew.
+- **Following, liking, stories and advertisements are left out**, and so is reading other accounts.
+
+### What stays, and what leaves: Instagram
+
+[Meta wants](https://developers.facebook.com/terms) what people wrote to be deleted as soon as nobody needs it any more. So texts, names and numbers of comments, messages and posts [leave the record](record.md#what-a-system-does-not-allow-to-keep) 30 days after the run. The numbers by which Instagram knows a post, a comment, a message, a talk and a person stay, and so does what your own account has written.
+
+## Instantly
+
+### Before you connect it: a key with rights of its own
+
+1. Open [Settings, Integrations, API Keys](https://app.instantly.ai/app/settings/integrations) in Instantly and make a key of **API V2**. A key of the first version does not work.
+2. Tick the scopes in the table below that your actions need, and **`workspaces:read`** besides. By it the Runtime reads whose key it is, and shows the name of the workspace. Copy the key at once, because Instantly shows it only then.
+3. A key belongs to a workspace and not to a person. Whoever holds it reaches all campaigns of that workspace. For two teams that may not see each other, make two workspaces.
+
+### Connect it
+
+21 actions: campaigns and their numbers, the people in them, mails and answers, and the mailboxes that send. A workflow can start when somebody answers.
+
+```yaml
+areas:
+  sales:
+    features: [connections]
+    connections:
+      instantly:
+        kind: app
+        settings:
+          app: instantly
+          sign_in: key
+          actions: [find-campaigns, read-campaign, read-numbers-of-campaign, find-mails, read-mail, answer-mail, pause-campaign]
+          starts: [answer-came]
+        secret: { env: INSTANTLY_API_KEY }
+```
+
+<!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
+| Right | What it opens | What needs it |
+| --- | --- | --- |
+| `campaigns:read` | Read campaigns and their numbers | Find campaigns, Read a campaign, Make a campaign, Change a campaign, Put a campaign back as it was, Start a campaign, Pause a campaign, Delete a campaign, Read the numbers of a campaign. With `campaign`: Find leads, Add leads, Find mails, An answer to a campaign |
+| `campaigns:create` | Make campaigns | Make a campaign |
+| `campaigns:update` | Change, start and pause campaigns | Change a campaign, Put a campaign back as it was, Start a campaign, Pause a campaign |
+| `campaigns:delete` | Delete campaigns | Delete a campaign |
+| `leads:read` | Read leads | Start a campaign, Find leads, Add leads, Change a lead, Put a lead back as it was, Delete a lead |
+| `leads:create` | Add leads | Add leads |
+| `leads:update` | Change leads | Change a lead, Put a lead back as it was |
+| `leads:delete` | Delete leads | Delete a lead |
+| `lead_lists:read` | Read the lists of leads | Find lists of leads. With `list`: Find leads, Add leads |
+| `emails:read` | Read mails | Find mails, Read a mail, Answer a mail, Count unread mails, An answer to a campaign |
+| `emails:create` | Answer mails | Answer a mail |
+| `accounts:read` | Read the mailboxes that send | Make a campaign, Start a campaign, List the mailboxes that send. With `senders`: Change a campaign |
+| `email_verifications:read` | Read what became of a check of an address | Check a mail address |
+| `email_verifications:create` | Have addresses checked | Check a mail address |
+<!-- /rights -->
+
+### What to know
+
+- **A campaign writes to many people by itself, for weeks.** So starting one waits for a person, and so does adding people to one. Before saying yes they see every mail as the first of those people gets it, with the names filled in, from which mailbox it goes, how many people get it, on which days and at which hours, and for how many of them a value is missing that a text wants.
+- **While a campaign runs, its mails, its senders and its times cannot change.** Only its name and its limits can. Pause it first. When it is started again, a person sees the new mails. Whoever got all its mails already gets none of the new ones.
+- **Whoever wants no more mails is never written to again,** whichever campaign they said it in. The same goes for an address from which mails came back. Both are left out when people are added, and the approval names them. Somebody who is in another campaign already is left out too, unless `evenInOthers` says otherwise.
+- **Every campaign that is made here has the line for "unsubscribe"** in the head of its mails, which mail programs show as a button. Whether somebody opens a mail or presses a link in it is not watched, unless `looksWhoOpens` and `looksWhoClicks` say so. In some countries you may do that only when the person has agreed.
+- **Whether you may write to somebody** who is no customer yet is a question of law, and in Germany and Austria mostly it is no. The approval is the place to look at it. Nobody here does it for you.
+- **An answer** goes out from the mailbox that got the mail, to whoever wrote it. By default one with others in copy (`cc`) waits for a person. When every answer is to wait, say so in the package or in the settings.
+- **When an answer gets lost**, the Runtime looks whether the change is there before it does it once more. Sometimes Instantly itself does not know whether a mail went out. Then nothing is sent again, and the step asks somebody to look into the folder "Sent" of that mailbox.
+- **Checking an address costs a credit.** The Runtime first asks whether the address was checked before, and that costs nothing. A check can last longer than a minute, and then the answer says `still_checked`.
+- **Mails can be read 20 times a minute,** for the whole workspace. "An answer to a campaign" takes one or two of them each time it looks. When the minute is used up, the step waits for the next one.
+- **Times** are those of a place, such as `Europe/Berlin`. Instantly knows 102 places. For another one the Runtime takes one whose clocks show the same for the next two years, and says no when there is none.
+- **How it goes with somebody** (`interest`), such as that a meeting is booked, holds for this person in this campaign or list. When your workspace has the global sync of lead status on, Instantly changes it wherever this address stands. A campaign can end for whoever has one, and putting it back does not start that again.
+- **Undo** pauses a campaign that was started, starts one that was paused, deletes one that was made, and puts back what was changed on a campaign or a person, as long as nobody else has changed it since. Mails that went out stay with whoever got them.
+- **No webhooks.** Instantly sends them without a signature, so nobody can tell whether one is real. The start asks by itself instead.
+- **Setting up mailboxes, warming them up, buying domains and the agents of Instantly are left out.**

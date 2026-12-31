@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { MEETING_LIMITS, MeetingPoint, MeetingPoints, ReadMeetingBody, SPECS_MEETINGS_ROUTES, SuggestMeetingPointsBody, UpdateMeetingPointBody } from '../src/index.ts'
+import { AnswerMeetingQuestionBody, AskMeetingQuestionsBody, MEETING_LIMITS, MeetingCasesBody, MeetingPoint, MeetingPoints, ReadMeetingBody, SPECS_MEETINGS_ROUTES, SuggestMeetingPointsBody, UpdateMeetingPointBody } from '../src/index.ts'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 
@@ -24,15 +24,23 @@ const point = {
   problem: null,
   doneBy: null,
   asked: null,
+  why: null,
+  isOutside: false,
+  criteria: [],
+  questions: [],
+  cases: null,
 }
 
 describe('KNW-4: what a meeting decided', () => {
-  test('four routes of a file, for a signed-in person: a program neither reads a meeting nor suggests from it', () => {
+  test('the routes of a file, for a signed-in person: a program neither reads a meeting nor suggests from it', () => {
     expect(Object.values(SPECS_MEETINGS_ROUTES).map((r) => [r.id, r.method, r.path.replace('/api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId', ''), r.auth, r.scope])).toEqual([
       ['specs.meetings.get', 'GET', '', 'session', 'org'],
       ['specs.meetings.read', 'POST', '/read', 'session', 'org'],
       ['specs.meetings.update', 'PATCH', '/points/:pointId', 'session', 'org'],
       ['specs.meetings.suggest', 'POST', '/suggest', 'session', 'org'],
+      ['specs.meetings.cases', 'POST', '/cases', 'session', 'org'],
+      ['specs.meetings.answer', 'PATCH', '/questions/:questionId', 'session', 'org'],
+      ['specs.meetings.ask', 'POST', '/ask', 'session', 'org'],
     ])
   })
 
@@ -66,10 +74,39 @@ describe('KNW-4: what a meeting decided', () => {
   })
 
   test('nobody had it read yet: no reading and no points, and why it cannot be read', () => {
-    const none = { fileId: id(9), reading: null, points: [], notReadable: 'no_text', mayTake: false, isRestricted: false, price: null }
+    const none = { fileId: id(9), reading: null, points: [], notReadable: 'no_text', mayTake: false, isRestricted: false, price: null, pages: [], mayAsk: false }
     expect(MeetingPoints.parse(none)).toEqual(none as never)
     expect(MeetingPoints.safeParse({ ...none, notReadable: 'secret' }).success).toBe(false)
     // what the press costs is said before it, as a range
     expect([{ lowUsd: 0.02, highUsd: 0.2 }, { lowUsd: -1, highUsd: 1 }, { highUsd: 1 }].map((price) => MeetingPoints.safeParse({ ...none, price }).success)).toEqual([true, false, false])
+  })
+
+  test('SOU-4: what a decision needs besides: a criterion rests on words with a second or on a question, and says where it goes', () => {
+    const criterion = { id: id(10), kind: 'add', state: 'open', ticked: true, place: null, isOutside: false, was: null, text: 'IF both numbers are the same THEN THE shop SHALL keep it', case: 'limits', quote: 'Then we keep the higher number.', second: 452, speaker: 'Jonas', questionId: null, maySuggest: true, result: null, problem: null, doneBy: null, asked: null }
+    const question = { id: id(11), case: 'limits', text: 'What happens above the stock?', answers: [{ answer: 'As many as there are', text: 'IF there are fewer THEN THE shop SHALL keep those' }], state: 'answered', answer: 'As many as there are', answeredBy: { id: id(6), name: 'Eddie Editor' }, answeredAt: '2026-12-30T10:00:00.000Z', setId: null }
+    const whole = { ...point, criteria: [criterion, { ...criterion, id: id(12), second: null, questionId: question.id, place: point.place }], questions: [question], cases: { state: 'done', problem: null } }
+    expect(MeetingPoint.parse(whole)).toEqual(whole as never)
+    // an agent words its answer in the kinds of a statement only, and a stopped look says why
+    for (const [is, part] of [
+      [false, { criteria: [{ ...criterion, kind: 'page' }] }],
+      [false, { criteria: Array.from({ length: MEETING_LIMITS.criteria + 1 }, () => criterion) }],
+      [false, { questions: [{ ...question, state: 'closed' }] }],
+      [false, { questions: [{ ...question, answers: Array.from({ length: 5 }, () => question.answers[0]) }] }],
+      [true, { cases: { state: 'stopped', problem: { code: 'agent_not_ready', reason: 'no_connection' } } }],
+      [false, { cases: { state: 'failed', problem: null } }],
+    ] as const) expect([part, MeetingPoint.safeParse({ ...whole, ...part }).success]).toEqual([part, is])
+  })
+
+  test('SOU-4: an answer is one of those that stand there, own words in one line, skipped, or taken back', () => {
+    const may = (body: unknown) => AnswerMeetingQuestionBody.safeParse(body).success
+    for (const right of [{ answer: 'chosen', choice: 0 }, { answer: 'chosen', choice: 3 }, { answer: 'other', words: ' the head of finance ' }, { answer: 'other', words: '\u0645\u0631\u0629' }, { answer: 'skip' }, { answer: 'none' }]) expect([right, may(right)]).toEqual([right, true])
+    for (const wrong of [{}, { answer: 'chosen' }, { answer: 'chosen', choice: 4 }, { answer: 'chosen', choice: 1.5 }, { answer: 'chosen', choice: '1' }, { answer: 'other' }, { answer: 'other', words: '  ' }, { answer: 'other', words: 'a\nb' }, { answer: 'other', words: 'x'.repeat(501) }, { answer: 'other', words: 'a\u202eb' }, { answer: 'skip', words: 'x' }, { answer: 'yes' }]) expect([wrong, may(wrong)]).toEqual([wrong, false])
+    expect(AnswerMeetingQuestionBody.parse({ answer: 'other', words: ' the head of finance ' })).toEqual({ answer: 'other', words: 'the head of finance' })
+  })
+
+  test('SOU-4: which decisions an agent goes through, and which questions go to people', () => {
+    const some = (n: number) => Array.from({ length: n }, (_, i) => id(i))
+    expect([{}, { points: some(1) }, { points: [] }, { points: some(101) }, { points: ['x'] }, { all: true }].map((b) => MeetingCasesBody.safeParse(b).success)).toEqual([true, true, false, false, false, false])
+    expect([{ questions: some(30) }, { questions: some(31) }, { questions: [] }, {}, { questions: [id(1), id(1)] }].map((b) => AskMeetingQuestionsBody.safeParse(b).success)).toEqual([true, false, false, false, false])
   })
 })

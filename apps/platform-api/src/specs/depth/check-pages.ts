@@ -1,0 +1,226 @@
+/**
+ * DPH-5: the pages of a check as its agents read and write them (`DepthPorts`).
+ *
+ * - **A card of the chat** is the agent's own text until a person takes it over: criteria are written into it, and a wrong one is written anew. The
+ *   answer's row is held while its card changes, as **Create** holds it, so that a person takes over either the text before or the one after.
+ * - **A document** is people's: a new criterion is a suggestion of its own, and nothing else is touched. It reads as it would with the agent's
+ *   waiting suggestions accepted, the check's own among them.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { AGENT_CHAT_LIMITS, type AgentChatProposal } from '@nexgile/platform-client'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { casedRequirementsOf, hasCases } from '@nexgile/spec-model/cased-requirements'
+import { furtherCriteria, withCriteria } from '@nexgile/spec-model/depth-edit'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { followRememberedAnchors, sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
+import { ApiError } from '../../http/errors.ts'
+import { sourcesOfPieces } from '../agent-chat/page-pieces.ts'
+import { firstDocumentKind, type DocumentProposal, type ProposalSource } from '../agent-chat/proposals.ts'
+import { notifyAnswer, readMessage } from '../agent-chat/store.ts'
+import type { readLiveDocument } from '../collab/service.ts'
+import { checkSourceTarget, SourceRefused, textWithAccepted, type CheckedSource as PlacedSource } from '../requirement-sources.ts'
+import { blocksWriter, createWrittenSuggestion, offerWriter, type SuggestionActor, type SuggestionWriter, type SuggestionsEnv } from '../suggestions.ts'
+import { lookKey, type PageNow, type RequirementEdit } from './check-course.ts'
+import { criterionIn, isSame, requirementIn } from './check-lines.ts'
+import type { CheckedPage, DepthCheckRow } from './check-store.ts'
+
+export interface PagesEnv {
+  db: Db
+  suggestions: SuggestionsEnv
+  readLive: typeof readLiveDocument
+  /** Whether the words of a source are kept beside what rests on them. */
+  keepsSources: (who: { orgId: string; userId: string }) => boolean
+}
+
+type Card = DocumentProposal & Extract<AgentChatProposal, { kind: 'document' }>
+
+/** The kind of the document that a card becomes; null for one whose text has no requirements that go through the cases. */
+export function kindOfCard(p: Pick<DocumentProposal, 'documentType' | 'specType' | 'flow'>): SpecDocumentKind | null {
+  if (p.documentType === 'note') return null
+  const kind = p.documentType === 'spec' ? firstDocumentKind(p) : (p.documentType as SpecDocumentKind)
+  return hasCases(kind) ? kind : null
+}
+
+const isCard = (p: AgentChatProposal, id: string): p is Card => p.kind === 'document' && p.id === id
+
+/** What counts as the document's text beside what stands there: everything that an agent suggested and nobody decided yet. */
+export async function waitingOf(tx: OrgTx, documentId: string): Promise<string[]> {
+  const rows = await tx.named('specs.depth_check.waiting')<{ id: string }>`
+    select id from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending' and source in ('agent', 'automation') order by created_at, id`
+  return rows.map((r) => r.id)
+}
+
+/** What people ask about a page: the first words of its open comments. */
+async function askedOn(tx: OrgTx, documentId: string): Promise<string[]> {
+  const rows = await tx.named('specs.depth_check.comments')<{ body: string }>`
+    select left(c.body, 600) as body from spec_comment_threads t
+      join lateral (select body from spec_comments where org_id = t.org_id and thread_id = t.id and deleted_at is null order by created_at, id limit 1) c on true
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'open' and not t.members_only order by t.created_at, t.id limit 60`
+  return rows.map((r) => r.body)
+}
+
+/** The cases that people said are not needed, by their requirement. */
+async function settledIn(tx: OrgTx, documentId: string): Promise<Map<string, Set<string>>> {
+  const rows = await tx.named('specs.depth_check.settled')<{ anchor: string; title: string; caseId: string }>`
+    select anchor, anchor_text as title, case_id as "caseId" from requirement_case_states
+    where org_id = ${tx.orgId} and document_id = ${documentId} and source = 'person' and state = 'not_needed' and anchor_gone_at is null`
+  const out = new Map<string, Set<string>>()
+  for (const { caseId, ...requirement } of rows) out.set(lookKey(requirement), (out.get(lookKey(requirement)) ?? new Set()).add(caseId))
+  return out
+}
+
+interface DocumentRow {
+  id: string
+  projectId: string
+  kind: string
+  title: string
+}
+
+export const documentRow = async (tx: OrgTx, id: string): Promise<DocumentRow | null> =>
+  (await tx.named('specs.depth_check.document')<DocumentRow>`
+    select d.id, d.project_id as "projectId", d.kind, coalesce(s.title, d.title) as title from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.id = ${id} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`)[0] ?? null
+
+/** The text of a document as it is written, and as it would be with what agents suggested in it. */
+export async function textsOf(env: Pick<PagesEnv, 'db' | 'readLive'>, orgId: string, documentId: string): Promise<{ written: string; withWaiting: string } | null> {
+  const waiting = await env.db.withOrg(orgId, (tx) => waitingOf(tx, documentId), { name: 'specs.depth_check.waiting' })
+  return env.readLive(orgId, documentId, ({ doc, adapter, kind }) => ({ written: adapter.toMarkdown(doc, kind), withWaiting: textWithAccepted(doc, adapter, kind, waiting) }))
+}
+
+/** A page as it reads now; null when it is gone, or no requirement of it goes through the cases. */
+export async function readPage(env: PagesEnv, orgId: string, check: DepthCheckRow, page: CheckedPage): Promise<PageNow | null> {
+  const look = page.look && new Set(page.look)
+  if (page.documentId === null) {
+    const card = await env.db.withOrg(orgId, async (tx) => (await readMessage(tx, check.messageId!))?.proposals.find((p) => isCard(p, page.key)) as Card | undefined, { name: 'specs.depth_check.card' })
+    const kind = card && kindOfCard(card)
+    return kind ? { key: page.key, title: card.title, kind, markdown: card.markdown, mayChange: true, questions: [], toLook: look, settled: new Map() } : null
+  }
+  const documentId = page.documentId
+  const read = await env.db.withOrg(orgId, async (tx) => ({ document: await documentRow(tx, documentId), waiting: await waitingOf(tx, documentId), questions: await askedOn(tx, documentId), settled: await settledIn(tx, documentId) }), { name: 'specs.depth_check.document' })
+  if (!read.document || !hasCases(read.document.kind)) return null
+  const markdown = await env.readLive(orgId, documentId, ({ doc, adapter, kind }) => textWithAccepted(doc, adapter, kind, read.waiting))
+  return markdown === null ? null : { key: page.key, title: read.document.title, kind: read.document.kind, markdown, mayChange: false, questions: read.questions, toLook: look, settled: read.settled }
+}
+
+export interface Writing {
+  orgId: string
+  userId: string
+  check: DepthCheckRow
+  page: CheckedPage
+  language: SpecLanguage
+  /** The files of the sources by their keys. */
+  fileOf: ReadonlyMap<string, string>
+}
+
+/** Writes criteria into a page. How many got a place. */
+export async function writePage(env: PagesEnv, w: Writing, edits: readonly RequirementEdit[]): Promise<number> {
+  if (w.page.documentId === null) return writeCard(env, w, edits)
+  let added = 0
+  for (const edit of edits) added += await suggestCriteria(env, w, w.page.documentId, edit)
+  return added
+}
+
+/** The new criteria as the page has them: the place of each, and what it rests on. */
+function placesOf(markdown: string, kind: string, edits: readonly RequirementEdit[]): Array<{ anchor: string; anchorText: string; source: NonNullable<RequirementEdit['add'][number]['source']> }> {
+  const requirements = new Map(casedRequirementsOf(markdown, kind).map((r) => [r.anchor, r]))
+  return edits.flatMap((e) =>
+    e.add.flatMap(({ text, source }) => {
+      const at = source && requirements.get(e.requirement.anchor)?.criteria.findLast((c) => isSame(c.text, text))
+      return at ? [{ anchor: at.anchor, anchorText: at.text, source }] : []
+    }),
+  )
+}
+
+async function writeCard(env: PagesEnv, w: Writing, edits: readonly RequirementEdit[]): Promise<number> {
+  return env.db.withOrg(
+    w.orgId,
+    async (tx) => {
+      const message = await readMessage(tx, w.check.messageId!, { lock: true })
+      const card = message?.proposals.find((p): p is Card => isCard(p, w.page.key))
+      const kind = card && kindOfCard(card)
+      // taken over meanwhile: the next look reads the document
+      if (!message || !card || !kind || card.applied) return 0
+      const titles = new Map(casedRequirementsOf(card.markdown, kind).map((r) => [r.anchor, r.title]))
+      const fits = edits.filter((e) => titles.get(e.requirement.anchor) === e.requirement.title)
+      const markdown = withCriteria(card.markdown, kind, fits.map((e) => ({ requirement: e.requirement.anchor, add: e.add.map((a) => a.text), change: e.change })), w.language)
+      if (markdown === card.markdown || markdown.length > AGENT_CHAT_LIMITS.pageMarkdownChars) return 0
+      const before = card.sources ?? []
+      const moved = followRememberedAnchors(before.map((s) => ({ anchor: s.anchor, text: s.anchorText, gone: false })), sourceAnchorsOf(card.markdown, kind), sourceAnchorsOf(markdown, kind))
+      const kept = before.flatMap((s, i): ProposalSource[] => (moved[i]!.gone ? [] : [{ ...s, anchor: moved[i]!.anchor, anchorText: moved[i]!.text }]))
+      const more = placesOf(markdown, kind, fits).flatMap(({ anchor, anchorText, source }): ProposalSource[] => {
+        const fileId = w.fileOf.get(source.key)
+        return fileId ? [{ anchor, anchorText, fileId, quote: source.words }] : []
+      })
+      const { sources: _sources, sourceCount: _count, evidenceCount: _evidence, concludedCount: _concluded, ...rest } = card
+      const now = { ...rest, markdown, ...sourcesOfPieces(kept, more) }
+      const [row] = await tx.named('specs.depth_check.write_card')<{ seq: number }>`
+        update spec_agent_chat_messages set proposals = ${JSON.stringify(message.proposals.map((p) => (p === card ? now : p)))}::text::jsonb, seq = seq + 1
+        where org_id = ${tx.orgId} and id = ${message.id} returning seq`
+      if (row) await notifyAnswer(tx, message.chatId, message.id, row.seq)
+      return fits.reduce((n, e) => n + e.add.length, 0)
+    },
+    { userId: w.userId, name: 'specs.depth_check.write_card' },
+  )
+}
+
+/** Whoever asked for the job, writing as the agent of the check. */
+export const agentOf = (w: Pick<Writing, 'userId' | 'check'>): SuggestionActor => ({
+  userId: w.userId,
+  source: 'agent',
+  ...(w.check.agentJobId ? { sourceRef: `agent-job:${w.check.agentJobId}`, sourceDetails: { agentRunId: w.check.agentJobId } } : {}),
+})
+
+/** Refusals that say that a document takes nothing more now: the check goes on without it. */
+const TAKES_NO_MORE: ReadonlySet<string> = new Set(['limit_reached', 'personal_data_refused', 'secret_detected', 'not_found', 'forbidden', 'validation_failed'])
+
+async function suggestCriteria(env: PagesEnv, w: Writing, documentId: string, edit: RequirementEdit): Promise<number> {
+  if (edit.add.length === 0) return 0
+  const now = await readPage(env, w.orgId, w.check, w.page)
+  const further = now && furtherCriteria(now.markdown, now.kind, edit.requirement.anchor, edit.add.map((a) => a.text), w.language)
+  if (!now || !further) return 0
+  const then = withCriteria(now.markdown, now.kind, [{ requirement: edit.requirement.anchor, add: edit.add.map((a) => a.text) }], w.language)
+  const items = env.keepsSources(w) ? await placedSources(env, w, placesOf(then, now.kind, [edit])) : []
+  try {
+    const made = await createWrittenSuggestion(env.suggestions, agentOf(w), w.orgId, documentId, {
+      write: () => criteriaWriter(edit.requirement, further),
+      note: 'A second agent looked whether this requirement is complete.',
+      ...(items.length > 0 ? { sources: { items, strict: false } } : {}),
+    })
+    return 'skipped' in made ? 0 : edit.add.length
+  } catch (err) {
+    if (err instanceof ApiError && TAKES_NO_MORE.has(err.code)) return 0
+    throw err
+  }
+}
+
+type Placed = { anchor: string; anchorText: string; checked: PlacedSource }
+
+async function placedSources(env: PagesEnv, w: Writing, places: ReturnType<typeof placesOf>): Promise<Placed[]> {
+  return env.db.withOrg(
+    w.orgId,
+    async (tx) => {
+      const out: Placed[] = []
+      for (const { anchor, anchorText, source } of places) {
+        const fileId = w.fileOf.get(source.key)
+        if (!fileId) continue
+        try {
+          out.push({ anchor, anchorText, checked: await checkSourceTarget(tx, { userId: w.userId }, w.check.projectId, { kind: 'knowledge', fileId, quote: source.words }) })
+        } catch (err) {
+          // the words are not there any more: the criterion stands without them
+          if (!(err instanceof SourceRefused)) throw err
+        }
+      }
+      return out
+    },
+    { userId: w.userId, name: 'specs.depth_check.sources' },
+  )
+}
+
+/** Puts the lines behind the last criterion of the requirement in the live document, what waits there as a suggestion included; false when it is not there. */
+export const criteriaWriter = (requirement: { anchor: string; title: string }, further: { after: string | null; lines: string[] }): SuggestionWriter => (tr, id, kind) => {
+  const at = requirementIn(tr.doc, requirement)
+  if (!at) return false
+  if (further.after === null) return blocksWriter(() => ({ from: at.end, to: at.end, markdown: `${further.lines.join('\n')}\n` }))(tr, id, kind)
+  const last = criterionIn(at, further.after)
+  return last !== null && offerWriter({ change: 'insert', text: `\n${further.lines.join('\n')}` }, last)(tr, id, kind)
+}

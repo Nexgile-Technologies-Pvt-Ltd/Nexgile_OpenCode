@@ -208,6 +208,12 @@ switch is only for the page.
 area has no model for topics, the Runtime holds everything else and says what is missing: on the page, as the problem `rules.not_held`, and to
 Studio.
 
+## Programs that are no agents of ours
+
+A chat of another team, with a model of its own, can hold the same rules: it asks before a text goes to its model, and before the answer goes out. What it asks with is a policy of the
+area, which can only add to what stands here. [Checks for programs](checks-for-programs.md) says how, and the section **Programs with a model of their own** on the page **Content rules** of the
+Console says how often they asked, and what was found.
+
 ## When something is away
 
 What was taken lies in the database and holds until a newer version comes: also when Studio is away for weeks, when the Runtime leaves Studio, and

@@ -135,4 +135,26 @@ describe('from Studio', () => {
     const refused = await call(program, admin, 'POST', `${PAGE}/suppliers/remove`, { reason: REASON })
     expect([refused.status, refused.body.error.reason]).toEqual([409, 'of_studio'])
   }, 40_000)
+
+  test('a design whose key does not count here is named, and comes once two administrators trust the key', async () => {
+    const program = await start({ ...settings, studio: { ...settings.studio!, onPages: true } })
+    const [admin, second] = [await everywhere(program), await addPerson(program, 'second', { finance: ['administrator'], sales: ['administrator'] })]
+    const auditor = await addPerson(program, 'auditor', { finance: ['auditor'] })
+    const other = await newRulesKey('Northwind')
+    studio.publish([], [{ name: 'Northwind', publicKey: other.trusted.public_key, replacedAt: null }])
+    await studio.offerDesigns(await designFile(other.signer, 'suppliers', 3), await designFile(by, 'claims', 1))
+    studio.codes.set('ABCD-EFGH-JKMN-PQRT', 'Northwind')
+    await pairRuntime({ store: program.runtime.store, clock: systemClock, keys: settings.encryptionKeys, fetch, address: server.url }, { code: 'ABCD-EFGH-JKMN-PQRT', version: '1.0.0', by: admin.id })
+    const seen = async (who = admin) => (await call(program, who, 'GET', PAGE)).body
+    await until('the design with a known key is here', async () => (await seen()).designs.length === 1, 20_000)
+    const waiting = [{ name: 'suppliers', title: 'Title of suppliers', number: 3 }]
+    expect([(await seen()).studio, (await seen(auditor)).studio]).toEqual(Array(2).fill({ organization: 'Northwind', isSignerTrusted: false, isOnPages: true, waiting }))
+
+    const asked = await call(program, admin, 'POST', '/api/v1/areas/finance/studio/keys', { name: 'Northwind', publicKey: other.trusted.public_key, reason: 'Ours' })
+    const [{ request }] = asked.body.requests
+    expect((await call(program, second, 'POST', `/api/v1/areas/finance/studio/keys/requests/${request}/agree`, { reason: 'I compared it' })).status).toBe(200)
+    // at once, and not when it would be tried again ten minutes later
+    await until('the design with the new key is here', async () => (await seen()).designs.length === 2, 20_000)
+    expect((await seen()).studio).toEqual({ organization: 'Northwind', isSignerTrusted: true, isOnPages: true, waiting: [] })
+  }, 60_000)
 })

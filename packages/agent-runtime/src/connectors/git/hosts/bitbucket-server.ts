@@ -1,7 +1,7 @@
 /** Bitbucket Data Center, a server of the company. https://developer.atlassian.com/server/bitbucket/rest/ */
-import type { Json } from '../../../contracts/index.ts'
+import type { CheckOfServer, CommentOfServer, Json, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, listIn, PAGE, recordIn, textAt } from './api.ts'
-import type { CheckOfServer, CommentOfServer, Host, PullRequest } from './host.ts'
+import type { Host } from './host.ts'
 
 const MOST_PAGES = 10
 async function all(api: Api, path: string, query: Record<string, string | number | undefined>, most: number): Promise<Given[]> {

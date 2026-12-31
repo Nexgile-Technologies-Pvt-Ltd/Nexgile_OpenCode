@@ -11,7 +11,7 @@ import type { ComponentType, LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadAppStrings, loadStudioStrings, withSpecsStrings } from '../app-strings'
+import { loadAppStrings, loadStudioStrings, withSecurityStrings, withSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
@@ -34,6 +34,7 @@ export type ShellRouteName =
   | 'orgNew'
   | 'oauthDone'
   | 'invite'
+  | 'preview'
   | 'guestInvite'
   | 'guestHome'
   | 'guestDocument'
@@ -60,6 +61,7 @@ export type ShellRouteName =
   | 'agentsNew'
   | 'workspace'
   | 'workspaceCreation'
+  | 'security'
   | 'orgSettingsHome'
   | 'orgSettings'
   | 'specs'
@@ -117,6 +119,7 @@ const loadHome = () => import('../home/HomePage')
 const HomePage = lazy(loadHome)
 const loadCowork = () => import('../cloud/agents/CoworkPage')
 const CoworkPage = lazy(loadCowork)
+const SecurityPage = lazy(withSecurityStrings(i18n, () => import('../cloud/security/SecurityPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
@@ -215,6 +218,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'hostedRuntimes', pattern: '/hosted-runtimes', page: HostedRuntimesPage, signIn: true, area: 'studio' },
   // A step of an organisation's setup handed to a colleague (docs/cloud/setup.md): the link of the email
   { name: 'setupStep', pattern: SETUP_STEP_PATH, page: lazy(() => import('../setup-step/SetupStepPage')), signIn: false, area: 'settings' },
+  // SHW-1: the way to an app that runs in somebody's workspace; signed out it offers the sign-in itself
+  { name: 'preview', pattern: '/previews/:name', page: lazy(() => import('../previews/PreviewPage')), signIn: false, area: 'workspace' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
   { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
   { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },
@@ -236,6 +241,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // A creation's own tab (WEB-09's Open in browser): the workspace page above with only the creation's view, on the
   // same runner connection (on the development server: /__dev/runner/creation)
   { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
+  // SCN-1: what is weak in the code, and one finding (docs/cloud/security-findings.md)
+  { name: 'security', pattern: '/o/:orgSlug/agents/security/*', page: SecurityPage, signIn: true, area: 'agents', flag: 'cloud.findings', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
   // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
   { name: 'orgSettingsHome', pattern: '/o/:orgSlug/settings', page: lazy(() => import('./OrgRedirect').then(module => ({ default: module.OrgSettingsRedirect }))), signIn: true, area: 'settings' },

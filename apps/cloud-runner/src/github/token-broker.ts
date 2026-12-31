@@ -80,6 +80,8 @@ export interface TokenBrokerOptions {
   host: GitHubHost
   /** RPO-17: the workspace has a read-only copy of uploaded code (`readOnlyCopy`), which `gh` can do nothing with. */
   hasCopy?: boolean
+  /** PRQ-6: tokens for less than the runner may do, GitHub's alone (`GitCredentialsRequest`). */
+  use?: 'read' | 'talk'
   now?: () => number
   random?: () => number
   /** Called after each new token (the gitconfig identity and the PR watcher's bot login follow it). */
@@ -168,7 +170,7 @@ export class GitHubTokenBroker {
     const started = this.now()
     let entries: GitHubCredential[]
     try {
-      const answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: this.repositoryIds ? { repositoryIds: this.repositoryIds } : {}, schema: GitCredentialsResponse })
+      const answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: { ...(this.repositoryIds ? { repositoryIds: this.repositoryIds } : {}), ...(this.opts.use ? { use: this.opts.use } : {}) }, schema: GitCredentialsResponse })
       for (const c of answer.credentials) registerSecretValue(c.token)
       // RUN-19: GitLab's and generic hosts' entries go to GitHostTokens; this broker serves GitHub's host only
       try {
@@ -194,7 +196,7 @@ export class GitHubTokenBroker {
     this.stale = false
     this.failures = 0
     this.nextTryAt = 0
-    logEvent('github.token_refresh', { result: 'ok', expiresAt: new Date(expiresAt).toISOString(), repositoryCount: access.repositories.length, installationCount: access.installations.length, ms: this.now() - started })
+    logEvent('github.token_refresh', { result: 'ok', ...(this.opts.use ? { use: this.opts.use } : {}), expiresAt: new Date(expiresAt).toISOString(), repositoryCount: access.repositories.length, installationCount: access.installations.length, ms: this.now() - started })
     try {
       this.opts.onAccess?.(access)
     } catch (error) {

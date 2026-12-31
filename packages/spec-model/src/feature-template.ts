@@ -29,6 +29,12 @@ export const FEATURE_TEMPLATE_MAX_BYTES = 32 * 1024
 /** The headings of our template in `language`, in order. */
 export const featurePageHeadings = (language: SpecLanguage): string[] => FEATURE_PAGE_SECTIONS.map((id) => STARTER_TEXTS[language].featurePage.sections[id][0])
 
+/** What a feature deliberately does not do, under the headings of both our templates in every language. */
+const OUTSIDE_HEADINGS = new Set(SPEC_LANGUAGES.flatMap((l) => [STARTER_TEXTS[l].featurePage.sections.outside[0], STARTER_TEXTS[l].feature.sections.at(-1)![0]]).map((h) => plainWords(h).toLowerCase()))
+
+/** SOU-4: whether a heading holds what is not part of its page: a list of short lines, none of which is a rule. */
+export const isOutsideHeading = (name: string): boolean => OUTSIDE_HEADINGS.has(plainWords(plainRuleText(name)).toLowerCase())
+
 /** Our template: the five sections with their guidance, and one requirement in the form of a change's (story, numbered criteria). */
 export function builtInFeatureTemplate(language: SpecLanguage = 'en'): string {
   const { headings, beforeColon, requirementTitle, userStory, patterns } = EARS_LANGUAGES[language]

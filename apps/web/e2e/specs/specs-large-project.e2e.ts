@@ -21,7 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { belowOf, largeProduct, treeNow } from './support/large-product.ts'
 import { openedIn, openingLine, watchOpening, type Opened } from './support/page-opens.ts'
 import { missedByThumb } from './support/thumb.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -273,6 +273,29 @@ test('BIG-1: the word before the wall: from 900 on, what can go, and dividing th
     await expect(notice(page)).toContainText(en('specs.room.help.features'))
     await expectNoSeriousViolations(page, { include: '[data-room-notice]' })
   })
+  await test.step('Eddie has one part of it: they see how many features are in their part, and nothing of the others', async () => {
+    const tree = await treeNow(team, large)
+    const part = childrenOf(tree, null)[2]!
+    const own = belowOf(tree, part.id) + 1
+    await clientOf(team).call('specs.projects.update', { params, body: { visibility: 'private' } })
+    await clientOf(team).call('specs.members.remove', { params: { ...params, userId: userIdOf(team, EDDIE) } })
+    await clientOf(team).call('specs.areas.put', { params: { ...params, userId: userIdOf(team, EDDIE) }, body: { role: 'editor', documentIds: [part.id] } })
+    const eddie = team.people[EDDIE]!.page
+    const answers: string[] = []
+    eddie.on('response', async (res) => void (/\/spec-projects\/[^/]+\/(features|contents|home|menu-counts)/.test(res.url()) && answers.push(await res.text().catch(() => ''))))
+    await openShown(eddie, team, `${home}/features`, rows(eddie).first())
+    await expect(rows(eddie).first()).toHaveAttribute('data-feature-row', part.name)
+    await expect(rows(eddie).first()).toHaveAttribute('aria-setsize', '1')
+    expect((await clientOf(team, eddie).call('specs.features.tree', { params })).items).toHaveLength(own)
+    await expect(notice(eddie)).toHaveCount(0)
+    const contents = eddie.waitForResponse((res) => /\/contents\b/.test(res.url()) && res.ok(), { timeout: 30_000 })
+    await openShown(eddie, team, `${home}/requirements`, eddie.locator('main h1').first())
+    await (await contents).finished()
+    await eddie.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 200))))
+    await expect(notice(eddie)).toHaveCount(0)
+    expect(answers.length).toBeGreaterThan(2)
+    for (const answer of answers) expect(answer).not.toMatch(/"(used|max)":|\b900\b/)
+  })
   await test.step('the designs are 300: the map says nothing', async () => {
     await openShown(page, team, `${home}/design`, page.locator('[data-map-bar]'))
     await expect(notice(page)).toHaveCount(0)
@@ -309,6 +332,12 @@ test('BIG-1: the word before the wall: from 900 on, what can go, and dividing th
     const divided = dialog(page, 'divided-project')
     await expect(divided.locator('[data-divided="ready"]')).toBeVisible({ timeout: 60_000 })
     expect(await treeNow(team, large), 'nothing is gone before it is said').toHaveLength(901)
+    // most people look at the new project before they delete anything: the question is there again when they come back, and after a reload
+    await divided.locator('[data-divided-open]').click()
+    await expect(page).not.toHaveURL(new RegExp(`${home}/`))
+    await page.goBack()
+    await expect(divided.locator('[data-divided="ready"]')).toBeVisible({ timeout: 30_000 })
+    await reloadShown(page, team, divided.locator('[data-divided="ready"]'))
     await divided.locator('[data-divided-delete]').click()
     await expect(divided.locator('[data-divided="gone"]')).toBeVisible({ timeout: 60_000 })
     await divided.locator('[data-divided-close]').click()
@@ -358,6 +387,7 @@ test('@perf BIG-1: 1,000 features and 1,000 designs: every page opens in under a
       for (let i = 0; i < 5; i++) opened.push(await openedIn(page, address))
       console.log(openingLine(name, opened))
       expect.soft(percentile(opened.map((o) => o.largest), 0.5), `${name}, by its address`).toBeLessThan(1_500)
+      expect.soft(percentile(opened.map((o) => o.whole), 0.5), `${name}, all of it, by its address`).toBeLessThan(3_000)
     }
 
     // inside of the app, as people go from page to page
@@ -409,7 +439,7 @@ test('@perf BIG-1: 1,000 features and 1,000 designs: every page opens in under a
   expect(Math.max(...heaps), 'megabytes of the page').toBeLessThan(300)
 })
 
-/** Goes to an address without loading the app again, as Back and Forward do; milliseconds until the text of the page changed for the last time. */
+/** Goes to an address without loading the app again, as Back and Forward do; milliseconds until the text of the page changed for the last time, with every question answered. */
 function goTo(page: Page, address: string): Promise<number> {
   return page.evaluate(async (address) => {
     const root = document.getElementById('root')!
@@ -417,7 +447,8 @@ function goTo(page: Page, address: string): Promise<number> {
     window.history.pushState(null, '', address)
     window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
     let [was, last] = [root.textContent, start]
-    while (performance.now() - last < 700 && performance.now() - start < 15_000) {
+    const { __opened: seen } = window as unknown as { __opened: { waits: number } }
+    while ((performance.now() - last < 700 || seen.waits > 0) && performance.now() - start < 15_000) {
       await new Promise(requestAnimationFrame)
       if (root.textContent === was) continue
       was = root.textContent

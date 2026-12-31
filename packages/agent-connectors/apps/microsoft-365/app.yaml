@@ -684,7 +684,7 @@ actions:
     title: { en: Make a mail folder, de: Einen Mailordner anlegen }
     words:
       en: [new folder in outlook, create a folder for a supplier in the mailbox, subfolder of the inbox]
-      de: [neuer Ordner in Outlook, Ordner für einen Lieferanten im Postfach, Unterordner im Posteingang]
+      de: [neuer Ordner im Postfach, Ordner für einen Lieferanten in Outlook, Unterordner im Posteingang]
     docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-post-childfolders
     changes: true
     undo: delete-mail-folder
@@ -1083,6 +1083,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/site-list-drives
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 } }, required: [site] }
     output:
       type: array
@@ -1111,6 +1112,7 @@ actions:
     changes: false
     right: &files_read Files.Read
     right_with: &library_right { library: Sites.Selected }
+    bounds: { library: { of: values } }
     input:
       type: object
       properties:
@@ -1154,6 +1156,7 @@ actions:
     right: *files_read
     right_with: *library_right
     record: "file/{file}"
+    bounds: { library: { of: values } }
     input: &one_file { type: object, properties: { file: &file_number { type: string, title: 'File: its number, or its path such as "Invoices/4711.pdf"', maxLength: 1000 }, library: *library }, required: [file] }
     output:
       type: object
@@ -1188,6 +1191,7 @@ actions:
     right: *files_read
     right_with: { library: Sites.Selected, address: Files.ReadWrite.All }
     record: "file/{file}"
+    bounds: { library: { of: values } }
     input:
       type: object
       properties:
@@ -1582,6 +1586,7 @@ actions:
     changes: false
     right: *files_read
     right_with: *library_right
+    bounds: { library: { of: values } }
     input: *one_file
     output:
       type: array
@@ -1612,6 +1617,7 @@ actions:
     changes: false
     right: *files_read
     right_with: *library_right
+    bounds: { library: { of: values } }
     input: { type: object, properties: { file: *file_number, version: &version_number { type: string, title: 'Number of the version from "list-versions", such as "4.0"', maxLength: 20 }, library: *library }, required: [file, version] }
     output:
       type: object
@@ -1641,7 +1647,7 @@ actions:
     changes: true
     undo: leave-older-version
     repeat: key
-    asks_first: [{ because: many }]
+    asks_first: [{ because: public }]
     shows: versions-of-file
     right: *files_write
     right_with: *library_right
@@ -1688,6 +1694,7 @@ actions:
     changes: false
     when_named: true
     right: [Sites.Selected, "SharePoint:AllSites.Write"]
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: &site { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }, words: { type: string, title: Only what has this in its name, maxLength: 200 } }, required: [site] }
     output:
       type: array
@@ -1714,7 +1721,7 @@ actions:
     about:
       en: "A file, a page, a list or an entry goes back to where it lay. An area gets it only when its settings name it."
       de: "Eine Datei, eine Seite, eine Liste oder ein Eintrag kommt dorthin zurück, wo es lag. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [restore a deleted file, undelete a document, recover a deleted list], de: [gelöschte Datei wiederherstellen, Dokument zurückholen, gelöschte Liste retten] }
+    words: { en: [restore a deleted file, undelete a document, recover a deleted list], de: [gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebinitem-resource
     changes: true
     undo: null
@@ -1740,6 +1747,7 @@ actions:
     changes: false
     when_named: true
     right: &rights_right [Sites.Selected, "SharePoint:AllSites.FullControl"]
+    bounds: { site: { of: values }, list: { of: values }, library: { of: values } }
     input: &thing
       type: object
       properties:
@@ -1760,7 +1768,6 @@ actions:
           items:
             type: object
             properties:
-              principal: { type: integer, title: Number in the site }
               who: { type: string, title: Name }
               mail: { type: string, title: Mail address, nullable: true }
               kind: { type: string, title: What it is, enum: [person, group, site_group, everybody] }
@@ -1770,6 +1777,7 @@ actions:
                 type: array
                 title: Who is in the group of the site
                 items: { type: object, properties: { who: { type: string, title: Name }, mail: { type: string, title: Mail address, nullable: true } }, required: [who] }
+              principal: { type: integer, title: Number in the site }
             required: [principal, who, kind, may, level, members]
         links:
           type: array
@@ -1789,7 +1797,7 @@ actions:
     about:
       en: "Nobody gets or loses a right by this. From then on a change above does not reach it any more, and its rights can be changed alone."
       de: "Niemand bekommt oder verliert dadurch ein Recht. Von da an erreicht es eine Änderung darüber nicht mehr, und seine Rechte lassen sich einzeln ändern."
-    words: { en: [break inheritance, stop inheriting permissions, unique permissions], de: [Vererbung unterbrechen, Berechtigungen nicht mehr erben, eindeutige Berechtigungen] }
+    words: { en: [break inheritance, stop inheriting permissions, unique permissions], de: [Vererbung aufheben, Vererbung unterbrechen, Berechtigungen nicht mehr erben, eindeutige Berechtigungen] }
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
     changes: true
     undo: put-rights-back
@@ -1834,7 +1842,7 @@ actions:
     about:
       en: "A person or a group of the company, or a group of the site. It needs rights of its own first. Nobody becomes an owner here, and nothing opens to everybody."
       de: "Eine Person oder Gruppe der Firma oder eine Gruppe der Website. Es braucht vorher eigene Rechte. Niemand wird hier Besitzer, und nichts öffnet sich für alle."
-    words: { en: [grant access to a list, permission for a library, let a colleague see the site], de: [Zugriff auf eine Liste geben, Berechtigung für eine Bibliothek, Kollegen die Website zeigen] }
+    words: { en: [grant access to a list, give a colleague access, permission for a library, let a colleague see the site], de: [Zugriff auf eine Liste geben, Kollegin Zugriff geben, Berechtigung für eine Bibliothek, Kollegen die Website zeigen] }
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
     changes: true
     undo: put-rights-back
@@ -1954,6 +1962,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/site-get
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: *site }, required: [site] }
     output: *site_shown
     code: read-site
@@ -1967,6 +1976,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/site-list-subsites
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: *site }, required: [site] }
     output: *sites
     code: list-sites-below
@@ -1980,13 +1990,14 @@ actions:
     about:
       en: "In its pages, files, lists and entries, and in what is written in them. What is only some minutes old can still be missing. An area gets it only when its settings name it."
       de: "In ihren Seiten, Dateien, Listen und Einträgen und in dem, was darin steht. Was erst ein paar Minuten alt ist, kann noch fehlen. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [search sharepoint, look for a page, where is it written], de: [SharePoint durchsuchen, Seite suchen, wo steht das] }
+    words: { en: [search the sharepoint site for a topic, look for a page, where is it written], de: [SharePoint durchsuchen, Seite suchen, wo steht das] }
     docs: https://learn.microsoft.com/en-us/graph/api/search-query
     changes: false
     when_named: true
     person_only: true
     right: Sites.Read.All
-    input: { type: object, properties: { site: *site, words: { type: string, title: Words, minLength: 1, maxLength: 300 }, kind: { type: string, title: "Only this", enum: [page, file, list, entry] } }, required: [site, words] }
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site, words: { type: string, title: 'Whole words, all of them. With a star also longer ones: "travel*"', minLength: 1, maxLength: 300 }, kind: { type: string, title: "Only this", enum: [page, file, list, entry] } }, required: [site, words] }
     output:
       type: array
       items:
@@ -2015,13 +2026,14 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/site-list-contenttypes
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: *site, alsoBuiltIn: { type: boolean, title: Also those that SharePoint brings itself } }, required: [site] }
     output:
       type: array
       items:
         type: object
-        properties: { kind: { type: string, title: Its number }, name: { type: string, title: Its name }, about: { type: string, title: What it is for, nullable: true }, group: { type: string, title: Its group, nullable: true }, isOfSharePoint: { type: boolean, title: SharePoint brings it itself } }
-        required: [kind, name, isOfSharePoint]
+        properties: { kind: { type: string, title: Its number }, name: { type: string, title: Its name }, about: { type: string, title: What it is for, nullable: true }, group: { type: string, title: Its group, nullable: true }, isBuiltIn: { type: boolean, title: SharePoint brings it itself } }
+        required: [kind, name, isBuiltIn]
     code: list-content-kinds
     answer: { list: kinds }
 
@@ -2084,6 +2096,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/sitepage-list
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: *site, words: { type: string, title: Words in the title, maxLength: 300 }, isPublished: { type: boolean, title: "Only those that everybody sees, or only the drafts" } }, required: [site] }
     output:
       type: array
@@ -2116,6 +2129,7 @@ actions:
     changes: false
     right: Sites.Selected
     record: "page/{page}"
+    bounds: { site: { of: values } }
     input: &one_page { type: object, properties: { site: *site, page: &page_in { type: string, title: 'The page: its address, or its number from "list-pages"', maxLength: 1000 } }, required: [site, page] }
     output:
       type: object
@@ -3786,6 +3800,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/list-list
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 } }, required: [site] }
     output:
       type: array
@@ -3814,6 +3829,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/listitem-list
     changes: false
     right: Sites.Selected
+    bounds: { list: { of: values } }
     input:
       type: object
       properties:
@@ -3860,6 +3876,7 @@ actions:
     changes: false
     right: Sites.Selected
     record: "list/{list}/{item}"
+    bounds: { list: { of: values } }
     input: { type: object, properties: { list: *list, item: &list_entry { type: string, title: Number of the entry, maxLength: 12 } }, required: [list, item] }
     output: *list_item
     own_fields: *list_own
@@ -4053,6 +4070,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/list-list-columns
     changes: false
     right: Sites.Selected
+    bounds: { list: { of: values } }
     input: { type: object, properties: { list: *list }, required: [list] }
     output: { type: array, items: *column_shown }
     code: list-columns
@@ -4159,6 +4177,7 @@ actions:
     changes: false
     when_named: true
     right: &item_files_read [Sites.Selected, "SharePoint:AllSites.Read"]
+    bounds: { list: { of: values } }
     input: { type: object, properties: { list: *list, folder: { type: string, title: 'Those in this folder, such as "2027/Q1". Without it, those at the top', maxLength: 1000 } }, required: [list] }
     output:
       type: array
@@ -4177,6 +4196,7 @@ actions:
     changes: false
     when_named: true
     right: *item_files_read
+    bounds: { list: { of: values } }
     input: { type: object, properties: { list: *list, item: *list_entry }, required: [list, item] }
     output: { type: array, items: { type: object, properties: { name: { type: string, title: Name of the file } }, required: [name] } }
     code: list-item-files
@@ -4193,6 +4213,7 @@ actions:
     changes: false
     when_named: true
     right: *item_files_read
+    bounds: { list: { of: values } }
     input: { type: object, properties: { list: *list, item: *list_entry, name: &item_file { type: string, title: Name of the file, minLength: 1, maxLength: 255 } }, required: [list, item, name] }
     output: { type: object, properties: { name: { type: string, title: Its name }, size: { type: integer, title: Bytes }, content: { type: string, format: file, title: The file } }, required: [name, size, content] }
     code: read-item-file
@@ -4203,7 +4224,7 @@ actions:
     added: 2026-12-30
     title: { en: Hang a file on an entry, de: Eine Datei an einen Eintrag hängen }
     about: { en: "At most 50 MB. An area gets it only when its settings name it.", de: "Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
-    words: { en: [attach a file to a list item, add an attachment], de: [Datei an Listeneintrag anhängen, Anlage hinzufügen] }
+    words: { en: [attach a file to a list item, add an attachment], de: [Datei an den Listeneintrag hängen, Anlage hinzufügen, Angebot anhängen] }
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
     changes: true
     undo: delete-item-file

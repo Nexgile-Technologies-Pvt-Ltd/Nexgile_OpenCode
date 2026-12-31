@@ -58,7 +58,7 @@ const guestPath = (ctx: PathContext, documentId?: string) => `/shared/${enc(ctx.
  * `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>&thread=<thread>`: the project's chat with the thread open beside
  * it. The workspace page without a project.
  */
-export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
+export function threadPath(ctx: PathContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
   const page = `${orgPath(ctx)}/agents/w/${enc(workspaceId)}`
   return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}${threadId ? `&thread=${enc(threadId)}` : ''}` : page
 }
@@ -106,6 +106,29 @@ const thread =
 function longDate(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
+
+/** CTL-1: a budget of the organisation, or of the person who reads this. The new one begins at midnight where the organisation is. */
+const budget =
+  (whose: 'organization' | 'person'): EmailTemplate<'budget.organization' | 'budget.person'> =>
+  (data, ctx) => {
+    const key = `${P}.budget.${whose}`
+    const params = {
+      orgName: ctx.orgName,
+      percent: data.percent,
+      amount: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(data.amountUsd),
+      period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
+      work: String(ctx.t(`web.budgets.work.${data.work}`)),
+      date: `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.resetsAt))} (${data.timeZone})`,
+    }
+    const subject: Msg = { key: `${key}.subject_${data.mark}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.budget.used`, params }, { key: `${key}.body_${data.mark}`, params }],
+      action: { label: { key: `${key}.action` }, href: whose === 'organization' ? `${orgPath(ctx)}/settings/usage` : '/account/usage' },
+      reason: reason(ctx),
+    }
+  }
 
 const usd = (amount: number) => new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(amount)
 
@@ -399,6 +422,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'budget.organization': budget('organization'),
+  'budget.person': budget('person'),
   'api_token.expiring': (data, ctx) => {
     const params = { name: data.name, orgName: ctx.orgName, date: longDate(data.expiresAt) }
     if (data.directory) {
@@ -469,6 +494,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // PRQ-6: for the person whose name stands on commits
+  'git.account_needed': (data, ctx) => {
+    const params = { orgName: ctx.orgName, host: data.host }
+    const what = data.why === 'asked' && data.several ? 'several' : data.why
+    const subject: Msg = { key: `${P}.git.account_needed.${what}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.git.account_needed.${what}.body`, params }],
+      action: { label: { key: `${P}.git.account_needed.action` }, href: '/account/git-accounts' },
+      reason: reason(ctx),
+    }
+  },
   // QAL: what the provider said, and what stands still until somebody repairs it
   'ai.connection_failing': (data, ctx) => {
     const base = `${P}.ai.connection_failing`
@@ -481,6 +519,26 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/ai` },
       reason: reason(ctx),
     }
+  },
+  // SCN-1: that there is something to look at, and in which repository; never what it is or where
+  'security.findings.new': (data, ctx) => {
+    const base = `${P}.security.findings.new`
+    const isFull = ctx.detail === 'full'
+    const params = { orgName: ctx.orgName, count: data.count, ...(isFull ? { repository: data.repository } : {}) }
+    const subject: Msg = { key: `${base}.subject${isFull ? '' : 'Minimal'}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.why === 'taken' ? 'taken' : 'over'}`, params: { count: data.count } }, { key: `${base}.where` }],
+      action: { label: { key: `${base}.action`, params: { count: data.count } }, href: `${orgPath(ctx)}/agents/security${data.findingId ? `/${enc(data.findingId)}` : `?repository=${enc(data.repositoryId)}`}` },
+      reason: reason(ctx),
+    }
+  },
+  'security.finding.assigned': (data, ctx) => {
+    const base = `${P}.security.finding.assigned`
+    const isFull = ctx.detail === 'full'
+    const subject: Msg = { key: `${base}.subject${isFull ? '' : 'Minimal'}`, params: isFull ? { repository: data.repository } : { orgName: ctx.orgName } }
+    return { subject, heading: subject, paragraphs: [{ key: `${base}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/agents/security/${enc(data.findingId)}` }, reason: reason(ctx) }
   },
   // SRC-9: which connection, since or until when, and what becomes of its files
   'knowledge.connection_ending': (data, ctx) => {
@@ -779,6 +837,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.hosted.limit': hostedLimitEmail,
   'studio.hosted.help': hostedHelpEmail,
   'studio.hosted.help_open': hostedHelpOpenEmail,
+  'studio.hosted.update': hostedUpdateEmail,
+  'studio.hosted.restore': hostedRestoreEmail,
+  'studio.hosted.takeaway': hostedTakeawayEmail,
+  'studio.hosted.operators': hostedOperatorsEmail,
   'studio.given.decided': givenDecidedEmail,
   'studio.given.ended': givenEndedEmail,
   'studio.given.answered': givenAnsweredEmail,
@@ -1774,7 +1836,7 @@ function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: Ren
 const HOSTED_PAGE = '/studio/runtimes/hosted'
 /** What stops the work, what goes on with the settings of before, and what only takes longer. */
 const HOSTED_WHY = {
-  key_away: 'key', shut: 'shut', settings: 'settings', sign_in: 'signIn', certificate: 'certificate', export: 'export', bucket: 'ours', no_room: 'ours', away: 'ours', broken: 'ours', slow: 'ours',
+  key_away: 'key', shut: 'shut', settings: 'settings', sign_in: 'signIn', certificate: 'certificate', export: 'export', bucket: 'ours', no_room: 'ours', away: 'ours', broken: 'ours', slow: 'ours', lost: 'ours',
 } as const satisfies Record<NotificationPayload<'studio.hosted.needs_you'>['why'], string>
 
 /** RDY-6: what about the hosted Runtime waits for a person. */
@@ -1845,6 +1907,53 @@ function hostedLimitEmail({ what, level }: NotificationPayload<'studio.hosted.li
     action: { label: { key: `${P}.studio.hosted.limit.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
     reason: reason(ctx),
   }
+}
+
+/** RDY-7: another version comes, came, or did not take the place of the one of now. */
+function hostedUpdateEmail({ what, version, at }: NotificationPayload<'studio.hosted.update'>, ctx: RenderContext): EmailBody {
+  const params = { version, at: longTime(at) }
+  const subject: Msg = { key: `${P}.studio.hosted.update.${what}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.update.${what}.body`, params }, ...(what === 'planned' || what === 'security' ? [{ key: `${P}.studio.hosted.update.goesOn` }] : [])],
+    action: { label: { key: `${P}.studio.hosted.update.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: a moment of before is wanted, can be looked at, or has taken the place of the Runtime. */
+function hostedRestoreEmail({ what, name, moment }: NotificationPayload<'studio.hosted.restore'>, ctx: RenderContext): EmailBody {
+  const params = { name: name ?? '', moment: moment === null ? '' : longTime(moment) }
+  const subject: Msg = { key: `${P}.studio.hosted.restore.${what}.subject`, params }
+  const isBack = what === 'used' || what === 'came_back'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.restore.${what}.body`, params }, ...(isBack ? [...(moment === null ? [] : [{ key: `${P}.studio.hosted.restore.moment`, params }]), { key: `${P}.studio.hosted.restore.compare` }] : [])],
+    action: { label: { key: `${P}.studio.hosted.update.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: everything in one file, while the Runtime goes on. */
+function hostedTakeawayEmail({ deletesAt }: NotificationPayload<'studio.hosted.takeaway'>, ctx: RenderContext): EmailBody {
+  const params = { date: longDate(deletesAt) }
+  const subject: Msg = { key: `${P}.studio.hosted.takeaway.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.takeaway.body`, params }],
+    action: { label: { key: `${P}.studio.hosted.takeaway.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}/move` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: to an operator of Nexgile. The log of the platform has the rest, under the name of the event. */
+function hostedOperatorsEmail({ organization, region, what, problem, version }: NotificationPayload<'studio.hosted.operators'>): EmailBody {
+  const params = { organization, region, problem: problem ?? '', version: version ?? '' }
+  const subject: Msg = { key: `${P}.studio.hosted.operators.${what}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.operators.${what}.body`, params }, ...(problem === null ? [] : [{ key: `${P}.studio.hosted.operators.problem`, params }])], action: null, reason: { key: `${P}.studio.hosted.operators.reason` } }
 }
 
 /** RDY-8: what became of the key that this Owner gave to somebody of the support. */
@@ -2093,6 +2202,14 @@ export function renderEmail<T extends NotificationType>(type: T, data: unknown, 
   const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
   const ctx = { ...inSpaceWording(given), mandatory: notificationTypeSpec(type).mandatory === true }
   return renderBody(templateFor(type)(payload, ctx), ctx)
+}
+
+/** The same in a line, for a message on a phone (EVR-1): the subject, what it is about where the subject does not say it, and the page. */
+export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
+  const ctx = inSpaceWording(given)
+  const { subject, about, action } = templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx)
+  const say = (m: Msg) => String(ctx.t(m.key, m.params ?? {}))
+  return { subject: say(subject), about: about ? say(about) : null, path: action?.href ?? null }
 }
 
 export interface DigestItem {

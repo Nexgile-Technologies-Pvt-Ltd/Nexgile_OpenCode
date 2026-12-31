@@ -28,15 +28,16 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   const link = inboxLink(`${runtime.settings.address.origin}${runtime.settings.address.path}`, areaId, id)
   if (view.state !== 'open') return over(view, writer, link)
   const hasSaidYes = view.you.why === 'said_yes'
-  if (!view.you.may && !hasSaidYes) return { kind: 'none' }
+  // whoever could still stop it reads there when it goes out
+  if (!view.you.may && !hasSaidYes && !view.you.mayStop) return { kind: 'none' }
   // nobody presses a button at a site whose page they have not seen, and a card has no picture of it
   if (view.computer !== null || !maySayYesThere(there, view)) return { kind: 'none', link }
 
-  const person = looksAgain && !hasSaidYes ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
+  const person = looksAgain && view.you.may ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))
   const { card, fits } = cardThatFits(view, now, writer, personId)
   const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.changes, view.run.caseKey, view.run.subject, now?.changes])
-  const mayAnswer = fits && hidden === null && !hasSaidYes
+  const mayAnswer = fits && hidden === null && view.you.may
   const notes = [...card.notes, ...(hidden === null ? [] : [writer.say('hidden', { sign: hidden })]), ...(fits ? [] : [writer.say('too_much')])]
   const whole: AskCard = { ...card, notes, fields: mayAnswer ? [{ name: WHY, kind: 'text', label: writer.say('why'), longest: LONGEST_REASON, isLong: true }] : [] }
   return {
@@ -80,12 +81,13 @@ function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights,
   // a card is short, so only those stand there for whom something changes
   const changes = rights?.rows.filter(({ before, after }) => before !== after) ?? []
   const same = rights ? rights.rows.length - changes.length + rights.more - rights.moreChanges : 0
-  const isTime = (kind: string, value: string) => kind === 'at' && !Number.isNaN(Date.parse(value))
+  const isTime = (kind: string, value: string) => (kind === 'at' || kind === 'until') && !Number.isNaN(Date.parse(value))
   return [
     ...(as ? [{ name: say('shows_as'), value: writer.text(as.handle === null ? as.name : `${as.name}, ${as.handle}`) }] : []),
-    ...parts.flatMap(({ to, title, text }) => [
+    ...parts.flatMap(({ to, title, text, described = [] }) => [
       { name: to === null ? say('shows_text') : writer.text(to), value: title === null ? '' : writer.text(title) },
       ...(text === null ? [] : inRows(writer.text(text)).map((value) => ({ name: '', value }))),
+      ...described.map((words, index) => ({ name: say('shows_described', { number: String(index + 1) }), value: words === null ? say('shows_not_described') : writer.text(words) })),
     ]),
     ...versions.map(({ version, by, at, comment, isNow }) => ({
       name: say(isNow ? 'shows_version_now' : 'shows_version', { version: writer.text(version) }),
@@ -123,7 +125,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const word = `left_${limit.per}`
         return { name: say((['hour', 'day', 'week', 'month', 'case'].includes(limit.per) ? word : 'left_other') as CardWord), value: after === null || after.startsWith('-') ? say('left_short', { left: amount(limit.left) }) : say('left', { left: amount(limit.left), after: amount(after) }) }
       }),
-      { name: say('until'), value: writer.moment(view.until) },
+      { name: say(view.goesAt ? 'goes_at' : 'until'), value: writer.moment(view.goesAt ?? view.until) },
       ...view.changes.map((change) => {
         const fields = fieldsOf(change)
         const inside = insideOf(wayOf(change.path), fields)
@@ -151,7 +153,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.takesBack ? [say('takes_back')] : []),
       ...(view.takenBack ? [say('taken_back', { who: written(view.takenBack.person ?? say('somebody')), at: writer.moment(view.takenBack.at) })] : []),
       ...(view.hasMoreChanges ? [say('more_changed')] : []),
-      ...(view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
+      ...(view.goesAt ? [say('put_off', { who: writer.list([...new Set(view.decisions.filter(({ answer }) => answer === 'yes').map(({ person }) => written(person)))]), at: writer.moment(view.goesAt) })] : view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
       ...(view.you.asStandIn ? [say('stand_in', { role: roleOnCard(language, view.role) })] : []),
       ...(view.ownAllowed !== null && view.run.startedBy.id === personId ? [say('own', { reason: written(view.ownAllowed) })] : []),
       ...view.asksFirst.map((reason) => say(`first_${reason}`)),

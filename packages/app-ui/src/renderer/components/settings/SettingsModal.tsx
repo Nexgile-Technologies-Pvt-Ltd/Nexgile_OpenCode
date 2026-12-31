@@ -19,6 +19,7 @@ import { useHostCapabilities } from '@/host'
 import { SettingsPageScope } from './OwnerOnlySettings'
 import { shownSettingsPage, UnavailableSettingsPageNotice } from './UnavailableSettingsPage'
 import { SETTINGS_ICONS } from '@/components/icons/SettingsIcons'
+import { useComputerUse } from '@/hooks/useComputerUse'
 import { searchSettingsPages } from './settings-search'
 import { getSettingsNavigatorPage, type SettingsSubpage } from '../../../shared/settings-registry'
 
@@ -67,10 +68,13 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
   const shown = shownSettingsPage(page, isSettingsPageAvailable)
   const PageComponent = getSettingsPageComponent(shown)
   const settingsItems = useSettingsMenuItems()
+  const computerUse = useComputerUse()
 
   const items = React.useMemo(
-    () => searchSettingsPages(settingsItems, query, t, i18n.getResourceBundle(i18n.resolvedLanguage ?? 'en', 'translation') ?? {}, isMethodAvailable),
-    [query, t, i18n, settingsItems, isMethodAvailable],
+    () => searchSettingsPages(settingsItems, query, t, i18n.getResourceBundle(i18n.resolvedLanguage ?? 'en', 'translation') ?? {}, name => (
+      name === 'getComputerUseSettings' ? computerUse === 'computer' : name === 'screen.state' ? computerUse === 'workspace' : isMethodAvailable(name)
+    )),
+    [query, t, i18n, settingsItems, isMethodAvailable, computerUse],
   )
   const selected = getSettingsNavigatorPage(page)
   // The list is longer than its column: a page opened by a link, a menu or a command can be below its end

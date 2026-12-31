@@ -212,7 +212,7 @@ function One({ area, about, one, others, rule, fields = [], times, at, refresh }
   const deeds = (
     <>
       <Lingers isShown={isAsked}>
-        <Sure text={t('inbox.outside.takeBack.sure', { who: visible(name ?? address) })} sure={t('inbox.outside.takeBack.now')} isSending={isOff} onSure={() => void takeBack()} onBack={() => setAsked(false)} />
+        <Sure text={t(rule.enough === null ? 'inbox.outside.takeBack.sure' : 'inbox.outside.takeBack.sureOfSeveral', { who: visible(name ?? address) })} sure={t('inbox.outside.takeBack.now')} isSending={isOff} onSure={() => void takeBack()} onBack={() => setAsked(false)} />
       </Lingers>
       {(one.mayRenew || one.mayTakeBack || one.mayReplace) && (
         <div className={isAsked ? 'contents' : 'flex flex-wrap gap-3'}>
@@ -241,13 +241,14 @@ function One({ area, about, one, others, rule, fields = [], times, at, refresh }
   )
   return (
     <li className="space-y-2 px-4 py-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      {/* with groups the rows are a table: the groups stand below each other, and so do the states */}
+      <div className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 ${others.some(({ group }) => group !== null) ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_9rem_12rem]' : ''}`}>
         <h3 ref={heading} tabIndex={-1} className="min-w-0 font-semibold break-words">
           {name && <>{visible(name)} </>}
           <span className={name ? 'font-normal text-secondary' : ''}>{visible(address)}</span>
         </h3>
         {one.group !== null && <p className="text-label break-words text-secondary">{visible(one.group)}</p>}
-        <p className="inline-flex items-baseline gap-2 text-label">
+        <p className="inline-flex items-baseline gap-2 text-label sm:col-start-3">
           <Dot tone={one.said === 'no' ? 'bad' : TONES[state]} />
           {t(state === 'answered' && one.said !== null ? `inbox.outside.said.${one.said}` : state === 'asked' && one.remindedAt !== null ? 'inbox.outside.reminded' : `inbox.outside.${state}`)}
         </p>

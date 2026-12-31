@@ -31,7 +31,7 @@ Open **Settings**, **Design of emails** in Studio and press **Make a design**. I
 | `{{address}}` | The address of the page in words, for programs that show no button | yes |
 | `{{logo}}`, `{{header}}`, `{{footer}}` | What stands in the fields of **Simple** | |
 
-A picture that you have added is `<img src="picture:map">`. An HTML for dark screens writes its colours in `@media (prefers-color-scheme: dark)`. Without them, some mail programs turn the colours around, and the preview shows about how.
+A picture that you have added is `<img src="picture:map">`. An HTML for dark screens writes its colours in `@media (prefers-color-scheme: dark)`. Without them, some mail programs turn the colours around, and the preview shows about how. What is wider than a telephone (`<table width="600">`) gets narrower there by itself. Only Outlook on Windows keeps the width as it is written.
 
 ### What is taken out of the HTML
 
@@ -49,9 +49,9 @@ A version cannot be taken into use when one of the five places is missing or can
 
 The preview shows a made-up question as a computer and a telephone show it, in light and in dark. **Send me a test** sends the same to the address of your own account, and to nobody else.
 
-**Take it into use** makes a version, signed with the key of the organisation ([release.md](release.md)). When that key is not in Studio, the version waits until somebody has signed it elsewhere. Versions stay in the list. **Go back to it** puts an older one into the draft.
+**Take it into use** makes a version, signed with the key of the organisation ([release.md](release.md)). An organisation without a key makes one with **Open the signing key**, on a page beside the designs: it is the key that releases are signed with, too. When that key is not in Studio, the version waits until somebody has signed it elsewhere. Versions stay in the list. **Go back to it** puts an older one into the draft.
 
-A Runtime that is [connected with Studio](connect-studio.md) takes the version within a minute. For another one, save the **File** of the version. An administrator of every area brings it in on the page **People outside**. The Runtime takes a design only with a signature of a key that it trusts ([`releases.keys`](runtime.md#settings)), and only of one organisation. It looks at the signature again each minute: when the key is revoked, emails are plain from then on, and the page says why.
+A Runtime that is [connected with Studio](connect-studio.md) takes the version within a minute. For another one, save the **File** of the version. An administrator of every area brings it in on the page **People outside**. The Runtime takes a design only with a signature of a key that it trusts ([`releases.keys`](runtime.md#settings)), and only of one organisation. It looks at the signature again each minute: when the key is revoked, emails are plain from then on, and the page says why. A design that is in use in Studio and not here yet stands on the page too. When the key of the organisation does not count here, the page says so and leads to [the page **Studio**](connect-studio.md#the-page-studio).
 
 ## Use it in an area
 

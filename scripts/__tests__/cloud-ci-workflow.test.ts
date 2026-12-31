@@ -308,7 +308,7 @@ describe('cloud-ci.yml', () => {
     expect(step('licenses', 'Licence policy').run).toBe('bun run licenses:check')
     expect(step('licenses', "The collector's tests").run).toBe('bun test ./scripts/licenses/')
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
-    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check')
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/own-machine --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check')
     // A required check on main once the owner can require one (docs/ci.md, "Required checks")
     expect(readFileSync(join(ROOT, 'docs/ci.md'), 'utf8')).toContain('`Cloud CI / licenses`')
   })

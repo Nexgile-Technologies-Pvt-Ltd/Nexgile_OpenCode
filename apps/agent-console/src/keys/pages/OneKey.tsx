@@ -3,14 +3,14 @@ import { useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
-import { ownersText } from '../../memory/owners.ts'
+import { MemoryRights } from '../../memory/pages/MemoryRights.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Lingers } from '../../ui/Lingers.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
-import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
+import { visible } from '../../ui/outside.ts'
 import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 
@@ -42,7 +42,7 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
   const { t, language } = texts
   const { text, at, isOver } = endOfKey(access, now)
   const moment = (time: string): string => momentIn(language, Date.parse(time))
-  const { worker, agent, memory } = access
+  const { worker, agent, memory, guard } = access
   return (
     <li className="px-4 py-3">
       <p className="font-medium break-words">{visible(access.name)}</p>
@@ -52,6 +52,7 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
       {worker && <p className="text-label break-words">{t('keys.for.worker', { connection: worker.connection, functions: visible(worker.functions.join(', ')) })}</p>}
       {agent && <p className="text-label break-words">{t('keys.for.agent', agent)}</p>}
       {memory && <MemoryRights memory={memory} />}
+      {guard && <GuardRights guard={guard} />}
       <p className="text-label">{t(text, { at: moment(at) })}</p>
       <p className="text-label text-secondary">
         {t('keys.madeBy', { who: access.createdByName === null ? t('shell.somebody') : visible(access.createdByName), at: moment(access.createdAt) })}{' '}
@@ -62,15 +63,13 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
   )
 }
 
-/** What a program may do with what agents remember. */
-export function MemoryRights({ memory: { read, write } }: { memory: NonNullable<AccessKey['memory']> }) {
-  const texts = useTexts()
-  const { t, language } = texts
-  const names = (owners: readonly string[]): string => new Intl.ListFormat(language, { style: 'narrow' }).format(owners.map((name) => ownersText(texts, name)))
+/** With which policies a program with a model of its own asks, and how often. */
+function GuardRights({ guard: { policies, perMinute } }: { guard: NonNullable<AccessKey['guard']> }) {
+  const { t, language } = useTexts()
   return (
-    <p className="my-1 flex flex-wrap gap-2">
-      {write.length > 0 && <Pill tone="good">{t('keys.memory.writes', { names: names(write) })}</Pill>}
-      {read.length > 0 && <Pill tone="good">{t('keys.memory.reads', { names: names(read) })}</Pill>}
+    <p className="mt-1 flex flex-wrap gap-1 text-label">
+      <Pill tone="good">{policies === null ? t('keys.guard.all') : t('keys.guard.with', { names: policies.join(', ') })}</Pill>
+      {perMinute !== null && <Pill>{t('keys.guard.atMost', { count: perMinute, number: new Intl.NumberFormat(language).format(perMinute) })}</Pill>}
     </p>
   )
 }

@@ -54,7 +54,7 @@ const ANSWERS_MS = 15 * 60_000
 /** So often it is tried to begin with what lies there. */
 const TRIES = 3
 
-const passwordsOf = (seed: string): Passwords => {
+export const passwordsOf = (seed: string): Passwords => {
   const of = (what: string): string => createHmac('sha256', seed).update(`nexgile hosted ${what}`).digest('hex')
   return { admin: of('admin'), owner: of('owner'), program: of('program') }
 }

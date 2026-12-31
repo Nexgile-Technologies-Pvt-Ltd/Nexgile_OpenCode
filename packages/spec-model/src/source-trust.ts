@@ -106,9 +106,15 @@ export function basisOf(rests: { code: boolean; told: boolean; concluded: boolea
   return rests.told ? 'told' : rests.concluded ? 'concluded' : 'nothing';
 }
 
+const BETWEEN_TOLD =
+  'a file that was replaced, withdrawn or does not hold today says nothing about now; a draft and an open ticket only ask for something; an approved file counts before working material, and that before a conversation; at the same level the newer one stands for now, the older one is named with its day, and a person decides.';
+
 /** SOU-1: that order for an agent, in every prompt where it writes what a product does from code and from what people wrote. */
 export const SOURCE_ORDER_RULES =
-  'Whom to believe: what the code does today is what the product does. What a handbook, a ticket, a meeting or a person says is what it should do. Never mix the two, and never choose between them in silence. Where they differ, the text says what the code does, and the other side is named with its source as a difference that a person decides. Where the code says nothing about a promise, the product does not do it: write no criterion as if it did. Between two sources that say what should be: a file that was replaced, withdrawn or does not hold today says nothing about now; a draft and an open ticket only ask for something; an approved file counts before working material, and that before a conversation; at the same level the newer one stands for now, the older one is named with its day, and a person decides.';
+  'Whom to believe: what the code does today is what the product does. What a handbook, a ticket, a meeting or a person says is what it should do. Never mix the two, and never choose between them in silence. Where they differ, the text says what the code does, and the other side is named with its source as a difference that a person decides. Where the code says nothing about a promise, the product does not do it: write no criterion as if it did. Between two sources that say what should be: ' + BETWEEN_TOLD;
+
+/** WHL-7: the same of a product that nobody built yet: there is no code, and what people wrote is all there is. */
+export const NEW_PRODUCT_ORDER_RULES = `Whom to believe: nothing of the product is built, so it shall do what people wrote and said, and nothing else. Never choose between two of them in silence: ${BETWEEN_TOLD}`;
 
 /**
  * SOU-2: what becomes of a difference and of an open question, for an agent, in every prompt where it writes a page. `comments`: the tool that

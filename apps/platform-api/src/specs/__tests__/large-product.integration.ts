@@ -2,6 +2,8 @@
  * BIG-1 on PostgreSQL: how long a project with 1,000 features and 1,000 designs takes (docs/specs/features.md, "Limits").
  *
  * - What its pages read, and the search: under a second each, for nineteen answers of twenty (`test/helpers/large-product-pages.ts`).
+ * - The same pages right after an import wrote all of it, when PostgreSQL has no numbers of the rows yet: within two seconds each. A read whose
+ *   plan is bad then takes twenty, and nothing says so to whoever only looks at a page that is a minute old.
  * - What goes on in the background: the export, a Word file of every requirement, and the comparison with its code. Under a
  *   minute each, with 12,000 rules that have lines of code behind them, and a Git host that takes 40 ms for each file: when files
  *   are read one after the other the comparison is over its time.
@@ -13,6 +15,7 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { FeatureRecheck, LatestFeatureRecheck, PROJECT_COPY_PARTS, ROUTES, type SpecDocumentFile } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
@@ -123,6 +126,32 @@ test('what its pages read, and the search, stay quick', async () => {
   await measure('search', LARGE_PRODUCT_SEARCH_MS, (i) => `${org()}/specs-search?${new URLSearchParams({ q: `project:LARGE ${LARGE_PRODUCT_SEARCHES[i % LARGE_PRODUCT_SEARCHES.length]}`, partly: 'true' })}`)
   expect(slow).toEqual([])
 })
+
+/** Of an answer while PostgreSQL knows nothing of the rows. */
+const JUST_WRITTEN_MS = 2_000
+
+for (const known of LATE_STATISTICS) {
+  test(`right after an import, when PostgreSQL knows ${known === 'none' ? 'nothing of the tables' : 'the tables as empty'}, no page waits`, async () => {
+    const tables = ['feature_rules', 'requirement_sources', 'requirement_source_code', 'spec_documents', 'spec_document_versions', 'spec_document_links', 'spec_document_mentions', 'spec_design_components', 'spec_feature_links', 'specs', 'spec_comment_threads', 'spec_comments', 'work_items']
+    await lateStatistics(w.t.admin, known, tables)
+    try {
+      const slow: string[] = []
+      for (const [page, routes] of Object.entries(LARGE_PRODUCT_PAGES)) {
+        for (const [id, budget] of Object.entries(routes)) {
+          w.clock.now += 1_000
+          const from = performance.now()
+          const res = await get(largeProductPath(ROUTES[id as keyof typeof ROUTES].path, A, projectId, product.featureIds[37]!))
+          const ms = Math.round(performance.now() - from)
+          if (res.status !== 200 || ms > Math.max(JUST_WRITTEN_MS, budget)) slow.push(`${page}, ${id}: ${res.status} after ${ms} ms`)
+        }
+      }
+      expect(slow).toEqual([])
+    } finally {
+      for (const table of tables) await w.t.admin`alter table ${w.t.admin(table)} reset (autovacuum_enabled)`
+      await w.t.admin`analyze`
+    }
+  })
+}
 
 /** Runs the waiting jobs of a kind, as the worker does. */
 async function runJobs(kind: string): Promise<void> {

@@ -330,7 +330,7 @@ test('in German, on small and large screens, light and dark', async ({ browser, 
 })
 
 test('the last ninety days by cost centre and then by agent: what adds up does, columns are chosen and remembered, and both files have the same', async ({ browser, bench }) => {
-  const area = 'florin'
+  const area = 'batzen'
   const context = await browser.newContext({ locale: 'en-GB' })
   await bench.tell('crowd', { area, people: 40 })
   const people = (from: number, count: number) => Array.from({ length: count }, (_, i) => `${area}-${from + i}`)
@@ -365,13 +365,22 @@ test('the last ninety days by cost centre and then by agent: what adds up does, 
   }
   // people do not add up: some are in both, and who is in both agents of one cost centre is once in it
   await expect(cell(page, '4100 Service', 'people')).toHaveText('35')
-  await expect(cell(page, 'All together', 'people')).toHaveText('392 are in both')
+  await expect(cell(page, 'All together', 'people')).toHaveText('39 2 are in both')
   await expect(cell(page, '4100 Service', 'runs')).toHaveText(/^160.*\+33% \(120 in /)
   await expect(cell(page, '4100 Service', 'cost')).toHaveText(/^1\.60 −6% \(1\.70 in /)
   await expect(cell(page, '4200 Finance', 'cost')).toHaveText(/^0\.05 new \(0\.00 in /)
   await expect(cell(page, '4100 Service', 'failed')).toHaveText('2.5%')
   await expect(cell(page, '4100 Service', 'waited')).toHaveText('7.5%')
   await expectAccessible(page)
+
+  // the usual columns fit beside the menu on a small computer, in German too
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const language = page.getByRole('banner').getByRole('combobox')
+  for (const [name, words] of [['Deutsch', '2 sind in beiden'], ['English', '2 are in both']] as const) {
+    await language.selectOption({ label: name })
+    await expect(main(page).getByText(words)).toBeVisible()
+    expect([name, await main(page).getByRole('table').first().evaluate((all) => Math.max(all.parentElement!.scrollWidth - all.parentElement!.clientWidth, 0))]).toEqual([name, 0])
+  }
 
   // the runs of a line within a line
   await expect(table(page).getByRole('link', { name: '40 runs, 4100 Service, checks: show these runs' })).toHaveAttribute('href', /runs\?.*package=bookings&agent=checks.*costCentre=4100/)

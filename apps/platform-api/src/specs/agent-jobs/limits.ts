@@ -110,7 +110,7 @@ export async function lockOrgAgentJobs(tx: OrgTx): Promise<void> {
  * count the same way: the cost of the answers that finished that day, plus `max_cost_usd` of each answer streaming; and so do the answers of
  * Studio's assistant (STU-3), the agent's walks through old programs, and its runs of test cases. A run of a hundred cases may cost 20 dollars, so it
  * holds what it spent and the cap of the case it works on (`testRunHolds`), not all of that: the day would be over with its start. Between two cases it
- * holds nothing: two runs that wait for room would else keep each other waiting.
+ * holds nothing: two runs that wait for room would else keep each other waiting. So does an automatic review of a pull request that waits for its turn (PRQ-1).
  * RPO-7.2, OLD-3, WHL-1: but those that work on a long recovery run, check its rules or read the product for its tree, which have a limit of their own; `withRecovery` counts them too
  * (Nexgile's own model has one limit for all of an organisation's agent work).
  */
@@ -138,11 +138,13 @@ export async function agentDayCost(tx: OrgTx, orgId: string, nowMs: number, opts
         where org_id = ${orgId} and role = 'assistant' and status = 'streaming') as "studioReserved",
       (select coalesce(sum(cost_usd), 0)::text from (
         select cost_usd from test_agent_runs where org_id = ${orgId} and (status in ('queued', 'running') or (finished_at >= ${start} and finished_at < ${end}))
-        union all select cost_usd from lost_program_sessions where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end}) o) as others,
+        union all select cost_usd from lost_program_sessions where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end}
+        union all select cost_usd from pull_request_reviews where org_id = ${orgId} and (status = 'queued' or (finished_at >= ${start} and finished_at < ${end}))) o) as others,
       (select coalesce(sum(usd), 0)::text from (
         select greatest(least(${TEST_AGENT_LIMITS.executionMaxCostUsd}::numeric, max_cost_usd - cost_usd), 0) as usd from test_agent_runs
           where org_id = ${orgId} and status in ('queued', 'running') and current_execution_id is not null
-        union all select max_cost_usd from lost_program_sessions where org_id = ${orgId} and status in ('queued', 'running')) h) as "othersReserved"`
+        union all select max_cost_usd from lost_program_sessions where org_id = ${orgId} and status in ('queued', 'running')
+        union all select max_cost_usd from pull_request_reviews where org_id = ${orgId} and status = 'running') h) as "othersReserved"`
   const row = rows[0]
   const sum = (...parts: Array<string | null | undefined>) => parts.reduce((all, v) => all + toCents4(Number(v ?? 0)), 0)
   const held = sum(row?.reserved, row?.chatReserved, row?.studioReserved, row?.othersReserved)

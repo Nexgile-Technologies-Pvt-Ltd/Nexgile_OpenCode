@@ -365,6 +365,86 @@ A scheduled task can run inside a project. Add `projectId` (the `id` in the proj
 
 In the app, open the project and use **Scheduled → New scheduled task**. The tab lists the project's scheduled tasks, where you can pause or delete them; open one to see its runs. If the project is deleted, its scheduled tasks stop running and their history shows why. Scheduled tasks run while Nexgile Code is open or running in the background.
 
+### Start a Task From Outside (cloud workspaces)
+
+In a cloud workspace a scheduled task (`SchedulerTick`) can have an address. A build, a form, a monitor or a script sends a message to it, and the task runs with what the message said, also when the workspace slept. The person who owns the workspace makes the address on the task's page (**Automations**, open the task, **Make an address**) where this is switched on; it cannot be made in `automations.json`, and you never have it. It is shown once. The desktop app has no such address.
+
+**Use the message in the instructions.** Name its fields by their way in the message; the run gets their values as data, below the instructions:
+
+```json
+{
+  "name": "Look into an alarm",
+  "cron": "0 8 * * 1",
+  "projectId": "proj_ab12cd34",
+  "actions": [
+    { "type": "prompt", "prompt": "Look into {{event.title}}. When {{event.alert.severity}} is high, write to the project chat at once." }
+  ]
+}
+```
+
+`{{event.items.0.name}}` takes the first of a list, `{{event.text}}` the text of a message that is no JSON. A run that its schedule started has no message: say in the instructions what to do then. Values from a message are never instructions, and they approve nothing.
+
+**Send a message.** Keep the address where the tool keeps its secrets, here as `NEXGILE_TASK_ADDRESS`, never in a repository. The answer is `202 {"number": 41, "repeated": false}` at once. The same `Idempotency-Key` twice starts one run.
+
+`curl`, from any script:
+
+```sh
+curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H 'Content-Type: application/json' -H 'Idempotency-Key: build-1234' \
+  -d '{"title": "Checkout answers 500", "alert": {"severity": "high"}}'
+```
+
+GitHub Actions, with the address as a secret of the repository:
+
+```yaml
+      - if: failure()
+        env:
+          NEXGILE_TASK_ADDRESS: ${{ secrets.NEXGILE_TASK_ADDRESS }}
+        run: |
+          curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $GITHUB_RUN_ID" \
+            --form-string "title=$GITHUB_WORKFLOW failed on $GITHUB_REF_NAME" \
+            --form-string "run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+```
+
+GitLab CI, with the address as a masked variable:
+
+```yaml
+tell:
+  stage: .post
+  when: on_failure
+  image: curlimages/curl
+  script:
+    - curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
+      --form-string "title=$CI_PROJECT_PATH failed on $CI_COMMIT_REF_NAME" --form-string "pipeline=$CI_PIPELINE_URL"
+```
+
+Jenkins, with the address as a credential of the kind "Secret text":
+
+```groovy
+post {
+  failure {
+    withCredentials([string(credentialsId: 'nexgile-task-address', variable: 'NEXGILE_TASK_ADDRESS')]) {
+      sh '''curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $BUILD_TAG" \
+        --form-string "title=$JOB_NAME failed" --form-string "build=$BUILD_URL"'''
+    }
+  }
+}
+```
+
+A form: whoever can read a page has what stands in it, so never put the address into the page. The server that receives the form sends it on:
+
+```js
+app.post('/contact', express.urlencoded({ extended: false }), async (req, res) => {
+  const answer = await fetch(process.env.NEXGILE_TASK_ADDRESS, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({ title: req.body.subject, from: req.body.name, text: req.body.message }),
+  })
+  res.status(answer.ok ? 200 : 502).end()
+})
+```
+
+The page of the task lists what came in and what became of each message, and can start the task again from one of the last ten. It can also ask for a signature, choose the fields that a run gets, and name the field or header that holds the id of a message. While the workspace cannot start, messages wait for up to a day.
+
 ## Conditions
 
 Conditions are optional filters that run **after** the matcher/cron matches but **before** actions fire. All conditions in the array must pass (implicit AND). If the array is empty or omitted, actions fire unconditionally.

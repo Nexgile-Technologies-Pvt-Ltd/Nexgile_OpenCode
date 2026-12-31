@@ -9,13 +9,13 @@ import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
-import { caseOut, refundThatWas } from './cases-out.ts'
+import { caseOut, refundThatWas, setOut } from './cases-out.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './handed-in.ts'
@@ -45,6 +45,8 @@ export interface RouteFixture {
   keys?: false
   /** So may the key of a program that reads what agents cost, and can do nothing else. */
   costsKey?: true
+  /** So may the key of a program that asks for checks, and can do nothing else. */
+  guardKey?: true
   status: number
   /** What the route acts on is the matter of these roles alone. Others who may call the route are told that it does not exist. */
   onlyFor?: readonly Role[]
@@ -54,6 +56,14 @@ export interface RouteFixture {
   endsSession?: true
   /** `roles`: those of the caller in the area `finance`. `caller`: for what is only theirs, such as a file that they have handed in. Without one, it is somebody's. */
   request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
+}
+
+const GUARD = '/api/v1/areas/finance/guard'
+/** A policy for programs with a model of their own. */
+async function shopPolicy({ runtime: { settingsDesk, areaSettings } }: Program): Promise<void> {
+  if (settingsDesk.one('finance', 'guards.shop').change) return
+  await settingsDesk.change('finance', { name: 'guards.shop', value: { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'refuse' }] } }, replaces: null, reason: 'For a test', by: 'test' })
+  await areaSettings.look()
 }
 
 /** A list of runs that the caller has saved. */
@@ -123,6 +133,22 @@ const ofCase = (state: 'draft' | 'asked', deed: string, more: object = {}) => as
   const { path, revision } = await caseOut(program, state)
   return { path: `${path}${deed}`, body: { revision, ...more } }
 }
+const SETS = '/api/v1/areas/finance/case-sets'
+const ofSet = (state: 'draft' | 'asked', deed = '', more?: object) => async (program: Program) => {
+  const { path, revision } = await setOut(program, state)
+  return { path: `${path}${deed}`, ...(more && { body: { revision, ...more } }) }
+}
+/** The caller has looked at its tests before. */
+const lookedAt = (state: 'draft' | 'asked', deed: string) => async (program: Program, _: unknown, caller?: TestCaller) => {
+  const { id, path, revision } = await setOut(program, state)
+  const { store, clock } = program.runtime
+  if (caller?.headers.cookie && id !== 'none') {
+    await store.inArea('finance', async (tx) => {
+      for (const { test } of await listCaseSetRuns(tx, id, { states: ['made'] })) await noteLooked(tx, id, { test: test!, by: caller.id, at: clock.now() })
+    })
+  }
+  return { path: `${path}${deed}`, body: { revision } }
+}
 const ROUNDS = '/api/v1/areas/finance/quality/rounds'
 /** A round of judging that is over, of this caller. */
 const ofRound = (path = '', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => {
@@ -179,6 +205,11 @@ async function changedBase(program: Program): Promise<string> {
 const ofSource = ({ path, source }: { path: string; source: string }, deed: string, body?: unknown) => ({ path: `${path}/sources/${source}${deed}`, ...(body !== undefined && { body }) })
 
 /** With a question of its own, so that a call may change it. */
+const GROUPS_OF_BASES = '/api/v1/areas/finance/knowledge-groups'
+async function measuredGroup(program: Program): Promise<string> {
+  const { id } = await program.runtime.basesAsOne.measurements.start('finance', OWNER, { bases: [(await knownBase(program)).id] })
+  return `${GROUPS_OF_BASES}/measurements/${id}`
+}
 async function ofQuestion(program: Program, ask: (question: string) => { deed: string; body: unknown }) {
   const { id, path } = await newBase(program)
   const known = await program.runtime.questionsOfBases.add('finance', OWNER, id, { question: 'How much for a night?', right: [{ document: 'limits', text: null }] })
@@ -229,6 +260,7 @@ async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program,
 /** At a door that nobody answers, too. `connectionHosts` names it: no test asks the internet whether a name is there. */
 const LEDGER = { kind: 'http', settings: { url: 'https://127.0.0.1:1', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'A new system' } as const
 /** An index of a company at a door that nobody answers. */
+const NOBODYS_GRAPH = { store: 'neo4j', host: '127.0.0.1', port: 1, database: 'neo4j', user: 'runtime', tls: 'off', keeps: { prefix: 'Nx_' } } as const
 const NOBODYS_INDEX = { use: 'read', store: 'qdrant', url: 'http://127.0.0.1:1', tls: 'off', sign_in: 'key', index: 'help', fields: { text: 'content', rights: 'groups' }, rights: 'groups' } as const
 /** A connection that somebody has saved on a page. In an area without these pages there is none, and no route that asks for it. */
 async function savedConnection({ runtime }: Program): Promise<string> {
@@ -429,11 +461,18 @@ async function sentIn({ runtime }: Program): Promise<string> {
 /** In the settings of the area: the input `employee` names a person by their address. Without it, nothing is about whoever asks. */
 export const withPeopleInMemory = (text: string): string => text.replace(/^( {4})timeZone: /gm, '$1memory: { people: { employee: email } }\n$1timeZone: ')
 /** What an agent remembers about the caller themselves. Without a caller, about somebody. */
-const ownMemory = (deed: '' | '/export' | '/delete' | 'entry' | 'entry/delete', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => {
+const ownMemory = (deed: '' | '/export' | '/delete' | '/objection' | 'entry' | 'entry/delete', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => {
   const id = await rememberedIn(program, 'employee', `${caller?.id || crypto.randomUUID()}@acme.test`)
   // each request writes one more entry about the same person
   const { number } = (await program.runtime.memory.get('finance', id))!.entries[0]!
   return { path: `/api/v1/areas/finance/my-memory${deed.startsWith('entry') ? `/${id}/entries/${number}${deed.slice(5)}` : deed}`, ...(body === undefined ? {} : { body }) }
+}
+
+/** Whoever has objected, and then takes it back. */
+const ownObjection = async (program: Program, _: unknown, caller?: TestCaller) => {
+  const id = caller?.id || crypto.randomUUID()
+  await program.runtime.ownMemory.object('finance', { id, email: `${id}@acme.test`, groups: [] }, { kind: 'person', id })
+  return { path: '/api/v1/areas/finance/my-memory/objection' }
 }
 
 /** What a model has found in a case about somebody, and nobody has answered yet. */
@@ -587,6 +626,25 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: `${path}?revision=${revision}` }
     },
   },
+  'case_sets.look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `${SETS}/look`, body: { runs: [await refundThatWas(program)] } }) },
+  'case_sets.make': { who: ['operator'], keys: false, status: 201, request: async (program) => ({ path: SETS, body: { id: crypto.randomUUID(), name: 'After the new form', runs: [await refundThatWas(program)] } }) },
+  'case_sets.list': { who: ['operator', 'auditor'], status: 200, request: at(SETS) },
+  'case_sets.get': { who: ['operator', 'auditor'], status: 200, request: ofSet('draft') },
+  'case_sets.runs': { who: ['operator', 'auditor'], status: 200, request: ofSet('draft', '/runs?state=made') },
+  'case_sets.open': { who: ['operator', 'auditor'], status: 200, request: async (program) => (({ path, test }) => ({ path: `${path}/tests/${test}/open`, body: {} }))(await setOut(program)) },
+  'case_sets.replace': { who: ['operator'], keys: false, status: 200, request: ofSet('draft', '/replace', { text: 'gate to the yard' }) },
+  'case_sets.leave_out': { who: ['operator'], keys: false, status: 200, request: async (program) => (({ path, revision, test }) => ({ path: `${path}/leave-out`, body: { revision, tests: [test] } }))(await setOut(program)) },
+  'case_sets.ask': { who: ['operator'], keys: false, status: 200, request: lookedAt('draft', '/ask') },
+  'case_sets.return': { who: ['operator'], keys: false, status: 200, request: ofSet('asked', '/return', { why: 'The amount is missing.' }) },
+  'case_sets.agree': { who: ['operator'], keys: false, status: 200, request: lookedAt('asked', '/agree') },
+  'case_sets.change': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: (await setOut(program)).path, body: { name: 'Letters of December', was: 'After the new form' } }) },
+  'case_sets.delete': {
+    who: ['operator'], keys: false, status: 204,
+    async request(program) {
+      const { path, revision } = await setOut(program)
+      return { path: `${path}?revision=${revision}` }
+    },
+  },
   'quality.talk': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/conversations/${await conversationOf(program)}/quality` }) },
   'quality.mark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark`, body: { good: false, why: 'Not polite' } }) },
   'quality.unmark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark` }) },
@@ -597,6 +655,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'usage.planned': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async () => ({ path: '/api/v1/areas/finance/usage/planned' }) },
   // to a person, because nothing listens at the address of a program here
   'usage.send_planned': { who: ['administrator'], keys: false, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage/planned/week/send', body: { rule: { what: { time: 'last_week', by: 'agent' }, each: 'monday', to: { by: 'email', roles: ['auditor'] } } } }) },
+  'guard.ask': { who: ['builder', 'operator', 'administrator'], guardKey: true, status: 200, request: async (program) => (await shopPolicy(program), { path: `${GUARD}`, body: { kind: 'prompt', policies: ['shop'], text: 'Hello' } }) },
+  'guard.restore': { who: ['builder', 'operator', 'administrator'], guardKey: true, status: 200, request: async (program) => (await shopPolicy(program), { path: `${GUARD}/restore`, body: { policies: ['shop'], text: 'Hello', talk: 'T-1' } }) },
+  'guard.policies': { who: ['builder', 'operator', 'auditor', 'administrator'], guardKey: true, status: 200, request: at(`${GUARD}/policies`) },
+  'guard.policy': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => (await shopPolicy(program), { path: `${GUARD}/policies/shop` }) },
+  'guard.use': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at(`${GUARD}/use?days=7`) },
+  'guard.calls': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at(`${GUARD}/calls?only=found`) },
   // an access key has no conversation
   'run_questions.list': { who: 'any_role', keys: false, status: 200, request: at(QUESTIONS) },
   'run_questions.ask': {
@@ -1013,6 +1077,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.service_differences': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service-differences') },
   'memory.settle_differences': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-service-differences/settle', body: { entries: [{ memory: 'memory-1', number: 1 }], how: 'write', reason: WHY } }) },
   'memory.give_up_service': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/memory-service-give-up', body: { reason: WHY } }) },
+  'memory.entries': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-list?from=programs') },
   'my_memory.areas': { who: 'signed_in', keys: false, status: 200, request: at('/api/v1/my-memory') },
   'my_memory.list': { who: 'own', status: 200, request: ownMemory('') },
   'my_memory.export': { who: 'own', status: 200, request: ownMemory('/export') },
@@ -1020,6 +1085,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'my_memory.delete_entry': { who: 'own', status: 204, request: ownMemory('entry/delete', { version: 1 }) },
   'my_memory.refuse_proposal': { who: 'own', status: 204, request: ownProposal },
   'my_memory.delete': { who: 'own', status: 200, request: ownMemory('/delete') },
+  'my_memory.object': { who: 'own', status: 204, request: ownMemory('/objection') },
+  'my_memory.end_objection': { who: 'own', status: 204, request: ownObjection },
   'knowledge_bases.list': { who: 'any_role', status: 200, request: async (program) => (await sameBase(program), { path: BASES }) },
   'knowledge_bases.make': { who: ['administrator', 'builder'], status: 201, request: async () => ({ path: BASES, body: { id: `made-n${crypto.randomUUID().slice(0, 8)}`, title: 'Travel rules', owner: 'administrator' } }) },
   'knowledge_bases.get': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: (await sameBase(program)).path }) },
@@ -1051,6 +1118,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.withdraw': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await approvedBase(program)}/withdraw`, body: { note: 'It is old.' } }) },
   'knowledge_bases.back': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await changedBase(program)}/back`, body: { version: 1 } }) },
   'knowledge_bases.search': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/search`, body: { question: 'refund for a night', by: 'both', limit: 3, version: 1 } }) },
+  // several bases as one: whoever may do it in none of them hears nothing of them
+  'knowledge_groups.list': { who: 'any_role', status: 200, request: async () => ({ path: `${GROUPS_OF_BASES}` }) },
+  'knowledge_groups.search': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${GROUPS_OF_BASES}/search`, body: { in: { bases: [(await sameBase(program)).id] }, question: 'refund for a night', by: 'both', limit: 3 } }) },
+  'knowledge_groups.choosing': { who: 'any_role', status: 200, request: async () => ({ path: `${GROUPS_OF_BASES}/choosing` }) },
+  'knowledge_groups.set_choosing': { who: ['administrator'], status: 200, request: async () => ({ path: `${GROUPS_OF_BASES}/choosing`, body: { by: 'meaning', mostUsd: 1 } }) },
+  'knowledge_groups.measured': { who: 'any_role', status: 200, request: async (program) => ({ path: `${GROUPS_OF_BASES}/measured?bases=${(await knownBase(program)).id}` }) },
+  'knowledge_groups.measure': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${GROUPS_OF_BASES}/measurements`, body: { in: { bases: [(await knownBase(program)).id] } } }) },
+  'knowledge_groups.measurement': { who: 'any_role', status: 200, onlyFor: ['administrator'], request: async (program) => ({ path: `${await measuredGroup(program)}?only=missed` }) },
+  'knowledge_groups.stop_measuring': { who: 'any_role', status: 200, onlyFor: ['administrator'], request: async (program) => ({ path: `${await measuredGroup(program)}/stop` }) },
   'knowledge_bases.index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameBase(program)).path}/index` }) },
   // nobody answers there: a test says so, and nothing is kept of it
   'knowledge_bases.test_index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/test`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
@@ -1092,6 +1168,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // nobody has asked whether these two are the same
   'knowledge_facts.decide_pair': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/pairs/decisions`, body: { one: part, two: unit, was: 'open', is: 'same' } } } },
   'knowledge_facts.ask': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/questions`, body: { question: 'Which units is P-20 built into?' } }) },
+  'knowledge_facts.graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph` }) },
+  // nobody answers there: a test says so, and nothing is kept of it (fact-graphs.integration.ts has one that answers)
+  'knowledge_facts.test_graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/test`, body: { settings: NOBODYS_GRAPH, secret: { password: 'made-up' }, replaces: null } }) },
+  'knowledge_facts.look_at_graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/there`, body: { settings: NOBODYS_GRAPH, secret: { password: 'made-up' }, replaces: null } }) },
+  'knowledge_facts.save_graph': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph`, body: { settings: NOBODYS_GRAPH, secret: { password: 'made-up' }, replaces: null, reason: 'The plant works with it' } }) },
+  // the facts lie only here already
+  'knowledge_facts.take_graph_away': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/take-away`, body: { replaces: null, reason: 'They lie here again' } }) },
+  'knowledge_facts.differences': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/differences` }) },
+  'knowledge_facts.settle_differences': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/differences/decisions`, body: { those: [{ what: 'thing', id: '1', kind: 'gone' }], does: 'put_back' } }) },
   'knowledge_bases.sources': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameSource(program)).path}/sources` }) },
   'knowledge_bases.add_source': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/sources`, body: { title: 'Help pages', repeats: '0 3 * * 1', website: { start: [NO_SITE], take: ['/guides/*'], leave: [], depth: 2, most: 50, files: true, connection: null } } }) },
   // nobody answers there, and the answer says so

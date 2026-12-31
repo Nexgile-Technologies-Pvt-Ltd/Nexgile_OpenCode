@@ -73,6 +73,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'items/ItemOnScreen.tsx specs.testCases.list': SEARCH,
   'items/done-waits.ts specs.workItems.list': PASSES_ON,
   'items/done-waits.ts specs.workItems.myWork': PASSES_ON,
+  'items/past/CameToBe.tsx specs.workItems.list': 'names eight and leads to the page with all of them',
   'knowledge/KnowledgePanel.tsx specs.knowledge.org.list': PASSES_ON,
   'knowledge/KnowledgePanel.tsx specs.knowledge.project.list': PASSES_ON,
   'knowledge/KnowledgeSources.tsx specs.knowledge.sources.notCopied': ASKS_MORE,

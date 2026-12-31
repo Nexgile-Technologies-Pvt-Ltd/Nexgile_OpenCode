@@ -5,9 +5,11 @@
  *
  * GET    /api/v1/orgs/:orgId/knowledge                                     specs.knowledge.org.list            knowledge.read (every member)
  * POST   /api/v1/orgs/:orgId/knowledge                                     specs.knowledge.org.upload          knowledge.manage (Owners, Admins; 201; Idempotency-Key)
+ * POST   /api/v1/orgs/:orgId/knowledge/check                               specs.knowledge.org.checkFiles      knowledge.manage (EAS-4: which files are here already, and how many have room; changes nothing)
  * POST   /api/v1/orgs/:orgId/knowledge/notes                               specs.knowledge.org.createNote      knowledge.manage (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge            specs.knowledge.project.list        knowledge.read (anyone with a role on the project)
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge            specs.knowledge.project.upload      knowledge.manage (Editors and above; 201; Idempotency-Key)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/check      specs.knowledge.project.checkFiles  knowledge.manage (EAS-4)
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes      specs.knowledge.project.createNote  knowledge.manage (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search     specs.knowledge.search              knowledge.read (the project's files and the organisation's)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.get                 knowledge.read
@@ -426,6 +428,11 @@ export const KnowledgeLanguageSchema = z.enum(KNOWLEDGE_LANGUAGES)
 export const KNOWLEDGE_NAME_MAX_CHARS = 255
 /** Files of one upload request. */
 export const KNOWLEDGE_FILES_PER_REQUEST = 20
+/**
+ * EAS-4: files that a person chooses or drops at once. The page sends them in small requests; more can be added while they are on
+ * their way. The page, the server (`checkFiles`) and the guide (docs/specs/knowledge.md, held by a test) all have the number from here.
+ */
+export const KNOWLEDGE_FILES_AT_ONCE = 100
 /** A note is at most 200 KB of Markdown (UTF-8). */
 export const KNOWLEDGE_NOTE_MAX_BYTES = 200 * 1024
 /** KB-1: an image is at most 20 MB (413 `payload_too_large` above), whatever KNOWLEDGE_FILE_MAX_BYTES allows other files. */
@@ -994,8 +1001,10 @@ export const KnowledgeUploadFile = z.strictObject({
   /** SRC-1: where the file comes from. Its `externalId` finds the file, whatever its name is now. */
   source: KnowledgeUploadSource.optional(),
   /**
-   * SRC-1, only with `source`: the folders it is in, from the top. Missing ones are made; the parts past the fifth
-   * level become one folder's name. Empty: in no folder. Absent: a new file goes in `folderId`, one that is here stays.
+   * The folders it is in, from the top. Missing ones are made; the parts past the fifth level become one folder's name. Empty: in
+   * no folder. Absent: a new file goes in `folderId`, one that is here stays. EAS-4: without a `source` the path begins in
+   * `folderId`, and the file is the next version of the one that was added from the same folder under this name, and of no other;
+   * where another folder has a file of this name, it is kept as `<name> (2)`.
    */
   folderPath: z.array(KnowledgeFolderName).max(KNOWLEDGE_FOLDER_PATH_MAX_PARTS).optional(),
   /** DRD-14: a recording only, and never without it (422 `recording_not_agreed`): everyone in it agreed to be recorded and that it is written down. */
@@ -1008,6 +1017,11 @@ export const KnowledgeUploadBody = z
     files: z.array(KnowledgeUploadFile).min(1).max(KNOWLEDGE_FILES_PER_REQUEST),
     /** KB-2: the folder new files go in (a new version keeps its file's folder); absent or null: none. */
     folderId: Id.nullable().optional(),
+    /**
+     * EAS-4, for files without a `source`: one that already holds these bytes stays as it is (`unchanged`), and an upload of the caller
+     * that never arrived gets a new address instead of another version. So the same request can be made again at any time.
+     */
+    onlyChanged: z.literal(true).optional(),
   })
   .superRefine((body, ctx) => {
     const pushed = body.files[0]?.source !== undefined
@@ -1015,8 +1029,7 @@ export const KnowledgeUploadBody = z
     body.files.forEach((f, i) => {
       const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: ['files', i, field], message })
       if ((f.source !== undefined) !== pushed) issue('source', 'every file of a request has a source, or none has')
-      if (f.folderPath !== undefined && !f.source) issue('folderPath', 'only a file with a source takes a folderPath')
-      if (f.folderPath !== undefined && body.folderId != null) issue('folderPath', 'folderId and folderPath cannot be used together')
+      if (f.source && f.folderPath !== undefined && body.folderId != null) issue('folderPath', 'folderId and folderPath cannot be used together')
       if (!f.source) return
       const id = JSON.stringify([f.source.sourceId.toLowerCase(), f.source.externalId])
       if (seen.has(id)) issue('source', 'ids must differ within one request')
@@ -1024,6 +1037,47 @@ export const KnowledgeUploadBody = z
     })
   })
 export type KnowledgeUploadBody = z.infer<typeof KnowledgeUploadBody>
+
+/** EAS-4: files that somebody is about to add, as `KnowledgeUploadBody` has them, looked at before anything of them is sent. */
+export const KnowledgeCheckBody = z.strictObject({
+  files: z
+    .array(
+      z.strictObject({
+        name: KnowledgeName,
+        contentType: z.string().min(1).max(255),
+        sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+        /** Absent: only its size and its name are looked at, so that nobody reads a film to its end to be told that it is too large. */
+        sha256: Sha256.optional(),
+        folderPath: z.array(KnowledgeFolderName).max(KNOWLEDGE_FOLDER_PATH_MAX_PARTS).optional(),
+      }),
+    )
+    .min(1)
+    .max(KNOWLEDGE_FILES_AT_ONCE),
+  /** The folder that they go in, and that a `folderPath` begins in. */
+  folderId: Id.nullable().optional(),
+})
+export type KnowledgeCheckBody = z.infer<typeof KnowledgeCheckBody>
+
+export const KnowledgeCheckResult = z.strictObject({
+  /** One for each file, in the order of the request. */
+  files: z
+    .array(
+      z.strictObject({
+        /** A file of the same place with the same content, that the caller may read. */
+        same: z.strictObject({ fileId: Id, name: z.string(), folderId: Id.nullable() }).nullable(),
+        /** The file whose next version it would be. */
+        replaces: z.strictObject({ fileId: Id, name: z.string() }).nullable(),
+        /** It is too large: the most bytes that a file of its type may have here. */
+        maxBytes: z.number().int().min(1).nullable(),
+      }),
+    )
+    .max(KNOWLEDGE_FILES_AT_ONCE),
+  /** How many of those that are neither here nor too large there is room for, in their order. */
+  fits: z.number().int().min(0).max(KNOWLEDGE_FILES_AT_ONCE),
+  /** So many files the place holds at most. */
+  maxFiles: z.number().int().min(1),
+})
+export type KnowledgeCheckResult = z.infer<typeof KnowledgeCheckResult>
 
 export const KnowledgeUpload = z.strictObject({
   fileId: Id,
@@ -1037,7 +1091,7 @@ export const KnowledgeUpload = z.strictObject({
 })
 export type KnowledgeUpload = z.infer<typeof KnowledgeUpload>
 
-/** SRC-1: `unchanged`: the file already holds these bytes, so nothing is sent and `uploads` has no entry for it. */
+/** `unchanged` (SRC-1, and EAS-4's `onlyChanged`): the file already holds these bytes, so nothing is sent and `uploads` has no entry for it. */
 export const KnowledgeUploadedFile = KnowledgeFile.extend({ unchanged: z.boolean() })
 export type KnowledgeUploadedFile = z.infer<typeof KnowledgeUploadedFile>
 
@@ -1090,6 +1144,30 @@ export const KnowledgeOrgListQuery = KnowledgeListQuery.extend({
 
 export const KnowledgeFilePage = Page(KnowledgeFile).extend({ nextCursor: z.string().min(1).max(NAME_CURSOR_CHARS).nullable() })
 export type KnowledgeFilePage = z.infer<typeof KnowledgeFilePage>
+
+/** EAS-4: so many of the files that somebody added are told of at once. */
+export const KNOWLEDGE_ADDED_MAX = 500
+/** EAS-4: how much was read of a file, in the measure that people have for it. */
+export const KNOWLEDGE_EXTENT_UNITS = ['pages', 'slides', 'sheets', 'minutes', 'words'] as const
+export const KnowledgeExtent = z.strictObject({ unit: z.enum(KNOWLEDGE_EXTENT_UNITS), count: z.number().int().min(1) })
+export type KnowledgeExtent = z.infer<typeof KnowledgeExtent>
+export const KnowledgeAddedQuery = z.strictObject({ since: Timestamp })
+/** EAS-4: the files of the place that the caller added since then, the newest first. */
+export const KnowledgeAdded = z.strictObject({
+  files: z
+    .array(
+      z.strictObject({
+        file: KnowledgeFile,
+        /** Of a `ready` file; null: nothing is counted of it, or it was read before this was. */
+        extent: KnowledgeExtent.nullable(),
+        /** A `processing` file that is being read at this moment; false: it waits for its turn. */
+        isBeingRead: z.boolean(),
+      }),
+    )
+    .max(KNOWLEDGE_ADDED_MAX),
+  hasMore: z.boolean(),
+})
+export type KnowledgeAdded = z.infer<typeof KnowledgeAdded>
 
 export const KnowledgeUpdateBody = z
   .strictObject({
@@ -1487,6 +1565,28 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     scopes: ['knowledge:write'],
     scope: 'org',
   }),
+  /** EAS-4: before anything is sent: which of these files are here already, and how many there is room for. Changes nothing. */
+  'specs.knowledge.org.checkFiles': defineRoute({
+    id: 'specs.knowledge.org.checkFiles',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/check',
+    params: OrgParams,
+    body: KnowledgeCheckBody,
+    response: KnowledgeCheckResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.org.added': defineRoute({
+    id: 'specs.knowledge.org.added',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-added',
+    params: OrgParams,
+    query: KnowledgeAddedQuery,
+    response: KnowledgeAdded,
+    auth: 'session',
+    scope: 'org',
+  }),
   'specs.knowledge.org.createNote': defineRoute({
     id: 'specs.knowledge.org.createNote',
     method: 'POST',
@@ -1523,6 +1623,28 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     idempotency: 'supported',
     auth: 'session_or_token',
     scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  /** EAS-4: before anything is sent: which of these files are here already, and how many there is room for. Changes nothing. */
+  'specs.knowledge.project.checkFiles': defineRoute({
+    id: 'specs.knowledge.project.checkFiles',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/check',
+    params: ProjectParams,
+    body: KnowledgeCheckBody,
+    response: KnowledgeCheckResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.project.added': defineRoute({
+    id: 'specs.knowledge.project.added',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-added',
+    params: ProjectParams,
+    query: KnowledgeAddedQuery,
+    response: KnowledgeAdded,
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.project.createNote': defineRoute({

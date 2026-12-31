@@ -65,9 +65,14 @@ export const WRITING_RULES_DEFAULT_RULES: Readonly<Record<string, SkillRuleActio
  * SSK-2.2: the rule that covers writing a document of this kind (a spec document, a project document, a knowledge
  * note), or null for one no rule covers (product and steering documents, feature documents, skills). A bug report's
  * Expected Behaviour is written by the requirements rules, a spec's task list by the work item rules.
+ *
+ * DPH-4: the page of a feature is written by the requirements rules too, where the project writes them in full depth
+ * (`fullDepth`: the switch `specs.full_depth`): its requirements have the same form there as those of a change.
  */
-export function skillRuleActionOfKind(kind: string): SkillRuleAction | null {
+export function skillRuleActionOfKind(kind: string, fullDepth: boolean): SkillRuleAction | null {
   switch (kind) {
+    case 'feature':
+      return fullDepth ? 'requirements.write' : null;
     case 'requirements':
     case 'bugfix':
       return 'requirements.write';

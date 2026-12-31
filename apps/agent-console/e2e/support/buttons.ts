@@ -10,6 +10,7 @@ import type { Bench } from './bench.ts'
 import { endCheck, type LastCheck } from './checks.ts'
 import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
+import { connectGraph, newGraph, READS, typed, typeGraph, worksWell } from './graphs.ts'
 import { type GivenIndex, INDEX_AREA, testedWell, typeIndex, typeProject, type AtGoogle } from './indexes.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
@@ -332,6 +333,26 @@ async function ofFacts(bench: Bench, context: BrowserContext, path: string, { fa
     await first?.(send, id)
   })
   return { ...opened, facts: (more = ''): Promise<any> => opened.its(`/facts${more}`) }
+}
+/** The same with a Neo4j of the company (KNW-4), in which the facts lie too. `isTyped`: somebody has typed only how to get there. `isChanged`: somebody has deleted the pump P-18 there. */
+async function ofGraph(bench: Bench, context: BrowserContext, path: string, { about, isTyped = false, isChanged = false }: { about?: Parameters<typeof connectGraph>[4]; isTyped?: boolean; isChanged?: boolean } = {}) {
+  const graph = await newGraph(bench)
+  const opened = await ofFacts(bench, context, isTyped ? path : '', { facts: PLANT_FACTS })
+  const { page, id, its } = opened
+  if (isTyped) await typeGraph(page, graph)
+  else await connectGraph(bench, context.request, id, graph, about)
+  const changed = async (): Promise<any[]> => (await its('/graph/differences')).differences
+  if (isChanged) {
+    await typed(bench, graph, "MATCH (n:Nx_Thing { name: 'P-18' }) DETACH DELETE n")
+    // whoever asks finds out at once that something is gone
+    await context.request.post(`${bench.address}/api/v1/areas/${FACT_AREA}/knowledge-bases/${id}/facts/questions`, { headers: { origin: new URL(bench.address).origin }, data: { question: 'Which orders wait because of pump P-18?' } })
+    await expect.poll(async () => (await changed()).length, { timeout: 20_000 }).toBe(1)
+  }
+  if (!isTyped) await page.goto(`${bench.address}/areas/${FACT_AREA}/knowledge-bases/${id}/facts${path}`)
+  await expect(main(page).getByRole(isTyped ? 'button' : 'radio').first()).toBeVisible()
+  await settled(page)
+  const now = async (): Promise<any> => (await its('/graph')).now
+  return { ...opened, graph, now, changed, asked: (): Promise<{ tests: number; looks: number }> => bench.tell('graph', { base: id }) }
 }
 /** The order 4711, about which there is one fact. */
 async function ofThing(bench: Bench, context: BrowserContext) {
@@ -662,6 +683,25 @@ async function onWorkbench(bench: Bench, context: BrowserContext, isTaken: boole
   return { page, events }
 }
 
+/** The workbench of a run whose agent asks for a pull request, for somebody of the team that decides. */
+async function onRepair(bench: Bench, context: BrowserContext) {
+  const area = 'repairs-buttons'
+  const { repository, issue } = await bench.tell('repairs', { area })
+  // nobody says yes to what they have started themselves
+  const starter = await context.browser()!.newContext()
+  await bench.signInAs(starter, 'Olga Operator', { [area]: ['operator'] })
+  const started = await starter.request.post(`${bench.address}/api/v1/areas/${area}/workflows/repair-issue/runs`, { headers: { origin: new URL(bench.address).origin }, data: { input: { repository, issue: `${issue}?${unique('R')}` } } })
+  const { runId } = await started.json()
+  await starter.close()
+  const { page, get } = await at(bench, context, area, `runs/${runId}/workbench`, ['operator', 'shop-team'])
+  const question = page.locator('[data-asks]')
+  const button = () => question.getByRole('button', { name: 'Open a pull request' })
+  await expect(button()).toBeVisible({ timeout: 30_000 })
+  await settled(page)
+  const events = async (type: string): Promise<any[]> => (await get(`runs/${runId}/events?limit=500`)).events.filter(({ event }: { event: { type: string } }) => event.type === type)
+  return { page, button, question, count: async () => (await events('approval.decided')).length }
+}
+
 /** The page of an address that is called. */
 async function hookPage(bench: Bench, context: BrowserContext) {
   const host = `${unique('erp')}.acme.test`
@@ -919,6 +959,17 @@ async function provider(bench: Bench, context: BrowserContext, { isThere = true,
   return { ...opened, name, address, key, one, card: main(opened.page).getByRole('region', { name, exact: true }) }
 }
 
+/** The policies of `echo` for programs with a model of their own. `made`: one is there. */
+async function policiesOf(bench: Bench, context: BrowserContext, path: (name: string) => string, made?: 'made') {
+  const name = unique('p').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
+  const opened = await at(bench, context, 'echo', path(name), ['administrator'], {
+    first: async (send) => made && send('PUT', `settings/guards.${name}`, { value: { rules: { data: [{ kinds: ['iban'], then: 'hide' }] } }, replaces: null, reason: 'For the chat of the shop' }),
+  })
+  await settled(opened.page)
+  const changes = async (): Promise<number> => (await opened.get('settings/changes?limit=200')).changes.filter((one: any) => one.name === `guards.${name}`).length
+  return { ...opened, name, changes }
+}
+
 /** The budgets of `echo`. `made`: a new one for an agent, which is so large that no other test comes to its end, and its row is open. */
 async function budgetsOf(bench: Bench, context: BrowserContext, made?: 'made') {
   const opened = await at(bench, context, 'echo', 'limits', ['administrator'])
@@ -1124,6 +1175,33 @@ async function roundOfJudging(bench: Bench, context: BrowserContext, { waits = f
   return { ...opened, name, round, named, press: (words: string) => () => main(opened.page).getByRole('button', { name: words, exact: true }) }
 }
 
+/** Tests out of three runs (EVA-6) on the page of their set, each of them looked at. `mine`: this person has asked for the second look, and `theirs`: somebody else has. */
+async function setOfTests(bench: Bench, context: BrowserContext, is: 'draft' | 'mine' | 'theirs' = 'draft', path = '') {
+  const [area, name, id] = ['arietta', unique('desk'), crypto.randomUUID()]
+  await bench.tell('service', { area, name, agents: { [name]: name } })
+  const { runs } = await bench.tell('judged', { area, runs: ['lamp', 'chair', 'kettle'].map((thing) => ({ agent: name, number: unique('ticket'), question: `Where is my ${thing}? I live in room 214.` })) })
+  const made = async (send: Send, get: Get): Promise<void> => {
+    await send('POST', 'case-sets', { id, name, runs })
+    await expect.poll(async () => (await get(`case-sets/${id}`)).set.state, { timeout: 30_000 }).toBe('draft')
+    await looked(send, get)
+    if (is !== 'draft') await send('POST', `case-sets/${id}/ask`, { revision: (await get(`case-sets/${id}`)).set.revision })
+  }
+  const looked = async (send: Send, get: Get): Promise<void> => {
+    for (const test of (await get(`case-sets/${id}`)).look.tests) await send('POST', `case-sets/${id}/tests/${test}/open`)
+  }
+  if (is === 'theirs') {
+    const other = await context.browser()!.newContext()
+    await (await at(bench, other, area, 'overview', ['operator'], { first: made })).page.close()
+  }
+  const opened = await at(bench, context, area, `quality/test-sets/${id}`, ['operator'], { first: is === 'theirs' ? looked : made })
+  await expect(main(opened.page).getByText('You have looked at 3 of 3.')).toBeVisible()
+  if (path !== '') await main(opened.page).getByRole('link', { name: path }).click()
+  await settled(opened.page)
+  const set = async (): Promise<any> => (await opened.get(`case-sets/${id}`)).set
+  const named = async (words: string): Promise<number> => (await opened.get(`case-sets?search=${encodeURIComponent(words)}`)).sets.length
+  return { ...opened, id, name, runs, set, named, press: (words: string) => () => main(opened.page).getByRole('button', { name: words, exact: true }) }
+}
+
 /** The page "New parts" of an area, with the chat on or off. `asked`: whether somebody waits for a second administrator to turn it on: this person, or another one. */
 async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false, asked }: { isOn?: boolean; asked?: 'me' | 'another' } = {}) {
   const area = asked ? 'interlock' : 'marshalling'
@@ -1299,6 +1377,96 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, now, button } = await caseTest(bench, context, 'agreed')
       await button('Delete the test')().click()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Tests from real cases' })).toBeVisible(), count: async () => ((await now()) ? 0 : 1) }
+    },
+  },
+  'runs that become tests in one go': {
+    route: 'case_sets.make',
+    hears: /^A program makes the tests now\./,
+    async open(bench, context) {
+      const [area, name, words] = ['arietta', unique('desk'), unique('Set')]
+      await bench.tell('service', { area, name, agents: { [name]: name } })
+      const { runs } = await bench.tell('judged', { area, runs: [{ agent: name, number: unique('ticket') }] })
+      const { page, get } = await at(bench, context, area, `quality/make-tests?runs=${runs[0]}`, ['operator'])
+      const written = (): Locator => main(page).getByLabel('Name of the test set')
+      await written().fill(words)
+      return { page, written, words, button: () => main(page).getByRole('button', { name: 'Make a test of 1 run' }), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeFocused(), count: async () => (await get(`case-sets?search=${encodeURIComponent(words)}`)).sets.length }
+    },
+  },
+  'something of a person in all tests of a set': {
+    route: 'case_sets.replace',
+    hears: /^It is replaced in all tests\./,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'draft', 'Test 1, you have looked at it')
+      const written = (): Locator => main(page).getByLabel('Is something of a real person still in it?')
+      await written().fill('room 214')
+      const before = (await set()).revision
+      return { page, button: press('Replace it in all tests'), written, words: 'room 214', shows: async () => (await expect(main(page).getByRole('region', { name: 'What goes into the test' })).not.toContainText('214'), await expect(written()).toHaveValue('')), count: async () => (await set()).revision - before }
+    },
+  },
+  'a test that is taken out of a set': {
+    route: 'case_sets.leave_out',
+    hears: /^The test is out of the set\./,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'draft', 'Test 1, you have looked at it')
+      await press('Take it out')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Take it out' }), shows: () => expect(main(page).locator('[data-number="left_out"]')).toHaveText(/^1\s*taken out$/), count: async () => (await set()).counts.left_out }
+    },
+  },
+  'the second look at a set of tests': {
+    route: 'case_sets.ask',
+    hears: /^You sent them for a second look on /,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context)
+      await press('Send for a second look')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Send for a second look' }), shows: () => expect(press('Take it back')()).toBeVisible(), count: async () => ((await set()).state === 'asked' ? 1 : 0) }
+    },
+  },
+  'a set of tests that is taken back': {
+    route: 'case_sets.return',
+    hears: /^The tests are drafts, /,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'mine')
+      await press('Take it back')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Take it back' }), shows: () => expect(press('Send for a second look')()).toBeVisible(), count: async () => ((await set()).state === 'draft' ? 1 : 0) }
+    },
+  },
+  'no to a set of tests': {
+    route: 'case_sets.return',
+    hears: /^The tests are drafts, /,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'theirs')
+      const form = await inDialog(page, press('Send it back')(), 'What is not right yet', 'Send it back')
+      return { page, ...form, shows: () => expect(main(page).getByText(/ sent it back on /)).toBeVisible(), count: async () => ((await set()).state === 'draft' ? 1 : 0) }
+    },
+  },
+  'yes to a set of tests': {
+    route: 'case_sets.agree',
+    hears: /made them, and Pia-\w+ agreed on /,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'theirs')
+      await press('Agree')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree, and send it' }), shows: says(page, /They go to Studio by themselves\./), count: async () => ((await set()).state === 'agreed' ? 1 : 0) }
+    },
+  },
+  'the name of a set of tests': {
+    route: 'case_sets.change',
+    hears: /^The name is saved\./,
+    async open(bench, context) {
+      const { page, press, named } = await setOfTests(bench, context)
+      await press('Rename')().click()
+      const words = unique('Named')
+      const written = (): Locator => main(page).getByLabel('Name of the test set')
+      await written().fill(words)
+      return { page, written, words, button: press('Save the name'), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeVisible(), count: () => named(words) }
+    },
+  },
+  'a set of tests that is deleted': {
+    route: 'case_sets.delete',
+    hears: /^“.+” is deleted\./,
+    async open(bench, context) {
+      const { page, press, named, name } = await setOfTests(bench, context)
+      await press('Delete')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Tests out of many runs' })).toBeVisible(), count: async () => 1 - (await named(name)) }
     },
   },
   'an agent whose work is judged': {
@@ -1706,6 +1874,14 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, events } = await onWorkbench(bench, context, true)
       return { page, button: () => main(page).getByRole('button', { name: 'Give it back to the agent' }), shows: () => expect(main(page).getByText('Works now', { exact: true })).toBeVisible(), count: async () => (await events('workbench.given_back')).length }
+    },
+  },
+  'yes to a pull request beside the work': {
+    route: 'approvals.decide',
+    hears: /^You said yes to “Open a pull request”\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, button, question, count } = await onRepair(bench, context)
+      return { page, button, shows: () => expect(question).toHaveCount(0), count }
     },
   },
   'a command of their own on a workbench': {
@@ -2331,6 +2507,41 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(budgets.getByRole('rowheader')).toHaveCount(before + 1), count: async () => (await rows()).length }
     },
   },
+  'a policy for programs that is made': {
+    route: 'settings.set',
+    hears: /^The policy is there\. A program can ask with it within five seconds\./,
+    async open(bench, context) {
+      const { page, name, changes } = await policiesOf(bench, context, () => 'programs/guard/new')
+      await main(page).getByLabel('Name in the request').fill(name)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep the policy' }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: `Policy ${name}` })).toBeVisible(), count: changes }
+    },
+  },
+  'a policy for programs that gets a next version': {
+    route: 'settings.set',
+    hears: /^The new version is there, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, name, changes } = await policiesOf(bench, context, (one) => `programs/guard/policies/${one}/change`, 'made')
+      await main(page).getByLabel('Phone numbers').selectOption('refuse')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep as the next version' }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: `Policy ${name}` })).toBeVisible(), count: changes }
+    },
+  },
+  'a policy for programs that is taken away': {
+    route: 'settings.back',
+    hears: /^The policy is gone\. A question that names it is refused\./,
+    async open(bench, context) {
+      const { page, name, changes } = await policiesOf(bench, context, (one) => `programs/guard/policies/${one}`, 'made')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take the policy away')
+      return {
+        page, ...form, count: changes,
+        async shows() {
+          await expect(page.getByRole('heading', { level: 1, name: 'Guardrails as a service' })).toBeVisible()
+          await expect(main(page).getByText(name, { exact: true })).toHaveCount(0)
+        },
+      }
+    },
+  },
   'a limit that gets another amount': {
     route: 'settings.set',
     hears: /^It is changed, and holds within five seconds\./,
@@ -2718,6 +2929,32 @@ export const BUTTONS: Record<string, PressedButton> = {
       const card = main(page).getByRole('region', { name: 'Rules of the organization' })
       await card.getByLabel('Signed file').setInputFiles({ name: 'rules.json', mimeType: 'application/json', buffer: carries })
       return { page, carries, button: () => card.getByRole('button', { name: 'Take this version' }), shows: says(page, `Version ${number} holds in every area now.`), count: async () => ((await rules()).version?.number ?? 0) - (version ?? 0) }
+    },
+  },
+  'what Studio gets to know of the use': {
+    route: 'settings.set',
+    hears: /^It waits for another administrator\. Nothing has changed yet\./,
+    async open(bench, context) {
+      // an area with the reports of use, where nothing of it leaves the network yet
+      const area = 'guinea'
+      const { page, code } = await atStudio(bench, context)
+      const headers = { origin: new URL(bench.address).origin }
+      const from = `${bench.address}/api/v1/areas/${area}`
+      const waiting = async (): Promise<{ id: string; name: string }[]> => (await (await context.request.get(`${from}/settings/proposals`)).json()).proposals
+      for (const { id } of await waiting()) await context.request.post(`${from}/settings/proposals/${id}/refuse`, { headers, data: { reason: 'For a test' } })
+      const connected = await context.request.post(`${from}/studio/connection`, { headers, data: { code: await code() } })
+      if (!connected.ok()) throw new Error(await connected.text())
+      await page.goto(`${bench.address}/areas/${area}/studio`)
+      await settled(page)
+      const card = main(page).getByRole('region', { name: 'What Studio gets to know of the use' })
+      const form = await inDialog(page, card.getByRole('button', { name: 'Change what Studio gets to know of the use' }), 'Reason, for the record', 'Save')
+      await dialog(page).getByRole('radio', { name: /^All numbers, and nobody by name/ }).check()
+      return {
+        page,
+        ...form,
+        shows: () => expect(card).toContainText('A change of it waits for another administrator.'),
+        count: async () => (await waiting()).filter(({ name }) => name === 'tellsUse').length,
+      }
     },
   },
   'the rules of Studio come in': {
@@ -3272,6 +3509,26 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, first, entries, inDialog } = await aboutMe(bench, context)
       return { page, ...(await inDialog(first().getByRole('button', { name: 'Delete' }), 'Delete it')), shows: isGone(first), count: async () => 2 - (await entries()).length }
+    },
+  },
+  'that nothing new is remembered about me': {
+    route: 'my_memory.object',
+    hears: /^From now on nothing new is remembered about you\.$/,
+    async open(bench, context) {
+      const { page, inDialog } = await aboutMe(bench, context)
+      const since = async (): Promise<number> => ((await (await page.request.get(`${bench.address}/api/v1/areas/annals/my-memory`)).json()).objectedAt === null ? 0 : 1)
+      return { page, ...(await inDialog(main(page).getByRole('button', { name: 'Remember nothing about me' }), 'Remember nothing new')), shows: () => expect(main(page)).toContainText(/Since .+ nothing new is remembered about you/), count: since }
+    },
+  },
+  'that something is remembered about me again': {
+    route: 'my_memory.end_objection',
+    hears: /^Something can be remembered about you again\.$/,
+    async open(bench, context) {
+      const { page, inDialog } = await aboutMe(bench, context)
+      const since = async (): Promise<number> => ((await (await page.request.get(`${bench.address}/api/v1/areas/annals/my-memory`)).json()).objectedAt === null ? 1 : 0)
+      await (await inDialog(main(page).getByRole('button', { name: 'Remember nothing about me' }), 'Remember nothing new')).button().click()
+      await expect(dialog(page)).toHaveCount(0)
+      return { page, ...(await inDialog(main(page).getByRole('button', { name: 'Allow it again' }), 'Yes, allow it')), shows: () => expect(main(page).getByRole('button', { name: 'Remember nothing about me' })).toBeVisible(), count: since }
     },
   },
   'everything about me that I delete': {
@@ -4490,6 +4747,85 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, facts } = await ofFacts(bench, context, '/names', { facts: PLANT_FACTS })
       const one = (): Locator => main(page).getByRole('listitem').getByRole('button', { name: 'Two things' })
       return { page, button: one, shows: isGone(one), count: async () => 1 - (await facts()).counts.pairs }
+    },
+  },
+  'what is there in the Neo4j of the company': {
+    route: 'knowledge_facts.look_at_graph',
+    hears: /^3 labels are there\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, button, asked } = await ofGraph(bench, context, '/graph', { isTyped: true })
+      return { page, button: button('Look what is there'), shows: () => expect(main(page).getByRole('checkbox', { name: 'Hall' })).toBeVisible(), count: async () => ((await asked()).looks > 0 ? 1 : 0) }
+    },
+  },
+  'the test of a Neo4j of the company': {
+    route: 'knowledge_facts.test_graph',
+    hears: /^It works: two nodes and a relation were written, read, and taken away again in [\d,]+ ms\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, button, asked } = await ofGraph(bench, context, '/graph?facts=there', { isTyped: true })
+      return { page, button: button('Test'), shows: () => worksWell(page), count: async () => ((await asked()).tests > 0 ? 1 : 0) }
+    },
+  },
+  'a Neo4j of the company in which the facts lie from now on': {
+    route: 'knowledge_facts.save_graph',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, button, now } = await ofGraph(bench, context, '/graph?facts=there', { isTyped: true })
+      await button('Test')().click()
+      await worksWell(page)
+      const form = await inDialog(page, button('Keep this')(), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(button('Disconnect this database')()).toBeVisible(), count: async () => ((await now()) === null ? 0 : 1) }
+    },
+  },
+  'our labels in the Neo4j of the company, which begin with other words': {
+    route: 'knowledge_facts.save_graph',
+    hears: /^They are being renamed\.$/,
+    async open(bench, context) {
+      const { page, button, now } = await ofGraph(bench, context, '')
+      await main(page).getByRole('textbox', { name: 'before our labels' }).fill('Spares_')
+      const form = await inDialog(page, button('Rename them')(), 'Reason, for the record', 'Rename them')
+      return { page, ...form, shows: isGone(button('Rename them')), count: async () => ((await now()).settings.keeps.prefix === 'Spares_' ? 1 : 0) }
+    },
+  },
+  'the facts that lie only here again, while agents go on reading in the Neo4j of the company': {
+    route: 'knowledge_facts.save_graph',
+    hears: /^The facts are moving here\.$/,
+    async open(bench, context) {
+      const { page, button, now } = await ofGraph(bench, context, '')
+      const form = await inDialog(page, button('Move them here')(), 'Reason, for the record', 'Move them here')
+      return { page, ...form, shows: isGone(button('Move them here')), count: async () => ('keeps' in (await now()).settings ? 0 : 1) }
+    },
+  },
+  'a Neo4j of the company that is disconnected': {
+    route: 'knowledge_facts.take_graph_away',
+    hears: /^The database is disconnected\.$/,
+    async open(bench, context) {
+      const { page, button, now } = await ofGraph(bench, context, '', { about: { reads: READS } })
+      await main(page).getByRole('link', { name: 'Choose what agents may read of your graph' }).click()
+      await expect(button('Disconnect this database')()).toBeVisible()
+      await settled(page)
+      const form = await inDialog(page, button('Disconnect this database')(), 'Reason, for the record', 'Disconnect this database')
+      return { page, ...form, shows: isGone(button('Disconnect this database')), count: async () => ((await now()) === null ? 1 : 0) }
+    },
+  },
+  'something of ours that was deleted in the Neo4j of the company, and is put back': {
+    route: 'knowledge_facts.settle_differences',
+    hears: /^It is being put back\.$/,
+    async open(bench, context) {
+      const { page, button, changed } = await ofGraph(bench, context, '', { isChanged: true })
+      return { page, button: button('Put back'), shows: isGone(button('Put back')), count: async () => 1 - (await changed()).length }
+    },
+  },
+  'something of ours that was deleted in the Neo4j of the company, and is gone here too, in the list of all': {
+    route: 'knowledge_facts.settle_differences',
+    hears: /^Taken over$/,
+    async open(bench, context) {
+      const { page, changed } = await ofGraph(bench, context, '', { isChanged: true })
+      await page.goto(`${page.url()}/changes`)
+      const one = (): Locator => main(page).locator('li[data-difference]').getByRole('button', { name: 'Take over' })
+      await read(one())
+      return { page, button: one, shows: isGone(one), count: async () => 1 - (await changed()).length }
     },
   },
   'files that are deleted for ever': {

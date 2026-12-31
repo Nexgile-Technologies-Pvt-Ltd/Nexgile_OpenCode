@@ -18,7 +18,7 @@ export { EVENT_SECRET, eventSecretName, KeptSecrets, lookAtEventSecret, MOST_OLD
 export { isMemoryServiceKey, secretOfMemoryService } from './memory-keys.ts'
 export { connectionOfModelKey, type GivenModelKeys, ModelKeys, removeModelKeys, secretOfModels, sentModelKeys } from './model-keys.ts'
 export { localSecrets, SecretMissing, type SecretSource } from './local.ts'
-export { cleanedValue, secretCleaner, valueCleaned, withoutSecrets } from './without.ts'
+export { cleanedValue, secretCleaner, valueCleaned, withoutSecret, withoutSecrets } from './without.ts'
 export { namedOfRow, nextOfRow, rowOfNamed, rowOfNext } from './named-keys.ts'
 export { daysUntil, noticeOf, RENEW_NOTICE_DAYS, RENEW_TROUBLE, tellSecretsToRenew } from './renew.ts'
 export { DEFAULT_KEEP_HOURS, forgetNamedSecret, isWritable, type Looks, type LookState, MOST_KEEP_HOURS, MOST_SECRETS, type NamedRefusal, type NamedRefused, NamedSecrets, type NamedValue, nameOfSecretActor, type NextValue, OF_THE_SETTINGS, type PlaceLook, secretNameOf, usableAsNamed, secretSetting, type SecretSetting, type SecretSettings, writeSecret } from './named.ts'

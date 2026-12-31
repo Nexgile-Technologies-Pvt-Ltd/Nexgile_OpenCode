@@ -240,9 +240,8 @@ async function postToCome(parts: Pick<ShowParts, 'input' | 'ask' | 'me' | 'file'
     distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] }, lifecycleState: 'PUBLISHED', isReshareDisabledByAuthor: input.cannotBePassedOn === true,
   }
   const title = document ? (isText(input.documentTitle) ? input.documentTitle : document.name) : undefined
-  const shown: ShownPart[] = [{ text, ...((picture || document) && { files: [String(input.picture ?? input.document)] }), ...(title !== undefined && { title }), raw: post }]
+  const shown: ShownPart[] = [{ text, ...((picture || document) && { files: [String(input.picture ?? input.document)] }), ...(picture && { described: [isText(input.pictureText) ? input.pictureText : null] }), ...(title !== undefined && { title }), raw: post }]
   if (isText(input.link)) shown.push({ title: String(input.linkTitle), text: [input.linkText, input.link].filter(isText).join('\n'), ...(small && { files: [String(input.linkPicture)] }) })
-  if (isText(input.pictureText)) shown.push({ title: 'For people who cannot see the picture', text: input.pictureText })
   return { as: await nameOf(parts), parts: shown, facts: [{ kind: 'seen_by', value: post.visibility === 'PUBLIC' ? 'Everybody' : 'Your contacts' }] }
 }
 

@@ -853,7 +853,7 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/s
 off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
 create route per role and other organisation).
 
-**What a meeting decided (KNW-4, `src/specs/meetings/`, migration `0498_meeting_points.sql`;
+**What a meeting decided (KNW-4, SOU-4, `src/specs/meetings/`, migrations `0498_meeting_points.sql` and `0633_meeting_cases.sql`;
 [docs/specs/knowledge.md](../../docs/specs/knowledge.md#what-a-meeting-decided)).**
 
 - **The reading.** `spec_meeting_readings` holds one row for a file and a project. The agent job `meeting_points` reads one part of the text (32,000
@@ -864,13 +864,21 @@ create route per role and other organisation).
   new page, the note of a phase or a work item. The point is looked at once more there: whether the statement still stands, whether the words
   are still in the file, and whether the person may suggest on that page. Two presses at once make one result.
 - **Who may not suggest** on a page asks somebody who may: the points wait on that person's home (`meeting`) with one notice (`specs.meeting.asked`).
+- **What a decision needs** (`cases.ts`, `specs.full_depth`). Once the whole meeting was read, the system starts agent jobs of the kind `meeting_cases`,
+  each for up to five decisions, those of one page together. `meeting-cases.ts` of `packages/spec-model` checks the answer: the words were said, no
+  number is new, the statement stands on the page, and the page does not say it already. A criterion is a point below its decision (`decision_id`). What nobody
+  said is a row of `spec_meeting_questions`; its answer (`questions.ts`) makes a criterion with the question as its source, and `askPeople` puts
+  the open ones into a draft of questions to people.
 
 | Method and path | Route id | Action |
 |---|---|---|
 | `GET /spec-projects/:projectId/meetings/:fileId` | `specs.meetings.get` (how far the reading is, and the points as the person may see them) | `specs.project.view` and the file |
 | `POST …/read` | `specs.meetings.read` (`{ again }`; 409 when it has no text or only the person can open it; while it is being read nothing new starts) | `specs.document.suggest` in the project |
 | `PATCH …/points/:pointId` | `specs.meetings.update` (a tick, or another place) | as `suggest` |
-| `POST …/suggest` | `specs.meetings.suggest` (`{ points }`, at most 100) | `specs.document.suggest` on each page; asks somebody else where it is missing |
+| `POST …/suggest` | `specs.meetings.suggest` (`{ points }`, at most 100; a decision brings its ticked criteria) | `specs.document.suggest` on each page; asks somebody else where it is missing |
+| `POST …/cases` | `specs.meetings.cases` (`{ points? }`: an agent goes through the cases of these decisions, or of all where that is still to do) | as `read` |
+| `PATCH …/questions/:questionId` | `specs.meetings.answer` (one of the answers, own words, skip, or open again) | as `suggest` |
+| `POST …/ask` | `specs.meetings.ask` (`{ questions }`: a draft of questions to people) | `specs.document.edit` in the project |
 
 Tests: `src/specs/meetings/__tests__` and `packages/spec-model/src/__tests__/meeting-points.test.ts` with three made-up meetings.
 
@@ -3191,6 +3199,25 @@ person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-che
 - **Metrics**: `drift_checks_total{conclusion,outcome}`, `drift_check_seconds`, `drift_github_requests_total{op,status}`;
   alerts in `infra/observability/alerts/specs-drift.yaml`.
 
+## Automatic review of pull requests
+
+`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1, migration `0619_auto_review.sql`, switch `cloud.auto_review`). People and
+developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/automatic-review.md), with a table of the files.
+
+| Route | Id | Permission |
+|---|---|---|
+| `GET /review/repositories` | `reviews.repositories.list` | `repo.list` |
+| `PUT /review/repositories/:repositoryId` | `reviews.repositories.update` | `git.installation.manage` |
+| `GET /review/pull-request?repositoryId=\|repository=&number=` | `reviews.get` | `repo.list` |
+| `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
+| `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
+
+- **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host) and
+  `review.retention` (daily).
+- **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`.
+
+Tests: `src/review/__tests__/` (the normal way, the routes, and `review-trouble` with the model, the runner, GitHub, the database and the service itself away).
+
 ## Comments
 
 `src/specs/comments.ts` is threaded comments on spec documents (SPC-05). Comments are stored outside the co-edited
@@ -4411,6 +4438,30 @@ company (`company-git.ts`), Git itself as a workspace runs it and this service, 
 traffic recorded. `RELAY_TEST_CLONE_MB` sets the size of its big repository, `RELAY_TEST_CUTS` how often a clone is cut at random. No test
 ran against a real GitLab or Bitbucket behind a relay yet (#1104).
 
+### Systems in a company's network
+
+`src/relay/systems/` (MCH-12, #2337; migration `0631_private_network.sql`; [ADR 0047](../../docs/adr/0047-systems-in-the-company-network.md), for a
+customer's IT [docs/cloud/inner-systems.md](../../docs/cloud/inner-systems.md)): what programs in a workspace reach in the customer's network through
+the relay, one system at a time.
+
+- **What a relay offers** (`PUT /api/v1/relay/systems`, `service.ts`): the systems of its file and the certificate of its own authority. A
+  system that is another one now (`digestOf` in `rules.ts`: kind, address, names, port) is closed. A name that a workspace needs for Nexgile, for its
+  packages or for its AI model is refused (`takenHosts`), whatever the file says.
+- **For whom one is open** (`routes.ts`, `store.ts`): `network.systems.*`, for Owners and Admins, signed in. Rule sets (CTL-6) are not there yet.
+- **A runner** hears in each heartbeat which version of the list there is (`systemsVersion`), and reads the list with `runner.systems`: names, ports,
+  certificates and whom to ask, never where a system is.
+- **A connection** (`tunnels.ts`, `sockets.ts`): the runner opens a WebSocket on the internal listener, the relay gets an order `tunnel` and opens one on
+  the public listener. Both speak `packages/tunnel/src/index.ts`. Each new connection asks the database whether it may be; those that are open are
+  asked about every 20 seconds, and at once when something changed (`relay_systems`, `workspace_access`).
+- **Two processes** (`crossing.ts`): the relay's line can come to another process than the runner's. It is told so and tries again, and the third
+  time what both say goes through `relay_tunnel_parts`, encrypted with the organisation's key.
+- **The record** (`relay_system_uses`): one row an hour for each person, workspace and system. `relay/jobs.ts` deletes it after 90 days.
+
+Rollout flag `cloud.private_network` (off; [kill switches](../../docs/runbooks/kill-switches.md#cloudprivate_network)), with `specs.knowledge_relay` and
+`specs.knowledge_connections`. Audit: `network.system_access_changed`. Metrics: `relay_tunnels_total`, `relay_tunnels_open`,
+`relay_tunnel_open_seconds`, `relay_tunnel_bytes_total`. Tests: `systems.integration.ts`, and `tunnels.integration.ts` with two copies of this
+service in one process.
+
 ### Demands
 
 `src/specs/demands/` (SCP-1, #1047 and #1048; SCP-2, #1049; migrations `0201_demands.sql`, `0216_demand_requirements.sql` and
@@ -5170,6 +5221,28 @@ database, which the skill harness uses too. Kill switch `specs.platform_upgrades
   words are not in the document, one that a person took out, and one that is none of the project's kind.
 - **Events**: `specs.topics.checked` (counts), `specs.topics.systems_set`, `specs.topic.{excluded,included,point_set}`, all sent
   as `topics.changed`; an organisation's own topics are in the audit log only (`specs.own_topic.*`).
+
+## How complete a page is
+
+`src/specs/requirement-cases/` (DPH-3, #2238) and `src/specs/depth/` (EAS-1 and DPH-6, #2241): the list of cases that each requirement goes
+through, what an agent found and a person said of them, and the numbers that follow
+([docs/specs/features.md](../../docs/specs/features.md#how-complete-a-page-is), [docs/specs/templates.md](../../docs/specs/templates.md#the-cases)).
+Switch `specs.full_depth`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/features/numbers` | `specs.document.read` | One row for each feature that the caller may read, and the sums of these |
+| `GET …/spec-projects/:projectId/contents/tree` and `…/home` | `specs.document.read` | Each page of the tree and the home of the project have `depth` while the switch is on |
+| `GET …/spec-documents/:documentId/cases`, `PUT …/cases/:caseId` | read; `specs.document.edit` | How each requirement stands with each case; what a person says |
+
+- **One place decides** what a case of a requirement is (`requirement-cases/states.ts`). The page, the lists and the agent count with it, and
+  `packages/spec-model/src/page-depth.ts` adds up, on the server and in the browser.
+- **The agent** records through `record_requirement_cases` (`requirement-cases/record.ts`): an answer needs a criterion of the text, or one of a
+  suggestion that waits, which is kept with the case and answers it once it is accepted. It reads the numbers and the open cases with each
+  page (`requirement-cases/note.ts`).
+- **The numbers of 1,000 features** come from columns beside each page (`document-facts.ts` keeps them; `depth/fresh.ts` catches up what is
+  behind before it counts), so no text is read for a list.
+- **Tests**: `requirement-cases/__tests__/`, `depth/__tests__/`, `test/mcp-requirement-cases.integration.ts`, `apps/web/e2e/specs/specs-page-cases.e2e.ts`.
 
 ## Value and effort of requirements
 

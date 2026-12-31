@@ -23,7 +23,7 @@ import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { goToPlace } from '../sources/useRequirementSources'
 import { takeOverPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { flagWords, isSamePage, madePath, nextWaiting, pageKey, textMark, typeWords, waits, type OwnWords, type PageRef, type PagesOf } from './model'
+import { flagWords, isSamePage, madePath, mayReadPage, nextWaiting, pageKey, textMark, typeWords, waits, type OwnWords, type PageRef, type PagesOf } from './model'
 import { keepWords, wordsOf } from './kept-words'
 import { PageFacts, SaidLine, WhoMay, type PagePlace } from './parts'
 import type { Pages } from './use-pages'
@@ -37,23 +37,29 @@ const BESIDE = 100
 type TextState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; text: PageToTakeText }
 
 /** The text of a page, read again when the page stands differently than before. */
-function usePageText(client: SpecsClient, orgId: string, page: PageToTake): { state: TextState; retry(): void } {
+function usePageText(client: SpecsClient, orgId: string, projectId: string, of: PagesOf, page: PageToTake): { state: TextState; retry(): void } {
   const [state, setState] = useState<TextState>({ status: 'loading' })
   const [round, setRound] = useState(0)
   const { chatId, messageId, proposalId } = page
-  // what a run found out about a rule, a source that is gone, somebody who was faster: the row in the list says so
-  const stands = JSON.stringify([page.state, page.flags, page.flag, page.checking, page.sources, page.code])
+  // WHL-3: a page of a run that works for somebody else is read by the run, not by a chat that only they have
+  const runId = page.mayRead && 'run' in of ? of.run : null
+  // what a run found out about a rule, what a second agent added, a source that is gone, somebody who was faster: the row in the list says so
+  const stands = JSON.stringify([page.state, page.flags, page.flag, page.checking, page.isLookedAt, page.criteria, page.sources, page.code])
   useEffect(() => {
-    if (chatId === null) return
+    const reading =
+      runId !== null
+        ? client.call('specs.pagesToTake.getOfRun', { params: { orgId, projectId, runId, messageId, proposalId } })
+        : chatId !== null && client.call('specs.pagesToTake.get', { params: { orgId, chatId, messageId, proposalId } })
+    if (!reading) return
     let isOver = false
-    client.call('specs.pagesToTake.get', { params: { orgId, chatId, messageId, proposalId } }).then(
+    reading.then(
       (text) => !isOver && setState({ status: 'ready', text }),
       (error: unknown) => !isOver && setState((now) => (now.status === 'ready' ? now : { status: 'error', problem: specsProblem(error) })),
     )
     return () => {
       isOver = true
     }
-  }, [client, orgId, chatId, messageId, proposalId, stands, round])
+  }, [client, orgId, projectId, runId, chatId, messageId, proposalId, stands, round])
   return {
     state,
     retry: () => {
@@ -117,7 +123,7 @@ function PagesBeside({ list, of, at, place, owner }: Pick<ReaderProps, 'list' | 
       <ul ref={box} className="relative flex min-h-0 flex-col gap-0.5 overflow-y-auto p-0.5">
         {list.items.slice(0, rows).map((p) => {
           const Icon = p.flag ? KIND_LOOK[p.flag.kind].icon : p.state === 'taken' ? CircleCheck : null
-          const canRead = p.of === null && p.chatId !== null
+          const canRead = mayReadPage(p)
           const state = p.flag ? t(KIND_LOOK[p.flag.kind].word) : p.state === 'taken' ? t('specs.takeOver.inProject') : ''
           const isHere = isSamePage(p, at)
           return (
@@ -148,7 +154,7 @@ function OnePage({ client, orgId, projectId, list, of, page, place, owner, pages
   const { t } = useTranslation()
   const id = useId()
   const key = pageKey(page)
-  const canRead = page.of === null && page.chatId !== null
+  const canRead = mayReadPage(page)
   const isOpen = canRead && page.state !== 'taken' && page.state !== 'gone'
   const heading = useRef<HTMLHeadingElement>(null)
   // whoever goes from page to page begins at the title of each
@@ -247,7 +253,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
   const { t } = useTranslation()
   const hint = useId()
   const key = pageKey(page)
-  const { state, retry } = usePageText(client, orgId, page)
+  const { state, retry } = usePageText(client, orgId, projectId, of, page)
   const [own, setOwn] = useState<OwnWords | null>(() => wordsOf(owner, key))
   /** Another one for the same page: the editor begins again with another text. */
   const [round, setRound] = useState(0)
@@ -350,6 +356,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
   const problem = pages.problems.get(key) ?? null
   return (
     <>
+      {page.state === 'not_yours' && <Notice tone="info">{page.of?.name ? t('specs.takeOver.readOnly', { name: page.of.name }) : t('specs.takeOver.readOnlyGone')}</Notice>}
       {page.state === 'writing' && <Notice tone="info">{t('specs.takeOver.stillWriting')}</Notice>}
       {page.state === 'text_waits' && <Notice tone="info">{t('specs.takeOver.textWaitsLong')}</Notice>}
       {flags.length > 0 && (
@@ -370,6 +377,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
         </section>
       )}
       {page.checking > 0 && <p className="text-label-sm text-foreground/70" data-page-checking={page.checking}>{t('specs.takeOver.checkingLong', { count: page.checking, n: formatNumber(page.checking) })}</p>}
+      {page.isLookedAt && <p className="text-label-sm text-foreground/70" data-page-looked-at="">{t('specs.takeOver.lookedAtLong')}</p>}
       {text.leftOut.length > 0 && (
         <details className="text-label-sm" data-page-short={text.leftOut.length}>
           <summary className="cursor-pointer">{t('specs.takeOver.shortHere', { count: text.leftOut.length, n: formatNumber(text.leftOut.length) })}</summary>

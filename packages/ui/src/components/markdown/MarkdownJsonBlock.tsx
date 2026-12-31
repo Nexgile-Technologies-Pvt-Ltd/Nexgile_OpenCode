@@ -7,7 +7,7 @@
  *
  * - Parses the raw code string as JSON
  * - Recursively expands stringified-JSON-within-JSON (deepParseJson)
- * - Uses craft themes (transparent bg, CSS variable fonts)
+ * - Uses our themes (transparent bg, CSS variable fonts, `json-themes.ts`)
  * - Defaults to collapsed={2} for inline chat context
  * - Falls back to CodeBlock if JSON parsing or rendering fails
  */
@@ -15,29 +15,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import JsonView from '@uiw/react-json-view'
-import { vscodeTheme } from '@uiw/react-json-view/vscode'
-import { githubLightTheme } from '@uiw/react-json-view/githubLight'
+import { jsonDarkTheme, jsonLightTheme } from '../json-themes'
 import { Copy, Check } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 import { JsonNull } from './JsonNull'
 import { TurnIconButton } from '../chat/turn/TurnIconButton'
-
-// ── Themes (same as JSONPreviewOverlay) ────────────────────────────────────
-// Transparent background so the container's sunken well shows through,
-// and CSS variable font so it matches the app's monospace font.
-
-const craftAgentDarkTheme = {
-  ...vscodeTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
-
-const craftAgentLightTheme = {
-  ...githubLightTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
 
 // ── Deep parse helper (same as JSONPreviewOverlay) ─────────────────────────
 // Recursively parse stringified JSON within JSON values so nested objects
@@ -150,7 +133,7 @@ export function MarkdownJsonBlock({ code, className }: MarkdownJsonBlockProps) {
   }
 
   const dark = isDarkMode()
-  const jsonTheme = dark ? craftAgentDarkTheme : craftAgentLightTheme
+  const jsonTheme = dark ? jsonDarkTheme : jsonLightTheme
   const fallback = <CodeBlock code={code} language="json" mode="full" className={className} />
 
   return (

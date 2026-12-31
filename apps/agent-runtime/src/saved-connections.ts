@@ -9,6 +9,7 @@ import type { SettingAnswer, SettingProblem, SettingsDesk } from '@nexgile/agent
 import { certificateIn, type Connectors, lookAtSecret, mayGoOn, needsNoSecret, ownParts, partsOf, secretText, showsCertificate, type ShownCertificate, titleOfDatabase } from '@nexgile/agent-runtime/connectors'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { aboutStore, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
+import { NEO4J } from '@nexgile/agent-runtime/connectors/fact-graph'
 import { aboutSystem, type SystemName } from '@nexgile/agent-runtime/knowledge-sources'
 import type { Clock, ConnectionTest, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AreaSecrets, EVENT_SECRET, type KeptSecrets, lookAtEventSecret, nameIn, referenceOf, SecretUnreadable, type ShownSecret, usableAsSecret } from '@nexgile/agent-runtime/secrets'
@@ -138,11 +139,11 @@ export class SavedConnections {
     }
   }
 
-  /** Of all connections of the area, by their names, what a list says about them. `system`: of a database, a document system or an index, what people call it. */
+  /** Of all connections of the area, by their names, what a list says about them. `system`: of a database, a document system, an index or a graph, what people call it. */
   async overview(areaId: string): Promise<Map<string, { from: 'file' | 'page'; test: boolean; system: string | null }>> {
     const { now } = this.options
     await now.look()
-    return new Map(now.of(areaId).all.map(({ name, kind, settings, test }) => [name, { from: now.savedBy(areaId, name) === null ? 'file' : 'page', test: test !== undefined, system: kind === 'sql' ? titleOfDatabase(settings.system) : kind === 'document_system' ? aboutSystem(settings.system as SystemName).title : kind === 'index' ? aboutStore(settings.store as CompanyIndexSettings['store']).title : null }]))
+    return new Map(now.of(areaId).all.map(({ name, kind, settings, test }) => [name, { from: now.savedBy(areaId, name) === null ? 'file' : 'page', test: test !== undefined, system: kind === 'sql' ? titleOfDatabase(settings.system) : kind === 'document_system' ? aboutSystem(settings.system as SystemName).title : kind === 'index' ? aboutStore(settings.store as CompanyIndexSettings['store']).title : kind === 'graph' ? NEO4J : null }]))
   }
 
   /** What a person gave by the names of the parts, in the form in which it is kept: one text, or of a worker and of sites each by itself. Null: there is no such connection. */

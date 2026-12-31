@@ -110,6 +110,8 @@ import { keyOf } from '../work-items/records.ts'
 import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
 import type { ContractsEnv } from '../contracts/compare.ts'
+import { answerWrote, askInDocument } from '../depth/check-queue.ts'
+import { moveToDocument } from '../depth/check-store.ts'
 import { proposedText, type ContractProposal } from '../contracts/draft.ts'
 import { createContract } from '../contracts/store.ts'
 import { chatTitles, extractSourceOf, linkedTitles, lockExtraction, planMadeTitles, planTitleKey, titleKey } from '../work-items/extract.ts'
@@ -157,7 +159,7 @@ import {
   type ProposalServices,
   type TargetProposal,
 } from './proposals.ts'
-import { criteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
+import { criteriaNow, featureCriteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
 import { agreedChange, notChangeable } from './new-change.ts'
 import { STARTER_FLAGS } from '../starter-templates.ts'
 import { checkedAnswers } from './questions.ts'
@@ -171,6 +173,7 @@ import { endSteps } from './steps.ts'
 import { cardTakenBack, giveItemsBack, takeCasesBack, takeItemsBack, type CardUndo, type TakenBackOut, type WithUndo } from './take-back.ts'
 import { isWrittenPage, placeTakenSources, takenPage } from './with-text.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
 
@@ -516,6 +519,7 @@ export async function turnRoom(
   if (!chatRoomDecision(chat.messageCount - stored)) throw chatFull()
   await lockOrgAgentJobs(tx)
   await refuseDailyTurns(env, tx, userId, nowMs)
+  await requireBudget(tx, { userId, work: 'specs' })
   // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
   const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, { plans, task }) : null
   const day = await agentDayLimit(tx, env, hosted)
@@ -833,6 +837,7 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const ready = await refuseWhenNotReady(tx, input.projectId, env.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
+  await requireBudget(tx, { userId: input.userId, work: 'specs' })
   const day = await agentDayLimit(tx, env, ready.hostedModel)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })
   const spend = dailyCostDecision(today.spentUsd, input.maxCostUsd, day.limitUsd, nowMs, today.heldUsd)
@@ -906,6 +911,7 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
   const hosted = await turnOnHostedModel(env, tx, chat, input.userId, ready.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
+  await requireBudget(tx, { userId: input.userId, work: 'specs' })
   const day = await agentDayLimit(tx, env, hosted)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
   const spend = dailyCostDecision(today.spentUsd, input.maxCostUsd, day.limitUsd, nowMs, today.heldUsd)
@@ -1208,6 +1214,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   if (chat.automationRunId && chat.automationMessageId === message.id) await enqueueRunEndCheck(tx, chat.automationRunId, message.id)
   // RPO-7.2: the long run this answer worked on goes on now
   if (recovery) await recoveryAnswerEnded(tx, recovery, message.id, input.commits)
+  // DPH-5: a second agent looks whether the pages that it wrote are complete
+  if (input.status !== 'canceled' && fullDepth(env, tx.orgId, chat.userId) && proposals.some((p) => p.kind === 'document')) await answerWrote(tx, message.id)
   const durationMs = Math.max(0, at.getTime() - message.createdAt.getTime())
   await env.audit.record(
     {
@@ -1613,6 +1621,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           // WI-1: items extracted from a document are linked to it, and one whose title an item linked to it has by
           // now (made from another tab or chat since the proposal) is left out and named
           let linked: Map<string, string> | null = null
+          // DPH-7: the feature whose page, or whose design, they come from
+          let featureId: string | null = null
           if (proposal.source) {
             const found = await extractSourceOf(tx, person.userId, chat.projectId, proposal.source.documentId)
             if (typeof found === 'string') {
@@ -1620,6 +1630,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             }
             await lockExtraction(tx, found.id)
             linked = await linkedTitles(tx, chat.projectId, found.id)
+            if (!proposal.specId && (fullDepth(env, tx.orgId, person.userId) || proposal.items.some((item) => item.criteria?.length))) featureId = found.featureId
           }
           // GRN-1.3: the proposal's phase by its name (one renamed or deleted since is looked up by the name again), or a
           // new phase of that name, made with the first item Create makes (none made: no phase either)
@@ -1645,7 +1656,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           const fromPlan = proposal.specId ? await planMadeTitles(tx, proposal.specId) : new Map<string, string>()
           const isScopeOn = env.flagEnabled(SCOPE_FLAG, { orgId: tx.orgId, userId: person.userId })
           // the criteria that the items are for, as the spec has them by now
-          const criteria = proposal.specId ? await criteriaNow(tx, proposal.specId) : new Map<string, string>()
+          const ofPage = featureId !== null && proposal.items.some((item) => item.criteria?.length)
+          const criteria = proposal.specId ? await criteriaNow(tx, proposal.specId) : ofPage ? await featureCriteriaNow(tx, featureId!, new Date(env.now())) : new Map<string, string>()
           refuseGoneCriteria(criteria, proposal)
           const usedCriteria = new Set<string>()
           const made: Array<{ id: string; key: string }> = []
@@ -1672,8 +1684,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
               {
                 title: item.title,
                 ...(proposal.specId ? { specId: proposal.specId } : {}),
-                // the line of tasks.md names them, so the plan's check counts them as covered
-                ...(proposal.specId && item.criteria?.length ? { requirementIds: item.criteria } : {}),
+                // the line of tasks.md names them, so the plan's check counts them as covered; those of a page are what the item is done when
+                ...((proposal.specId || ofPage) && item.criteria?.length ? { requirementIds: item.criteria } : {}),
                 ...(item.type ? { type: item.type } : {}),
                 ...(item.status ? { status: item.status } : {}),
                 ...(item.status === 'blocked' && item.blockedReason ? { blockedReason: item.blockedReason } : {}),
@@ -1685,6 +1697,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             )
             if (proposal.source && linked) {
               await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: proposal.source.documentId }, { knowledgeEnabled: false })
+              // the work on a feature is found from its page, also when it was made from its design
+              if (featureId !== null && featureId !== proposal.source.documentId) await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: featureId }, { knowledgeEnabled: false })
               linked.set(titleKey(item.title), keyOf(row))
             }
             // BRN-6: the ticket it comes from, as a web address of the item (WI-7), added by the person
@@ -1753,6 +1767,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             const sourcesLeft = left + placed.left
             const applied: AgentChatApplied = { at, created, withText: true, skipped: text.leftOut.length, ...(text.isChanged ? { textChanged: true as const } : {}), ...(sourcesLeft > 0 ? { sourcesLeft } : {}) }
             const row = await setApplied(tx, message, proposal.id, applied)
+            // DPH-5: what the second agent asks about it stands in the document now
+            if (await moveToDocument(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })) await askInDocument(tx, created.id, now.getTime())
             await auditApplied(env, tx, input, chat, proposal, 1, text.leftOut.length, applied)
             // SOU-2: looked at again once Create had the time for it, so that a flag is not lost with the program that was making it
             if (flagsOfProposal(proposal).length > 0) await lookAtFlagsLater(tx, { messageId: message.id, proposalId: proposal.id }, now)

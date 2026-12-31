@@ -60,6 +60,8 @@
  * them from a Machine that is not running; in a running one it removes the file inside the Machine and takes it out
  * of the configuration when the Machine stops. fly-init.sh moves the files from the Machine's disk into memory.
  *
+ * Copies for threads (MCH-1). `createCopy` forks a workspace's volume, and a thread's volume is a fork of the copy.
+ *
  * Snapshots. Fly.io takes a daily snapshot of every volume by itself (kept 5 days), unless `withoutCopies`; its snapshots have no names or
  * tags, cannot be removed on request and do not leave their region. The named snapshots of this interface are not
  * built here: `createSnapshot` answers `invalid`, the list is empty and every other call finds no snapshot.
@@ -71,12 +73,13 @@
  *
  * Nothing here logs or puts a secret in an error: Fly.io's error texts are cut short and long tokens are removed.
  */
+import { createHash } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { readFileSync, statSync } from 'node:fs'
 import { isIP, isIPv6 } from 'node:net'
 import { checkPodSecurity } from './hosted-security.ts'
 import { gatewayBrowsePort, type EgressGatewayModule } from './kubernetes-host.ts'
-import { RunnerHostError, type HostCall, type HostSandbox, type HostSandboxPhase, type HostSandboxRequest, type HostSecretFiles, type HostSnapshot, type HostVolume, type RunnerHost, type RunnerHostErrorCode } from './runner-host.ts'
+import { RunnerHostError, type HostCall, type HostCopy, type HostSandbox, type HostSandboxPhase, type HostSandboxRequest, type HostSecretFiles, type HostSnapshot, type HostVolume, type RunnerHost, type RunnerHostErrorCode } from './runner-host.ts'
 
 /** The isolation class `HostedRunnerProvider` asks for on this host: a Fly Machine (a Firecracker microVM). */
 export const FLY_RUNTIME_CLASS = 'fly-machine'
@@ -167,6 +170,45 @@ export function flyVolumeName(name: string): string | null {
   }
   if (bits > 0) out += BASE32[(value << (5 - bits)) & 31]
   return `ws_${out}`
+}
+
+/** nexgile-copy-<20 hex digits> (volume-copies.ts `newCopyRef`). */
+const COPY_NAME = /^nexgile-copy-([0-9a-f]{20})$/
+const FLY_COPY = /^cp_([a-z2-7]{9})_([a-z2-7]{16})$/
+
+function base32(bytes: Buffer): string {
+  let out = ''
+  let bits = 0
+  let value = 0
+  for (const byte of bytes) {
+    value = (value << 8) | byte
+    bits += 8
+    while (bits >= 5) {
+      out += BASE32[(value >>> (bits - 5)) & 31]
+      bits -= 5
+    }
+  }
+  return out
+}
+
+/**
+ * A copy for threads (MCH-1) is a volume named `cp_<scope>_<the copy's 80 bits>`: a Fly volume has no labels, so the first 45
+ * bits of the scope's SHA-256 say whose copy it is where several platforms share an app.
+ */
+export function flyCopyName(name: string, scope: string | null): string | null {
+  const hex = COPY_NAME.exec(name)?.[1]
+  return hex ? `cp_${flyCopyScope(scope)}_${base32(Buffer.from(hex, 'hex'))}` : null
+}
+
+const flyCopyScope = (scope: string | null): string => base32(createHash('sha256').update(scope ?? '').digest()).slice(0, 9)
+
+/** The copy a Fly volume's name says, or null when it is none of this scope's. */
+export function copyOfFlyVolume(flyName: string, scope: string | null): string | null {
+  const [, of, id] = FLY_COPY.exec(flyName) ?? []
+  if (!id || of !== flyCopyScope(scope)) return null
+  let value = 0n
+  for (const ch of id) value = (value << 5n) | BigInt(BASE32.indexOf(ch))
+  return `nexgile-copy-${value.toString(16).padStart(20, '0')}`
 }
 
 /** The workspace id in a Fly volume's name, or null when the name is not the binding's. */
@@ -901,7 +943,7 @@ export class FlyMachinesRunnerHost implements RunnerHost {
 
   /** The Fly volume of a name: the oldest one that is not being removed (two may share a name). */
   private async flyVolume(name: string, what: string, c: HostCall): Promise<FlyVolume | null> {
-    const flyName = flyVolumeName(name)
+    const flyName = flyVolumeName(name) ?? flyCopyName(name, this.parts.scope ?? null)
     if (!flyName) return null
     const all = (await this.runners.send<FlyVolume[]>(what, 'GET', this.runnersPath('/volumes'), c)) ?? []
     // A volume that Fly.io lists without a name, because it could not ask its host, may be this one: not known is not
@@ -933,16 +975,21 @@ export class FlyMachinesRunnerHost implements RunnerHost {
 
   private async makeVolume(what: string, volume: HostVolume, c: HostCall): Promise<HostVolume> {
     const flyName = this.checkVolume(volume)
-    if (await this.flyVolume(volume.name, what, c)) throw new RunnerHostError('conflict', `fly: ${what}: the volume exists`)
-    const made = await this.runners.send<FlyVolume>(what, 'POST', this.runnersPath('/volumes'), c, { name: flyName, region: this.region, size_gb: volume.sizeGiB, encrypted: true, ...(this.o.withoutCopies && { auto_backup_enabled: false }) })
+    return this.volumeOf(volume.name, await this.postVolume(what, volume.name, { name: flyName, region: this.region, size_gb: volume.sizeGiB, encrypted: true, ...(this.o.withoutCopies && { auto_backup_enabled: false }) }, c))
+  }
+
+  /** Makes the volume of a name once: two calls at the same moment leave one, and `conflict` for the other. */
+  private async postVolume(what: string, name: string, body: Record<string, unknown>, c: HostCall): Promise<FlyVolume> {
+    if (await this.flyVolume(name, what, c)) throw new RunnerHostError('conflict', `fly: ${what}: the volume exists`)
+    const made = await this.runners.send<FlyVolume>(what, 'POST', this.runnersPath('/volumes'), c, body)
     if (!made?.id) throw new RunnerHostError('unavailable', `fly: ${what}: Fly.io answered without a volume`)
     // Fly.io lets two volumes share a name: the older one is the volume, and a create that lost the race undoes itself.
-    const kept = await this.flyVolume(volume.name, what, c)
+    const kept = await this.flyVolume(name, what, c)
     if (kept && kept.id !== made.id) {
       await this.runners.send(what, 'DELETE', this.runnersPath(`/volumes/${made.id}`), c, undefined, 'null')
       throw new RunnerHostError('conflict', `fly: ${what}: the volume exists`)
     }
-    return this.volumeOf(volume.name, made)
+    return made
   }
 
   createVolume(volume: HostVolume, c: HostCall): Promise<HostVolume> {
@@ -1345,6 +1392,72 @@ export class FlyMachinesRunnerHost implements RunnerHost {
   async copySnapshot(_copy: { snapshotName: string; region: string; name: string }, c: HostCall): Promise<HostSnapshot> {
     if (c.signal.aborted) throw new RunnerHostError('timeout', 'fly: copy snapshot: given up')
     throw new RunnerHostError('not_found', 'fly: copy snapshot: no such snapshot')
+  }
+
+  // ── Copies for threads (MCH-1): forks ───────────────────────────────────────────────────────────────────────────
+
+  /**
+   * A copy is a fork of the workspace's volume, and a thread's volume a fork of the copy (`source_volume_id`,
+   * https://docs.fly.io/api/machines/volumes/create-volume). A fork has the size and the encryption of its source, so
+   * `size_gb` is not sent, and the volume of a thread that has more room is extended afterwards. Fly.io takes the fork of
+   * the moment of the call and moves the data in the background (`hydrating`), so the workspace goes on after the answer.
+   * No daily snapshots of either: they would stay for days after the thread is over.
+   */
+  readonly copyHoldMaxMs = 10_000
+
+  private copyView(name: string, v: FlyVolume): HostCopy {
+    const state = v.state ?? ''
+    return { name, createdAt: v.created_at ?? new Date(0).toISOString(), isCut: true, isReady: state === 'created', ...(/fail|error/.test(state) ? { failed: `Fly.io says ${state}` } : {}) }
+  }
+
+  async createCopy(copy: { name: string; volumeName: string }, c: HostCall): Promise<HostCopy> {
+    const what = `create copy ${copy.name}`
+    const flyName = flyCopyName(copy.name, this.parts.scope ?? null)
+    if (!flyName) invalid('a copy must be named nexgile-copy-<20 hex digits>')
+    const source = flyVolumeName(copy.volumeName) ? await this.flyVolume(copy.volumeName, what, c) : null
+    if (!source) throw new RunnerHostError('not_found', `fly: ${what}: no such volume`)
+    return this.copyView(copy.name, await this.fork(what, copy.name, flyName, source, c))
+  }
+
+  private fork(what: string, name: string, flyName: string, source: FlyVolume, c: HostCall): Promise<FlyVolume> {
+    return this.postVolume(what, name, { name: flyName, region: this.region, source_volume_id: source.id, auto_backup_enabled: false }, c)
+  }
+
+  async getCopy(name: string, c: HostCall): Promise<HostCopy | null> {
+    const v = COPY_NAME.test(name) ? await this.flyVolume(name, `get copy ${name}`, c) : null
+    return v ? this.copyView(name, v) : null
+  }
+
+  async listCopies(c: HostCall): Promise<HostCopy[]> {
+    const all = (await this.runners.send<FlyVolume[]>('list copies', 'GET', this.runnersPath('/volumes'), c)) ?? []
+    return all.flatMap((v) => {
+      const name = /destroy|deleted/.test(v.state ?? '') ? null : copyOfFlyVolume(v.name ?? '', this.parts.scope ?? null)
+      return name ? [this.copyView(name, v)] : []
+    })
+  }
+
+  async deleteCopy(name: string, c: HostCall): Promise<void> {
+    if (!COPY_NAME.test(name)) throw new RunnerHostError('not_found', 'fly: delete copy: no such copy')
+    await this.deleteVolume(name, c)
+  }
+
+  async createVolumeFromCopy(from: { copyName: string; volume: HostVolume }, c: HostCall): Promise<HostVolume> {
+    const what = `create volume ${from.volume?.name} from ${from.copyName}`
+    const flyName = this.checkVolume(from.volume)
+    const source = COPY_NAME.test(from.copyName) ? await this.flyVolume(from.copyName, what, c) : null
+    if (!source) throw new RunnerHostError('not_found', `fly: ${what}: no such copy`)
+    if (!this.copyView(from.copyName, source).isReady) throw new RunnerHostError('unavailable', `fly: ${what}: the copy is not ready`)
+    const made = this.volumeOf(from.volume.name, await this.fork(what, from.volume.name, flyName, source, c))
+    if (made.sizeGiB >= from.volume.sizeGiB) return made
+    await this.growVolume(from.volume.name, from.volume.sizeGiB, c)
+    return { ...made, sizeGiB: from.volume.sizeGiB }
+  }
+
+  async growVolume(name: string, sizeGiB: number, c: HostCall): Promise<void> {
+    const what = `grow volume ${name}`
+    const v = await this.flyVolume(name, what, c)
+    if (!v) throw new RunnerHostError('not_found', `fly: ${what}: no such volume`)
+    if ((v.size_gb ?? 0) < sizeGiB) await this.runners.send(what, 'PUT', this.runnersPath(`/volumes/${v.id}/extend`), c, { size_gb: sizeGiB })
   }
 }
 

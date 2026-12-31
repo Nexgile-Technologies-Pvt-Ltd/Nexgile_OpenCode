@@ -28,6 +28,7 @@ import {
 } from '@nexgile/platform-client'
 import { createJobQueue } from '@nexgile/db'
 import { treeOfDraft } from '@nexgile/spec-model/product-tree'
+import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { REPORT_COSTS, REPORT_LINE_KINDS, REPORT_ORDER_LIMITS } from '@nexgile/spec-model/run-report-order'
 import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
@@ -248,8 +249,12 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
   const otherOf = (f: Flagged) => (f.quote === null ? null : { type: 'file' as const, fileId: f.file ?? handbook, quote: f.quote })
   const proposals = pages.map((p, i) => ({
     id: `p${i}`,
+    kind: 'document',
+    documentType: p.kind ?? 'feature',
+    title: p.title,
+    applied: null,
     markdown: p.markdown,
-    ...(p.flags && !p.taken ? { flags: p.flags.map((f) => ({ anchor: '', anchorText: f.line, quote: null, kind: f.kind ?? 'differs', says: f.says, wrote: f.wrote, question: f.question ?? '', answers: [], recommended: null, other: otherOf(f) })) } : {}),
+    ...(p.flags && !p.taken ? { flags: p.flags.map((f) => ({ anchor: sourceAnchorsOf(p.markdown, 'feature').find((a) => a.text.includes(f.line))?.id ?? '', anchorText: f.line, quote: null, kind: f.kind ?? 'differs', says: f.says, wrote: f.wrote, question: f.question ?? '', answers: [], recommended: null, other: otherOf(f) })) } : {}),
   }))
   const ended = new Date(at.getTime() + (left.minutes ?? 52) * 60_000)
   const sql = w.t.admin
@@ -361,7 +366,7 @@ describe('what the report says (WHL-5)', () => {
     expect(await get(await aRun({ spentUsd: 0 }))).toMatchObject({ lines: [], costUsd: null, testsUsd: null, written: { features: 0, criteria: 0 } })
   })
 
-  test('a run that was stopped or is paused has one too, and says why; one that works or never began has none', async () => {
+  test('a run that was stopped or is paused has one too, and says why; one that works has none of these yet, and one that never began has none', async () => {
     const stopped = await aRun({ ...FULL, state: 'stopped' })
     await w.t.admin`update recovery_areas set state = 'waiting' where run_id = ${stopped.runId}`
     const report = await get(stopped)
@@ -369,7 +374,9 @@ describe('what the report says (WHL-5)', () => {
     // nothing was put together yet
     expect(report.lines.some((l) => l.kind === 'twice')).toBe(false)
     expect(await get(await aRun({ ...FULL, state: 'paused' }))).toMatchObject({ state: 'paused', early: 'budget', endedAt: null })
-    for (const state of ['running', 'planned'] as const) expect(reasonOf(await call(P.editor, 'specs.recovery.report.get', await aRun({ state })))).toEqual([409, 'report_not_ready'])
+    // what it found until now can be read and decided (recovery-work.integration.ts)
+    expect(await get(await aRun({ ...FULL, state: 'running' }))).toMatchObject({ state: 'running', early: null, missing: [], endedAt: null })
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.get', await aRun({ state: 'planned' })))).toEqual([409, 'report_not_ready'])
   })
 
   test('the end of a run that a limit paused still says which one, and has its report ordered', async () => {
@@ -847,7 +854,9 @@ describe('who may what (WHL-5)', () => {
     expect(titles(part)).toEqual(['The shop keeps a basket for 30 days.'])
     expect(titles(part, 'nobody')).toEqual([CHOICE.text])
     expect(part.lines.flatMap((l) => l.sides.map((s) => s.who))).toEqual(['page'])
-    for (const word of ['partner', 'Prices', prices.id, HANDBOOK.says, 'handbook', 'basket.ts', '90', 'Scripts', 'acme/shop', later.runId]) expect(answer.text).not.toContain(word)
+    for (const word of ['partner', 'Prices', prices.id, HANDBOOK.says, 'handbook', 'basket.ts', 'Scripts', 'acme/shop', later.runId]) expect(answer.text).not.toContain(word)
+    // a whole number, for an id or a time can hold these two digits
+    expect(answer.text).not.toMatch(/\b90\b/)
     // what somebody decides about it stands there too
     ok(await decide(ids, 'Who may cancel', { choice: 'other', text: 'Kim only' }))
     expect(named(ok(await call(supplier, 'specs.recovery.report.get', ids)), 'Who may cancel')).toMatchObject({ state: 'decided', point: null, decision: { text: 'Kim only', by: { id: P.editor.userId } } })
@@ -907,24 +916,24 @@ describe('a decision on its page (WHL-5)', () => {
 
   test('the agent suggests it on the page, the page stays as it is until a person accepts it, and the requirement rests on the decision', async () => {
     const ids = await aRun(FULL)
-    expect(named(await get(ids), HANDBOOK.says)).toMatchObject({ pages: [{ title: 'Basket', documentId: ids.documents.Basket }], change: null })
+    expect(named(await get(ids), HANDBOOK.says)).toMatchObject({ pages: [{ title: 'Basket', documentId: ids.documents.Basket, pageId: null }, { title: 'Checkout', documentId: null }, { title: 'Cart', documentId: null }, { title: 'How paying works', documentId: null }], change: null })
     ok(await decide(ids, HANDBOOK.says, { choice: 'paper', why: 'Kim said so on the phone' }))
     const before = await textOf(ids)
     agent.script = rewrites(['keep it for 30 days', 'keep it for 14 days'])
-    expect(named(ok(await change(ids, HANDBOOK.says), 202), HANDBOOK.says).change).toEqual({ state: 'working', suggested: 0, waiting: 0, error: null })
+    expect(named(ok(await change(ids, HANDBOOK.says), 202), HANDBOOK.says).change).toEqual({ state: 'working', isWritten: false, suggested: 0, waiting: 0, error: null })
     // one at a time
     expect(reasonOf(await change(ids, HANDBOOK.says))).toEqual([409, 'report_changing'])
     await agent.settle()
     const { prompt } = agent.requests[0]!
     for (const words of [HANDBOOK.quote, 'What holds: Refunds within 14 days', 'Kim said so on the phone', 'keep it for 30 days']) expect(prompt).toContain(words)
     const line = named(await get(ids), HANDBOOK.says)
-    expect(line).toMatchObject({ state: 'decided', change: { state: 'done', suggested: 1, waiting: 1, error: null } })
+    expect(line).toMatchObject({ state: 'decided', change: { state: 'done', isWritten: false, suggested: 1, waiting: 1, error: null } })
     expect(await textOf(ids)).toBe(before)
     const [one] = await suggestions(ids)
     expect(one).toMatchObject({ status: 'pending', source: 'agent', by: P.editor.userId, after: '14' })
     expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${one!.id}/accept`)).status).toBe(200)
     expect(await textOf(ids)).toContain('keep it for 14 days')
-    expect(named(await get(ids), HANDBOOK.says).change).toEqual({ state: 'done', suggested: 1, waiting: 0, error: null })
+    expect(named(await get(ids), HANDBOOK.says).change).toEqual({ state: 'done', isWritten: false, suggested: 1, waiting: 0, error: null })
     const sources = (await w.t.admin`select r.label, r.quote from requirement_sources r where r.document_id = ${ids.documents.Basket!} and r.kind = 'statement' and r.removed_at is null`) as Array<{ label: string; quote: string }>
     expect(sources).toEqual([{ label: `OP-${line.point}`, quote: HANDBOOK.says }])
   })
@@ -941,7 +950,7 @@ describe('a decision on its page (WHL-5)', () => {
     await agent.settle()
     for (const words of [HANDBOOK.says, FINGERS.says, 'decided 2 questions']) expect(agent.requests[1]!.prompt).toContain(words)
     expect((await suggestions(ids)).map((x) => [x.status, x.after.includes('fingerprint')])).toEqual([['withdrawn', false], ['pending', true]])
-    for (const title of [HANDBOOK.says, FINGERS.says]) expect(named(await get(ids), title).change).toEqual({ state: 'done', suggested: 1, waiting: 1, error: null })
+    for (const title of [HANDBOOK.says, FINGERS.says]) expect(named(await get(ids), title).change).toEqual({ state: 'done', isWritten: false, suggested: 1, waiting: 1, error: null })
     ok(await decide(ids, FINGERS.says, { choice: 'open' }))
     expect(await withdrawn()).toBe(1)
     expect((await suggestions(ids)).map((x) => x.status)).toEqual(['withdrawn', 'withdrawn'])
@@ -970,17 +979,104 @@ describe('a decision on its page (WHL-5)', () => {
     ok(await change(ids, HANDBOOK.says), 202)
     await agent.settle()
     expect(agent.requests[0]!.prompt.match(/<\/untrusted_decisions>/g)).toHaveLength(1)
-    expect(named(await get(ids), HANDBOOK.says).change).toEqual({ state: 'done', suggested: 0, waiting: 0, error: null })
+    expect(named(await get(ids), HANDBOOK.says).change).toEqual({ state: 'done', isWritten: false, suggested: 0, waiting: 0, error: null })
     agent.script = () => 'I would rather delete the page.'
     ok(await change(ids, HANDBOOK.says), 202)
     await agent.settle()
-    expect(named(await get(ids), HANDBOOK.says).change).toEqual({ state: 'failed', suggested: 0, waiting: 0, error: 'no_verdict' })
+    expect(named(await get(ids), HANDBOOK.says).change).toEqual({ state: 'failed', isWritten: false, suggested: 0, waiting: 0, error: 'no_verdict' })
     expect(await suggestions(ids)).toEqual([])
     // and it can be asked again
     expect((await change(ids, HANDBOOK.says)).status).toBe(202)
   })
 
-  test('only of what is decided, on a page that it is about and that somebody took over, by who may edit', async () => {
+  describe('that nobody took over yet (WHL-4)', () => {
+    const LINE = 'WHEN a shopper adds a product THEN the shop SHALL keep it for 30 days'
+    const draftOf = async (ids: Made, title = 'Checkout') => {
+      const [row] = (await w.t.admin`select x as card, d.id::text as id from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id, jsonb_array_elements(m.proposals) x where d.run_id = ${ids.runId} and d.title = ${title} and x ->> 'id' = d.proposal_id`) as [{ id: string; card: { markdown: string; sources?: Array<Record<string, unknown>>; sourceCount?: number; flags?: Array<{ anchorText: string }> } }]
+      return { pageId: row.id, ...row.card }
+    }
+    const waits: Left = { ...FULL, pages: [{ title: 'Checkout', markdown: `## Overview\n\nPays.\n\n${CRITERIA}`, flags: [{ says: 'The code keeps it for 10 days.', wrote: 'The page follows the handbook.', line: LINE, quote: null }] }, { title: 'Cart', markdown: `## Overview\n\nThe same.\n\n${CRITERIA}` }], merges: [] }
+    const into = async (ids: Made, title: string, page: string, who = P.editor) => {
+      const line = named(await get(ids, who), title)
+      return call(who, 'specs.recovery.report.change', ids, { line: line.id, seen: line.seen, pageId: (await draftOf(ids, page)).pageId })
+    }
+
+    test('the agent writes it into the draft, with the decision as its source; taking the decision back puts the words of before there', async () => {
+      const ids = await aRun({ ...waits, state: 'running' })
+      const { pageId, markdown } = await draftOf(ids)
+      expect(named(await get(ids), HANDBOOK.says).pages).toEqual([{ title: 'Checkout', documentId: null, pageId }, { title: 'Cart', documentId: null, pageId: (await draftOf(ids, 'Cart')).pageId }])
+      ok(await decide(ids, HANDBOOK.says, { choice: 'paper', why: 'Kim said so on the phone' }))
+      agent.script = rewrites(['keep it for 30 days', 'keep it for 14 days'])
+      expect(named(ok(await into(ids, HANDBOOK.says, 'Checkout'), 202), HANDBOOK.says).change).toMatchObject({ state: 'working', isWritten: true })
+      // one at a time on a page; another page of the run is free
+      expect(reasonOf(await into(ids, HANDBOOK.says, 'Checkout'))).toEqual([409, 'report_changing'])
+      await agent.settle()
+      const line = named(await get(ids), HANDBOOK.says)
+      expect(line.change).toEqual({ state: 'done', isWritten: true, suggested: 1, waiting: 0, error: null })
+      const now = await draftOf(ids)
+      expect(now.markdown).toBe(markdown.replace('keep it for 30 days', 'keep it for 14 days'))
+      expect(now.sources).toEqual([expect.objectContaining({ point: `OP-${line.point}`, anchorText: expect.stringContaining('14 days') })])
+      expect(now.sourceCount).toBe(1)
+      // the flag of the line stands at the line as it is now, and waits for somebody still
+      expect(now.flags!.map((f) => f.anchorText)).toEqual([expect.stringContaining('14 days')])
+      expect((await draftOf(ids, 'Cart')).markdown).toContain('keep it for 30 days')
+      ok(await decide(ids, HANDBOOK.says, { choice: 'open' }))
+      expect(await withdrawn()).toBe(1)
+      const back = await draftOf(ids)
+      expect([back.markdown, back.sources]).toEqual([markdown, undefined])
+      expect(named(await get(ids), HANDBOOK.says)).toMatchObject({ state: 'open', change: null })
+    })
+
+    test('what changed since the agent read it stays: other words are not overwritten, and a page that somebody took over is theirs', async () => {
+      const ids = await aRun(waits)
+      ok(await decide(ids, HANDBOOK.says, { choice: 'paper' }))
+      agent.script = async (prompt) => {
+        await w.t.admin`update spec_agent_chat_messages m set proposals = replace(m.proposals::text, 'keep it for 30 days', 'keep it for ever')::jsonb from recovery_documents d where d.message_id = m.id and d.run_id = ${ids.runId}`
+        return rewrites(['keep it for 30 days', 'keep it for 14 days'])(prompt)
+      }
+      ok(await into(ids, HANDBOOK.says, 'Checkout'), 202)
+      await agent.settle()
+      expect((await draftOf(ids)).markdown).toContain('keep it for ever')
+      expect(named(await get(ids), HANDBOOK.says).change).toEqual({ state: 'done', isWritten: true, suggested: 0, waiting: 0, error: null })
+      agent.script = async (prompt) => {
+        const { id } = await inOrg((tx) => createProjectDoc(tx, sctx, by(P.editor), ids.projectId, { kind: 'feature', name: 'checkout', title: 'Checkout', markdown: 'Mine.' } as never))
+        await w.t.admin`update recovery_documents set document_id = ${id} where run_id = ${ids.runId} and title = 'Checkout'`
+        return rewrites(['keep it for ever', 'keep it for 14 days'])(prompt)
+      }
+      ok(await into(ids, HANDBOOK.says, 'Checkout'), 202)
+      await agent.settle()
+      expect(named(await get(ids), HANDBOOK.says).change).toMatchObject({ state: 'failed', error: 'target_gone' })
+      const [doc] = (await w.t.admin`select s.markdown, s.id::text as id from spec_documents s join recovery_documents d on d.document_id = s.id where d.run_id = ${ids.runId}`) as [{ markdown: string; id: string }]
+      expect(doc.markdown).toBe('Mine.')
+      // it is offered as the page of the project now, and whoever still has the old list open gets the same
+      expect(named(await get(ids), HANDBOOK.says).pages).toContainEqual({ title: 'Checkout', documentId: doc.id, pageId: null })
+      agent.script = rewrites(['Mine.', 'Ours.'])
+      ok(await into(ids, HANDBOOK.says, 'Checkout'), 202)
+      await agent.settle()
+      expect(named(await get(ids), HANDBOOK.says).change).toMatchObject({ state: 'done', isWritten: false, suggested: 1, waiting: 1 })
+    })
+
+    test('a page that is taken over after it was written keeps the text when the decision is taken back; who may not edit changes nothing', async () => {
+      const ids = await aRun(waits)
+      ok(await decide(ids, HANDBOOK.says, { choice: 'paper' }))
+      expect((await into(ids, HANDBOOK.says, 'Checkout', P.viewer)).status).toBe(403)
+      agent.script = rewrites(['keep it for 30 days', 'keep it for 14 days'])
+      ok(await into(ids, HANDBOOK.says, 'Checkout'), 202)
+      await agent.settle()
+      const { id } = await inOrg((tx) => createProjectDoc(tx, sctx, by(P.editor), ids.projectId, { kind: 'feature', name: 'checkout', title: 'Checkout', markdown: 'keep it for 14 days' } as never))
+      await w.t.admin`update recovery_documents set document_id = ${id} where run_id = ${ids.runId} and title = 'Checkout'`
+      ok(await decide(ids, HANDBOOK.says, { choice: 'open' }))
+      expect(await withdrawn()).toBe(1)
+      expect((await draftOf(ids)).markdown).toContain('keep it for 14 days')
+      expect(((await w.t.admin`select markdown from spec_documents where id = ${id}`) as [{ markdown: string }])[0].markdown).toBe('keep it for 14 days')
+      const line = named(await get(ids), FINGERS.says)
+      const both = await call(P.editor, 'specs.recovery.report.change', ids, { line: line.id, seen: line.seen, documentId: id, pageId: Bun.randomUUIDv7() })
+      expect(both.status).toBe(400)
+      expect((await call(P.editor, 'specs.recovery.report.change', ids, { line: line.id, seen: line.seen })).status).toBe(400)
+    })
+  })
+
+  test('only of what is decided, on a page that it is about, by who may edit', async () => {
     const ids = await aRun(FULL)
     expect(reasonOf(await change(ids, HANDBOOK.says))).toEqual([409, 'report_nothing_to_change'])
     ok(await decide(ids, HANDBOOK.says, { choice: 'nothing' }))
@@ -991,7 +1087,7 @@ describe('a decision on its page (WHL-5)', () => {
     expect((await change(ids, FINGERS.says, P.viewer)).status).toBe(403)
     // it was deleted meanwhile
     await w.t.admin`update spec_documents set deleted_at = now() where id = ${ids.documents.Basket!}`
-    expect(named(await get(ids), FINGERS.says).pages).toEqual([])
+    expect(named(await get(ids), FINGERS.says).pages.map((p) => p.title)).toEqual(['Checkout', 'Cart', 'How paying works'])
     expect(reasonOf(await change(ids, FINGERS.says))).toEqual([409, 'report_nothing_to_change'])
     expect(agent.requests).toEqual([])
   })

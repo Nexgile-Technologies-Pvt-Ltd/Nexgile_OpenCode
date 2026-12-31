@@ -337,8 +337,11 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
   delete env.AZURE_DEVOPS_FAKE_URL
   delete env.BITBUCKET_FAKE_URL
   delete env.OPEN_GIT_FAKE_URL
+  delete env.PLATFORM_DIRECT_MODEL_FAKE_URL
   // A trial or a hosted Runtime asked for on staging's rows is made where staging makes them, never on this machine
   for (const key of Object.keys(env)) if (key.startsWith('STUDIO_TRIALS_') || key.startsWith('STUDIO_HOSTED_')) delete env[key]
+  // Staging's previews are at staging's own addresses, and its runners are out of reach from here
+  delete env.PLATFORM_PREVIEWS_ADDRESS
   return {
     ...env,
     DATABASE_URL: staging.DATABASE_URL,
@@ -999,6 +1002,8 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     apiEnv.PLATFORM_HOST = '127.0.0.1'
     io.out('Cowork uses the shared Fly.io worker and gateway. Starting a workspace uses paid resources.')
   }
+  // EVR-1: messages for the browsers of tests go to the made-up push service, beside the real ones
+  if (parsed.localDb) apiEnv.PLATFORM_PUSH_TEST_ORIGIN = local(ep.documents)
   apiEnv.NEXGILE_DEV_SHARED_FLY = parsed.sharedFly ? '1' : '0'
   start('api', apiWatchCommand(BUN, paths.repoRoot), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
   if (!(await waitFor(local(ep.api, '/healthz'), 90_000))) return fail(`platform-api did not answer (see ${join(paths.logsDir, 'local-api.log')})`)

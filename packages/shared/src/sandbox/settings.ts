@@ -156,6 +156,29 @@ export const SANDBOX_REQUIRED_ENV = 'NEXGILE_SANDBOX_REQUIRED';
  */
 export const SANDBOX_BASH_ENV_ENV = 'NEXGILE_SANDBOX_BASH_ENV';
 
+/**
+ * The folder of the X server's socket of the workspace's screen (MCH-7), set by the cloud runner in an image that has
+ * one. A sandboxed command gets it read-only, and the variables below while the socket is in it: with the switch off a
+ * program must not look for a screen (Java draws its pictures without one only when `DISPLAY` is not set).
+ */
+export const SANDBOX_SCREEN_ENV = 'NEXGILE_SANDBOX_SCREEN';
+
+/** What a command needs to open its windows on that screen (`infra/runner/etc/commands.sh` sets the same). */
+export function screenCommandEnv(home: string | undefined): Record<string, string> {
+  return {
+    DISPLAY: ':0',
+    // Electron and Chromium cannot make their own sandbox inside this one
+    ELECTRON_DISABLE_SANDBOX: '1',
+    // GTK looks for a service of the desktop that is not here, and says so in every program's output
+    NO_AT_BRIDGE: '1',
+    // The Python of uv brings an X library that looks for the languages elsewhere, and drops every letter with an accent
+    XLOCALEDIR: '/usr/share/X11/locale',
+    // A program with windows keeps its settings, and Electron and LibreOffice end without a place for them. The home
+    // folder's own `.config` is not a command's to write
+    ...(home ? { XDG_CONFIG_HOME: `${home}/.local/config` } : {}),
+  };
+}
+
 /** Comma-separated hosts the workspace may reach (RUN-09's allow-list, set by PLT-07). */
 export const EGRESS_ALLOWED_DOMAINS_ENV = 'NEXGILE_EGRESS_ALLOWED_DOMAINS';
 /** The fields forced mode fixes; a change to any of them is refused. */

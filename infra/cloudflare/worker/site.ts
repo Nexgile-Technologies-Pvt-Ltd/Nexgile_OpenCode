@@ -1,4 +1,5 @@
-// The Cloudflare Worker in front of a Nexgile site on Fly.io (ADR 0015): the web app's host or the frames' host.
+// The Cloudflare Worker in front of a Nexgile site on Fly.io (ADR 0015): the web app's host, the frames' host, or every
+// host of the preview addresses (SHW-1, docs/cloud/previews.md), which passes everything on to platform-api.
 //
 // It answers the build's files the way apps/web/scripts/serve-dist.ts serves them (web:serve) and the CloudFront
 // Functions of infra/tofu/modules/cdn-static-site/aws did, with the headers of the build's own `_headers.json`
@@ -7,17 +8,18 @@
 // and the caller's address as Cloudflare saw it.
 //
 // Settings (wrangler.jsonc of each site):
-//   SITE          "app" or "frames"
+//   SITE          "app", "frames" or "previews"
 //   ASSETS        the build folder as scripts/deploy/cloudflare-assets.ts left it, `_headers.json` included: the
 //                 Worker reads it and never serves it. A file over Cloudflare's 25 MiB for one asset is there as
 //                 parts under `__parts/`, listed in `_parts.json`: the Worker answers its path with the parts one
-//                 after another.
-//   API_ORIGIN    the app's host only: https://<app>.fly.dev
-//   EDGE_SECRET   the app's host only, a Worker secret: the value of platform-api's PLATFORM_EDGE_SECRET
+//                 after another. The previews have none.
+//   API_ORIGIN    the app's host and the previews: https://<app>.fly.dev
+//   EDGE_SECRET   the same, a Worker secret: the value of platform-api's PLATFORM_EDGE_SECRET
 //   API_LIMITER   the app's host only: a rate limit binding, one count per caller address, and one of their own for each
 //                 session or token behind it: a company's people come from one address, and three hundred open tabs
 //                 alone ask some 1,200 times a minute
-//   ADDRESS_LIMITER  beside it: all of one address together, signed in or not, so that made-up sessions gain little
+//   ADDRESS_LIMITER  beside it, and for the previews: all of one address together, signed in or not, so that made-up
+//                 sessions gain little
 
 /** A table of the build: path pattern to header names and values (apps/web/build/security-headers.ts). */
 export type HeadersTable = Record<string, Record<string, string>>
@@ -50,12 +52,16 @@ interface Limiter {
 /** What Cloudflare gives the Worker (wrangler.jsonc). */
 export interface Env {
   SITE: string
-  ASSETS: { fetch(request: Request): Promise<Response> }
+  /** The previews have none. */
+  ASSETS?: { fetch(request: Request): Promise<Response> }
   API_ORIGIN?: string
   EDGE_SECRET?: string
   API_LIMITER?: Limiter
   ADDRESS_LIMITER?: Limiter
 }
+
+/** Of a site with files. */
+type StaticEnv = Env & Required<Pick<Env, 'ASSETS'>>
 
 export const SITES: Record<string, Site> = {
   // root: what `/` serves. fallback: what a shell route of the app (/o/<org>/...) serves; the frames have none.
@@ -65,6 +71,8 @@ export const SITES: Record<string, Site> = {
 }
 
 export const EDGE_SECRET_HEADER = 'X-Nexgile-Edge-Secret'
+/** The host that a visitor of a preview asked for: platform-api believes it together with the edge secret (SHW-1). */
+export const PREVIEW_HOST_HEADER = 'X-Nexgile-Preview-Host'
 /** OPS-13 step 5, as api-service's `edge` output gave it to the CDN on AWS: the largest request body, in bytes. */
 export const MAX_BODY_BYTES = 50 * 1024 * 1024
 const ASSET_CACHE_CONTROL = 'public, max-age=31536000, immutable'
@@ -135,7 +143,7 @@ export function headersFor(table: HeadersTable, pathname: string): [string, stri
 
 // One reading per isolate: a deploy starts new isolates, so a table is never older than the files beside it.
 let tablesOfIsolate: { headers: HeadersTable; parts: PartsTable } | null = null
-async function tables(env: Env, origin: string): Promise<{ headers: HeadersTable; parts: PartsTable }> {
+async function tables(env: StaticEnv, origin: string): Promise<{ headers: HeadersTable; parts: PartsTable }> {
   if (tablesOfIsolate !== null) return tablesOfIsolate
   const [headersAnswer, partsAnswer] = await Promise.all([
     env.ASSETS.fetch(new Request(new URL('/_headers.json', origin).href)),
@@ -170,7 +178,7 @@ function passThrough(size: number): { readable: ReadableStream<Uint8Array>; writ
 }
 
 /** A file kept as parts: the parts one after another, piped by the runtime, with the file's own type and an ETag of its hash. */
-async function serveParts(request: Request, env: Env, ctx: Context | undefined, origin: string, entry: PartsEntry, cacheControl: string): Promise<Response> {
+async function serveParts(request: Request, env: StaticEnv, ctx: Context | undefined, origin: string, entry: PartsEntry, cacheControl: string): Promise<Response> {
   const method = request.method.toUpperCase()
   const etag = `"${entry.sha256.slice(0, 32)}"`
   const headers = new Headers({ 'Content-Type': entry.type, ETag: etag, 'Cache-Control': cacheControl })
@@ -213,7 +221,7 @@ function apiError(status: number, code: string, message: string, headers: Record
   })
 }
 
-async function serveStatic(request: Request, env: Env, ctx: Context | undefined, site: Site, url: URL): Promise<Response> {
+async function serveStatic(request: Request, env: StaticEnv, ctx: Context | undefined, site: Site, url: URL): Promise<Response> {
   const method = request.method.toUpperCase()
   let table: HeadersTable
   let parts: PartsTable
@@ -272,6 +280,24 @@ async function countedAs(request: Request, caller: string, addressCounted: boole
   return `${caller}|${Array.from(hash.subarray(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
 }
 
+/** Everything of a preview's host goes to platform-api, whose door asks who it is, counts and limits (SHW-1). */
+async function passToPreviews(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!env.EDGE_SECRET || !env.API_ORIGIN) return plain(503, 'The previews are not ready')
+  const caller = request.headers.get('CF-Connecting-IP') ?? ''
+  if (env.ADDRESS_LIMITER && caller !== '' && !(await env.ADDRESS_LIMITER.limit({ key: caller })).success) return plain(429, 'Too many requests. Try again in a minute.', { 'Retry-After': '60' })
+  const upstream = new Request(new URL(url.pathname + url.search, env.API_ORIGIN).href, request)
+  if (caller !== '') upstream.headers.set('X-Forwarded-For', caller)
+  else upstream.headers.delete('X-Forwarded-For')
+  upstream.headers.set(EDGE_SECRET_HEADER, env.EDGE_SECRET)
+  upstream.headers.set(PREVIEW_HOST_HEADER, url.host)
+  try {
+    // Every preview has the same address behind the edge, so its cache would give the script of one app to another
+    return await fetch(upstream, { cache: 'no-store' })
+  } catch {
+    return plain(502, 'The service could not be reached. Try again in a moment.')
+  }
+}
+
 async function passToApi(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.EDGE_SECRET || !env.API_ORIGIN) return apiError(503, 'unavailable', 'The edge is not configured.')
   // Cloudflare sets CF-Connecting-IP itself: a caller cannot write it.
@@ -291,6 +317,8 @@ async function passToApi(request: Request, env: Env, url: URL): Promise<Response
   if (caller !== '') upstream.headers.set('X-Forwarded-For', caller)
   else upstream.headers.delete('X-Forwarded-For')
   upstream.headers.set(EDGE_SECRET_HEADER, env.EDGE_SECRET)
+  // On this host it is always the platform itself, whatever a caller wrote
+  upstream.headers.delete(PREVIEW_HOST_HEADER)
   try {
     return await fetch(upstream)
   } catch {
@@ -302,13 +330,16 @@ async function passToApi(request: Request, env: Env, url: URL): Promise<Response
 export default {
   async fetch(request: Request, env: Env, ctx?: Context): Promise<Response> {
     const site = SITES[env.SITE]
-    if (!site) return plain(500, 'SITE is not set')
+    if (!site && env.SITE !== 'previews') return plain(500, 'SITE is not set')
     const url = new URL(request.url)
     if (url.protocol === 'http:') {
       url.protocol = 'https:'
       return Response.redirect(url.toString(), 301)
     }
+    if (!site) return passToPreviews(request, env, url)
     if (env.SITE === 'app' && isApiPath(url.pathname)) return passToApi(request, env, url)
-    return serveStatic(request, env, ctx, site, url)
+    const { ASSETS } = env
+    if (!ASSETS) return plain(500, 'ASSETS is not bound')
+    return serveStatic(request, { ...env, ASSETS }, ctx, site, url)
   },
 }

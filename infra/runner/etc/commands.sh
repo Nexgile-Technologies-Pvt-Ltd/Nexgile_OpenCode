@@ -3,6 +3,8 @@
 # /etc/profile sets a PATH of its own. The workspace's own helpers
 # come first; what a person or the agent installed in the home folder (tool-folders.ts) comes last, so nothing there can
 # stand in for a program of the image. The runner itself never has those folders on its PATH.
+# The environment that a repository describes names folders of its own for the front and the end of the PATH (MCH-3).
+[ -n "${NEXGILE_ENV_PATH_BEFORE:-}" ] && case ":$PATH:" in *":$NEXGILE_ENV_PATH_BEFORE:"*) ;; *) PATH="$NEXGILE_ENV_PATH_BEFORE:$PATH" ;; esac
 nexgile_path=":$PATH:"
 for nexgile_dir in /app/apps/electron/dist/resources/bin /opt/nexgile/bin /opt/nexgile/node; do
   case "$nexgile_path" in *":$nexgile_dir:"*) ;; *) PATH="$nexgile_dir:$PATH" ;; esac
@@ -10,6 +12,7 @@ done
 for nexgile_dir in .local/bin .cargo/bin go/bin .dotnet .dotnet/tools .bun/bin .pixi/bin .local/share/pnpm; do
   case "$nexgile_path" in *":$HOME/$nexgile_dir:"*) ;; *) PATH="$PATH:$HOME/$nexgile_dir" ;; esac
 done
+[ -n "${NEXGILE_ENV_PATH_AFTER:-}" ] && case ":$PATH:" in *":$NEXGILE_ENV_PATH_AFTER:"*) ;; *) PATH="$PATH:$NEXGILE_ENV_PATH_AFTER" ;; esac
 unset nexgile_path nexgile_dir
 export PATH
 # The image keeps the runner's own Python out of ~/.local/lib; what `pip install` puts there is for commands. pip would ask
@@ -26,6 +29,11 @@ if [ "${UV_PYTHON_INSTALL_DIR:-}" = /opt/uv/python ]; then export UV_PYTHON_INST
 export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
 # Go builds and links in the temporary folder, and /tmp (1 GB of the workspace's memory) is too small for a large project
 [ -d "$HOME/.cache/go-tmp" ] && export GOTMPDIR="${GOTMPDIR:-$HOME/.cache/go-tmp}"
+# The workspace's screen (docs/cloud/screen.md), while there is one: a program opens its window there. The same as
+# screenCommandEnv in sandbox/settings.ts, which commands without a bash get.
+if [ -S /tmp/.X11-unix/X0 ]; then
+  export DISPLAY="${DISPLAY:-:0}" ELECTRON_DISABLE_SANDBOX=1 NO_AT_BRIDGE=1 XLOCALEDIR=/usr/share/X11/locale XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.local/config}"
+fi
 # Java reads no proxy variable. Most commands come with these options (javaProxyOptions in sandbox/backends.ts); Claude's
 # own sandbox sets the variables only.
 if [ -n "${HTTPS_PROXY:-}" ] && [ "${JAVA_TOOL_OPTIONS#*proxyHost}" = "${JAVA_TOOL_OPTIONS:-}" ]; then

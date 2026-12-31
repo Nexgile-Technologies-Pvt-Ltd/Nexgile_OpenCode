@@ -132,6 +132,20 @@ describe('the gate of a system', () => {
     expect(await missed()).toMatchObject({ code: 'too_many_calls' })
   })
 
+  test.each([3_000, 1_800_000])('a part with a limit of its own pauses alone when the system asks for %p ms, and the others go on', async (ms) => {
+    const gate = new Gate('the system "mails"')
+    const one = { atOnce: 1, perSecond: null }
+    const place = {}
+    ;(await gate.enter(one, never, Infinity, place, 'lists'))()
+    gate.refused(place, ms, 'lists', true)
+    const waits = gate.enter(one, never, 30, {}, 'lists').catch((error: unknown) => error)
+    for (let count = 0; count < 3; count++) (await gate.enter(one, never, 30, {}, ''))()
+    expect(await waits).toMatchObject({ kind: 'not_sent', code: 'too_many_calls' })
+    if (ms > 5_000) expect(String(((await waits) as Error).message)).toBe('The system "mails" has asked for a pause with calls of this kind that lasts 1800 more seconds, so it was not called.')
+    // without a limit of its own, everybody pauses
+    gate.refused(place, 60_000, 'lists')
+    await expect(gate.enter(one, never, 30, {}, '')).rejects.toThrow('a pause that lasts 60 more seconds')
+  })
   test('when only the day of one part is used up, that part rests, also for whoever waits there, and the calls to the others go on', async () => {
     const gate = new Gate('the system "videos"')
     const one = { atOnce: 1, perSecond: null }

@@ -1,6 +1,7 @@
 /**
  * Browser fixture of ../run-report.browser.test.ts, and the page with the made-up report to look at: the page below its frame with a service in
- * memory. `?lines=1000`: a report of that size; `?as=viewer`, `?as=part`; `?early=budget`; `?empty`; `?order=guessed`. `window.service` is the service.
+ * memory. `?lines=1000`: a report of that size; `?as=viewer`, `?as=part`; `?early=budget`; `?empty`; `?order=guessed`;
+ * `?past=read`, `?past=refused`. `window.service` is the service.
  */
 import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
@@ -27,6 +28,7 @@ const first = {
   ...(query.has('order') ? { order: { state: query.get('order') as never, error: null } } : {}),
 }
 const service = new ReportService(first)
+if (query.has('past')) service.past = query.get('past') === 'read' ? { reading: { state: 'done' }, allowed: ['start'] } : { reading: null, allowed: [] }
 const org = { orgId: treeId(0xa1), slug: 'acme-dev' } as CurrentOrg
 const project = { id: treeId(0xa2), key: 'SHOP', name: 'Outdoor shop', allowed: ['document.read', 'document.edit'], myRole: 'editor', ...(isPart ? { areas: [{}] } : {}) } as unknown as SpecProjectDetail
 Object.assign(window, { service })

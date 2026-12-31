@@ -14,6 +14,7 @@ import { answerJson } from './answer-json.ts';
 import { escapeUntrustedData, toolsSection, untrustedAttr, type SpecAgentJobTools } from './agent-jobs.ts';
 import { ruleKey } from './feature-rules.ts';
 import { quoteIndex, type QuotePassage } from './quote-find.ts';
+import { fullAmounts } from './old-spec-kinds.ts';
 import { wordsNotIn } from './rule-comparison.ts';
 
 export const MEETING_POINTS_LANGUAGE = 'meeting-points';
@@ -43,18 +44,20 @@ export const MEETING_POINTS = {
   otherPages: 400,
   folders: 200,
   phases: 40,
+  /** Why something new belongs where it goes. */
+  whyChars: 160,
   /** Points of the parts before that a prompt repeats. */
   before: 100,
 } as const;
 
 const L = MEETING_POINTS;
 
-const cut = (s: string, max: number): string => {
+export const cut = (s: string, max: number): string => {
   const chars = [...s];
   return chars.length <= max ? s : `${chars.slice(0, max - 1).join('')}…`;
 };
-const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim();
-const data = (s: string, max = 1_000): string => escapeUntrustedData(cut(oneLine(s), max));
+export const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim();
+export const data = (s: string, max = 1_000): string => escapeUntrustedData(cut(oneLine(s), max));
 
 // ── the parts of a meeting ──────────────────────────────────────────────────
 
@@ -99,7 +102,7 @@ export function meetingParts(passages: readonly MeetingPassage[], max: number = 
   return { parts: parts.slice(0, L.parts), left: parts.length > L.parts };
 }
 
-const markdownOf = (passages: readonly MeetingPassage[]): string =>
+export const markdownOf = (passages: readonly MeetingPassage[]): string =>
   passages.flatMap((p) => [...p.headings.map((h) => `${'#'.repeat(Math.min(h.depth, 6))} ${h.text}`), p.text]).join('\n\n');
 
 // ── the prompt ──────────────────────────────────────────────────────────────
@@ -130,6 +133,8 @@ export interface MeetingPointsInput {
   /** The English name of the language the pages are written in. */
   language: string;
   tools: SpecAgentJobTools | null;
+  /** SOU-4, in full depth: a change that the meeting knew of is no contradiction, what is not part of a page goes to its own list, and something new says why it goes there. */
+  inDepth?: boolean;
 }
 
 /**
@@ -145,7 +150,7 @@ export const isDecision = (what: MeetingPointKind): boolean => what !== 'todo' &
 const FENCE = '```';
 const pathOf = (page: Pick<MeetingPage, 'folder' | 'title'>): string => [...page.folder, page.title].map(oneLine).join(' / ');
 
-function pageLines(page: MeetingPage, n: number): string[] {
+export function pageLines(page: MeetingPage, n: number): string[] {
   const name = untrustedAttr(cut(pathOf(page), 400));
   const statements = page.statements?.slice(0, L.pageStatements) ?? [];
   if (statements.length === 0) return [`<untrusted_page id="P${n}" place="${name}">It says nothing yet.</untrusted_page>`];
@@ -158,7 +163,7 @@ function pageLines(page: MeetingPage, n: number): string[] {
 }
 
 export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
-  const { part, parts, language, tools } = input;
+  const { part, parts, language, tools, inDepth = false } = input;
   const pages = input.pages.slice(0, L.pages + L.otherPages);
   const named = pages.map((page, i) => ({ page, n: i + 1 }));
   const shown = named.filter(({ page }) => page.statements !== null);
@@ -178,13 +183,21 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
     '   - **Decided**: the people in the meeting agreed, or somebody who decides said so and nobody spoke against it. "Take the higher number" after a question is a decision.',
     '   - **To do**: somebody has to do something that is not a statement about the product: ask the legal team, send a file.',
     '   - **Talked about, not decided**: a question that stayed open, an idea that nobody agreed to, "we could", "let us think about it". When you are not sure whether something was decided, it was not.',
+    ...(inDepth ? ['   What was agreed about another product, project or team than the one of these pages is `discussed` too.'] : []),
     '   Leave out small talk, and what only repeats what a page says already.',
     '2. Give each decision one place, and say what happens there with `what`:',
     '   - `change`: a statement of a page is worded differently or more exactly. `page` and `at` name it, and `text` is the whole statement as it has to read then.',
     '   - `against`: the decision is **the opposite** of what a statement of a page says now, or cannot be true together with it: the page says the numbers are added, the meeting says the higher one counts. `page`, `at` and `text` as for `change`. A person then decides which of the two holds, so never hide it behind a `change`.',
+    ...(inDepth ? ['     Only when the meeting did not know what the page says. When somebody named the old rule, or said that it changes ("so far it was 14 days", "that is wrong in the text"), it is a `change`.'] : []),
     '   - `add`: the page is right for it and says nothing about it yet. `page` names it, `at` the heading in square brackets it belongs under when one fits, and `text` is the new statement.',
     '   - `remove`: a statement no longer holds and nothing takes its place. `page` and `at` name it.',
     '   - `page`: no page is about it. `title` is the name of the new page in one to four words, `folder` the names of the folder it goes into from the top: the closest one that is there, and one more below it only when that is clearly needed. `text` is its first statement, or empty when the meeting said nothing about what it does.',
+    ...(inDepth
+      ? [
+          '   - What the people agreed to leave out ("not in the first version") is no statement about what the product does: it is an `add` with `at` as the heading of the page that lists what is not part of it ("Not part of this", "Out of scope"), and `text` as a few words. When no page has such a heading, it is `discussed`.',
+          '   With a `page`, and with an `add` that has no `at`, say in `why` in at most 12 words why it belongs there and not in what is there already.',
+        ]
+      : []),
     '3. **A date or an order is no statement.** "Not before February", "after the release": write it into `when` in the few words that were said, and never into `text`. When it is about one of the phases below, name that one in `phase`. When nothing but the time was decided, it is an `add` with an empty `text`: on the page it is about, or without a page when it is about a whole phase.',
     '4. One decision is one point, however often it was said. When it was changed or taken back later in the meeting, only the last word counts: a decision that was taken back is `discussed`.',
     '   When **several statements** say what the decision changes, each of them is a point of its own with the same `quote`: the reminder goes out after 14 days, and another statement says that the fee comes 14 days after the due date, with that reminder. Look through all statements below for it, also those of other pages. A statement that only has the same number and means something else stays as it is.',
@@ -212,7 +225,7 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
     '',
     `Answer with one fenced code block tagged \`${MEETING_POINTS_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
     `${FENCE}json`,
-    '{"points": [{"what": "change" | "against" | "add" | "remove" | "page" | "todo" | "discussed", "page": "P1" | null, "at": "<number of the statement or heading>" | null, "title": "<name of a new page>" | null, "folder": ["<name>", "<name>"], "text": "<the statement>", "short": "<at most 12 words>", "when": "<not before February>" | null, "phase": "H1" | null, "who": "<who has to do it>" | null, "quote": "<words of the meeting>"}], "back": []}',
+    `{"points": [{"what": "change" | "against" | "add" | "remove" | "page" | "todo" | "discussed", "page": "P1" | null, "at": "<number of the statement or heading>" | null, "title": "<name of a new page>" | null, "folder": ["<name>", "<name>"], "text": "<the statement>", "short": "<at most 12 words>",${inDepth ? ' "why": "<why it belongs there>" | null,' : ''} "when": "<not before February>" | null, "phase": "H1" | null, "who": "<who has to do it>" | null, "quote": "<words of the meeting>"}], "back": []}`,
     FENCE,
     `In the order in which it was said, at most ${L.points} points. A \`todo\` or a \`discussed\` has \`text\` as one sentence, \`short\` and \`quote\`, and no page. When nothing was decided and nothing is left to do, answer {"points": [], "back": []}.`,
   ].join('\n')}\n`;
@@ -235,6 +248,8 @@ export interface MeetingPoint {
   when: string | null;
   phase: number | null;
   who: string | null;
+  /** Why a new page or a statement without a place of its own belongs there; null when the agent gave no reason. */
+  why: string | null;
   /** The words of the meeting as the file has them, and the passage of the part they begin in. */
   quote: string;
   passage: number;
@@ -248,22 +263,23 @@ export interface ReadMeetingPart {
   back: number[];
 }
 
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const says = (s: string): boolean => /[\p{L}\p{N}]/u.test(s);
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+export const says = (s: string): boolean => /[\p{L}\p{N}]/u.test(s);
 
-function placeOf(v: unknown, letter: string, length: number): number | null {
+export function placeOf(v: unknown, letter: string, length: number): number | null {
   const n = Number(new RegExp(`^${letter}(\\d{1,4})$`, 'i').exec(str(v).trim())?.[1] ?? 0);
   return n >= 1 && n <= length ? n - 1 : null;
 }
 
-const objects = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x)) : []);
+export const objects = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x)) : []);
 
-function answerOf(reply: string): Record<string, unknown> | null {
+/** The answer of an agent: the last block of JSON that has a list under `key`, whatever its tag is. */
+export function answerWith(reply: string, language: string, key: string): Record<string, unknown> | null {
   // the tag of the block, as the prompt names it, is `json` to the reader of blocks
-  for (const json of answerJson(reply.replaceAll(`${FENCE}${MEETING_POINTS_LANGUAGE}`, `${FENCE}json`), 'points')) {
+  for (const json of answerJson(reply.replaceAll(`${FENCE}${language}`, `${FENCE}json`), key)) {
     try {
       const v: unknown = JSON.parse(json);
-      if (v !== null && typeof v === 'object' && Array.isArray((v as Record<string, unknown>).points)) return v as Record<string, unknown>;
+      if (v !== null && typeof v === 'object' && Array.isArray((v as Record<string, unknown>)[key])) return v as Record<string, unknown>;
     } catch {
       // not JSON: an earlier block may be
     }
@@ -272,17 +288,21 @@ function answerOf(reply: string): Record<string, unknown> | null {
 }
 
 /** The number of a statement as an answer writes it: "001.2", "[001]", "P1 001.2", "001.2: The higher…". */
-const numberOf = (v: unknown): string | null => /^\[?\s*(?:P\d+\s+)?([\p{L}\p{N}#][\p{L}\p{N}.~_-]*)/iu.exec(oneLine(typeof v === 'number' ? String(v) : str(v)))?.[1]?.replace(/\.$/, '') ?? null;
+export const numberOf = (v: unknown): string | null => /^\[?\s*(?:P\d+\s+)?([\p{L}\p{N}#][\p{L}\p{N}.~_-]*)/iu.exec(oneLine(typeof v === 'number' ? String(v) : str(v)))?.[1]?.replace(/\.$/, '') ?? null;
+
+/** The statement that an answer names. A rule without an id of its own is `#3`, and some models write `3`. */
+export const namedIn = <S extends { id: string }>(statements: readonly S[], at: string | null): S | undefined =>
+  at === null ? undefined : (statements.find((s) => s.id.toLowerCase() === at.toLowerCase()) ?? (/^\d+$/.test(at) ? statements.find((s) => s.id === `#${at}`) : undefined));
 
 /** Without the number, the list mark or the heading marks that an answer put before a statement. */
-const statementOf = (v: unknown): string => cut(oneLine(str(v)).replace(/^(?:#{1,6}\s+|[-*+]\s+|\d{1,4}(?:\.\d{1,4})*[.):]\s+)/, ''), L.textChars);
+export const statementOf = (v: unknown): string => cut(oneLine(str(v)).replace(/^(?:#{1,6}\s+|[-*+]\s+|\d{1,4}(?:\.\d{1,4})*[.):]\s+)/, ''), L.textChars);
 
 const headingOf = (v: unknown, max: number): string => cut(oneLine(str(v)).replace(/^#{1,6}\s+/, '').replace(/[/\\]+/g, ' ').replace(/\s+/g, ' ').trim(), max);
 
 type Pages = MeetingPointsInput['pages'];
 
 /** A statement by its words alone: "If …, then the system shall …." and "IF … THEN THE SYSTEM SHALL …" are the same. */
-const wordsKey = (s: string): string => ruleKey(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const wordsKey = (s: string): string => ruleKey(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** A number inside of a word stands alone, so that who writes "three times" for "dreimal" makes no number up. */
 const COUNTED: ReadonlyArray<[RegExp, string]> = [
@@ -291,8 +311,11 @@ const COUNTED: ReadonlyArray<[RegExp, string]> = [
   [/(?<!\p{L})thrice(?!\p{L})/giu, 'three times'],
 ];
 const counted = (s: string): string => COUNTED.reduce((text, [from, to]) => text.replace(from, to), s);
-/** Whether a text has a number that nobody said. */
-const makesUpNumber = (text: string, said: readonly string[]): boolean => wordsNotIn(counted(text), said).numbers.length > 0;
+/** "Above ten thousand two people approve": the number ends where the next word begins one of its own. */
+const FULL = /(?<!\p{L})(\p{L}*(?:hundred|thousand|hundert|tausend)|millions?|millionen)[ \u00a0]+(?=\p{L})/giu;
+/** Whether a text has a number that nobody said. "10k" and "ten thousand" are 10,000. */
+export const makesUpNumber = (text: string, said: readonly string[]): boolean =>
+  wordsNotIn(counted(text), said).numbers.length > 0 && wordsNotIn(fullAmounts(counted(text)), [...said, ...said.map((s) => fullAmounts(s.replace(FULL, '$1, ')))]).numbers.length > 0;
 
 /** One point as it is kept; `known`: the page says so already; null: nobody said it, or it cannot be read. */
 function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, 'pages' | 'phases'>, passages: readonly MeetingPassage[], find: (quote: string) => { exact: string; passage: number } | null): MeetingPoint | 'known' | null {
@@ -320,7 +343,7 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
     if (same !== -1) [what, page, at] = ['add', same, null];
   }
   const own = page === null ? null : pages[page]!.statements;
-  const statement = own?.find((s) => at !== null && s.id.toLowerCase() === at.toLowerCase());
+  const statement = own ? namedIn(own, at) : undefined;
   if (own && at !== null) at = statement?.id ?? null;
   // it names no statement of the page, or a heading: then it is new there
   if ((what === 'change' || what === 'against') && (at === null || statement?.isHeading || isTime)) what = 'add';
@@ -337,6 +360,7 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
   const short = cut(oneLine(str(raw.short)).replace(/\.$/, ''), L.shortChars);
   const folder = what === 'page' ? (Array.isArray(raw.folder) ? raw.folder : str(raw.folder).split('/')).map((f) => headingOf(f, L.folderChars)).filter(says).slice(0, L.folderNames) : [];
   const who = cut(oneLine(str(raw.who)), L.whoChars);
+  const why = cut(oneLine(str(raw.why)).replace(/\.$/, ''), L.whyChars);
   return {
     what,
     page,
@@ -349,6 +373,7 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
     when,
     phase,
     who: what === 'todo' && says(who) ? who : null,
+    why: (what === 'page' || (what === 'add' && at === null)) && says(why) && !makesUpNumber(why, said) ? why : null,
     quote: quote.exact,
     passage: quote.passage,
   };
@@ -366,7 +391,7 @@ const sameAs = (a: MeetingPoint, b: MeetingPoint): boolean => {
 
 /** What the agent answered about one part of a meeting; null when the reply holds no answer. */
 export function parseMeetingPoints(reply: string, input: Pick<MeetingPointsInput, 'passages' | 'pages' | 'phases' | 'before'>): ReadMeetingPart | null {
-  const raw = answerOf(reply);
+  const raw = answerWith(reply, MEETING_POINTS_LANGUAGE, 'points');
   if (!raw) return null;
   const { passages } = input;
   const index = quoteIndex(passages, L.quoteChars);

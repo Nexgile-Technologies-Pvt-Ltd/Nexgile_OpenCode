@@ -8,7 +8,7 @@ import { filesOfTest } from '../places/index.ts'
 import { type AgentPackage, type Connection, modelLabelsOf, OWN_KINDS, type PackageTest, walkSteps } from '../schema/index.ts'
 
 /** The systems of the catalogue of ready connections that the machine of a trial has a made-up copy of. None of them needs somebody who agrees in a browser. */
-export const TRIAL_APPS = ['apollo', 'box', 'docusign', 'dynamics', 'freshdesk', 'google-maps', 'hubspot', 'intercom', 'salesforce', 'sap-s4hana', 'shopify', 'stripe', 'successfactors', 'workday', 'zendesk'] as const
+export const TRIAL_APPS = ['apollo', 'box', 'docusign', 'dynamics', 'freshdesk', 'google-maps', 'hubspot', 'instantly', 'intercom', 'salesforce', 'sap-s4hana', 'shopify', 'stripe', 'successfactors', 'workday', 'zendesk'] as const
 export type TrialApp = (typeof TRIAL_APPS)[number]
 /** The made-up accounting. It speaks HTTP as many systems do, so only the packages that know it by this name can use it. */
 export const TRIAL_LEDGER = 'ledgerly'

@@ -1,7 +1,7 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, PAIRING_CODE, pairingCodeIn, TablesChecked, TablesDrafted, TablesListed, writingModels, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_TESTS_PROBLEMS, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, StudioLinkTestsTaken, StudioLinkTestsWanted, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
+  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, PAIRING_CODE, pairingCodeIn, TablesChecked, TablesDrafted, TablesListed, writingModels, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, StudioLinkCaseSet, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_TESTS_PROBLEMS, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, StudioLinkTestsTaken, StudioLinkTestsWanted, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
 import { GroupsProgressSchema, GroupsReportSchema, ImproveProgressSchema, ImproveReportSchema } from '@nexgile/agent-spec/improve'
 import first from './messages-1.json'
@@ -386,6 +386,24 @@ describe('a look that begins by itself (EVA-7), the messages of the number 14', 
     expect(GroupsReportSchema.parse(eleventh.found).looked).toMatchObject({ low_score: 38, error: 0, asked_again: 0, handed_over: 0 })
     const { lowWaiting: _, ...before } = agents.areas[0]!.agents[0]!
     expect(StudioLinkAgents.parse({ days: [], areas: [{ id: 'finance', agents: [before] }] }).areas[0]!.agents[0]).toEqual(before as never)
+  })
+})
+
+describe('many real cases as tests in one go (EVA-6)', () => {
+  const { caseSet } = fourteenth
+  const [row] = caseSet.rows
+  const takes = (more: object): boolean => StudioLinkCaseSet.safeParse({ ...caseSet, ...more }).success
+  test('are read as they were sent, also by a Studio that knows less than the Runtime', () => {
+    expect(StudioLinkCaseSet.parse(caseSet)).toEqual(caseSet as never)
+    expect(StudioLinkCaseSet.parse({ ...caseSet, plan: 'lot', rows: caseSet.rows.map((one) => ({ ...one, run: 'run-1', case: 'K-40321' })) })).toEqual(caseSet as never)
+    expect(takes({ rows: [{ ...row, says: 'nearly' }] })).toBe(true)
+  })
+  test('hold exactly so many rows, and so many tests, and no more', () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, at) => ({ ...row, id: at.toString(16).padStart(16, '0') }))
+    expect([takes({ rows: rows(L.setRows) }), takes({ rows: rows(L.setRows + 1) }), takes({ rows: [] })]).toEqual([true, false, true])
+    expect([takes({ tests: L.setTests }), takes({ tests: L.setTests + 1 }), takes({ tests: 0 })]).toEqual([true, false, false])
+    expect([takes({ rows: [{ ...row, note: 'x'.repeat(L.noteChars) }] }), takes({ rows: [{ ...row, note: 'x'.repeat(L.noteChars + 1) }] })]).toEqual([true, false])
+    expect([takes({ rows: [{ ...row, id: 'run-1' }] }), takes({ rows: [{ ...row, test: '' }] })]).toEqual([false, false])
   })
 })
 

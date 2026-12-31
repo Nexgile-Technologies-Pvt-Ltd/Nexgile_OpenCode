@@ -89,6 +89,11 @@ describe('the end of a tree', () => {
     expect(withoutPlace(tree({}), findings).map((f) => f.id)).toEqual(['a1'])
     expect(withoutPlace(tree({ features: [feature({ from: ['a1'] })] }), findings)).toEqual([])
   })
+  test('of a product without code what a document asks for has a place too', () => {
+    const { findings } = findingsOf([{ position: 1, repositoryId: null, files: [], findings: [kept({ sources: [handbook] }), kept({ kind: 'left_out', why: 'not_wanted', sources: [handbook] })] }], new Map())
+    expect(withoutPlace(tree({}), findings, true).map((f) => f.kind)).toEqual(['feature'])
+    expect(withoutPlace(tree({ leftOut: [{ why: 'not_wanted', text: 'Paying', from: [findings[0]!.id] }] }), findings, true)).toEqual([])
+  })
   test('a name that is still a folder is taken from the sentence; one that may be right stays', () => {
     const { features } = finishedTree(
       tree({
@@ -111,5 +116,66 @@ describe('the end of a tree', () => {
     expect(features.map((f) => [f.code, f.name, f.page])).toEqual([['SEA', 'Search', 'P1'], ['OH', 'Opening hours', 'P2']])
     // a page that somebody deleted meanwhile gives no name
     expect(finishedTree(tree({ features: [feature({ name: 'Finding things', page: 'P9' })] }), [], folders).features.map((f) => f.name)).toEqual(['Finding things'])
+  })
+  describe('WHL-7: the pages stand as they stand in the project', () => {
+    const page = (key: string, name: string, under: string | null, code: string | null = null, about = '') => ({ key, name, places: [], under, code, about })
+    const rows = (made: ReturnType<typeof finishedTree>) => made.features.map((f) => [f.code, f.name, f.under])
+    test('with their letters, their order and what is above them; what the agent found besides goes below them, and its code follows', () => {
+      const pages = [page('P1', 'Invoices', null, 'INV', 'Suppliers send them.'), page('P2', 'Approving', 'P1', 'APP'), page('P3', 'Paying', null), page('P4', 'Reminders', 'P3', 'REM')]
+      const made = finishedTree(
+        tree({
+          features: [
+            feature({ code: 'NEW', name: 'What was found only in the code', from: ['a1'] }),
+            feature({ code: 'BKG', name: 'Bookkeeping of a company', from: [] }),
+            feature({ code: 'BKG-PAY', name: 'Paying something', under: 'BKG', page: 'P3', from: ['a2'] }),
+            feature({ code: 'BKG-APP', name: 'Two people approve', under: 'BKG', page: 'P2', from: ['a3'] }),
+            feature({ code: 'BKG-APP-DEP', name: 'Somebody stands in', under: 'BKG-APP', from: ['a4'] }),
+            feature({ code: 'APP', name: 'A phone application', from: ['a5'] }),
+          ],
+        }),
+        pages,
+        folders,
+      )
+      expect(rows(made)).toEqual([
+        ['INV', 'Invoices', null],
+        ['APP', 'Approving', 'INV'],
+        ['APP-DEP', 'Somebody stands in', 'APP'],
+        // the agent's letters while the page has no numbers
+        ['PAY', 'Paying', null],
+        ['REM', 'Reminders', 'PAY'],
+        ['NEW', 'What was found only in the code', null],
+        // the letters of a page are its own, so another feature gets others; the heading that only held pages is gone
+        ['APP2', 'A phone application', null],
+      ])
+      expect(made.features[0]!.does).toBe('Suppliers send them.')
+      expect(made.features.find((f) => f.page === 'P3')!.from).toEqual(['a2'])
+    })
+    test('a heading stays as long as something new is below it, and a feature without anything of its own that was none', () => {
+      const made = finishedTree(
+        tree({ features: [feature({ code: 'SHO', name: 'Shopping for a gift', from: [] }), feature({ code: 'SHO-A', name: 'Wrapping it', under: 'SHO', from: ['a1'] }), feature({ code: 'SHO-B', name: 'Sending it', under: 'SHO', page: 'P1' }), feature({ code: 'ONE', name: 'By itself', from: [] })] }),
+        [page('P1', 'Sending it', null, 'SEN')],
+        folders,
+      )
+      expect(rows(made)).toEqual([['SEN', 'Sending it', null], ['SHO', 'Shopping for a gift', null], ['SHO-A', 'Wrapping it', 'SHO'], ['ONE', 'By itself', null]])
+    })
+    test('two pages with the same letters, letters that are none, and pages five levels deep', () => {
+      const chain = ['P1', 'P2', 'P3', 'P4', 'P5'].map((key, i) => page(key, `Level ${i + 1} of it`, i === 0 ? null : `P${i}`, i === 1 ? 'AB' : i === 2 ? 'AB' : i === 3 ? 'not one' : null))
+      const made = finishedTree(tree({ features: [feature({ code: 'X', name: 'Something new', under: null, from: ['a1'] }), ...chain.map((p) => feature({ code: p.key, name: p.name, page: p.key })), feature({ code: 'P5-N', name: 'Below the last level', under: 'P5', from: ['a2'] })] }), chain, folders)
+      const codes = made.features.map((f) => f.code)
+      expect(new Set(codes).size).toBe(codes.length)
+      expect(codes.filter((c) => c === 'AB')).toHaveLength(1)
+      // no sixth level: it stands beside the last page
+      const last = made.features.find((f) => f.name === 'Below the last level')!
+      expect(last.under).toBe(made.features.find((f) => f.page === 'P4')!.code)
+      expect(made.features.map((f) => f.name)).toHaveLength(7)
+    })
+    test('a thousand pages are in place at once', () => {
+      const pages = Array.from({ length: 1000 }, (_, i) => page(`P${i + 1}`, `Page number ${i + 1}`, i % 10 === 0 ? null : `P${i - (i % 10) + 1}`, `C${i + 1}`))
+      const at = performance.now()
+      const made = finishedTree(tree({ features: [] }), pages, folders)
+      expect(performance.now() - at).toBeLessThan(1_500)
+      expect(made.features).toHaveLength(1000)
+      expect(made.features[11]).toMatchObject({ code: 'C12', under: 'C11' })
+    })
   })
 })

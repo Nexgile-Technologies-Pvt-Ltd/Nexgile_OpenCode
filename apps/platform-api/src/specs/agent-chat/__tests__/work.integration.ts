@@ -343,6 +343,9 @@ async function look(messageId: string): Promise<void> {
   for (const { payload } of due) await registry.get(AGENT_CHAT_WATCHDOG_JOB)!.handler(payload, ctx)
 }
 
+/** DPH-5: how often somebody is asked to look whether the pages of an answer are complete. */
+const looksAt = async ({ messageId }: { messageId: string }) => ((await w.t.admin`select count(*)::int as n from jobs where kind = 'specs.depth_check.start' and payload ->> 'messageId' = ${messageId}`) as Array<{ n: number }>)[0]!.n
+
 const metric = (outcome: string) => Number(api.deps.metrics.registry.render().split('\n').find((l) => l.startsWith(`specs_agent_chat_writing_total{outcome="${outcome}"}`))?.split(' ').at(-1) ?? 0)
 
 // ── the tests ───────────────────────────────────────────────────────────────
@@ -382,6 +385,8 @@ describe('a request to write goes on until all is written', () => {
     expect(metric('written')).toBe(written + 1)
     const [audit] = (await w.t.admin`select details from audit_events where action = 'specs.agent_chat.turn_finished' and target_id = ${a.chatId}`) as Array<{ details: Record<string, unknown> }>
     expect(audit?.details).toMatchObject({ parts: 4, work_ended: 'done' })
+    // a second agent looks at the page once all of it is there
+    expect(await looksAt(a)).toBe(1)
   })
 
   test('the page of its person hears of the cost, of the card and of what is written while it runs, and at the end the same as a page that is opened then', async () => {
@@ -682,6 +687,8 @@ describe('where it ends, and what it says then', () => {
     expect(titlesOf(cards(m)[0]!.markdown).length).toBeGreaterThanOrEqual(2)
     await Bun.sleep(200)
     expect((await row(a.messageId)).work?.part).toBe(3)
+    // whoever stops the writing wants nothing more to be spent on it
+    expect(await looksAt(a)).toBe(0)
   })
 
   test('questions to the person end it: they answer, and it is no part that waits', async () => {
@@ -975,6 +982,7 @@ describe('without it', () => {
     }
     const question = await asked(P.editor, once, 'What does the matching of invoices do?')
     expect((await ended(P.editor, question)).work).toBeUndefined()
+    expect(await looksAt(question)).toBe(0)
     const viewer = await asked(P.viewer, once)
     expect((await ended(P.viewer, viewer)).work).toBeUndefined()
     await flip(false)
@@ -992,6 +1000,7 @@ describe('without it', () => {
       expect(partsOf(off.messageId)[0]!.part).toBeUndefined()
       expect(partsOf(off.messageId)[0]!.prompt).not.toContain('goesOn')
       expect(titlesOf(cards(m)[0]!.markdown)).toEqual(TITLES.slice(0, 4))
+      expect(await looksAt(off)).toBe(0)
     } finally {
       await flip(true)
     }

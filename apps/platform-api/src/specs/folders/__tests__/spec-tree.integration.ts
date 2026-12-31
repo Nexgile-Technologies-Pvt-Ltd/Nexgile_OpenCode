@@ -18,6 +18,7 @@ import { DOCUMENT_PARTS_MAX, PART_TITLE_CHARS } from '@nexgile/spec-model/docume
 import type { Answer, Person, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { areaWorld, traces, type AreaWorld } from '../../areas/__tests__/world.ts'
+import { setSpecFeatures } from '../../features.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, deleteSpec, putMember } from '../../store.ts'
 import { outlines } from '../outlines.ts'
@@ -440,6 +441,38 @@ describe('what is open', () => {
     }
     const back = await treeOf(shop)
     expect([numbers(back, shop), documentOf(back, shop.docs.goals!)!.suggestions]).toEqual([{ spec: '1', requirements: '1' }, 1])
+  })
+})
+
+describe('a feature is the one page of its name (DPH-7)', () => {
+  const depth = async (enabled: boolean) => {
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.full_depth', { enabled, percent: 100 }]])), logger: s.w.deps.logger })
+    await flags.start()
+    return s.w.app({ deps: { flags } })
+  }
+
+  test('with specs.full_depth a spec says which features of the tree it changes; without it the answer is what it was', async () => {
+    const shop = await aShop()
+    await inOrg((tx) => setSpecFeatures(tx, s.sctx, by(s.P.lead), shop.specId, [shop.docs.checkout!, shop.docs.later!]))
+    const loose = await inOrg(async (tx) => (await createSpec(tx, s.sctx, by(s.P.lead), shop.projectId, { name: 'Belongs to none', type: 'feature', flow: 'requirements-first' })).spec.id)
+    const on = await depth(true)
+    const tree = await treeOf(shop, s.P.whole, on)
+    expect(tree.onePage).toBe(true)
+    expect(specOf(tree, shop).featureIds!.toSorted()).toEqual([shop.docs.checkout!, shop.docs.later!].toSorted())
+    expect(tree.specs.find((x) => x.id === loose)).not.toHaveProperty('featureIds')
+    const off = await treeOf(shop, s.P.whole, await depth(false))
+    // (`depth` is DPH-6's, under the same switch)
+    const added = new Set(['onePage', 'featureIds', 'depth'])
+    expect(off).toEqual(JSON.parse(JSON.stringify(tree), (key, value) => (added.has(key) ? undefined : value)))
+    // a feature that is in the bin is none
+    await s.w.t.admin`update spec_documents set deleted_at = now() where id = ${shop.docs.later!}`
+    expect(specOf(await treeOf(shop, s.P.whole, on), shop).featureIds).toEqual([shop.docs.checkout!])
+  })
+
+  test('somebody with a part of the project is not told that a spec changes a feature of another part', async () => {
+    const tree = good<SpecTree>(await call(s.P.sue, 'specs.contents.tree', { projectId: s.project.id }, await depth(true)))
+    expect(tree.specs.find((x) => x.id === s.both.specId)!.featureIds).toEqual([s.features.shipping])
+    expect(JSON.stringify(tree)).not.toContain(s.features.discounts)
   })
 })
 

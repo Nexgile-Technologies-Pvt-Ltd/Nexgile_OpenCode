@@ -12,7 +12,7 @@ import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import type { ProductFeature } from '@nexgile/spec-model/product-tree'
 import { buildTreeAskPrompt, makeAskedChanges, parseTreeAskAnswer, type AskedTreeChange } from '@nexgile/spec-model/product-tree-asks'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { RECOVERY_TREE_LIMITS, type AgentJobErrorCode } from '@nexgile/platform-client'
+import { RECOVERY_TREE_LIMITS, type AgentJobErrorCode, type AnswerRecoveryTreeBody } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -26,9 +26,10 @@ import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { RECOVERY_FLAG, said } from './service.ts'
+import { modelByStep } from './step-models.ts'
 import { readRun, type RunRow } from './store.ts'
-import { contextOf, isOpen, openTree, refused, storeTree } from './tree-service.ts'
-import { endAsk, insertAsk, readAskOfJob, readFeatures, setAskJob } from './tree-store.ts'
+import { contextOf, isOpen, openTree, refused, storeTree, type OpenTree } from './tree-service.ts'
+import { endAsk, insertAsk, readAsk, readAskOfJob, readBeside, readFeatures, setAskJob, writeQuestions } from './tree-store.ts'
 
 export const TREE_ASK_KIND = 'change_feature_tree'
 const L = RECOVERY_TREE_LIMITS
@@ -52,15 +53,47 @@ export const startTreeAsks = (deps: AppDeps): (() => void) => registerAgentJobKi
 
 /** Asks the agent; 409 `tree_asked` while it changes the tree already. */
 export async function askTree(env: TreeAskEnv, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, words: string): Promise<RunRow> {
-  const { run, features } = await openTree(tx, projectId, runId)
+  const tree = await openTree(tx, projectId, runId)
+  await askAgent(env, tx, ctx, actor, tree, words)
+  return tree.run
+}
+
+/** The id of what it was asked for. */
+async function askAgent(env: TreeAskEnv, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, { run, features }: OpenTree, words: string): Promise<string> {
   if (features.length > 0 && features.every((f) => f.approvedAt !== null)) throw refused('tree_approved', 'Every feature is approved, so the tree stays as it is.')
   const text = await enforceText(tx, words, L.askChars)
   const id = Bun.randomUUIDv7()
   const at = new Date(ctx.now())
   if (!(await insertAsk(tx, run, { id, userId: actor.userId, text }, at))) throw refused('tree_asked', 'The agent is changing the tree already.')
-  const job = await createAgentJobWith(env.jobs(), tx, { projectId, kind: TREE_ASK_KIND, treeAsk: { runId: run.id, features: features.length }, requestedBy: actor.userId, source: 'person', ...(run.modelWord ? { model: run.modelWord } : {}), ...(actor.meta ? { meta: actor.meta } : {}) })
+  const job = await createAgentJobWith(env.jobs(), tx, { projectId: run.projectId, kind: TREE_ASK_KIND, treeAsk: { runId: run.id, features: features.length }, requestedBy: actor.userId, source: 'person', ...(run.modelWord ? { model: run.modelWord } : {}), ...(actor.meta ? { meta: actor.meta } : {}) })
   await setAskJob(tx, id, job.id)
   await said(tx, ctx, actor, run, 'tree_asked')
+  return id
+}
+
+/**
+ * WHL-7: an answer to one of the questions beside the tree of a product without code. The tree was made as if the recommended answer was
+ * given, so that one changes nothing; any other has the agent change the tree, as if the person had said it in words. An answer can be another
+ * one later, also when a part of the tree is approved already: what is approved stays, and the pages to come are written with the answer.
+ */
+export async function answerTree(env: TreeAskEnv, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, body: AnswerRecoveryTreeBody): Promise<RunRow> {
+  const tree = await openTree(tx, projectId, runId)
+  const { run, features } = tree
+  const questions = (await readBeside(tx, run.id)).questions ?? []
+  const question = questions.find((q) => q.id === body.questionId)
+  const option = body.option ?? null
+  if (!question || (option !== null && !question.options[option])) throw refused('tree_question_gone', 'The tree has no such question or answer.')
+  const text = option === null ? await enforceText(tx, body.text!, L.answerTextChars) : question.options[option]!.label
+  const before = question.answer
+  const ask = before?.askId ? await readAsk(tx, run.id, before.askId) : null
+  // the same answer once more, from another tab or a second press
+  if (before && before.option === option && before.text === text && ask?.state !== 'failed') return run
+  const isSo = option === question.recommended && !before?.askId
+  const mayChange = features.length === 0 || features.some((f) => f.approvedAt === null)
+  const askId = isSo || !mayChange ? null : await askAgent(env, tx, ctx, actor, tree, `${question.text}\n→ ${text}`)
+  const at = new Date(ctx.now())
+  await writeQuestions(tx, run.id, questions.map((q) => (q === question ? { ...q, answer: { option, text, userId: actor.userId, at: at.toISOString(), askId } } : q)), at)
+  if (askId === null) await said(tx, ctx, actor, run, 'tree_question_answered')
   return run
 }
 
@@ -106,6 +139,7 @@ export function treeAskKind(envOf: () => TreeAskEnv): AgentJobKind {
   return {
     kind: TREE_ASK_KIND,
     automatable: false,
+    modelOf: modelByStep('tree'),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])
@@ -125,7 +159,7 @@ export function treeAskKind(envOf: () => TreeAskEnv): AgentJobKind {
       if (!run || !isOpen(run)) throw new AgentJobTargetGone('run_ended')
       const features = await readFeatures(tx, run.id)
       const { language } = await projectWritingStandard(tx, job.projectId)
-      return { prompt: buildTreeAskPrompt({ text: ask.ask, features, language: EARS_LANGUAGES[language].englishName }), context: { runId: run.id, askId: ask.id, then: features } satisfies AskedTree, noFiles: true }
+      return { prompt: buildTreeAskPrompt({ text: ask.ask, features, language: EARS_LANGUAGES[language].englishName, isNew: run.isNew }), context: { runId: run.id, askId: ask.id, then: features } satisfies AskedTree, noFiles: true }
     },
 
     async onResult(jobs, job, result, raw) {

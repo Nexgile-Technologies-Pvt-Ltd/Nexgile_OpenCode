@@ -35,7 +35,7 @@ test('an operator asks in their own words and finds entries that say it in other
   const all = await remembered(bench, context, agent, { [ada]: ['Erstattung immer auf das Konto.', 'Is on holiday in August.'], [ben]: ['Wants a refund as a credit note.', 'Asks about each reimburse letter twice.'] })
   const page = await open(bench, context, { query: { agent: `refund/${agent}` } })
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await expect(main(page).getByRole('listitem').first()).toBeVisible()
+  await expect(row(page, 'Is on holiday in August.')).toBeVisible()
   await field(page).focus()
   await page.keyboard.type('refund')
   await page.keyboard.press('Enter')
@@ -45,7 +45,7 @@ test('an operator asks in their own words and finds entries that say it in other
   await expect(row(page, 'Erstattung immer auf das Konto.')).toContainText(/By meaning [01]\.\d\d(?!, by words)/)
   await expect(row(page, 'Is on holiday in August.')).toHaveCount(0)
   await expect(field(page)).toHaveValue('refund')
-  await expect(page.getByLabel('Agent')).toHaveValue(`refund/${agent}`)
+  await expect(main(page).getByRole('combobox', { name: 'From' })).toHaveValue(`agent:refund/${agent}`)
   await expect(main(page).getByText('Only words were compared')).toHaveCount(0)
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
@@ -64,7 +64,7 @@ test('an operator asks in their own words and finds entries that say it in other
   await expect(main(page).getByRole('region', { name: `Memories about “${ada}”` }).getByRole('listitem')).toHaveCount(1)
   await expect(main(page).getByText('Only words were compared')).toHaveCount(0)
   await search(page, 'Kaffeemaschine')
-  await expect(main(page)).toContainText('Nothing that agents remember fits this search.')
+  await expect(main(page)).toContainText('Nothing that is remembered fits this search.')
   await expectAccessible(page)
 })
 

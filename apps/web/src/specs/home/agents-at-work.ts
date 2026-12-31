@@ -173,6 +173,7 @@ const RECOVERY_WAITS_KEYS: Readonly<Record<NonNullable<Of<'recovery_run'>['waits
   failures: 'specs.project.atWork.waits.failures',
   agent_unavailable: 'specs.project.atWork.waits.agent',
   part: 'specs.project.atWork.waits.part',
+  model_away: 'specs.project.atWork.waits.model',
   next_day: 'specs.project.atWork.waits.nextDay',
 }
 

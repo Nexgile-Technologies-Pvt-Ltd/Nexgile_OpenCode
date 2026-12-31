@@ -5,9 +5,13 @@
  * organisation. This module keeps the last list; `isFeatureDisabled(key)` is false until a first answer arrives,
  * when the answer has no list, and in `dev` mode without a platform (no heartbeat ever answers).
  *
+ * `enabledFeatures` is the other way round, for a feature that is not for everybody yet and that begins inside the runner
+ * (`RUNNER_ROLLOUT_FLAGS`): it is on only when an answer says so, so a runner newer than its platform keeps it off.
+ *
  * Users: the status reporter pauses the scheduler while `cloud.tasks.start` is off (RUN-08), automatic resumes wait
  * for it (RUN-08), RUN-06 reads `cloud.browser_tool` and RUN-07 the terminal and dev-server keys.
  */
+import { readFileSync, writeFileSync } from 'node:fs'
 import { logEvent } from './log.ts'
 
 /** OPS-16's key that stops scheduled runs and automatic resumes from starting. */
@@ -51,8 +55,65 @@ export function onDisabledFeaturesChanged(listener: (disabled: ReadonlySet<strin
   return () => { listeners.delete(listener) }
 }
 
+let enabled: ReadonlySet<string> = new Set()
+let enabledFile: string | null = null
+let hasHeard = false
+const enabledListeners = new Set<() => void>()
+
+/** Whether the platform said that `key` is on for this workspace. */
+export function isFeatureEnabled(key: string): boolean {
+  return enabled.has(key)
+}
+
+/**
+ * Whether the platform said in this run of the runner what is on. Before that a feature that may not be missed (PRQ-6: a commit in
+ * the wrong name stays wrong) asks the platform itself.
+ */
+export function haveFeaturesBeenHeard(): boolean {
+  return hasHeard
+}
+
+/** Takes the heartbeat answer's `enabledFeatures` (absent: none is on). */
+export function setEnabledFeatures(keys: readonly string[] | undefined): void {
+  hasHeard = true
+  const next = new Set(keys ?? [])
+  if (next.size === enabled.size && [...next].every(k => enabled.has(k))) return
+  enabled = next
+  logEvent('runner.features', { enabled: [...enabled].sort() })
+  if (enabledFile) {
+    try {
+      writeFileSync(enabledFile, JSON.stringify([...enabled]))
+    } catch (error) {
+      logEvent('runner.features', { result: 'not_kept', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
+    }
+  }
+  for (const listener of enabledListeners) listener()
+}
+
+/**
+ * Keeps what is on in `file`, and begins with what the last run of this workspace kept there: a terminal that opens
+ * before the first heartbeat's answer is not one without the feature. The answer corrects it seconds later.
+ */
+export function keepEnabledFeaturesIn(file: string): void {
+  enabledFile = file
+  try {
+    const kept: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    if (Array.isArray(kept)) enabled = new Set(kept.filter((key): key is string => typeof key === 'string'))
+  } catch { /* the first start */ }
+}
+
+/** Called after each change of what is on; returns a function that removes the listener. */
+export function onEnabledFeaturesChanged(listener: () => void): () => void {
+  enabledListeners.add(listener)
+  return () => { enabledListeners.delete(listener) }
+}
+
 /** Tests only. */
 export function resetDisabledFeatures(): void {
   disabled = new Set()
+  enabled = new Set()
   listeners.clear()
+  enabledListeners.clear()
+  enabledFile = null
+  hasHeard = false
 }

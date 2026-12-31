@@ -71,6 +71,7 @@ line), and null for a shorter one, so a hint never gives away most of a short va
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` (each also `_FILE`) | unset | Platform secrets for hosted source sign-in, read with `getPlatformSecret(name)` and passed to runners by PLT-15 (WEB-16). |
 | `PLATFORM_HOSTED_MODEL_API_KEY` (also `_FILE`) | unset | ACC-5: the Anthropic API key of Nexgile's own model for the Specs agent ([organisation-ai.md](organisation-ai.md#nexgiles-model)). Unset: never offered. Not one of the platform secrets above: PLT-15 hands it only to Specs agent workspaces of organisations that use the model, and no answer to a person, log line or audit row holds it. With it: `PLATFORM_HOSTED_MODEL_MODELS` (default `claude-opus-5-5`), `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` (default 5) and, in development and tests only, `PLATFORM_HOSTED_MODEL_FAKE_URL`. |
 | `STUDIO_TRIALS_MODEL_KEY` (also `_FILE`) | unset | HST-1: the key of the account at the maker of the models that the [Runtimes for trials](../agents/trial-runtime-operators.md) use. platform-api asks the maker itself (`src/studio/hosted/models.ts`), so no machine of a trial, answer, log line or audit row has it. `STUDIO_TRIALS_DATABASE` (also `_FILE`), an administrator's address of a PostgreSQL, exists for development and tests only. |
+| `STUDIO_HOSTED_<REGION>_COPIES_KEY` (also `_FILE`) | unset | RDY-7: with what platform-api makes the second place of a region, in which the [copies of a hosted Runtime](../agents/hosted-runtime-operators.md#the-second-place) lie, gives each machine a key for its own part of it, and deletes copies whose time is over. No machine, answer, log line or audit row has it |
 | `STUDIO_HOSTED_<REGION>_BUCKETS_KEY` and the keys of the places where machines run (each also `_FILE`) | unset | RDY-6: with what platform-api makes the machines and the buckets of the [hosted Runtimes](../agents/hosted-runtime-operators.md#the-settings) of a region. No machine, answer, log line or audit row has one. What belongs to one customer (the keys with which their Runtime encrypts, the key of their bucket, the secret of their sign-in service, the values in their settings) is in `studio_hosted.secrets_encrypted`, under the organisation's data key or the customer's own key |
 | `STUDIO_HOSTED_PLACE_<CODE>_KEY` (also `_FILE`) | unset | RDY-8: with which a program that [measures from outside](../agents/hosted-runtime-operators.md#measure-from-two-places) asks for the addresses, sends what it saw, and has a hosted Runtime do its small run. It opens nothing else, and this service keeps its SHA-256 alone. A machine of a customer never sees it. With what a message to a customer's own address is signed is in `studio_hosted_watch.tell_secret_encrypted`, under the organisation's data key |
 
@@ -103,12 +104,15 @@ person uses them is in [organisation-settings.md](organisation-settings.md#secre
 | `secrets.workspace.delete` | `DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name` | `workspace.secret.manage` |
 
 Values are **write-only**. Lists and `PUT` answers carry metadata only:
-`{ id, name, kind, shareWithWorkspaces, valueHint, createdAt, updatedAt, lastUsedAt, expiresAt }`.
+`{ id, name, kind, shareWithWorkspaces, forBuilds, valueHint, createdAt, updatedAt, lastUsedAt, expiresAt }`.
 
-- **`PUT`** takes `{ value, kind, shareWithWorkspaces?, expiresAt? }` and answers 201 for a new secret and 200 for a
-  replaced one, with `{ secret: <metadata> }`. A replace gets a new IV and ciphertext. It keeps `shareWithWorkspaces`
-  and `expiresAt` when they are left out; `expiresAt: null` removes the expiry. `shareWithWorkspaces` is for
-  organisation secrets only.
+- **`PUT`** takes `{ value, kind, shareWithWorkspaces?, forBuilds?, expiresAt? }` and answers 201 for a new secret and 200 for a
+  replaced one, with `{ secret: <metadata> }`. A replace gets a new IV and ciphertext. It keeps `shareWithWorkspaces`,
+  `forBuilds` and `expiresAt` when they are left out; `expiresAt: null` removes the expiry. `shareWithWorkspaces` and
+  `forBuilds` are for organisation secrets only.
+- **`forBuilds`** (MCH-3) gives the secret to the machines that build [environments](environments.md), and only secrets
+  of the kind `env` can have it. The two marks are apart: a secret that is only shared with workspaces does not reach a
+  build, and one that is only for builds does not reach a workspace.
 - **`If-None-Match: *`** (the client's `ifNoneMatch: '*'`) makes `PUT` create only. When the name exists it answers
   412 `precondition_failed` (`details.reason: 'secret_exists'`) and changes nothing. The insert is
   `on conflict do nothing`, so two concurrent creates give one 201 and one 412. Any other `If-None-Match` value is
@@ -150,7 +154,7 @@ owner case with the real resolver.
 
 | Event | Details |
 |---|---|
-| `secret.created`, `secret.updated` | `label` (the secret's name), `scope`, `kind`, `share_with_workspaces` (and `workspace_id` for a workspace secret) |
+| `secret.created`, `secret.updated` | `label` (the secret's name), `scope`, `kind`, `share_with_workspaces`, `for_builds` when it is set (and `workspace_id` for a workspace secret) |
 | `secret.deleted` | `label`, `scope`, `kind` (and `workspace_id`), plus `reason: 'workspace_deleted'` when `deleteWorkspaceSecrets` removed it |
 | `secret.delivered` | PLT-15's `GET /internal/v1/runner/secrets`, once per runner instance and secrets version: `runner_instance_id`, `version`, `count`, `names` (at most 200; never a value) |
 | `keys.master_rotated` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |
@@ -262,6 +266,7 @@ cd apps/platform-api
 bun scripts/keys.ts rotate-master [--new-key-file <path>] [--batch-size 500] [--pause-ms 0]   # the file: local only
 bun scripts/keys.ts rotate-org --org <organisation id> [--batch-size 500]
 bun scripts/keys.ts rotate-signing [--immediate]
+bun scripts/keys.ts rotate-push [--leaked]
 bun scripts/keys.ts verify [--batch-size 500]
 ```
 
@@ -355,6 +360,8 @@ OPS-06's restore drill.
   key if the database may have leaked too (`rotate-org` for each organisation, from a list of
   `select id from organizations`), because whoever has both can unwrap the old DEKs.
 - **A signing key may have leaked:** `bun scripts/keys.ts rotate-signing --immediate`.
+- **The key for messages on phones may have leaked** (`push_keys`, [on-the-phone.md](on-the-phone.md)):
+  `bun scripts/keys.ts rotate-push --leaked`. It ends every device; the app subscribes again when a person opens it.
 - **One organisation's data may have leaked** (a database dump of its rows): `rotate-org --org <id>`, and ask the
   organisation to replace the secrets themselves at their providers, because rotation protects the stored copies,
   not values someone has already read.

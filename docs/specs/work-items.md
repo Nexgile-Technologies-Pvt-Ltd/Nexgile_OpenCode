@@ -474,6 +474,23 @@ feature, from when to when, and in which pull requests, commits and tickets it c
 - **Repositories that you may not open.** Items in which such a repository has a part are not in your answer, and it says how many repositories are hidden.
   You neither correct them nor take them over.
 
+### The page
+
+**Work that is already done** (`/items/past`) is in the menu of the page **Work**. An empty list of work items offers it as **List the work already done**,
+and so does the report of a run that has written down what the code does.
+
+- **The phases** stand one below the other with their months and the number of their items; the newest one is open. Each item is one line: its title, the feature
+  that it made, what it was written from, its last day and, where its requirement is known, for how many of the criteria code is named.
+- **A wrong feature** is corrected with two presses: one on the feature, one on the right name. The menu of a line has the rest: another title, another phase, one that is two,
+  one that should be nowhere. Several lines are chosen as in every other list; the bar at the foot joins, moves or takes them out.
+- **Beside the phases** stands how sure the items are, what is left to build, and what is not told. A press on a number shows what it counts: only those items, or the
+  work behind it with its reason. A press on a title opens everything that the item was written from.
+- **Take over** is the button at the top. Who may not press it reads who can.
+
+In the table, on the board and on the roadmap the work from before is folded away behind one line: **38 from before, show**. The address keeps the choice (`fromPast=with`).
+A phase from the past has no column and no bar until then, and nothing new is planned into it. At its feature it stands under **How it came to be**: in the
+details of the feature on the page of the features, and in the tab History beside its text.
+
 ### Correct it and take it over
 
 **Correct it** before or after it is taken over, up to 200 items at once: another title, two items that are one, one that is two, another phase or

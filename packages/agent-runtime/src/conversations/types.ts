@@ -233,6 +233,8 @@ export interface ApprovalPart extends AskedPart {
   /** Null also for who may not see it. */
   amount: { value: string; currency: string } | null
   state: ApprovalRowState
+  /** Enough people have said yes for this time. It is `open` until then, and waits for nobody. */
+  goesAt: Date | null
   peopleNeeded: number
   /** Who has said yes or no. */
   decisions: Array<{ person: string; isMine: boolean; answer: 'yes' | 'no'; at: Date }>

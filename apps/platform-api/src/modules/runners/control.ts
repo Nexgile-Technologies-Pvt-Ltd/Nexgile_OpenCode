@@ -7,6 +7,7 @@
  *   workspace and organisation (`RunnerPrincipal`). A refusal answers 401 `unauthenticated` with `details.reason`
  *   (`RUNNER_AUTH_REFUSALS`), logs `runner_auth_refused` (route, reason, instance id when known; never the token)
  *   and counts `runner_credentials_refused_total{reason}`; on `register` it also writes `runner.register_refused`.
+ *   MCH-9: a credential of a workspace on a customer's machine counts only through that machine's connection, and a cloud one never there.
  * - `register`: spends the bootstrap token and issues the first session token in one transaction (two registers
  *   with one token: the second waits for the first and gets `token_used`), and answers the workspace, the token
  *   settings RUN-01's verifier checks and the heartbeat interval. Audited `runner.registered`.
@@ -39,6 +40,7 @@ import {
   type WorkspaceInfo,
   type WorkspaceSecretsResponse,
 } from '@nexgile/platform-client/internal'
+import { isAgentWorkspace, type WorkspaceKind } from '@nexgile/platform-client'
 import { isBitbucketFullName } from '@nexgile/shared/threads/bitbucket'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeAreasOfWorkspace } from '../../specs/design-docs/code-areas.ts'
@@ -74,15 +76,20 @@ import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveri
 import { RunnerEventSinks, type RunnerEventSink } from './event-sinks.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import { NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink } from '../../notifications/producers.ts'
+import { PUSH_RUNNER_EVENT_TYPES, pushRunnerSink, type PushQueue } from '../../notifications/push/queue.ts'
 import { USAGE_RUNNER_EVENT_TYPES } from '../usage/sinks.ts'
 import { createRunnerEventIntake } from './events.ts'
-import { disabledFeaturesFor, heartbeatActive, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
+import { featuresFor, heartbeatActive, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import { lookAtLine } from './line/store.ts'
 import { storeWatches } from './watches.ts'
 import { AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink } from '../ai-settings/errors.ts'
+import { chatDeletedSink } from '../previews/jobs.ts'
 import { syncHostedDelivery, type HostedModelGate } from '../ai-settings/hosted-model.ts'
 import { aiSettingsVersion } from '../ai-settings/service.ts'
+import type { BudgetService } from '../usage/budgets.ts'
 import type { RunnerProvider } from './provider.ts'
+import type { WorkspaceRow } from './store.ts'
+import { machineOfRequest } from '../own-machines/origin.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
 import { hostProviderOf } from '../git/token-credentials.ts'
 
@@ -152,8 +159,10 @@ export interface RunnerControlOptions {
   logger: Logger
   metrics: Pick<HttpMetrics, 'runnerRegister' | 'runnerCredentialsRefused' | 'runnerEvents' | 'runnerEventsRejected'>
   auditSink: AuditSink
-  /** The provider of `RUNNER_PROVIDER` (PLT-07): the runner's view of the platform's URLs. */
-  provider: () => RunnerProvider | null
+  /** MCH-12: the systems in the company's network that the workspace reaches; none when left out. */
+  systems?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string; open: readonly unknown[]; closed: readonly unknown[] } | null> }
+  /** What runs the runner's workspace (`RunnerServices.providerOf`): the runner's view of the platform's URLs. */
+  providerOf: (ws: Pick<WorkspaceRow, 'orgId' | 'ownMachineId'>) => RunnerProvider | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
   /** PLT-05's services, for `git-credentials` (null: none, `github_app_not_configured`). */
   git?: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
@@ -165,8 +174,12 @@ export interface RunnerControlOptions {
   sinks?: RunnerEventSinks
   /** PLT-12: the thread notices become notifications of everyone with `workspace.connect`. */
   notifier?: Notifier
+  /** EVR-1: a thread that waits for nobody any more takes the message about it off people's phones. */
+  push?: Pick<PushQueue, 'over'>
   /** PLT-11's sink of `usage.ai_tokens` (with the default sinks). */
   usageSink?: RunnerEventSink
+  /** CTL-1: whether the organisation has budgets in money, for the heartbeat answer. */
+  budgets?: Pick<BudgetService, 'stateFor'>
   /** ACC-5: Nexgile's own model; a Specs agent workspace's heartbeat raises the AI settings version when it changed. */
   hostedModel?: HostedModelGate
   now: () => number
@@ -209,7 +222,7 @@ export function repositoriesVersion(repositories: WorkspaceInfo['repositories'],
 
 /** The workspace as its runner sees it, or null when there is none. */
 export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: RunnerProvider | null, config: Pick<PlatformConfig, 'specsAgent'>, now: Date): Promise<WorkspaceRecord | null> {
-  const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: string; idle_stop_minutes: number }>`
+  const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: WorkspaceKind; idle_stop_minutes: number }>`
     select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const w = rows[0]
   if (!w) return null
@@ -260,8 +273,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       id: w.id,
       orgId: w.org_id,
       name: w.name,
-      // To a runner, Studio's assistant is one more platform agent: a workspace that nobody opens, without a repository (STU-3).
-      kind: w.kind === 'studio_agent' ? 'specs_agent' : w.kind,
+      // To a runner, Studio's assistant (STU-3) and the automatic review (PRQ-1) are platform agents like the project's: a workspace that nobody opens.
+      kind: isAgentWorkspace(w.kind) ? 'specs_agent' : w.kind,
       repositories,
       // absent without one, so that the version of every other workspace stays as it was
       ...(readingRepositories.length > 0 ? { readingRepositories } : {}),
@@ -274,7 +287,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
 export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   const heartbeatSeconds = o.heartbeatSeconds ?? HEARTBEAT_SECONDS
   const runnerBusy = runnerBusyFrom(o.db, o.now)
-  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), gitTokens: o.gitTokens ?? (() => null), keys: o.keys, ...(o.importsEnabled ? { importsEnabled: o.importsEnabled } : {}), provider: o.provider, now: o.now })
+  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), gitTokens: o.gitTokens ?? (() => null), keys: o.keys, ...(o.importsEnabled ? { importsEnabled: o.importsEnabled } : {}), providerOf: o.providerOf, now: o.now })
+  const providerOf = (p: RunnerPrincipal) => o.providerOf({ orgId: p.orgId, ownMachineId: p.ownMachineId ?? null })
   const sinks =
     o.sinks ??
     new RunnerEventSinks()
@@ -282,7 +296,10 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       .add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
       // WEB-17: a chat on a shared AI connection failed; its admins see the last error, and are told when it needs them
       .add(AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink(o.now, o.notifier))
+      // SHW-1: a chat was deleted whose app has an address
+      .add(['session.deleted'], chatDeletedSink(o.auditSink, o.now))
   if (!o.sinks && o.notifier) sinks.add(NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink(o.notifier))
+  if (!o.sinks && o.push) sinks.add(PUSH_RUNNER_EVENT_TYPES, pushRunnerSink(o.push))
   if (!o.sinks && o.usageSink) sinks.add(USAGE_RUNNER_EVENT_TYPES, o.usageSink)
   const takeEvents = createRunnerEventIntake({ db: o.db, sinks, metrics: o.metrics, now: o.now })
 
@@ -322,7 +339,10 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       if (problem || !row) {
         return refuse(route.id, problem ?? 'token_invalid', problem === 'token_invalid' ? null : row, { requestId, clientIp, userAgent: request.headers.get('user-agent'), log })
       }
-      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: row.runnerInstanceId, orgId: row.orgId, workspaceId: row.workspaceId, credentialId: row.id, credential: want }
+      // MCH-9: a runner on a customer's machine is heard only through that machine's connection, and nobody else is heard through it. A token that came
+      // out of a machine opens nothing elsewhere, and a machine opens nothing with a token of another one.
+      if (row.ownMachineId !== machineOfRequest(request)) return refuse(route.id, 'token_invalid', null, { requestId, clientIp, userAgent: request.headers.get('user-agent'), log })
+      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: row.runnerInstanceId, orgId: row.orgId, workspaceId: row.workspaceId, credentialId: row.id, credential: want, ownMachineId: row.ownMachineId }
       return principal
     },
   }
@@ -331,7 +351,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
 
   async function register(p: RunnerPrincipal, body: RunnerRegisterRequest, meta: RunnerRequestMeta): Promise<RunnerRegisterResponse> {
     const at = new Date(o.now())
-    const provider = o.provider()
+    const provider = providerOf(p)
     const result = await o.db.withOrg(
       p.orgId,
       async (tx): Promise<{ refused: RunnerAuthRefusal; row: CredentialRow | null } | { answer: RunnerRegisterResponse }> => {
@@ -426,15 +446,15 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   }
 
   async function workspace(p: RunnerPrincipal): Promise<WorkspaceInfo> {
-    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, o.provider(), o.config, new Date(o.now())), { name: 'runners.control_workspace' })
+    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, providerOf(p), o.config, new Date(o.now())), { name: 'runners.control_workspace' })
     if (!ws) throw new ApiError('not_found')
     return ws.info
   }
 
   async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
     const at = new Date(o.now())
-    const provider = o.provider()
-    const disabled = disabledFeaturesFor(p.orgId, p.workspaceId, meta.log)
+    const provider = providerOf(p)
+    const featuresNow = featuresFor(p.orgId, p.workspaceId, meta.log)
     const out = await o.db.withOrg(
       p.orgId,
       async (tx) => {
@@ -451,11 +471,15 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         if (ws.specsAgent && o.hostedModel) await syncHostedDelivery(tx, o.hostedModel, at)
         // WEB-17: the organisation's AI settings version; the runner fetches `ai-settings` again when it differs.
         const aiVersion = await aiSettingsVersion(tx)
-        return { ws, diskWarning, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion }
+        const spend = (await o.budgets?.stateFor(tx)) ?? null
+        // MCH-12: the same for what the workspace reaches in the company's network; nothing is said where nothing is offered
+        const systems = await o.systems?.().forRunner(tx, p.workspaceId)
+        const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
+        return { ws, diskWarning, systemsVersion, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
-    const disabledFeatures = await disabled
+    const features = await featuresNow
     if (!out) throw new ApiError('not_found')
     if (out.diskWarning) {
       meta.log.warn("A runner's disk is full", { event: 'runner_disk_full', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId })
@@ -470,7 +494,9 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       repositoriesVersion: out.repositoriesVersion,
       protectorKeyId: out.protectorKeyId,
       aiSettingsVersion: out.aiVersion,
-      ...(disabledFeatures !== undefined ? { disabledFeatures } : {}),
+      ...features,
+      ...(out.spend ? { spend: out.spend } : {}),
+      ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
     }
   }
 

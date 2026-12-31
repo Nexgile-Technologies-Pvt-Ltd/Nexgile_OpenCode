@@ -13,14 +13,16 @@
  * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake).
  * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
  *   runs missed while the runner was stopped.
+ * - `startableTasks`: the same tasks as the platform knows them, so that something from outside can start one (AUT-1).
  * - `localTimeZone` and `runScheduleTool`: the zone the coordinator's `schedule_task` stores and the tool itself
  *   (the runner's time zone check).
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadAutomationsConfigLenient, resolveAutomationsConfigPath } from '@nexgile/shared/automations'
-import { getWorkspaces } from '@nexgile/shared/config'
+import { getThreadsSettings, getWorkspaces } from '@nexgile/shared/config'
 import { loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
+import { fieldsAskedFor, TASK_START_FIELD_NAME_MAX, type StartableTask } from '@nexgile/shared/threads/task-starts'
 import { threadQuestionNow } from '@nexgile/shared/threads/approvals'
 import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
 import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
@@ -78,6 +80,7 @@ export async function startProjectsInBackground(): Promise<{ projects: Backgroun
     try {
       service.watchProject(p.workspaceId, p.projectId)
       await service.runner.schedule(p.workspaceId, p.projectId)
+      service.tellOutsideThreads(p.workspaceId, p.projectId)
       service.coordinator.resume(p.workspaceId, p.projectId)
     } catch (error) {
       failed.push({ projectId: p.projectId, error: error instanceof Error ? error.message.slice(0, 300) : String(error) })
@@ -200,6 +203,18 @@ export function threadTitle(workspaceId: string, projectSlug: string, threadId: 
 }
 
 /**
+ * SHW-1: the thread a chat belongs to, or the chat of a thread, among every project of the workspace; undefined for a
+ * chat of its own, or a thread whose chat is not there.
+ */
+export function threadAndChat(which: { sessionId: string } | { threadId: string }): { threadId: string; sessionId: string } | undefined {
+  for (const project of threadsProjects()) {
+    const thread = threadsIndexOf(project).threads.find(t => !t.movedToFolderAt && ('sessionId' in which ? t.sessionId === which.sessionId : t.id === which.threadId))
+    if (thread?.sessionId) return { threadId: thread.id, sessionId: thread.sessionId }
+  }
+  return undefined
+}
+
+/**
  * Why a thread needs the person, for its `thread.needs_you` event (PLT-15's `reason`): an ask to approve is
  * `permission`, a report's question is `question`, anything else (a folder request, its budget, a failed setup) is
  * `other`; undefined when the thread or its workspace is not found.
@@ -257,6 +272,44 @@ export function scheduledMatchers(): ScheduledMatcherInfo[] {
     } catch {
       // An unreadable automations file runs nothing either
     }
+  }
+  return out
+}
+
+/**
+ * AUT-1: the scheduled tasks as the platform keeps them, so that a message to a task's address can be checked while the workspace
+ * sleeps: their names, whether each is on, what a run of it is, and the names of the fields that its instructions ask for. Null when an
+ * automations file cannot be read: what the platform knows then stays, instead of every task being gone. A task without an id, written by
+ * hand, cannot be named from outside and is left out.
+ */
+export function startableTasks(): StartableTask[] | null {
+  const threads = getThreadsSettings().enabled
+  const out: StartableTask[] = []
+  try {
+    for (const workspace of getWorkspaces()) {
+      const file = resolveAutomationsConfigPath(workspace.rootPath)
+      if (!existsSync(file)) continue
+      const { config } = loadAutomationsConfigLenient(JSON.parse(readFileSync(file, 'utf-8')))
+      const projects = new Map(loadWorkspaceProjects(workspace.rootPath).map(project => [project.config.id, project.config]))
+      for (const m of config.automations.SchedulerTick ?? []) {
+        const prompt = m.actions.find(action => action.type === 'prompt')
+        if (!m.id || prompt?.type !== 'prompt') continue
+        const project = m.projectId ? projects.get(m.projectId) : undefined
+        const folder = (project?.workingDirectory ?? '').trim()
+        const asThread = !!project && threads && !!folder && folder !== 'none'
+        out.push({
+          id: m.id,
+          name: (m.name?.trim() || 'Scheduled task').slice(0, 300),
+          ...(project ? { project: { id: project.id, slug: project.slug, name: project.name.slice(0, 300) } } : {}),
+          // A task whose project is gone or archived runs nothing either
+          enabled: m.enabled !== false && !(m.projectId && !project) && !project?.archivedAt,
+          runs: asThread ? (m.runMode === 'inside_thread' ? 'continue' : 'thread') : 'chat',
+          uses: fieldsAskedFor(prompt.prompt).filter(name => name.length <= TASK_START_FIELD_NAME_MAX),
+        })
+      }
+    }
+  } catch {
+    return null
   }
   return out
 }

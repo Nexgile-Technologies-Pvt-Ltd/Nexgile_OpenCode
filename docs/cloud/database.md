@@ -2228,7 +2228,8 @@ The base tables:
   the cases and the runs of each day, and `studio_finding_events`, its history. Sentences and words of people are encrypted with the organisation's key.
   `studio_wrong_looks` and `studio_improvements` say which of these rhythms began them and whether their cost is in the sum of the month,
   `studio_runtime_agents` how many low marks wait. Expand only: new tables, and columns that are empty or have a default. `0602_studio_looks_not_counted.sql` and
-  `0603_studio_changes_not_counted.sql` build the two indexes that find what is not in the sum of a month yet.
+  `0603_studio_changes_not_counted.sql` build the two indexes that find what is not in the sum of a month yet. `0625_studio_findings_deletion_indexes.sql`
+  builds those by which the deletion of a project finds the days, the history and the months.
 - `0604_flags.sql` and `0605_flags_index.sql` (SOU-2, [flags](../specs/comments.md#flags)) add to `spec_comment_threads` what an agent says of a
   difference that it raised with the page it wrote (`flag`), which flag of which proposal it was made from (`raised_from`, unique, so each is made
   once), the marks by which one that was closed is not raised again (`flag_mark`) and the same difference on other pages is found (`flag_place`), and
@@ -2236,6 +2237,101 @@ The base tables:
 - `0606_org_studio_parts_from_start.sql` (RDY-2, [on from the start](../agents/new-parts.md#on-from-the-start)) adds `from_start` to `org_studio_parts`: the organisation
   began with the part when it was made. It is written in that transaction only, so nothing goes on by itself in an organisation that exists. Expand only: a new
   column, false in every row of before.
+- `0607_security_findings.sql` (SCN-1, [security findings of the code](security-findings.md)) adds five tables on the tenant convention: `security_findings`, one
+  weakness in one repository with its state and the hashes by which it is known again; `security_finding_places`, which source sees it on which branch;
+  `security_finding_events`, its history; `security_takes`, each time a source brought what it found; and `security_settings`, what an organisation chose. They go
+  with the repository. Expand only: new tables.
+- `0608_cowork_threads.sql` (DOR-1, [threads that start outside the app](threads-from-outside.md)) adds four tables on the tenant convention:
+  `cowork_threads`, one row for each thread that a door started, with who it works for, its door and the key of that door (unique, so that the same
+  event starts one thread), its state, question, report, pull request and cost; `cowork_thread_changes`, each state with its time;
+  `cowork_thread_messages`, the later messages in their order; and `cowork_thread_files`, what came along. The task, the messages and the files are
+  deleted as soon as the runner has them. Expand only: new tables.
+- `0609_recovery_run_pages.sql` and `0610_recovery_run_pages_index.sql` (DGN-2, [the pages of the design](../specs/recovery-runs.md#the-pages-of-the-design)) add `page`, `page_key`, `page_name` and `suggested` to
+  `recovery_areas`: a page about the whole system that a long run writes after its features is a row there, with the part that it is about and the file name that
+  its document gets, so that other pages can link to it before it is written. One index, built while runs go on, keeps one page for a part in a run. Expand only: the release before makes no such row.
+- `0612_prq6_person_git_accounts.sql` (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md)) adds `org_git_settings.commit_identity` (whose
+  name stands on commits, `bot` by default) and `commit_identity_required`, the name and the address of a linked GitHub account
+  (`user_git_identities.display_name`, `commit_email`), and three tables on the tenant convention: `person_git_accounts`, a person's account at a Git server,
+  whose access is encrypted with the organisation's key and there only while the organisation puts its people's names on commits; `person_git_sign_ins`,
+  sign-ins that nobody came back from yet; and `git_person_apps`, the OAuth application with which people sign in at a server of the organisation.
+  A person reads their own rows of the first also outside of an organisation's transaction, for the export of their data. Expand only: columns that are
+  empty or have a constant default, and new tables.
+- `0613_a_hundred_files.sql` (EAS-4, [many files at once](../specs/knowledge.md#adding-files)) adds `knowledge_files.added_as`: the name that a file of a chosen folder had there, when another
+  folder's file has it here already and this one is kept as `<name> (2)`, so that the same folder chosen again finds its file. And `jobs.turn`: how many jobs of the same person waited when this one was
+  queued; one waits up to a minute for each turn while others are due, so that one file is read between the hundred of somebody else. `knowledge_versions.extent` says how much was read of a version: pages, slides, sheets, minutes or words. Expand only: columns that may be empty and one with a default.
+  `0614_a_hundred_files_indexes.sql` builds the index over the files that are being read while people write.
+- `0615_large_files_in_parts.sql` (EAS-4, [large files in parts](object-storage.md#large-files-in-parts)) adds `objects.upload_id` and `objects.parts`: with which upload in parts the
+  bytes of a `pending` object come, and which of its parts have arrived, so that a large file goes on where it stopped. Expand only: two columns that may be empty.
+- `0616_depth_checks.sql` (DPH-5, [is it complete?](../specs/checks.md#is-it-complete)) adds two tables on the tenant convention with `area_limit`.
+  `depth_checks`: a second agent looks whether pages are complete, those of an answer (`message_id`) or one document (`document_id`), one at a time of each;
+  `notes` is what one reading of the sources found, kept so that nobody reads the same ones twice (`sources_sha`). `depth_check_requirements`: how far it is
+  with each requirement, whose words it knows again by a digest (`text_sha`). `spec_agent_chat_messages` gets `depth_check`: how the check of an answer
+  stands. All go with the answer, the document and the project. Expand only: new tables, and a column that is empty.
+- `0617_own_machines.sql` (MCH-9, [machines of a customer](own-machines.md)) adds five tables on the tenant convention: `own_machines`, one for each machine
+  that an organisation connected, with what its program said last and which copy of platform-api holds its connection; `own_machine_keys`, the one-time keys
+  that pair one, each as its hash; `own_machine_certificates`, the public keys with which they sign their connection; `own_machine_people`, who may have
+  workspaces on a machine for trusted people; and `own_machine_leftovers`, what is to be deleted on a machine that was away. `workspaces.own_machine_id` says
+  on which machine a workspace runs; empty, it runs in our cloud, and only then `runner_capacity_count()` counts it. A connection names its certificate and a
+  program its key before the organisation is known, so these two have an index of their own. Expand only. `0618_own_machines_index.sql` builds the index of
+  the workspaces of a machine.
+- `0619_auto_review.sql` (PRQ-1, [the automatic review](automatic-review.md)) adds three tables on the tenant convention: `review_repositories`, which repositories are
+  reviewed; `pull_request_reviews`, one row for a pull request and commit with where its work stands, who holds it and what it cost; and
+  `pull_request_review_findings`, what was found and where its comment stands. They go with the repository. `workspaces.kind` may be `review_agent` too (the new
+  check is `not valid`, so no row is read under the lock). Expand only.
+- `0620_recovery_models.sql` (TIM-3, [which model does what](../specs/recovery-runs.md#which-model-does-what)) adds `recovery_runs.models` (the models that a run
+  began with), `away` (those that it waits for, with since when and when they are asked again) and `may_be_weaker`, the pause `model_away`, and `model` to
+  `recovery_jobs`, `recovery_readings` and `rule_verdict_jobs`: which model did this piece of work, and for which one it stood in. Null is the default model, as
+  in every run from before. Expand only, no new table.
+- `0621_spend_budgets.sql` (CTL-1, [budgets in money](budgets.md)) adds six tables on the tenant convention: `spend_budgets`, what the organisation and
+  each person may spend in a day, a week or a month, and what holds for one person in place of it (it ends with the membership); `spend_entries`, what
+  each use of a model cost, once for each report, whoever pays; `spend_buckets`, the same in sums of 15 minutes, in 16 slots so that many writers do not
+  wait for one row; `spend_purses`, the small amounts that a runner holds; `spend_notices`, which warning was told; `spend_orgs`, a number that goes up
+  with each change of a budget. They are filled only while the switch `cloud.person_budgets` is on. Expand only: new tables.
+- `0622_previews.sql` (SHW-1, [preview addresses](previews.md)) adds, on the tenant convention, `previews`, one row for each address of an app that runs in a
+  workspace, with a unique index on its name over all organisations, because a visitor names it before anybody knows the organisation, and one on the app, so that
+  the same app has one address at a time; and `preview_passes`, the SHA-256 of the codes and passes that let a browser in. Both go with the workspace. Expand only.
+- `0623_depth_check_models.sql` (TIM-3) adds `depth_checks.model`: the model of a check that looks at the pages of a long run. Null is the project's quick model. Expand only, no new table.
+- `0637_recovery_branches.sql` (WHL-3, [branches of a long run](../specs/recovery-runs.md#branches)) adds three columns: `recovery_features.page_name`, what the page of a feature
+  is called, settled before any branch writes, so that no two of them write the same page; `recovery_documents.feature_id`, which feature a page or a design is of, empty for a run
+  without a tree; and `recovery_areas.max_cost_usd`, what a person let one branch cost. `0638_recovery_branches_index.sql` builds the two unique indexes while people
+  write: one name once in a run, and one page and one design for each feature. Expand only: columns that may be empty.
+- `0626_studio_runtime_use.sql` (SEE-4, [reports for any days](../agents/all-runtimes.md#reports-for-any-days)) adds `studio_runtime_use` on the tenant
+  convention: what was used on a day in an area of a connected Runtime, in lines that add up, with the times of its runs as how often each was there.
+  `studio_runtime_areas.tells_use` says how much of it the administrators of the area let Studio know. Kept for 400 days. Expand only.
+- `0627_studio_hosted_copies.sql` (RDY-7, [the copies of a hosted Runtime](../agents/hosted-runtime.md#backups-and-restore)) adds to `studio_hosted` which volume is
+  its own, how far it is copied and when it gets a new version, and four tables below it on the tenant convention: `studio_hosted_copies`, each whole copy by when and
+  how much; `studio_hosted_restores`, each time that one was brought back, with the machine beside the Runtime and its door key, encrypted with the organisation's key;
+  `studio_hosted_updates`, each change of its version; and `studio_hosted_exports`. Expand only: columns that may be empty, or have a usual value, and four new tables.
+- `0628_review_fixes.sql` (PRQ-1) adds three columns to `pull_request_review_findings`: `fix_thread_id`, the newest thread from outside (`cowork_threads`) that
+  repairs the finding, and `fix_asked_in` and `fix_reply_id`, the comment on the code host that asked for it and our answer there. Its index is built concurrently in
+  `0629_review_fixes_index.sql`.
+- `0630_cowork_task_starts.sql` (AUT-1, [start a task from outside](start-a-task.md)) adds four tables on the tenant convention: `cowork_tasks`, the scheduled tasks
+  of a workspace as its runner told them last, so that a message can be checked while it sleeps; `cowork_task_starts`, what can start a task, such as an address,
+  of which only a SHA-256 is kept; `cowork_task_messages`, what came in for a task in the last 30 days and what became of it; and `cowork_task_queues`, the
+  workspaces with messages that wait, and which server looks after each now. They go with the workspace. Expand only: new tables.
+- `0631_private_network.sql` (MCH-12, [systems in the company's network](inner-systems.md)) adds what a relay offers to the programs in
+  workspaces and for whom it is open (`relay_systems`, `relay_system_openings`, and `systems_authority` and `systems_told_at` at `relays`), the
+  connections that are open now (`relay_tunnels`), what they say while their two ends came to two instances (`relay_tunnel_parts`, encrypted and
+  without a log), and who used which system how much, by the hour (`relay_system_uses`, kept for 90 days). Expand only.
+- `0633_meeting_cases.sql` (SOU-4, [knowledge.md](../specs/knowledge.md#what-a-decision-needs)) adds `spec_meeting_questions`, what a decision of a meeting leaves open
+  and nobody said there, with its possible answers and the one that somebody gave, under the rules of `spec_meeting_points` (`0498`). A criterion that a decision
+  needs besides is a point below it (`decision_id`) with the case that it answers and the question whose answer it is; of a decision `spec_meeting_points` holds which
+  job goes through its cases and when that answered. Expand only: a new table, and columns that are null for every point of before.
+  `0634_meeting_cases_indexes.sql` builds the indexes of those columns while people write.
+- `0635_environments.sql` (MCH-3, [environments that are built ahead](environments.md)) adds four tables on the tenant convention: `environments`, what is built, with
+  when it is built next and why; `environment_repositories`, of which repositories; `environment_builds`, every build with its number, where it stands, who holds
+  it (`claim`), what was understood of the description and the name of the copy of its disk (`copy_ref`); and `environment_build_log`, what its steps printed. A
+  partial unique index allows one build of an environment at a time. `workspaces.kind` may be `environment_build` too, the machine of a build, which no route
+  shows (the new check is validated after it is added, so no row is read under the lock); `workspaces.environment_build_id` says with which build a workspace
+  began; `secrets.for_builds` marks a secret of the organisation for builds. Expand only: new tables, one more value, and columns that are empty or false in
+  every row from before. `0636_environments_index.sql` builds the index of the workspaces of a build.
+- `0639_studio_try_days.sql` (SEE-4, [who builds](../agents/who-builds.md)) adds `studio_try_days` on the tenant convention, with the rights of the project: how many
+  tries and runs of tests somebody asked for on a day, and what they cost, from the moment on when their requests are deleted. The function
+  `studio_keep_tries` adds up those of a Runtime that is removed. Kept for 400 days. Expand only: a new table and a function.
+- `0640_repository_wikis.sql` (WIS-3, [the wiki of a repository](repository-wiki.md)) adds five tables on the tenant convention: `repository_wikis`, one row for each
+  repository with a wiki and what people set for it; `repository_wiki_pages` and `repository_wiki_sections`, the pages and their parts, with fingerprints of the lines
+  that each sentence names and never the code itself; `repository_wiki_runs`, each time that pages were written, with what it cost; and `org_wiki_settings`. They go
+  with the repository. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2579,7 +2675,8 @@ Channels in use:
 | `spec_collab_rights` | the project's id, or `org:<orgId>` | every change of who may read or write | every instance checks its open documents |
 | `agent_chat` | `<chatId>:<messageId>:<seq>` | every change of an agent's answer | the chat's open pages |
 | `relay_orders` | the relay's id | a request that goes on to a customer's Git server | the instance the relay asks for work; it also looks every second or so |
-| `relay_answers` | the order's id | the relay's answer | the instance that waits for it; it also looks by itself |
+| `relay_answers` | the order's id, or `tunnel:<connection id>` with the end that something is there for | the relay's answer; a connection to a system whose two lines came to two instances (MCH-12) | the instance that waits for it; it also looks by itself |
+| `relay_systems` (MCH-12) | the organisation's id | another list of systems from a relay, or a system opened or closed | every instance that has connections of the organisation asks whether they may go on; it also does so every 20 seconds |
 | `studio_link` (STU-12) | the id of a connected Runtime | an order for it, an order that was stopped, something that a person said to a try, another list of releases, its key taken back | the instance where the Runtime's question is open; it also looks every 2 seconds |
 | `studio_orders` (STU-12) | the order's id | the end of an order | the instance that waits for it |
 

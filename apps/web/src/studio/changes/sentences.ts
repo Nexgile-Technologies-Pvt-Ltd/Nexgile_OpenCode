@@ -44,7 +44,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
   ...all('action.connection action.object action.depends_on.value agent.model agent.model_labels agent.skills agent.temperature agent.top_p agent.title branch.title class.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
-  ...all('call.action call.columns call.digest call.function call.method call.path agent_call.digest agent_call.skill call.resource call.table call.tool call.version check.read connection.app connection.base connection.sites.value connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
+  ...all('call.action call.columns call.digest call.function call.method call.path agent_call.digest agent_call.skill call.resource call.table call.tool call.version check.read connection.app connection.base connection.bases.value connection.label connection.sites.value connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('example.also example.query example.question number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),

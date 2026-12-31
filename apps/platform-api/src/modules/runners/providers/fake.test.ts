@@ -1,10 +1,11 @@
 /** PLT-07 step 3: FakeRunnerProvider passes the provider contract, and its failure switches work as tests rely on. */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { contractSpec, runProviderContract } from '../provider-contract.ts'
+import { runVolumeCopiesContract, type CopiesHarness } from '../volume-copies-contract.ts'
 import { FakeProviderError, FakeRunnerProvider } from './fake.ts'
 
 const contractFake = new FakeRunnerProvider()
-runProviderContract('fake', async () => ({
+const contractHarness = async (): Promise<CopiesHarness> => ({
   provider: contractFake,
   image: 'nexgile/runner-stub:dev',
   volume: {
@@ -16,7 +17,10 @@ runProviderContract('fake', async () => ({
     },
   },
   cleanup: async () => contractFake.close(),
-}))
+})
+
+runProviderContract('fake', contractHarness)
+runVolumeCopiesContract('fake', contractHarness)
 
 describe('FakeRunnerProvider', () => {
   const fake = new FakeRunnerProvider({ runnerPlatformUrl: 'http://127.0.0.1:4101' })

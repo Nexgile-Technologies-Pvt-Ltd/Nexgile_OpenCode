@@ -147,6 +147,7 @@ areas:
 - **Only to people who may see it.** Administrators, auditors, builders and operators see the use of an area. What single people have used is for administrators and auditors alone, so a report by person goes to no other role. A page refuses an address of somebody who may not see the report. On each day it is asked once more, right before it goes out: whoever has lost the role gets nothing, the record of the area says so, and when nobody is left or a named address is not here any more, the page Problems says it.
 - **It goes out once.** Several programs work together, and one of them sends it. When a program is killed in the middle, another one goes on after a quarter of an hour. Where that happened at the very moment of sending, an email or a call can arrive a second time: then it has the same number (`Message-ID`, or `webhook-id`), so mail programs and your program can tell.
 - **A new one does not go out at once**, and neither does one whose time somebody has changed: at the next Monday, or the next first of a month. After weeks in which no program ran, only the last one goes out.
+- **A [stop](stops.md) does not hold it back.** A stop ends the work of agents. A report is for people, who want to know then more than ever what was used until the stop. An administrator switches a report off with **It goes out**.
 - **When it cannot be sent**, it is tried again after 1, 5 and 15 minutes, and after 1, 3, 6 and 12 hours. Then the page Problems says why. An answer such as 404 or a mailbox that does not exist ends it at once. While the record from before is still being counted, it waits: half a report would look like a whole one.
 - **The email** has the runs, the conversations, the people, the cost, the failed runs and the time saved of the whole report as text, a link to the same days on the page, and the file. A file of more than 10 MB is not sent: the email says that it is on the page.
 - What the people of an area have used can be a matter for your works council, also when it goes out by itself. See [Who sees it](#who-sees-it).
@@ -175,6 +176,11 @@ areas:
 - Reports of the settings file stand in the same list. Where the file has `locked: [reports]`, no page changes them.
 
 Two routes are for the page: `usage.planned` says which reports there are, when each goes out next and what became of the last one, and `usage.send_planned` sends one now, also one that nobody has saved yet. An email then goes to whoever presses alone, and a program gets it with `isTest`.
+
+## All Runtimes together
+
+Studio has the same report over all connected Runtimes of an organisation: [Reports for any days](all-runtimes.md#reports-for-any-days). It holds what the administrators
+of each area let Studio know, and without them only runs, failed runs, cost and scores.
 
 ## When one package calls another one
 

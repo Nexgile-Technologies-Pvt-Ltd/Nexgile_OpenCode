@@ -1569,6 +1569,18 @@ describe('unsubscribe and stream settings (PLT-12)', () => {
     expect(shown).toContain('"unsubscribe_signing":"configured"')
     expect(shown).not.toContain(key('z'))
   })
+
+  test('the made-up push service of the tests (EVR-1): an origin, in development and test only', () => {
+    expect(load(BASE).notifications.pushTestOrigin).toBeNull()
+    expect(load({ ...BASE, PLATFORM_PUSH_TEST_ORIGIN: 'http://127.0.0.1:4190' }).notifications.pushTestOrigin).toBe('http://127.0.0.1:4190')
+    expect(load({ ...BASE, PLATFORM_PUSH_TEST_ORIGIN: ' ' }).notifications.pushTestOrigin).toBeNull()
+    for (const wrong of ['127.0.0.1:4190', 'http://127.0.0.1:4190/push', 'file:///etc', 'http://user@127.0.0.1']) {
+      expect(problems({ PLATFORM_PUSH_TEST_ORIGIN: wrong }).join('\n')).toContain('PLATFORM_PUSH_TEST_ORIGIN: must be an origin')
+    }
+    for (const env of ['staging', 'production']) {
+      expect(problems({ ...prod, NEXGILE_ENV: env, PLATFORM_PUSH_TEST_ORIGIN: 'https://push.example.com' }).join('\n')).toContain(`PLATFORM_PUSH_TEST_ORIGIN: refused in ${env}`)
+    }
+  })
 })
 
 describe('billing settings (PLT-16)', () => {
@@ -1823,6 +1835,14 @@ describe("Nexgile's model (ACC-5)", () => {
     expect(problems({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_FAKE_URL: 'not a url' }).join('\n')).toContain('PLATFORM_HOSTED_MODEL_FAKE_URL: must be an http address')
     // a real key in production, without the fake, starts
     expect(loadConfig({ ...prod, PLATFORM_HOSTED_MODEL_API_KEY: KEY }).hostedModel).toMatchObject({ fakeUrl: null })
+  })
+
+  test('the fake model for what the service asks itself: development and tests only, an http address, and it needs no other setting', () => {
+    expect(loadConfig({}).directModelFakeUrl).toBeNull()
+    expect(loadConfig({ PLATFORM_DIRECT_MODEL_FAKE_URL: ' ' }).directModelFakeUrl).toBeNull()
+    expect(loadConfig({ PLATFORM_DIRECT_MODEL_FAKE_URL: 'http://127.0.0.1:4120/v1' }).directModelFakeUrl).toBe('http://127.0.0.1:4120/v1')
+    for (const env of ['production', 'staging']) expect(problems({ ...prod, NEXGILE_ENV: env, PLATFORM_DIRECT_MODEL_FAKE_URL: 'http://fake-llm:4120/v1' }).join('\n')).toContain(`PLATFORM_DIRECT_MODEL_FAKE_URL: refused in ${env}`)
+    for (const url of ['ftp://fake/v1', 'not a url']) expect(problems({ PLATFORM_DIRECT_MODEL_FAKE_URL: url }).join('\n')).toContain('PLATFORM_DIRECT_MODEL_FAKE_URL: must be an http address')
   })
 
   test('a key too short, a model id with spaces or controls, more than 10 models: each stops startup naming its variable', () => {

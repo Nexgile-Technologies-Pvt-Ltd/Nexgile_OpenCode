@@ -49,12 +49,15 @@ export class Relation extends Item {
   }
 }
 
-export interface Index { name: string; type: 'VECTOR' | 'FULLTEXT' | 'RANGE'; label: string; fields: string[]; config: Record<string, Value>; /** Of a rule that no two nodes have the same there. */ rule: string | null; isReady: boolean }
+export interface Index { name: string; type: 'VECTOR' | 'FULLTEXT' | 'RANGE'; /** Over the relations with this type, in place of the nodes with this label. */ isOfRelations: boolean; label: string; fields: string[]; config: Record<string, Value>; /** Of a rule that no two of them have the same there. */ rule: string | null; isReady: boolean }
 
 /** Everything of one database. What changes it can be taken back. */
 export class Graph {
   readonly nodes = new Set<Node>()
   readonly indexes = new Map<string, Index>()
+  /** Every one that was ever used. */
+  readonly labels = new Set<string>()
+  readonly types = new Set<string>()
   private readonly id = randomUUID()
   private last = 0
   private undo: Array<() => void> = []
@@ -67,7 +70,7 @@ export class Graph {
   }
   addNode(labels: readonly string[], values: Record<string, Value>): Node {
     const node = new Node(4, this.id, this.last++)
-    for (const label of labels) node.labels.add(label)
+    for (const label of labels) { node.labels.add(label); this.labels.add(label) }
     this.nodes.add(node)
     this.undo.push(() => this.nodes.delete(node))
     this.set(node, values)
@@ -75,6 +78,7 @@ export class Graph {
   }
   relate(type: string, from: Node, to: Node, values: Record<string, Value>): Relation {
     const relation = new Relation(this.id, this.last++, type, from, to)
+    this.types.add(type)
     from.out.add(relation)
     to.in.add(relation)
     this.undo.push(() => { from.out.delete(relation); to.in.delete(relation) })
@@ -91,19 +95,24 @@ export class Graph {
     }
     item.values = next
     this.undo.push(() => { item.values = before })
-    if (item instanceof Node) this.compare(item)
+    this.compare(item)
   }
   label(node: Node, labels: readonly string[], has: boolean): void {
     const changed = labels.filter((label) => node.labels.has(label) !== has)
     for (const label of changed) has ? node.labels.add(label) : node.labels.delete(label)
+    if (has) for (const label of labels) this.labels.add(label)
     this.undo.push(() => { for (const label of changed) has ? node.labels.delete(label) : node.labels.add(label) })
     if (has) this.compare(node)
   }
-  private compare(node: Node): void {
-    for (const { rule, label, fields: [field] } of this.indexes.values()) {
-      const value = node.values[field!]
-      if (rule === null || !node.labels.has(label) || value === undefined) continue
-      for (const other of this.nodes) if (other !== node && other.labels.has(label) && same(other.values[field!] ?? null, value)) throw new Refused('Neo.ClientError.Schema.ConstraintValidationFailed', `Node(${other.number}) already exists with label \`${label}\` and property \`${field}\``)
+  /** Every node with this label, or every relation of this type. */
+  all(label: string, isOfRelations: boolean): Item[] {
+    return isOfRelations ? [...this.nodes].flatMap(({ out }) => [...out]).filter(({ type }) => type === label) : this.with(label)
+  }
+  private compare(item: Item): void {
+    for (const { rule, label, isOfRelations, fields: [field] } of this.indexes.values()) {
+      const value = item.values[field!]
+      if (rule === null || value === undefined || !(isOfRelations ? item instanceof Relation && item.type === label : item instanceof Node && item.labels.has(label))) continue
+      for (const other of this.all(label, isOfRelations)) if (other !== item && same(other.values[field!] ?? null, value)) throw new Refused('Neo.ClientError.Schema.ConstraintValidationFailed', `${isOfRelations ? 'Relationship' : 'Node'}(${other.number}) already exists with ${isOfRelations ? 'type' : 'label'} \`${label}\` and property \`${field}\``)
     }
   }
   remove(item: Item, withRelations: boolean): void {
@@ -122,7 +131,7 @@ export class Graph {
 
   private index(name: unknown, type: 'VECTOR' | 'FULLTEXT'): Index {
     const index = this.indexes.get(String(name))
-    if (index?.type !== type) throw new Refused('Neo.ClientError.Schema.IndexNotFound', `There is no such ${type === 'VECTOR' ? 'vector' : 'fulltext'} schema index: ${String(name)}`)
+    if (index?.type !== type || index.isOfRelations) throw new Refused('Neo.ClientError.Schema.IndexNotFound', `There is no such ${type === 'VECTOR' ? 'vector' : 'fulltext'} schema index: ${String(name)}`)
     return index
   }
   private with(label: string): Node[] {

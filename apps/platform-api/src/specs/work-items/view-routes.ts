@@ -24,7 +24,7 @@ import { readNext } from './next.ts'
 import { filterKeys, queryGroups, queryItems, type QueryScope } from './query.ts'
 import { itemJson, itemResource, requireItem } from './records.ts'
 import { workItemsContext } from './routes.ts'
-import { createPhase, createView, deletePhase, deleteView, findVisibleView, listPhases, listViews, phaseJson, updatePhase, updateView, viewJson, viewQueryOutdated, type SavedViewRow } from './views.ts'
+import { createPhase, createView, deletePhase, deleteView, findVisibleView, itemsFromPast, listPhases, listViews, phaseJson, updatePhase, updateView, viewJson, viewQueryOutdated, type SavedViewRow } from './views.ts'
 
 type W = typeof SPECS_WORK_ITEM_ROUTES
 type V = typeof SPECS_VIEW_ROUTES
@@ -282,7 +282,9 @@ export function savedViewHandlers(deps: AppDeps): Handlers<V> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return { items: (await listPhases(orgScope(ctx).tx, params.projectId)).map(phaseJson) }
+        const { tx } = orgScope(ctx)
+        const past = await itemsFromPast(tx, params.projectId)
+        return { items: (await listPhases(tx, params.projectId)).map(phaseJson), ...(past > 0 ? { itemsFromPast: past } : {}) }
       },
     },
 

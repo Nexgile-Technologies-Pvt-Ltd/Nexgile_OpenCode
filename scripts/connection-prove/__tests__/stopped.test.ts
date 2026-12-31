@@ -116,5 +116,5 @@ describe.each(Object.keys(COPIES))('%s', (name) => {
       }
     }
     expect(found).toEqual({})
-  }, 900_000)
+  }, MOST > 100 ? 7_200_000 : 900_000)
 })

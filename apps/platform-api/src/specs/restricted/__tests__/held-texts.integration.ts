@@ -182,7 +182,7 @@ describe('an answer of Ask the agent', () => {
     // no tool of the agent decides on a text
     expect(Object.keys(SPECS_MCP_TOOLS).filter((t) => /held|restricted|send_anyway/.test(t))).toEqual([])
     // every one that says something is held in a chat, or makes a card that asks
-    expect(Object.entries(RESTRICTED_TOOL_RULES).filter(([, rule]) => rule === 'nothing').map(([name]) => name).sort()).toEqual(['link_pull_request', 'note_learning_patterns', 'note_program', 'propose_demand_links', 'propose_demands', 'read_ticket_file', 'record_screen', 'record_try', 'set_workflow_state', 'start_next_work_item'])
+    expect(Object.entries(RESTRICTED_TOOL_RULES).filter(([, rule]) => rule === 'nothing').map(([name]) => name).sort()).toEqual(['link_pull_request', 'note_learning_patterns', 'note_only_on_paper', 'note_program', 'propose_demand_links', 'propose_demands', 'read_ticket_file', 'record_screen', 'record_try', 'set_workflow_state', 'start_next_work_item'])
 
     const sent = await decide(P.editor, 'send', (await held(P.editor, `?chatId=${turn.chatId}`)).map((t) => t.id))
     expect(sent.texts.map((t) => t.state)).toEqual(['sent', 'sent', 'sent'])

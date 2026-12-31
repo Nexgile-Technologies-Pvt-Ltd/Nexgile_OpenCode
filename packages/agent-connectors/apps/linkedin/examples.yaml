@@ -97,7 +97,7 @@ actions:
     - title: "In your own name, with a picture"
       input: { text: I like our repair days, picture: lamp.png, pictureText: A lamp on a table, seenBy: my_contacts, cannotBePassedOn: true }
       files: { lamp.png: { type: image/png, text: base64:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg== } }
-      agreed: { as: { name: Mia Member, handle: linkedin.com/in/mia-member }, parts: [ { text: I like our repair days, files: [ lamp.png ], raw: { author: urn:li:person:jSx229yzbP, commentary: I like our repair days, visibility: CONNECTIONS, distribution: { feedDistribution: MAIN_FEED, targetEntities: [], thirdPartyDistributionChannels: [] }, lifecycleState: PUBLISHED, isReshareDisabledByAuthor: true } }, { title: For people who cannot see the picture, text: A lamp on a table } ], facts: [ { kind: seen_by, value: Your contacts } ] }
+      agreed: { as: { name: Mia Member, handle: linkedin.com/in/mia-member }, parts: [ { text: I like our repair days, files: [ lamp.png ], described: [ A lamp on a table ], raw: { author: urn:li:person:jSx229yzbP, commentary: I like our repair days, visibility: CONNECTIONS, distribution: { feedDistribution: MAIN_FEED, targetEntities: [], thirdPartyDistributionChannels: [] }, lifecycleState: PUBLISHED, isReshareDisabledByAuthor: true } } ], facts: [ { kind: seen_by, value: Your contacts } ] }
       written: { picture: urn:li:image:C4E10bTO5E9OYKglXW8 }
       request: { method: POST, path: /images, query: { action: initializeUpload }, body: { initializeUploadRequest: { owner: urn:li:person:jSx229yzbP } } }
       prepares: true

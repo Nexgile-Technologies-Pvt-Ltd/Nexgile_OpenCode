@@ -16,6 +16,7 @@ import { createRunnerServices, type RunnerServices } from '../../modules/runners
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import { createHttpMetrics } from '../../observability/metrics.ts'
 import { app, call, closeRelayWorld, flip, ok, openRelayWorld, paired, relays } from './relay-world.ts'
+import type { RelayDeps } from '../service.ts'
 import type { MadeUpRelay } from './made-up-relay.ts'
 
 export let gitTokens: GitTokenDeps
@@ -23,7 +24,8 @@ let runners: RunnerServices
 let provider: FakeRunnerProvider
 let n = 0
 
-export async function openGitWorld(slug: string): Promise<void> {
+/** `more`: of the relay's service (../systems/__tests__/systems-world.ts). */
+export async function openGitWorld(slug: string, more: Partial<RelayDeps> = {}): Promise<void> {
   const base = testConfig()
   const config: PlatformConfig = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
   const now = () => w.clock.now
@@ -35,6 +37,7 @@ export async function openGitWorld(slug: string): Promise<void> {
           await enqueueTokenValidation(w.deps.git.queue, tx, id, `relay:${now()}`)
         }
       },
+      ...more,
     },
     deps: () => {
       const metrics = createHttpMetrics()
@@ -105,6 +108,8 @@ export interface Running {
   credentials(): Promise<GitCredentialsResponse>
   /** The token that opens the relayed servers to it. */
   token(): Promise<string>
+  /** The token of the runner's own session with the platform. */
+  session: string
 }
 
 /** A workspace with these repositories, whose runner registered. */
@@ -123,5 +128,5 @@ export async function workspaceWith(repositoryIds: string[]): Promise<Running> {
   const { sessionToken } = await asks('POST', 'register', provider.bootstrapTokenOf(id), { runnerVersion: '1.4.0-test', protocolVersion: 1 })
   const { repositories } = await asks('GET', 'workspace', sessionToken)
   const credentials = () => asks('POST', 'git-credentials', sessionToken, {}) as Promise<GitCredentialsResponse>
-  return { id, repositories, credentials, token: async () => (await credentials()).credentials[0]!.token }
+  return { id, repositories, credentials, token: async () => (await credentials()).credentials[0]!.token, session: sessionToken }
 }

@@ -229,6 +229,7 @@ actions:
     right: [w_member_social, r_basicprofile]
     # the lost answer of a page is found again among its posts
     right_with: { page: [w_organization_social, r_organization_social] }
+    told_of: { picture: pictureText }
     input:
       type: object
       properties:

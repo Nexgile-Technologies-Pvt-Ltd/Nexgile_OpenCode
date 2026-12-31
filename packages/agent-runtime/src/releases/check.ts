@@ -2,7 +2,7 @@
  * What the Runtime asks a package again, although somebody checked and signed it: whether it runs here. The machine of the builder may have
  * had an older check, or none.
  */
-import { basesIn } from '../knowledge-bases/users.ts'
+import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
@@ -10,7 +10,7 @@ import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -53,10 +53,14 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
 /** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents and tables of the package came with it, and a knowledge base is no matter of the settings (`basesOf`). */
 export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (OWN_KINDS.has(kind) || kind === 'knowledge' ? [] : [name])).sort()
 
-/** The knowledge bases of the area that it names, with the connections that lead there. `decides`: a read with one of them is for a decision. */
+/** Its connections through which something is read for a decision. */
+export const decidingOf = (pkg: AgentPackage): ReadonlySet<string> => new Set(Object.values(pkg.reads).flatMap(({ connection, use }) => (use === 'decide' ? [connection] : [])))
+
+/** The knowledge bases of the area that it names, one by one or as several that are searched as one, with the connections that lead there. `decides`: a read with one of them is for a decision. */
 export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: string[]; decides: boolean }> {
-  const deciding = new Set(Object.values(pkg.reads).flatMap(({ connection, use }) => (use === 'decide' ? [connection] : [])))
-  return [...Map.groupBy(basesIn(pkg), ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
+  const deciding = decidingOf(pkg)
+  const named = [...basesIn(pkg), ...[...groupsIn(pkg)].flatMap(([name, group]) => ('bases' in group ? group.bases.map((base) => [name, base] as const) : []))]
+  return [...Map.groupBy(named, ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
 }
 
 /** For its answers, for the summary of a long conversation, for what is worth keeping of a case, and for the sources of its sentences. */
@@ -119,6 +123,15 @@ export function onWith(names: readonly string[]): string {
   ].join(' ')
 }
 
+/** Whether a ready connection hands a file over as an address, because its system takes no bytes. */
+const appFetches = ({ connections, actions }: AgentPackage): boolean =>
+  Object.values(actions).some(({ call, connection, input }) => {
+    const app = connections?.connections[connection]?.app
+    if (!isAppCall(call) || app === undefined) return false
+    const { fetches = [] } = ALL_FACTS[app]?.actions[call.action]?.find(({ version }) => version === call.version) ?? {}
+    return fetches.some((name) => Object.hasOwn(call.values ?? {}, name) || Object.hasOwn(input.properties, name))
+  })
+
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
@@ -141,11 +154,9 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
   // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)
-  [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
+  [FILE_LINKS]: (pkg) => [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(linksFiles) || appFetches(pkg),
   // its agents work on a computer of their own (docs/agents/computer.md)
   computers: (pkg) => usesComputers(pkg),
-  // TOL-5: no area can turn this on until the Runtime itself puts repositories onto a workbench
-  repositories: (pkg) => benchesOf(pkg).some(({ repositories }) => repositories !== undefined),
   // its agents work with a shell and files on one (docs/agents/workbench.md)
   workbench: (pkg) => usesWorkbenches(pkg),
   // nobody could look at what they keep, or put it right

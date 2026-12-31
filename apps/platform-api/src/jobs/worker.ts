@@ -6,7 +6,7 @@
  * PLATFORM_JOBS_LOCK_SECONDS (default 300) that a heartbeat extends while the handler runs. A worker that dies leaves
  * its jobs `running`; another claims them when the lock passes. At shutdown it stops claiming and waits for the
  * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS). Kinds with `places` of their own
- * (registry.ts) are claimed after the others and never hold more than those places.
+ * (registry.ts) are claimed after the others, or before them with `isFirst`, and never hold more than those places.
  *
  * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
  * `worker_poll_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
@@ -146,8 +146,15 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
           free -= ask
         }
       }
+      const claimShared = async (isFirst: boolean) => {
+        for (const [places, kinds] of shared) {
+          const most = places.most(concurrency)
+          if ((places.isFirst === true && most < concurrency) === isFirst) await claim(kinds, most - (taken.get(places) ?? 0))
+        }
+      }
+      await claimShared(true)
       await claim(unshared, concurrency)
-      for (const [places, kinds] of shared) await claim(kinds, places.most(concurrency) - (taken.get(places) ?? 0))
+      await claimShared(false)
       if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
       failures = 0
       // Quick jobs are done before the claims are: whoever waited its full time then let them wait for nothing

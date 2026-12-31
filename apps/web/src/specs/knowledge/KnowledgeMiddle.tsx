@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Cloud, CloudAlert, Copy, FileArchive, FilePlus2, FileUp, FolderInput, FolderPlus, History, Lock, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
+import { BookOpen, Cloud, CloudAlert, Copy, FileArchive, FilePlus2, FileUp, FolderInput, FolderPlus, FolderUp, History, Lock, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
 import type { KnowledgeCopies, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource, KnowledgeSourceList } from '@nexgile/platform-client'
 import { KNOWLEDGE_TREE_LEVELS } from '@nexgile/spec-model/knowledge-tree'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -58,6 +58,8 @@ export interface KnowledgeWhere {
 /** What a page can begin: the same things as the menu on top of the tree. */
 export interface KnowledgeAdds {
   onAddFiles(): void
+  /** EAS-4: a folder of the computer with everything in it; null: this browser has no window for that. */
+  onAddFolder: (() => void) | null
   onNewPage(): void
   onNewFolder(): void
 }
@@ -141,6 +143,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
   }, [hasConnected])
   const isEmpty = isKnowledgeEmpty(data, isPart, partFiles)
   const menu: PageBarGroup[] = [
+    { id: 'add', entries: [canManage && adds.onAddFolder !== null && { id: 'add-folder', label: t('specs.knowledge.adding.addFolder'), icon: FolderUp, onSelect: () => adds.onAddFolder?.() }] },
     {
       id: 'more',
       entries: [
@@ -164,6 +167,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
             sentence={takesRecordings ? t('specs.help.empty.knowledge.sentenceRecordings') : undefined}
             ways={canManage ? [
               { label: t('specs.help.empty.knowledge.addFiles'), onPress: adds.onAddFiles },
+              adds.onAddFolder !== null && { label: t('specs.knowledge.adding.addFolder'), onPress: adds.onAddFolder },
               canConnect && { label: t('specs.help.empty.knowledge.connect'), href: knowledgeConnectPath(orgSlug, projectKey) },
               { label: t('specs.help.empty.knowledge.note'), onPress: adds.onNewPage },
             ] : []}
@@ -227,7 +231,7 @@ export function KnowledgeFolderPage({ where, folderId, isPrivate, folders, isRea
   const isDeepest = folderDepth(folders, folderId) >= KNOWLEDGE_TREE_LEVELS
   const canWrite = isOurs && !(isDeepest && level.items.length > 0)
   const menu: PageBarGroup[] = [
-    { id: 'add', entries: isOurs ? [level.noPages !== 'too_deep' && { id: 'page', label: t('specs.knowledge.tree.add.page'), icon: FilePlus2, onSelect: adds.onNewPage }, !isDeepest && { id: 'folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, onSelect: adds.onNewFolder }] : [] },
+    { id: 'add', entries: isOurs ? [adds.onAddFolder !== null && { id: 'add-folder', label: t('specs.knowledge.adding.addFolder'), icon: FolderUp, onSelect: () => adds.onAddFolder?.() }, level.noPages !== 'too_deep' && { id: 'page', label: t('specs.knowledge.tree.add.page'), icon: FilePlus2, onSelect: adds.onNewPage }, !isDeepest && { id: 'folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, onSelect: adds.onNewFolder }] : [] },
     { id: 'change', entries: isOurs ? [{ id: 'rename', label: t('specs.knowledge.folders.rename'), icon: Pencil, onSelect: onRename }, { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, onSelect: onMove }, { id: 'copy', label: t('specs.knowledge.pages.copy'), icon: Copy, onSelect: onCopy }] : [] },
     { id: 'remove', entries: isOurs ? [{ id: 'delete', label: t('specs.knowledge.folders.delete'), icon: Trash2, danger: true, onSelect: onDelete }] : [] },
   ]

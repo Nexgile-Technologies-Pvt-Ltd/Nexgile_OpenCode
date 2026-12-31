@@ -9,6 +9,8 @@ const machine = await startMachine({ ...(await readMachine(process.env)), copies
 say('info')('listens', { port: machine.port })
 const told = Promise.withResolvers<null>()
 process.on('SIGTERM', () => told.resolve(null))
+// whoever started it is gone
+if (process.env.NEXGILE_HOSTED_ENDS_WITH_INPUT === '1') process.stdin.on('end', () => told.resolve(null)).resume()
 const why = await Promise.race([machine.broken, told.promise])
 if (why !== null) say('error')('broken', { why })
 await machine.stop()

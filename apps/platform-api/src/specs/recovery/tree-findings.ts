@@ -5,15 +5,18 @@
  * on after any stop from what is stored. The agent of the tree gets every finding with an id that says its part, and files
  * that no reader gave a place as findings of their own: nothing gets lost between the two.
  */
-import { faultyNames, nameFault, PRODUCT_TREE_LIMITS, treeCodes, type AgentLeftOut, type PartAnswer, type TreeAnswer, type TreeFeature, type TreeFinding, type TreePage } from '@nexgile/spec-model/product-reading'
+import { faultyNames, inOrder, nameFault, PRODUCT_TREE_LIMITS, treeCodes, treeParents, type AgentLeftOut, type PartAnswer, type TreeAnswer, type TreeFeature, type TreeFinding, type TreePage } from '@nexgile/spec-model/product-reading'
+import { ID_PREFIX_REGEX } from '@nexgile/spec-model/requirement-ids'
 import { placesByOwner, type FoundThing } from './tree-places.ts'
 
 /** A document as a finding names it. */
 export interface NamedSource {
-  kind: 'knowledge' | 'repository'
-  /** The file of Knowledge; for a document of a repository its connection, with the path in `title`. */
+  kind: 'knowledge' | 'repository' | 'page' | 'description' | 'answers'
+  /** The file of Knowledge or the page; for a document of a repository its connection, with the path in `title`; else the project. */
   id: string
   title: string
+  /** WHL-7: the day it is from, of a product without code: there the newer of two holds. */
+  date?: string
 }
 
 export interface KeptFinding {
@@ -54,7 +57,7 @@ export function keptAnswer(answer: PartAnswer, meaning: ReadonlyMap<string, KeyM
   ]
 }
 
-export const sourceKey = (s: Pick<NamedSource, 'kind' | 'id' | 'title'>): string => (s.kind === 'knowledge' ? s.id : `${s.id}:${s.title}`)
+export const sourceKey = (s: Pick<NamedSource, 'kind' | 'id' | 'title'>): string => (s.kind === 'knowledge' || s.kind === 'page' ? s.id : `${s.id}:${s.title}`)
 
 /** A part that is over. */
 export interface ReadPart {
@@ -112,7 +115,7 @@ export function findingsOf(parts: readonly ReadPart[], names: ReadonlyMap<string
         says: f.says,
         // what only uses others' files names these
         code: isCode ? { files: f.files.length, places: f.files.length > 0 ? [] : shownPlaces(f.alsoReads.map((path) => ({ path, files: 1 }))), repository } : null,
-        document: isCode ? null : f.sources.map((s) => s.title).join('", "'),
+        document: isCode ? null : f.sources.map((s) => (s.date ? `${s.title} (${s.date})` : s.title)).join('", "'),
         ...(f.isPlan ? { isPlan: true } : {}),
         ...(f.why ? { why: f.why } : {}),
       })
@@ -155,18 +158,22 @@ export function folderNames(files: Iterable<string>): string[] {
   return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([name]) => name)
 }
 
-/** The findings that have no place in a tree. One of a document may be nowhere: what it says may be no feature of this product. */
-export function withoutPlace(tree: TreeAnswer, findings: readonly TreeFinding[]): TreeFinding[] {
+/**
+ * The findings that have no place in a tree. One of a document may be nowhere: what it says may be no feature of this product. Of a product
+ * without code (`isNew`) the documents are all that there is: what they ask for is in the tree, or left out with a reason.
+ */
+export function withoutPlace(tree: TreeAnswer, findings: readonly TreeFinding[], isNew = false): TreeFinding[] {
   const placed = new Set([...tree.features, ...tree.shared, ...tree.leftOut].flatMap((e) => e.from))
-  return findings.filter((f) => f.code !== null && f.code.files > 0 && !placed.has(f.id))
+  return findings.filter((f) => (isNew ? f.kind === 'feature' : f.code !== null && f.code.files > 0) && !placed.has(f.id))
 }
 
 /**
- * A tree as it is written when nobody is asked any more: each page of the project is in it, with the name that people gave it;
- * and a feature whose name is still a folder's, a path, a piece of code or another feature's has one from its sentence.
+ * A tree as it is written when nobody is asked any more: each page of the project is in it, with the name that people gave it, the letters
+ * of its numbers and the place where it stands; and a feature whose name is still a folder's, a path, a piece of code or another feature's has one from its sentence.
  */
 export function finishedTree(tree: TreeAnswer, pages: readonly TreePage[], folders: ReadonlySet<string>): TreeAnswer {
   const known = new Map(pages.map((p) => [p.key, p.name]))
+  const about = new Map(pages.flatMap((p) => (p.about ? [[p.key, p.about] as const] : [])))
   const named = tree.features.map((f): TreeFeature => (f.page !== null && known.has(f.page) ? { ...f, name: known.get(f.page)! } : f))
   const faults = new Map(faultyNames(named, folders).map((f) => [f.code, f.fault]))
   const used = new Set(named.map((f) => f.name))
@@ -182,7 +189,52 @@ export function finishedTree(tree: TreeAnswer, pages: readonly TreePage[], folde
   const there = new Set(features.flatMap((f) => f.page ?? []))
   const missing = pages.filter((p) => !there.has(p.key))
   const codes = treeCodes(missing.map((p) => ({ code: '', name: p.name, parent: null })), features.map((f) => f.code))
-  return { ...tree, features: [...features, ...missing.map((p, i): TreeFeature => ({ code: codes[i]!, name: p.name, does: '', under: null, from: [], alsoReads: [], page: p.key, differs: [] }))] }
+  const all = [...features, ...missing.map((p, i): TreeFeature => ({ code: codes[i]!, name: p.name, does: '', under: null, from: [], alsoReads: [], page: p.key, differs: [] }))]
+  return { ...tree, features: pagesInPlace(all.map((f) => (f.does === '' && f.page !== null ? { ...f, does: about.get(f.page) ?? '' } : f)), pages) }
+}
+
+/**
+ * WHL-7: the pages of the project stand in the tree as they stand in the project: one below the other, in their order, each with the
+ * letters of its numbers. What the agent found besides stays below the page or the feature where it put it, behind the pages, and its
+ * code follows. A heading that only held pages is gone with them. `features`: every page of `pages` is there once.
+ */
+function pagesInPlace(features: readonly TreeFeature[], pages: readonly TreePage[]): TreeFeature[] {
+  const order = new Map(pages.map((p, i) => [p.key, i]))
+  const pageOf = (f: TreeFeature): TreePage | undefined => (f.page === null ? undefined : pages[order.get(f.page) ?? -1])
+  if (!features.some((f) => pageOf(f)?.under !== undefined)) return [...features]
+  const known = features.toSorted((a, b) => (order.get(a.page ?? '') ?? Infinity) - (order.get(b.page ?? '') ?? Infinity) || 0)
+  const indexOf = new Map(known.map((f, i) => [f.code, i]))
+  const byPage = new Map(known.flatMap((f, i) => (f.page === null ? [] : [[f.page, i] as const])))
+  const aboveOf = (f: TreeFeature): number | null => {
+    const under = pageOf(f)?.under
+    return under === undefined ? (f.under === null ? null : (indexOf.get(f.under) ?? null)) : under === null ? null : (byPage.get(under) ?? null)
+  }
+  const above = known.map(aboveOf)
+  const had = new Set(known.flatMap((f) => (f.under === null ? [] : [f.under])))
+  // the last ones first: a heading that held only such headings goes as well
+  const gone = new Set<number>()
+  for (let isMore = true; isMore; ) {
+    const holds = new Set(above.filter((a, i) => a !== null && !gone.has(i)))
+    const empty = known.findIndex((f, i) => !gone.has(i) && f.page === null && f.from.length === 0 && had.has(f.code) && !holds.has(i))
+    isMore = empty >= 0
+    if (isMore) gone.add(empty)
+  }
+  const kept = known.flatMap((f, i) => (gone.has(i) ? [] : [i]))
+  const at = new Map(kept.map((i, n) => [i, n]))
+  const parents = treeParents(kept.map((i) => (above[i] === null ? null : at.get(above[i]!)!)))
+  const letters = new Map<string, number>()
+  for (const [n, i] of kept.entries()) {
+    const code = pageOf(known[i]!)?.code
+    if (code && ID_PREFIX_REGEX.test(code) && !letters.has(code)) letters.set(code, n)
+  }
+  const codes = treeCodes(kept.map((i, n) => {
+    const own = pageOf(known[i]!)?.code
+    const isFixed = !!own && letters.get(own) === n
+    const { code, name } = known[i]!
+    // at the top only its own part is left of a code that began with another one
+    return { code: isFixed ? own : parents[n] === null ? code.slice(code.lastIndexOf('-') + 1) : code, name, parent: parents[n]!, isFixed }
+  }))
+  return inOrder(kept.map((i, n) => ({ ...known[i]!, code: codes[n]!, under: parents[n] === null ? null : codes[parents[n]!]! })))
 }
 
 /** The beginning of a sentence as a name: up to its first pause, at most eight words. */

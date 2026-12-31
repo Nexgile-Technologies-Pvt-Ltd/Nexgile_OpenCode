@@ -32,6 +32,10 @@ export const PageDepth = z.strictObject({
 })
 export type PageDepth = z.infer<typeof PageDepth>
 
+/** All features of a project together (DPH-6), as the home of the project says them. */
+export const ProjectDepth = z.strictObject({ features: Count, requirements: Count, criteria: Count, open: Count, unchecked: Count })
+export type ProjectDepth = z.infer<typeof ProjectDepth>
+
 /**
  * How far the work on a feature is. `doing`: an open change of it has work that began; `planned`: it has an open change and none of its work
  * began; `built`: no open change, and a finished one or code; `not_built`: none of these.

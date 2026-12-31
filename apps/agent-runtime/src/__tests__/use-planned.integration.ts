@@ -8,6 +8,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isSigned, Receiver } from '@nexgile/agent-runtime/programs/testing'
 import { testCertificates } from '@nexgile/agent-runtime/telemetry/testing'
+import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { eachRowOfWorkbook } from '@nexgile/file-readers/table-rows'
 import { SETTINGS_OF_PAGES } from '../area-settings/names.ts'
 import type { Program, ProgramOptions } from '../program.ts'
@@ -22,6 +23,8 @@ setDefaultTimeout(60_000)
 const SECRET = `whsec_${Buffer.from('a secret of the tests, long enough').toString('base64')}`
 const world = new HelpdeskWorld()
 const clock = new MovedClock()
+/** So long the database is away in the last test. 30 seconds were tried by hand (`NEXGILE_TEST_AWAY_MS=30000`). */
+const AWAY_MS = Number(process.env.NEXGILE_TEST_AWAY_MS ?? 3_000)
 const QUICK: ProgramOptions = { reportTimes: { roundMs: 1 }, clock }
 /** What each talk costs with the made-up model. */
 const COST = 0.003_75
@@ -239,4 +242,86 @@ test('whoever lost their role, and an address that is no longer there: the page 
   expect(await problems()).toEqual(['figures'])
   expect(await ask('POST', '/settings/reports.figures/back', { to: 0, replaces: (await one('figures')).change, reason: 'Nobody reads it' })).toMatchObject({ status: 200 })
   expect([await problems(), (await planned()).reports.map(({ report }: { report: string }) => report)]).toEqual([[], ['named', 'week']])
+})
+
+describe('in the middle of it', () => {
+  /** What the report of all days says, and what stands in the record of the runs. */
+  const both = async (): Promise<Array<{ calls: number; tokens: number; cost: number; lines: number }>> => {
+    const { total, lines } = await ask('GET', '/usage/report?time=12_months&by=person&then=agent')
+    const [raw] = (await t.owner`
+      select count(*)::int as calls, sum((details #>> '{usage,input}')::bigint)::int as tokens, sum((details ->> 'costUsd')::numeric)::float8 as cost
+      from run_events where area_id = 'finance' and type = 'model.called'`) as [{ calls: number; tokens: number; cost: number }]
+    const sum = (of: any[]): number => of.reduce((all, line) => all + line.calls, 0)
+    expect(sum(lines.flatMap((line: any) => line.lines))).toBe(sum(lines))
+    return [{ calls: total.calls, tokens: total.tokensIn, cost: Number(total.costUsd), lines: sum(lines) }, { ...raw, cost: expect.closeTo(raw.cost, 9), lines: raw.calls }]
+  }
+  /** A talk whose model waits until somebody lets it answer. */
+  async function slowTalk(): Promise<{ talker: Talker; conversation: any; answer(): void }> {
+    const { script } = world
+    const [asked, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    world.script = async (...of) => {
+      asked.resolve()
+      await gate.promise
+      return await script(...of)
+    }
+    const talker = new Talker(() => program, mia)
+    const conversation = await talker.begin('One more')
+    await asked.promise
+    world.script = script
+    return { talker, conversation, answer: gate.resolve }
+  }
+
+  test('somebody presses Stop for the area: what was used until then is in the report once, and a report for people goes out all the same', async () => {
+    const { answer } = await slowTalk()
+    const stop = await ask('POST', '/stops', { covers: 'area', id: null, form: 'end', reason: 'It says strange things' }, otto)
+    expect(stop.status).toBeLessThan(300)
+    answer()
+    await until('its run is over', async () => ((await t.owner`select 1 from runs where area_id = 'finance' and state not in ('done', 'failed', 'canceled', 'overdue')`) as unknown[]).length === 0)
+    const [said, counted] = await both()
+    expect(said).toEqual(counted!)
+    on('2027-01-18T06:00:30Z')
+    // "week" to two people and "named" to one of them: what agents may do is another question than what people read about them
+    await until('all are told', async () => (await mails()).filter(({ text }) => text.includes('from=2027-01-11')).length === 3)
+    expect((await ask('DELETE', `/stops/${stop.stop.stopId}`, { reason: 'It is repaired' }, otto)).status).toBeLessThan(300)
+  })
+
+  test('the database is away: the talk is counted once, and a program that is called twice hears the same number', async () => {
+    await program.stop()
+    const target = new URL(t.env.DB_URL!)
+    const to = { host: target.hostname, port: Number(target.port) }
+    let proxy = startTcpProxy(to)
+    const { port } = proxy
+    const url = Object.assign(new URL(t.env.DB_URL!), { host: `127.0.0.1:${port}` }).toString()
+    program = await t.start({ fetch: world.fetch, ...QUICK }, { ...t.settings(), database: { url, ownerUrl: null, connections: 10 } })
+    try {
+      const { talker, conversation, answer } = await slowTalk()
+      proxy.stop()
+      answer()
+      await Bun.sleep(AWAY_MS)
+      expect((await call(program, ada, 'GET', at('/usage/report'))).status).toBeGreaterThanOrEqual(500)
+      proxy = startTcpProxy(to, port)
+      expect(wordsOf(await talker.answer(conversation))).toBe('Good morning.')
+      const [said, counted] = await both()
+      expect(said).toEqual(counted!)
+
+      expect(await save('warehouse', { ...WEEK, to: { by: 'webhook', address: receiver.address('use'), secret: { named: 'bi' } } })).toMatchObject({ status: 200 })
+      await until('it is planned', async () => ((await t.owner`select 1 from use_report_times where report = 'warehouse'`) as unknown[]).length === 1)
+      const calls = receiver.got.length
+      // it has arrived, and nobody can write that down
+      receiver.says = async () => (proxy.stop(), 200)
+      on('2027-01-25T06:00:30Z')
+      await until('the program was called', () => receiver.got.length === calls + 1)
+      await Bun.sleep(AWAY_MS)
+      receiver.says = 200
+      proxy = startTcpProxy(to, port)
+      on('2027-01-25T07:00:30Z')
+      await until('it is written down', async () => (await one('warehouse')).last?.sent === 1)
+      const ids = receiver.got.slice(calls).map(({ id }) => id)
+      expect(ids.length).toBeGreaterThan(1)
+      expect(new Set(ids).size).toBe(1)
+    } finally {
+      await program.stop()
+      proxy.stop()
+    }
+  }, 60_000 + 3 * AWAY_MS)
 })

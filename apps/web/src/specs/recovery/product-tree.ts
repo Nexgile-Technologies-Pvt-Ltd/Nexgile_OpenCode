@@ -5,9 +5,9 @@
  * A change is made in the page at once with the function by which the service makes it (`changeTree`), and `ProductTreeStore`
  * sends it. What the page cannot know is only the id of a new feature: until the answer comes it has one of the page's own.
  */
-import { RECOVERY_LIMITS, RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryFeatureChange, type RecoveryNoFeatureReason, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeLeftOut, type RecoveryTreeRead, type RecoveryTreeRefusal, type RecoveryUnreadKind } from '@nexgile/platform-client'
-import { branchOf, changeTree, chosenBranches, familiesWithin, partsOf, treeEstimate, type ProductTreeContext, type ProductTreeEstimate, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
-import { formatDollars, formatNumber } from '../../format'
+import { RECOVERY_LIMITS, RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryFeatureChange, type RecoveryNoFeatureReason, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeLeftOut, type RecoveryTreeQuestion, type RecoveryTreeRead, type RecoveryTreeRefusal, type RecoveryTreeSource, type RecoveryUnreadKind } from '@nexgile/platform-client'
+import { branchOf, builtOf, changeTree, chosenBranches, familiesWithin, partsOf, treeEstimate, type BuiltState, type ProductTreeContext, type ProductTreeEstimate, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
+import { formatDay, formatDollars, formatMonth, formatNumber } from '../../format'
 import { reasonOf } from '../../shell/errors'
 import { budgetOffered } from '../old-specs/model'
 import { recoveryProblem, type RecoveryProblem } from './model'
@@ -27,16 +27,21 @@ const OWN_ID = 'new:'
 /** The service has not said yet which id it has: nothing can be done with it until then. */
 export const isUnsent = (id: string | null): boolean => id?.startsWith(OWN_ID) === true
 
-/** `key`: of the request that sends it. */
+/** What one press changes: all of it or nothing, and taken back in one step. `key`: of the request that sends it. */
 export interface SentChange {
   key: string
-  change: RecoveryTreeChange
+  changes: readonly RecoveryTreeChange[]
 }
 
-/** The features after a change, as the service will have them. */
-export function changed(features: readonly RecoveryFeature[], { key, change }: SentChange) {
-  let made = 0
-  return changeTree(features, change, { by: 'person', newId: () => `${OWN_ID}${key}:${++made}`, limits: LIMITS })
+/** The features after a press, as the service will have them. */
+export function changed(features: readonly RecoveryFeature[], { key, changes }: SentChange): { ok: true; features: RecoveryFeature[] } | { ok: false; reason: ProductTreeRefusal } {
+  let [made, now] = [0, [...features]]
+  for (const change of changes) {
+    const next = changeTree(now, change, { by: 'person', newId: () => `${OWN_ID}${key}:${++made}`, limits: LIMITS })
+    if (!next.ok) return next
+    now = next.features
+  }
+  return { ok: true, features: now }
 }
 
 /** The features with every change that is on its way. One that does not fit any more is left out here, and refused by the service. */
@@ -68,6 +73,7 @@ const REFUSAL_KEYS = {
   tree_nothing: 'specs.recovery.tree.refused.nothing',
   tree_no_change: 'specs.recovery.tree.refused.noChange',
   tree_asked: 'specs.recovery.tree.refused.asked',
+  tree_question_gone: 'specs.recovery.tree.refused.questionGone',
 } as const satisfies Record<RecoveryTreeRefusal, string>
 /** Refusals that say something of the change itself, and not that the tree is another one by now. */
 const NOT_STALE: ReadonlySet<string> = new Set<RecoveryTreeRefusal>(['tree_cycle', 'tree_too_deep', 'tree_too_many', 'tree_code_taken', 'tree_two_pages', 'tree_nothing'])
@@ -94,7 +100,7 @@ export const localProblem = (reason: ProductTreeRefusal): RecoveryProblem => (re
 
 /** Why a change cannot be made; null: it can. */
 export function refusedBefore(features: readonly RecoveryFeature[], change: RecoveryTreeChange): RecoveryProblem | null {
-  const made = changed(features, { key: '', change })
+  const made = changed(features, { key: '', changes: [change] })
   return made.ok ? null : localProblem(made.reason)
 }
 
@@ -151,11 +157,63 @@ export function treeSize(features: readonly RecoveryFeature[]): { features: numb
 /** Those that somebody left out, without what went with them. */
 export const leftOutOf = (features: readonly RecoveryFeature[]): RecoveryFeature[] => features.filter((f) => f.state === 'left_out' && f.leftWith === null)
 
+// ---- a product without code ----
+
+/** Ideas of the agent with nothing below them that somebody asked for: "Leave out all ideas" is those, each with what is under it. */
+export function ideasOf(features: readonly RecoveryFeature[]): RecoveryFeature[] {
+  const inside = features.filter((f) => f.state === 'in')
+  const parts = partsOf(inside)
+  const isOnlyIdea = (f: RecoveryFeature): boolean => isWaiting(f) && f.idea !== undefined && (parts.get(f.id) ?? []).every(isOnlyIdea)
+  const all = new Set(inside.filter(isOnlyIdea).map((f) => f.id))
+  return inside.filter((f) => all.has(f.id) && !(f.parentId !== null && all.has(f.parentId)))
+}
+
+/** The features of the first release, and those that come later. */
+export function releasesOf(features: readonly RecoveryFeature[]): { first: number; later: number; ideas: number } {
+  const inside = features.filter((f) => f.state === 'in')
+  const later = inside.filter((f) => f.later === true).length
+  return { first: inside.length - later, later, ideas: inside.filter((f) => f.idea !== undefined).length }
+}
+
+/** The name of what somebody wrote: a document's own, and the platform's word for the description and the answers. */
+export const sourceTitle = ({ kind, title }: Pick<RecoveryTreeSource, 'kind' | 'title'>, t: T): string => (kind === 'description' ? t('specs.recovery.tree.read.description') : kind === 'answers' ? t('specs.recovery.tree.read.answers') : title)
+
+/** Who asks for a feature: the first of them, how many more, and all in a sentence; null: no source does by itself. */
+export function askedBy({ sources }: Pick<RecoveryFeature, 'sources'>, t: T, list: (words: string[]) => string): { name: string; more: number; said: string } | null {
+  const names = [...new Set(sources.map((s) => sourceTitle(s, t)))]
+  if (names.length === 0) return null
+  return { name: names[0]!, more: names.length - 1, said: t('specs.recovery.tree.new.from', { sources: list(names) }) }
+}
+
+/** What a question was answered with, in words; null: nobody answered it. */
+export const answerWords = ({ answer, options }: Pick<RecoveryTreeQuestion, 'answer' | 'options'>): string | null => (answer === null ? null : answer.option === null ? answer.text : (options[answer.option]?.label ?? answer.text))
+
+/** The question that shows: the one that somebody chose, else the first that is open and that nobody passed over. */
+export function questionShown(questions: readonly RecoveryTreeQuestion[], chosen: string | null, passed: ReadonlySet<string>): RecoveryTreeQuestion | null {
+  return questions.find((q) => q.id === chosen) ?? questions.find((q) => q.answer === null && !passed.has(q.id)) ?? null
+}
+
 export interface FoundDifference {
   feature: RecoveryFeature
   text: string
 }
 export const differencesOf = (features: readonly RecoveryFeature[]): FoundDifference[] => features.filter((f) => f.state === 'in').flatMap((feature) => feature.differences.map(({ text }) => ({ feature, text })))
+
+// ---- a product that was planned before its code ----
+
+export const BUILT_KEYS = {
+  built: { word: 'specs.recovery.tree.built.yes', why: 'specs.recovery.tree.built.yesWhy' },
+  partly: { word: 'specs.recovery.tree.built.partly', why: 'specs.recovery.tree.built.partlyWhy' },
+  not_built: { word: 'specs.recovery.tree.built.no', why: 'specs.recovery.tree.built.noWhy' },
+} as const satisfies Record<BuiltState, { word: string; why: string }>
+
+/** How many features have a page of the project already, and how far the code is with them; null: none has one. */
+export function builtCount(built: ReadonlyMap<string, BuiltState>): Record<BuiltState | 'all', number> | null {
+  if (built.size === 0) return null
+  const of = (state: BuiltState) => [...built.values()].filter((s) => s === state).length
+  return { all: built.size, built: of('built'), partly: of('partly'), not_built: of('not_built') }
+}
+export { builtOf, type BuiltState }
 
 // ---- moving ----
 
@@ -314,10 +372,10 @@ export interface TreePlan {
 }
 
 /** What it will be, and whether `budget` is enough. */
-export function planOf(tree: Pick<RecoveryTree, 'rates' | 'shared' | 'spentUsd'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
+export function planOf(tree: Pick<RecoveryTree, 'rates' | 'factors' | 'shared' | 'spentUsd'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
   const written = new Set(toWrite(features, chosen).map((f) => f.id))
   // what several features share is written with the whole
-  const o = { rates: tree.rates, shared: chosen === null ? tree.shared.length : 0, model }
+  const o = { rates: tree.rates, factors: tree.factors, shared: chosen === null ? tree.shared.length : 0, model }
   const estimate = treeEstimate(chosen === null ? features : features.filter((f) => written.has(f.id) || !isWaiting(f)), o)
   const left = budget === null ? null : Math.max(0, budget - tree.spentUsd)
   return { estimate, left, within: left !== null && estimate.highUsd > left ? familiesWithin(features, left, o) : null }
@@ -374,6 +432,8 @@ export function doneWords(change: RecoveryTreeChange, before: readonly RecoveryF
       return t('specs.recovery.tree.done.leaveOut', { name })
     case 'take_back':
       return t('specs.recovery.tree.done.takeBack', { name })
+    case 'release':
+      return t(change.later ? 'specs.recovery.tree.done.later' : 'specs.recovery.tree.done.first', { name })
   }
 }
 /** What a person wanted, for one that was not made: "rename Returns". */
@@ -381,6 +441,7 @@ export function wantedWords(change: RecoveryTreeChange, features: readonly Recov
   if (change.do === 'add') return t('specs.recovery.tree.wanted.add', { name: change.name })
   const name = features.find((f) => f.id === change.id)?.name ?? ''
   if (change.do === 'rename' && change.name !== undefined && change.name !== name) return t('specs.recovery.tree.wanted.rename', { before: name, name: change.name })
+  if (change.do === 'release') return t(change.later ? 'specs.recovery.tree.wanted.later' : 'specs.recovery.tree.wanted.first', { name })
   return t(WANTED_KEYS[change.do], { name })
 }
 const WANTED_KEYS = {
@@ -402,6 +463,7 @@ const CHANGE_KEYS = {
   divided: 'specs.recovery.tree.mark.divided',
   left_out: 'specs.recovery.tree.mark.leftOut',
   taken_back: 'specs.recovery.tree.mark.takenBack',
+  release: 'specs.recovery.tree.mark.release',
 } as const satisfies Record<RecoveryFeatureChange, string>
 
 /** What somebody changed of a feature: one word for its chip, and all of it with who did it. */
@@ -419,6 +481,7 @@ const LEFT_KEYS = {
   unused: 'specs.recovery.tree.left.unused',
   no_code: 'specs.recovery.tree.left.noCode',
   not_sorted: 'specs.recovery.tree.left.notSorted',
+  not_wanted: 'specs.recovery.tree.left.notWanted',
 } as const satisfies Record<RecoveryNoFeatureReason, string>
 export const leftKey = (why: RecoveryNoFeatureReason): string => LEFT_KEYS[why]
 
@@ -448,15 +511,18 @@ const WHY_KEYS = {
   stopped: 'specs.recovery.tree.read.stopped',
 } as const satisfies Record<NonNullable<RecoveryTreeRead['why']>, string>
 
+/** WHL-7: of a product without code the newer of two documents holds, so its day is said as exactly as the document says it. */
+const dayWords = (date: string): string => (/^\d{4}(?:-01-01)?$/.test(date) ? date.slice(0, 4) : /^\d{4}-\d\d(?:-01)?$/.test(date) ? formatMonth(date.slice(0, 7)) : formatDay(date))
+
 /** How much of a source was read: "all read", "2023, 24 pages", "700 of 778 read", and why not all of it. */
-export function readWords({ kind, files, read, amount, date, why }: RecoveryTreeRead, t: T): { much: string; why: string | null } {
+export function readWords({ kind, files, read, amount, date, why }: RecoveryTreeRead, t: T, isNew = false): { much: string; why: string | null } {
   // nobody counted the files of what could not be opened
   const isAll = files > 0 ? read >= files : why === null
-  const year = date?.slice(0, 4)
+  const year = date && (isNew ? (kind === 'knowledge' ? dayWords(date) : formatDay(date)) : date.slice(0, 4))
   const long = amount && t(amount.unit === 'pages' ? 'specs.recovery.tree.read.pages' : 'specs.recovery.tree.read.minutes', { count: amount.count, number: formatNumber(amount.count) })
   const much = isAll ? [year, long].filter(Boolean).join(', ') || t('specs.recovery.tree.read.all') : read === 0 ? t('specs.recovery.tree.read.none') : t('specs.recovery.tree.read.some', { count: files, read: formatNumber(read), files: formatNumber(files) })
   // everybody of the project sees the tree, so a file that only some may open is not read for it
-  return { much, why: isAll || why === null ? null : t(why !== 'no_access' ? WHY_KEYS[why] : kind === 'knowledge' ? 'specs.recovery.tree.read.notForAll' : files === 0 ? 'specs.recovery.tree.read.notOpened' : WHY_KEYS.no_access) }
+  return { much, why: isAll || why === null ? null : t(why === 'no_text' && read === 0 ? 'specs.recovery.tree.read.noTextAtAll' : why !== 'no_access' ? WHY_KEYS[why] : kind === 'knowledge' ? 'specs.recovery.tree.read.notForAll' : files === 0 ? 'specs.recovery.tree.read.notOpened' : WHY_KEYS.no_access) }
 }
 
 /** What a run does one after another; `now` waits for a person or goes on. */
@@ -472,6 +538,13 @@ export const TODO_KEYS = {
   report: 'specs.recovery.tree.todo.report',
 } as const
 export type TodoStep = keyof typeof TODO_KEYS
+/** The same of a product without code, where the words are others. */
+const NEW_TODO_KEYS: Partial<Record<TodoStep, string>> = {
+  find: 'specs.recovery.tree.new.todo.find',
+  overview: 'specs.recovery.tree.new.todo.overview',
+  check: 'specs.recovery.tree.new.todo.check',
+}
+export const todoKey = (step: TodoStep, isNew: boolean): string => (isNew ? NEW_TODO_KEYS[step] : undefined) ?? TODO_KEYS[step]
 /** While the tree waits for a person everything before it is done. */
 export function todoOf(): Array<{ step: TodoStep; state: TodoState }> {
   const steps = Object.keys(TODO_KEYS) as TodoStep[]

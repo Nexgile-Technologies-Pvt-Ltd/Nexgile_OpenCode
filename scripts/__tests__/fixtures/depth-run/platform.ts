@@ -72,7 +72,8 @@ export class MadeUpPlatform {
   readonly approved: number[] = []
   /** How a long run ends: `done`, or why it pauses */
   pause: string | null = null
-  meeting: { points: Array<{ id: string; text: string; ticked: boolean; page: string }>; stops: number } = { points: [], stops: 0 }
+  /** `needs` (SOU-4): what an agent finds that the decision needs, once it looked; `casesStop`: so many times it stops first. */
+  meeting: { points: Array<{ id: string; text: string; ticked: boolean; page: string; needs?: { criteria: string[]; questions: string[] } }>; stops: number; casesStop?: number } = { points: [], stops: 0 }
   switches: string[] | null = null
   /** What the provider said, and when: a runner tells the same mistake once in ten minutes, so the time stays the first one */
   connectionError: string | null = null
@@ -87,6 +88,7 @@ export class MadeUpPlatform {
   private readonly looks = new Map<string, number>()
   private run: { state: string; started: boolean; budgetUsd: number } | null = null
   private meetingState: 'none' | 'reading' | 'stopped' | 'done' = 'none'
+  private casesState: 'waiting' | 'looking' | 'stopped' | 'done' = 'waiting'
   private readonly suggested = new Set<string>()
   private count = 0
 
@@ -207,11 +209,15 @@ export class MadeUpPlatform {
       this.meetingState = 'reading'
       return this.meetingPoints()
     },
+    'specs.meetings.cases': () => {
+      this.casesState = 'waiting'
+      return this.meetingPoints()
+    },
     'specs.meetings.suggest': ({ body }) => {
       for (const id of body.points) {
         const point = this.meeting.points.find((p) => p.id === id)!
         this.suggested.add(id)
-        this.pages.find((p) => p.title === point.page)!.waiting.push({ id: this.id('suggestion'), text: point.text })
+        for (const text of [point.text, ...(this.hasDepth() ? (point.needs?.criteria ?? []) : [])]) this.pages.find((p) => p.title === point.page)!.waiting.push({ id: this.id('suggestion'), text })
       }
       return this.meetingPoints()
     },
@@ -313,10 +319,21 @@ export class MadeUpPlatform {
     if (this.meetingState === 'reading') {
       this.meetingState = this.meeting.stops > 0 ? 'stopped' : 'done'
       this.meeting.stops--
+    } else if (this.meetingState === 'done' && this.casesState !== 'done' && this.casesState !== 'stopped') {
+      const stops = this.meeting.casesStop ?? 0
+      this.casesState = this.casesState === 'waiting' ? 'looking' : stops > 0 ? 'stopped' : 'done'
+      if (this.casesState === 'stopped') this.meeting.casesStop = stops - 1
     }
+    const isFound = this.casesState === 'done'
+    const needsOf = ({ id, page, needs }: (typeof this.meeting.points)[number]) => ({
+      cases: needs && this.hasDepth() ? { state: this.casesState, problem: this.casesState === 'stopped' ? { code: 'turn_failed', reason: null } : null } : null,
+      criteria: isFound ? (needs?.criteria ?? []).map((text, i) => ({ id: `${id}-c${i}`, text, problem: null })) : [],
+      questions: isFound ? (needs?.questions ?? []).map((text, i) => ({ id: `${id}-q${i}`, text, state: 'open' })) : [],
+      place: { type: 'page', documentId: this.pages.find((p) => p.title === page)?.id ?? null },
+    })
     return {
       reading: this.meetingState === 'none' ? null : { state: this.meetingState, jobId: 'job-1', problem: this.meetingState === 'stopped' ? { code: 'turn_failed', reason: null } : null },
-      points: this.meetingState === 'done' ? this.meeting.points.map((p) => ({ id: p.id, kind: 'change', text: p.text, short: p.text, ticked: p.ticked, maySuggest: p.ticked, result: this.suggested.has(p.id) ? { type: 'suggestion' } : null, problem: null })) : [],
+      points: this.meetingState === 'done' ? this.meeting.points.map((p) => ({ id: p.id, kind: 'change', text: p.text, short: p.text, ticked: p.ticked, maySuggest: p.ticked, result: this.suggested.has(p.id) ? { type: 'suggestion' } : null, problem: null, ...needsOf(p) })) : [],
     }
   }
 

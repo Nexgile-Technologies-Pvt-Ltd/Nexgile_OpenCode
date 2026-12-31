@@ -8,7 +8,7 @@
  * POST /api/v1/me/notifications/read             me.notifications.read           { ids? (≤ 100) | all, orgId? }
  * POST /api/v1/me/notifications/:id/archive      me.notifications.archive
  * GET  /api/v1/me/notification-preferences       me.notificationPreferences.get
- * PUT  /api/v1/me/notification-preferences       me.notificationPreferences.put  { items }; email of a mandatory type cannot be turned off
+ * PUT  /api/v1/me/notification-preferences       me.notificationPreferences.put  { items }; email of a mandatory type cannot be turned off, and `push` (push.ts) is there for the types with a kind of it
  * DELETE /api/v1/me/notification-preferences?orgId  me.notificationPreferences.reset  the organisation's rows go: it follows the person's setting for every organisation again (WEB-15)
  * GET  /api/v1/me/notifications/stream           me.notifications.stream         Server-Sent Events: notification, unread, resync
  *
@@ -24,12 +24,12 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
 
-export { NOTIFICATION_TYPES_PUBLIC } from './notification-types.generated.ts'
+export { NOTIFICATION_TYPES_PUBLIC, PUSH_KIND_DEFAULTS } from './notification-types.generated.ts'
 export type { PublicNotificationTypeEntry } from './notification-types.generated.ts'
 
 /** A type of the catalogue (`thread.needs_you`, `member.joined`, …). */
 export const NotificationTypeName = z.string().regex(/^[a-z_]+(\.[a-z_]+)+$/).max(100)
-export const NotificationChannelSchema = z.enum(['in_app', 'email'])
+export const NotificationChannelSchema = z.enum(['in_app', 'email', 'push'])
 /** Of a longer title the inbox shows the beginning. */
 export const NOTIFICATION_NAME_CHARS = 200
 /** Characters of `comment` (longer ones end with "…"). */

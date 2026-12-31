@@ -301,6 +301,22 @@ export interface HookConfirmState {
 }
 
 /**
+ * Commits and pull requests stand in the name of the person who works (PRQ-6), and that person has no account that works at a
+ * Git server: an `info` message with `gitAccount`, shown as a card that leads there. The chat goes on by itself then.
+ */
+export interface GitAccountCard {
+  provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket';
+  /** The server, as Git names it. */
+  server: string;
+  needs: 'not_linked' | 'ended' | 'sso';
+  /** Who has to link it; the name is empty when nobody said it. */
+  person: MessageAuthor;
+  /** Where they do. */
+  url: string;
+  status: 'waiting' | 'linked';
+}
+
+/**
  * A skill suggested from the session's work (SKL-08): after a task, a new skill or a
  * change to one the task loaded, as a draft SKILL.md. Shown as a card (an `info`
  * message with `skillProposal`); nothing is written before the person's Save.
@@ -457,6 +473,8 @@ export interface Message {
   replyTo?: MessageReplyRef;
   /** A user message in a workspace that several people share: who wrote it (absent on the desktop). */
   author?: MessageAuthor;
+  /** It came from outside the app. */
+  outside?: MessageOutside;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
@@ -493,6 +511,8 @@ export interface Message {
   hookConfirm?: HookConfirmState;
   /** A skill suggested from the session's work (role 'info'; SKL-08). */
   skillProposal?: SkillProposalCard;
+  /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
+  gitAccount?: GitAccountCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
   // Auth-request-specific fields (for role='auth-request')
@@ -527,6 +547,20 @@ export interface MessageAuthor {
   id: string;
   /** The name other members see. */
   name: string;
+}
+
+/**
+ * DOR-1: a message of a person that did not come from the app: through which door (`api`, `slack`, `comment`, …) and from
+ * where there (the token, the channel). The words say what to do. They are no approval: where the app looks for a person's
+ * own yes, such a message is not one.
+ */
+export interface MessageOutside {
+  door: string;
+  from?: string;
+  /** The message's id at the platform; the brief of a thread has none. */
+  id?: string;
+  /** An integration sent it for the person, with a token of the organisation. */
+  service?: true;
 }
 
 /**
@@ -593,6 +627,8 @@ export interface StoredMessage {
   replyTo?: MessageReplyRef;
   /** Persisted copy of `Message.author` */
   author?: MessageAuthor;
+  /** Persisted copy of `Message.outside` */
+  outside?: MessageOutside;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;
@@ -621,6 +657,8 @@ export interface StoredMessage {
   hookConfirm?: HookConfirmState;
   /** A skill suggested from the session's work (role 'info'; SKL-08). */
   skillProposal?: SkillProposalCard;
+  /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
+  gitAccount?: GitAccountCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
   // Auth-request-specific fields (for role='auth-request')

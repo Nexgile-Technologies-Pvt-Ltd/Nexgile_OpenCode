@@ -14,14 +14,19 @@ const compared = (line: string): string => line.normalize('NFKC').toLowerCase().
 /** Whether two texts say the same: what the editor alone writes differently does not count. */
 export const isSameText = (a: string, b: string): boolean => compared(a) === compared(b);
 
+/** The last line of a copy that the shipped text has too, counted from 0; -1 when it keeps none. */
+export function lastSharedLine(copy: string, shipped: string): number {
+  const theirs = new Set(shipped.split(/\r?\n/).map(compared).filter((line) => line !== ''));
+  return copy.split(/\r?\n/).findLastIndex((line) => theirs.has(compared(line)));
+}
+
 /**
  * The lines of a copy below its last line that the shipped text has too, without the headings that hold nothing, or
  * null: nothing was added there, or the copy keeps no line of the shipped text (then all of it is the team's own).
  */
 export function houseRulesOf(copy: string, shipped: string): string | null {
-  const theirs = new Set(shipped.split(/\r?\n/).map(compared).filter((line) => line !== ''));
   const lines = copy.split(/\r?\n/);
-  const last = lines.findLastIndex((line) => theirs.has(compared(line)));
+  const last = lastSharedLine(copy, shipped);
   if (last < 0) return null;
   const added = lines.slice(last + 1);
   if (!added.some((line) => compared(line) !== '' && !/^\s{0,3}#{1,6}\s/.test(line))) return null;

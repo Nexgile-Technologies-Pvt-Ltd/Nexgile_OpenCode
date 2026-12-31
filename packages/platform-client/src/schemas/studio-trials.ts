@@ -91,7 +91,7 @@ export type StudioTrial = z.infer<typeof StudioTrial>
 export const STUDIO_TRIAL_OBSTACLES = ['code', 'knowledge_base', 'by_meaning', 'model_label', 'other_packages'] as const
 export type StudioTrialObstacle = (typeof STUDIO_TRIAL_OBSTACLES)[number]
 /** The made-up systems of a trial: `TRIAL_SYSTEMS` of the same. */
-export const STUDIO_TRIAL_SYSTEMS = ['ledgerly', 'servicenow', 'apollo', 'box', 'docusign', 'dynamics', 'freshdesk', 'google-maps', 'hubspot', 'intercom', 'salesforce', 'sap-s4hana', 'shopify', 'stripe', 'successfactors', 'workday', 'zendesk', 'knowledge'] as const
+export const STUDIO_TRIAL_SYSTEMS = ['ledgerly', 'servicenow', 'apollo', 'box', 'docusign', 'dynamics', 'freshdesk', 'google-maps', 'hubspot', 'instantly', 'intercom', 'salesforce', 'sap-s4hana', 'shopify', 'stripe', 'successfactors', 'workday', 'zendesk', 'knowledge'] as const
 
 const Text = z.string().max(1_000)
 /** What a release finds in a trial, and what it needs in a Runtime of the company: `TrialOf` of the same. */

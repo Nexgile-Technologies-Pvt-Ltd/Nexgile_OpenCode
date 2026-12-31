@@ -543,6 +543,8 @@ export const RequirementSource = z.strictObject({
   comment: RequirementSourceComment.optional(),
   /** TRC-5: of a statement taken from a reply to a question (`refId`, the comment): who wrote it, and when. Absent for any other. */
   said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
+  /** SOU-4: of a statement that is the answer to a question which a meeting left open: asked, not said. The file and the second of its decision for whoever may open it. */
+  asked: z.strictObject({ fileId: Id.nullable(), second: z.number().int().min(0).nullable() }).optional(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),

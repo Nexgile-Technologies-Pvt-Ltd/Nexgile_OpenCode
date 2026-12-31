@@ -89,6 +89,8 @@ export interface CommentComposerProps {
   onSend(body: string): Promise<boolean>
   onCancel?: () => void
   autoFocus?: boolean
+  /** Where the caret stands when the box opens, such as behind an `@` that waits for its name. The beginning without it. */
+  caretAt?: number
   /** The box puts its own sending here when it sends, for Retry: what stands in it then goes, and it is emptied after. */
   sendAgain?: SendAgain
   /** The box puts its own mentioning here, for a button beside it that names somebody. */
@@ -109,7 +111,7 @@ export function CommentComposer(props: CommentComposerProps) {
   const { t } = useTranslation()
   const { drafts, draftKey } = props
   const [shown, setShown] = useState<ShownComment>(() => shownComment(drafts.get(draftKey) || props.initial || ''))
-  const [caret, setCaret] = useState(0)
+  const [caret, setCaret] = useState(props.caretAt ?? 0)
   const [closed, setClosed] = useState<number | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const listId = useId()
@@ -153,6 +155,12 @@ export function CommentComposer(props: CommentComposerProps) {
       if (sent.key === draftKey && sent.text === writtenComment(newest.current)) update(NO_COMMENT, 0)
     })
   }, [draftKey, drafts, isEdit, update])
+
+  // before it takes the focus, which leaves the caret where it is
+  const [opensAt] = useState(props.caretAt)
+  useLayoutEffect(() => {
+    if (opensAt !== undefined) box.current?.setSelectionRange(opensAt, opensAt)
+  }, [opensAt])
 
   // it may be drawn in a tab that is not shown yet, where nothing takes the focus
   const wantsFocus = props.autoFocus === true

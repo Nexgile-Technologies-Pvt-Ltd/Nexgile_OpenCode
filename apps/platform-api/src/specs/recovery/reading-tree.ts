@@ -6,6 +6,7 @@
 import type { RecoveryTreeRead } from '@nexgile/platform-client'
 import { comparedFeatures, comparedTogether, faultyNames, heldApart, oneSided, plainName, type FaultyName, type ComparedFeature, type HeldApart, type OneSided, type TreeAnswer, type TreeFinding, type TreePage, withDiffers } from '@nexgile/spec-model/product-reading'
 import type { ReadingRow } from './reading-store.ts'
+import { thingsOfPages, type ProjectPage } from './planned-pages.ts'
 import { findingsOf, finishedTree, folderNames, withoutPlace, type ReadPart } from './tree-findings.ts'
 import { placeFiles, type FoundThing, type PlacedLeftOut, type PlacedTree } from './tree-places.ts'
 
@@ -41,6 +42,8 @@ export interface ReadProduct {
   /** The names of the folders, for the prompt, and all of them in plain letters, for the check. */
   folders: string[]
   plainFolders: Set<string>
+  /** WHL-7: nothing of the product is built, and documents are all that was read. */
+  isNew: boolean
 }
 
 const isPart = (r: ReadingRow): boolean => r.kind === 'code' || r.kind === 'documents'
@@ -59,7 +62,7 @@ export function readProduct(readings: readonly ReadingRow[], names: ReadonlyMap<
   const shown = new Map([...names].filter(([id]) => code.has(id)))
   const { findings, found } = findingsOf(parts.map((p): ReadPart => ({ position: p.position, repositoryId: p.repositoryId, files: p.part.files ?? [], findings: p.answer?.findings ?? null })), shown)
   const folders = folderNames([...code.values()].flat())
-  return { findings, found, repositories: [...code].map(([repositoryId, files]) => ({ repositoryId, code: files })), gone, folders: folders.slice(0, FOLDERS_SHOWN), plainFolders: new Set(folders.map(plainName)) }
+  return { findings, found, repositories: [...code].map(([repositoryId, files]) => ({ repositoryId, code: files })), gone, folders: folders.slice(0, FOLDERS_SHOWN), plainFolders: new Set(folders.map(plainName)), isNew: readings.every((r) => r.kind !== 'code') }
 }
 
 /** The part whose reader said it: the letters of its id (`lettersOfPart`). */
@@ -67,6 +70,15 @@ const partOfFinding = (id: string): string => id.replace(/\d+$/, '')
 
 /** The last tree of a run's readings; null while there is none. */
 export const lastTree = (readings: readonly ReadingRow[]): TreeAnswer | null => readings.findLast((r) => r.state === 'done' && r.answer?.tree)?.answer?.tree ?? null
+
+/** Those of them that stand in the tree with code: what they require is held against it. */
+export function pagesWithCode(readings: readonly ReadingRow[]): Array<KnownPage & { feature: string }> {
+  const code = new Map((lastTree(readings)?.features ?? []).flatMap((f) => (f.page !== null && f.from.length + f.alsoReads.length > 0 ? [[f.page, f.code] as const] : [])))
+  return pagesOfTree(readings).flatMap((p) => (code.has(p.key) ? [{ ...p, feature: code.get(p.key)! }] : []))
+}
+
+/** The pages that the project had when the tree was asked for, with their keys. */
+export const pagesOfTree = (readings: readonly ReadingRow[]): KnownPage[] => readings.find((r) => r.kind === 'tree')?.part.pages ?? []
 
 export interface ToRepair {
   names: FaultyName[]
@@ -80,17 +92,29 @@ export interface ToRepair {
  * is what one reader held apart and the tree has in one feature: the answer may be that it is one. Whether a chapter and some code are
  * the same feature is asked once: by itself when nothing else is, else in the last round.
  */
-export function toRepair(readings: readonly ReadingRow[], product: Pick<ReadProduct, 'findings' | 'plainFolders'>, round: number): ToRepair | null {
+export function toRepair(readings: readonly ReadingRow[], product: Asked, round: number): ToRepair | null {
   const tree = lastTree(readings)
   if (!tree) return null
   const names = faultyNames(tree.features, product.plainFolders).filter((n) => round === 1 || n.fault !== 'layer')
-  const without = withoutPlace(tree, product.findings).slice(0, WITHOUT_MAX)
-  const apart = round === 1 ? heldApart(tree, product.findings, partOfFinding).slice(0, APART_MAX) : []
+  const without = withoutPlace(tree, product.findings, product.isNew).slice(0, WITHOUT_MAX)
+  // a reader of documents writes the same thing once for each of them: only what one document holds apart is two things
+  const documentOf = new Map(product.isNew ? product.findings.map((f) => [f.id, f.document ?? '']) : [])
+  const apart = round === 1 ? heldApart(tree, product.findings, (id) => `${partOfFinding(id)}:${documentOf.get(id) ?? ''}`).slice(0, APART_MAX) : []
   const others = names.length + without.length + apart.length
   const wasAsked = round > 1 && !!toRepair(readings.filter((r) => r.kind === 'tree'), product, 1)?.oneSided
   const sides = !wasAsked && (others === 0 || round === REPAIR_ROUNDS) ? oneSided(tree, product.findings, ONE_SIDED) : null
   return others === 0 && !sides ? null : { names, without, apart, oneSided: sides }
 }
+
+/** What the pages of the project require, by their keys (planned-pages.ts). */
+export type RequiredByPages = ReadonlyMap<string, readonly TreeFinding[]>
+
+/** What is asked about a tree depends on this of what was read. */
+type Asked = Pick<ReadProduct, 'findings' | 'plainFolders'> & Partial<Pick<ReadProduct, 'isNew'>>
+
+/** WHL-7: whether the comparison is what may come next: the tree is there, and nobody works. Then it is asked what the pages of the project require. */
+export const isBeforeCompare = (readings: readonly ReadingRow[]): boolean =>
+  readings.some((r) => r.kind === 'code') && readings.every((r) => r.kind !== 'compare' && (r.state === 'done' || r.state === 'failed')) && lastTree(readings) !== null
 
 /** What a run's reading does next. */
 export type NextStep =
@@ -101,7 +125,7 @@ export type NextStep =
   | { do: 'compare'; features: string[][] }
   | { do: 'write'; tree: TreeAnswer }
 
-export function nextStep(readings: readonly ReadingRow[], product: () => Pick<ReadProduct, 'findings' | 'plainFolders'>): NextStep {
+export function nextStep(readings: readonly ReadingRow[], product: () => Asked, required: RequiredByPages = new Map()): NextStep {
   const waiting = readings.filter((r) => r.state === 'waiting')
   if (waiting.length > 0) return { do: 'work', waiting }
   if (readings.some((r) => r.state === 'running')) return { do: 'wait' }
@@ -110,16 +134,17 @@ export function nextStep(readings: readonly ReadingRow[], product: () => Pick<Re
   const rounds = readings.filter((r) => r.kind === 'repair').length
   const compared = readings.filter((r) => r.kind === 'compare')
   if (compared.length > 0) return { do: 'write', tree: withDiffers(tree, Object.assign({}, ...compared.map((r) => r.answer?.differs ?? {}))) }
-  const { findings, plainFolders } = product()
-  if (rounds < REPAIR_ROUNDS && toRepair(readings, { findings, plainFolders }, rounds + 1)) return { do: 'add', kind: 'repair' }
-  const together = comparedTogether(comparedFeatures(tree, findings), COMPARED_TOGETHER)
+  const read = product()
+  const { findings } = read
+  if (rounds < REPAIR_ROUNDS && toRepair(readings, read, rounds + 1)) return { do: 'add', kind: 'repair' }
+  const together = comparedTogether(comparedFeatures(tree, findings, required), COMPARED_TOGETHER)
   return together.length > 0 ? { do: 'compare', features: together.map((list) => list.map((f) => f.code)) } : { do: 'write', tree }
 }
 
 /** The features of a comparison as its agent sees them. */
-export const comparedOf = (tree: TreeAnswer, product: Pick<ReadProduct, 'findings'>, codes: readonly string[]): ComparedFeature[] => comparedFeatures(tree, product.findings).filter((f) => codes.includes(f.code))
+export const comparedOf = (tree: TreeAnswer, product: Pick<ReadProduct, 'findings'>, codes: readonly string[], required: RequiredByPages = new Map()): ComparedFeature[] => comparedFeatures(tree, product.findings, required).filter((f) => codes.includes(f.code))
 
-export interface WrittenTree extends PlacedTree {
+export interface WrittenTree extends PlacedTree, Pick<TreeAnswer, 'questions' | 'needs'> {
   read: RecoveryTreeRead[]
 }
 
@@ -134,20 +159,25 @@ export function writtenTree(tree: TreeAnswer, product: ReadProduct, before: { re
     const places = row.places.filter((p) => !product.gone.has(p.repositoryId))
     return places.length === row.places.length ? [row] : places.length === 0 ? [] : [{ ...row, places, files: places.reduce((n, p) => n + p.files, 0) }]
   })
-  const placed = placeFiles({ ...finished, features }, product.found, product.repositories, leftOut)
+  // what rested on a page that is gone goes with it
+  const things = thingsOfPages(features.flatMap((f) => f.differs.flatMap((d) => [d.a, d.b])), pages)
+  const known = new Set([...product.found, ...things].map((x) => x.id))
+  const isThere = (id: string | null) => id === null || known.has(id)
+  const placed = placeFiles({ ...finished, features: features.map((f) => (f.differs.every((d) => isThere(d.a) && isThere(d.b)) ? f : { ...f, differs: f.differs.filter((d) => isThere(d.a) && isThere(d.b)) })) }, [...product.found, ...things], product.repositories, leftOut)
   const read = before.read.map((r): RecoveryTreeRead => {
     const why = r.kind === 'repository' && r.id !== null ? product.gone.get(r.id) : undefined
     return why === undefined ? r : { ...r, files: 0, read: 0, why: why === 'no_access' ? 'no_access' : 'failed' }
   })
-  return { ...placed, read, pageOf: new Map(pages.map((p) => [p.key, p.id])) }
+  return { ...placed, read, ...(tree.questions ? { questions: tree.questions } : {}), ...(tree.needs ? { needs: tree.needs } : {}), pageOf: new Map(pages.map((p) => [p.key, p.id])) }
 }
 
 /** The files of Knowledge that a reader names. */
 export const knowledgeIn = (product: Pick<ReadProduct, 'found'>): string[] => [...new Set(product.found.flatMap((f) => f.sources.flatMap((s) => (s.kind === 'knowledge' ? [s.id] : []))))]
 
 /** Pages with the keys of the prompt: those that were there keep theirs. */
-export function keyedPages(now: ReadonlyArray<{ id: string; name: string; places: readonly string[] }>, before: ReadonlyArray<Pick<KnownPage, 'key' | 'id'>> = []): KnownPage[] {
+export function keyedPages(now: readonly ProjectPage[], before: ReadonlyArray<Pick<KnownPage, 'key' | 'id'>> = []): KnownPage[] {
   const known = new Map(before.map((p) => [p.id, p.key]))
   let last = Math.max(0, ...before.map((p) => Number(p.key.slice(1))))
-  return now.map((p) => ({ ...p, key: known.get(p.id) ?? `P${++last}` }))
+  const keys = new Map(now.map((p) => [p.id, known.get(p.id) ?? `P${++last}`]))
+  return now.map(({ parentId, ...p }) => ({ ...p, key: keys.get(p.id)!, under: parentId === null ? null : (keys.get(parentId) ?? null) }))
 }

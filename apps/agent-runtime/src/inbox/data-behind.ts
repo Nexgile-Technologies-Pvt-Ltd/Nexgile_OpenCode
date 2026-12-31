@@ -44,12 +44,14 @@ type Seen = z.input<typeof Seen>
 
 /**
  * In the order in which it was read, and what the record does not have at the end. `leftOut`: how many answers are not in `seen`, because the page
- * would be too long.
+ * would be too long. `onBench`: what the agent did on its workbench is only counted, because the page of the workbench shows it better.
  */
-export async function dataBehind(runtime: Runtime, areaId: string, runId: string, receipts: readonly string[], person: PersonInArea): Promise<{ seen: Seen[]; leftOut: number }> {
+export async function dataBehind(runtime: Runtime, areaId: string, runId: string, receipts: readonly string[], person: PersonInArea): Promise<{ seen: Seen[]; leftOut: number; onBench: number }> {
   const { store, record } = runtime
   const wanted = [...new Set(receipts.map(readOf))]
-  const places = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
+  const all = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
+  const places = all.filter(({ isOnBench }) => !isOnBench)
+  const onBench = all.length - places.length
   const others = await othersReadsOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
   // One question for each run, however many events are wanted of it
   const eventsAt = async (some: readonly ReceiptPlace[], number: 'asked' | 'done', most = MOST_BYTES) => {
@@ -70,7 +72,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
 
   const facts = await store.inArea(areaId, (tx) => getRunFacts(tx, runId), 'inbox.data')
   const pack = facts && (await packageOf(runtime, areaId, facts.release.digest))
-  const found = new Set(places.map(({ receipt }) => receipt))
+  const found = new Set(all.map(({ receipt }) => receipt))
   const missing = wanted.filter((receipt) => !found.has(receipt))
 
   const seen: Seen[] = []
@@ -121,7 +123,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
 
   const people = [...new Set(seen.flatMap((one) => (one.forPerson ? [one.forPerson] : [])))]
   const names = people.length === 0 ? {} : (await store.inArea(areaId, (tx) => namesOfIds(tx, { people }), 'inbox.data')).people
-  return { seen: seen.map((one) => ({ ...one, forPerson: one.forPerson && (names[one.forPerson] ?? one.forPerson) })), leftOut: wanted.length - seen.length }
+  return { seen: seen.map((one) => ({ ...one, forPerson: one.forPerson && (names[one.forPerson] ?? one.forPerson) })), leftOut: wanted.length - onBench - seen.length, onBench }
 }
 
 const notHere = (receipt: string): Seen => ({ receipt, source: { kind: 'unknown', id: '' }, at: null, forPerson: null, values: 'not_here', question: null, data: null, newest: null })

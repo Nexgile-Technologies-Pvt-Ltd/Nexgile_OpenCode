@@ -1,0 +1,27 @@
+id: search-company
+title: Search in the rules of the company
+connection: company
+call: { search: "${input.question}", limit: 5 }
+use: explain
+input:
+  type: object
+  properties:
+    question: { type: string, title: What somebody wants to know, minLength: 1, maxLength: 500 }
+  required: [question]
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties:
+      base: { type: string, title: In which knowledge base it stands }
+      title: { type: string }
+      address: { type: string }
+      version: { type: string }
+      place: { type: string }
+      text: { type: string }
+    required: [base, title, address, version, place, text]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:service-lead
+valid: { from: 2027-01-01, until: null }

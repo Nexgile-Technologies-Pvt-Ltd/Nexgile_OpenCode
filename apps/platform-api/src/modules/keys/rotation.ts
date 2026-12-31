@@ -14,12 +14,13 @@
  *
  * Progress is logged as `keys_rotation_progress` (command, rows done, rows left); no value or key is ever logged.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { createAuditSink, type AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { bytes, ORG_KEY_ROTATED, orgKeyAad, type OrgKeyring } from './crypto.ts'
 import { isKeyUnavailable, type KeyProvider } from './provider.ts'
 import { openPage, resealPage, SEALED_COLUMNS, type ColumnPage } from './sealed-columns.ts'
+import { pushKeyAad } from '../../notifications/push/key-aad.ts'
 import { signingKeyAad } from './signing.ts'
 
 export const ROTATION_BATCH_SIZE = 500
@@ -39,16 +40,27 @@ export interface RotationOptions {
 const sinkOf = (db: Db, options: RotationOptions): AuditSink => options.audit ?? createAuditSink({ db, env: 'development' })
 
 export interface KeyFailure {
-  kind: 'org_key' | 'signing_key' | 'secret' | 'workspace_key' | 'value'
+  kind: 'org_key' | 'signing_key' | 'push_key' | 'secret' | 'workspace_key' | 'value'
   /** Ids only: organisation, version, key id, secret id, workspace id, or the column and row of another value. */
   id: string
   reason: string
 }
 
+/**
+ * The key pairs of the platform itself, each wrapped with the master key: those that sign its tokens, and the one that names it to the
+ * browsers' push services (EVR-1). They are re-wrapped, counted and verified together, as `signingKeys`.
+ */
+const PLATFORM_KEYS = [
+  { kind: 'signing_key', table: 'signing_keys', aad: signingKeyAad, system: <T>(db: Db, name: string, fn: (tx: Tx) => Promise<T>) => db.system('keys.signing', fn, { name }) },
+  { kind: 'push_key', table: 'push_keys', aad: pushKeyAad, system: <T>(db: Db, name: string, fn: (tx: Tx) => Promise<T>) => db.system('push.keys', fn, { name }) },
+] as const
+
+const tableOf = (tx: Tx, table: (typeof PLATFORM_KEYS)[number]['table']) => (table === 'signing_keys' ? tx.fragment`signing_keys` : tx.fragment`push_keys`)
+
 const pause = (ms: number | undefined) => (ms && ms > 0 ? Bun.sleep(ms) : Promise.resolve())
 const UUID_MIN = '00000000-0000-0000-0000-000000000000'
 
-/** Distinct `kek_id` values of org_keys (a skip scan over its index) and signing_keys. */
+/** Distinct `kek_id` values of org_keys (a skip scan over its index), signing_keys and push_keys. */
 export async function masterKeyIdsInUse(db: Db): Promise<string[]> {
   const org = await db.system(
     'keys.master',
@@ -61,8 +73,12 @@ export async function masterKeyIdsInUse(db: Db): Promise<string[]> {
       select kek_id from k where kek_id is not null`,
     { name: 'keys.kek_ids' },
   )
-  const signing = await db.system('keys.signing', (tx) => tx.named('keys.signing_kek_ids')<{ kek_id: string }>`select distinct kek_id from signing_keys`, { name: 'keys.signing_kek_ids' })
-  return [...new Set([...org.map((r) => r.kek_id), ...signing.map((r) => r.kek_id)])].sort()
+  const ids = new Set(org.map((r) => r.kek_id))
+  for (const { system, table } of PLATFORM_KEYS) {
+    const rows = await system(db, 'keys.signing_kek_ids', (tx) => tx.named('keys.signing_kek_ids')<{ kek_id: string }>`select distinct kek_id from ${tableOf(tx, table)}`)
+    for (const r of rows) ids.add(r.kek_id)
+  }
+  return [...ids].sort()
 }
 
 /** Master key ids that rows use and `provider` cannot unwrap (startup stops naming them). */
@@ -100,15 +116,16 @@ export async function rowsNotUnder(db: Db, kekId: string): Promise<{ orgKeys: Re
     (tx) => tx.named('keys.left')<{ kek_id: string; n: number }>`select kek_id, count(*)::int as n from org_keys where kek_id <> ${kekId} group by kek_id`,
     { name: 'keys.left' },
   )
-  const signing = await db.system(
-    'keys.signing',
-    (tx) => tx.named('keys.signing_left')<{ kek_id: string; n: number }>`select kek_id, count(*)::int as n from signing_keys where kek_id <> ${kekId} group by kek_id`,
-    { name: 'keys.signing_left' },
-  )
-  return {
-    orgKeys: Object.fromEntries(org.map((r) => [r.kek_id, Number(r.n)])),
-    signingKeys: Object.fromEntries(signing.map((r) => [r.kek_id, Number(r.n)])),
+  const signingKeys: Record<string, number> = {}
+  for (const { system, table } of PLATFORM_KEYS) {
+    const rows = await system(
+      db,
+      'keys.signing_left',
+      (tx) => tx.named('keys.signing_left')<{ kek_id: string; n: number }>`select kek_id, count(*)::int as n from ${tableOf(tx, table)} where kek_id <> ${kekId} group by kek_id`,
+    )
+    for (const r of rows) signingKeys[r.kek_id] = (signingKeys[r.kek_id] ?? 0) + Number(r.n)
   }
+  return { orgKeys: Object.fromEntries(org.map((r) => [r.kek_id, Number(r.n)])), signingKeys }
 }
 
 export interface RotateMasterResult {
@@ -166,28 +183,26 @@ export async function rotateMaster(db: Db, provider: KeyProvider, options: Rotat
   }
 
   let signingDone = 0
-  await db.system(
-    'keys.signing',
-    async (tx) => {
+  for (const { system, kind, table, aad } of PLATFORM_KEYS) {
+    await system(db, 'keys.rotate_master_signing', async (tx) => {
       const rows = await tx.named('keys.signing_rewrap_select')<{ kid: string; kek_id: string; private_wrapped: Uint8Array; iv: Uint8Array; tag: Uint8Array }>`
-        select kid, kek_id, private_wrapped, iv, tag from signing_keys where kek_id <> ${target} order by kid for update`
+        select kid, kek_id, private_wrapped, iv, tag from ${tableOf(tx, table)} where kek_id <> ${target} order by kid for update`
       for (const r of rows) {
         try {
-          const pkcs8 = await provider.unwrap({ kekId: r.kek_id, ciphertext: bytes(r.private_wrapped), iv: bytes(r.iv), tag: bytes(r.tag) }, signingKeyAad(r.kid))
-          const w = await provider.wrap(pkcs8, signingKeyAad(r.kid))
+          const pkcs8 = await provider.unwrap({ kekId: r.kek_id, ciphertext: bytes(r.private_wrapped), iv: bytes(r.iv), tag: bytes(r.tag) }, aad(r.kid))
+          const w = await provider.wrap(pkcs8, aad(r.kid))
           pkcs8.fill(0)
           await tx.named('keys.signing_rewrap_update')`
-            update signing_keys set kek_id = ${w.kekId}, private_wrapped = ${w.ciphertext}, iv = ${w.iv}, tag = ${w.tag} where kid = ${r.kid}`
+            update ${tableOf(tx, table)} set kek_id = ${w.kekId}, private_wrapped = ${w.ciphertext}, iv = ${w.iv}, tag = ${w.tag} where kid = ${r.kid}`
           signingDone += 1
         } catch (err) {
           if (!isKeyUnavailable(err)) throw err
           rethrowUnavailable(err)
-          failures.push({ kind: 'signing_key', id: r.kid, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
+          failures.push({ kind, id: r.kid, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
         }
       }
-    },
-    { name: 'keys.rotate_master_signing' },
-  )
+    })
+  }
 
   const left = await rowsNotUnder(db, target)
   await sinkOf(db, options).record({
@@ -423,21 +438,23 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
     after = { org: lastRow.org_id, version: Number(lastRow.version) }
   }
 
-  const signing = await db.system(
-    'keys.signing',
-    (tx) => tx.named('keys.verify_signing')<{ kid: string; kek_id: string; private_wrapped: Uint8Array; iv: Uint8Array; tag: Uint8Array }>`
-      select kid, kek_id, private_wrapped, iv, tag from signing_keys order by kid`,
-    { name: 'keys.verify_signing' },
-  )
-  for (const r of signing) {
-    try {
-      const pkcs8 = await provider.unwrap({ kekId: r.kek_id, ciphertext: bytes(r.private_wrapped), iv: bytes(r.iv), tag: bytes(r.tag) }, signingKeyAad(r.kid))
-      pkcs8.fill(0)
-      result.signingKeys += 1
-    } catch (err) {
-      if (!isKeyUnavailable(err)) throw err
-      rethrowUnavailable(err)
-      failures.push({ kind: 'signing_key', id: r.kid, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
+  for (const { system, kind, table, aad } of PLATFORM_KEYS) {
+    const rows = await system(
+      db,
+      'keys.verify_signing',
+      (tx) => tx.named('keys.verify_signing')<{ kid: string; kek_id: string; private_wrapped: Uint8Array; iv: Uint8Array; tag: Uint8Array }>`
+        select kid, kek_id, private_wrapped, iv, tag from ${tableOf(tx, table)} order by kid`,
+    )
+    for (const r of rows) {
+      try {
+        const pkcs8 = await provider.unwrap({ kekId: r.kek_id, ciphertext: bytes(r.private_wrapped), iv: bytes(r.iv), tag: bytes(r.tag) }, aad(r.kid))
+        pkcs8.fill(0)
+        result.signingKeys += 1
+      } catch (err) {
+        if (!isKeyUnavailable(err)) throw err
+        rethrowUnavailable(err)
+        failures.push({ kind, id: r.kid, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
+      }
     }
   }
 

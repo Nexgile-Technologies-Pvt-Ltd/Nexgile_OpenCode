@@ -277,7 +277,7 @@ export interface Next {
 }
 
 /** Pauses that end when somebody starts the step again. */
-const AGAIN: ReadonlySet<OldSystemReason | null> = new Set(['person', 'stopped', 'budget', 'failures', 'agent_unavailable'])
+const AGAIN: ReadonlySet<OldSystemReason | null> = new Set(['person', 'stopped', 'budget', 'failures', 'agent_unavailable', 'model_away'])
 
 /** Whether the newest run is one that a person planned by hand, beside what the steps plan themselves: they were told that nothing starts before they look at it. */
 export interface ByHand {

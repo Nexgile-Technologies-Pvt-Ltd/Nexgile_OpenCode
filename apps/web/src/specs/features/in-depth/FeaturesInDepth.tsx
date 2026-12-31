@@ -43,6 +43,7 @@ import { featureFile } from '../model'
 import { countsBelow, LONG_TREE, shownInTree, visibleRows } from '../tree-model'
 import { useFeaturesPage } from '../use-features-page'
 import { ChecksMenu } from './ChecksMenu'
+import { CameToBe } from '../../items/past/CameToBe'
 import { FeatureDetails } from './FeatureDetails'
 import { countsOf, depthQuerySearch, DEPTH_VIEWS, factsOf, hitsOf, MENU_FILTERS, openFirst, readDepthQuery, sentenceOf, toggled, type DepthQuery, type DepthView, type FeatureFacts, type FeatureFilter } from './model'
 import { FEATURE_COLUMNS, useFeatureColumns, type FeatureColumn } from './show'
@@ -265,6 +266,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
           org={org}
           project={project}
           said={said}
+          cameToBe={open && <CameToBe client={client} place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key, featureId: open.id }} heading="h3" />}
           onRename={mayEdit ? unsaid(page.rename) : null}
           onDelete={projectAllows(project, 'spec.delete') ? unsaid(page.remove) : null}
           onMove={mayEdit ? (feature, arrow) => page.moveBy(feature, arrow, query.view === 'tree' ? shownInTree(inTree, words, locale, hits) : null) : null}

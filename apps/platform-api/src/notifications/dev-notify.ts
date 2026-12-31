@@ -20,6 +20,7 @@ export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, strin
   'setup.step_received': 'it is sent to an email address with a link to one step of the setup; hand a step over on the Setup page',
   'studio.hosted.elsewhere': 'it is sent to the address that a customer gave for a hosted Runtime; Studio, Runtimes, the state of the hosted one, "Try it"',
   'studio.hosted.help_open': 'it is sent to the people of the support whom STUDIO_HOSTED_SUPPORT names; let one of them look into a hosted Runtime',
+  'studio.hosted.operators': 'it is sent to the operators whom STUDIO_HOSTED_OPERATORS names; stop the machine of a hosted Runtime on this computer and delete its volume to see one',
   'studio.given.waits': 'it is sent to the people at Nexgile whom STUDIO_GIVEN_CHECKERS names; send a project from the app store to other organisations',
   'setup.step_ending': 'it is sent to the email address that a step of the setup was handed to, two days before it ends',
 }
@@ -82,6 +83,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { guestId: crypto.randomUUID(), guestName: 'A development guest', domain: 'client.test', projectId: crypto.randomUUID(), projectKey: 'NEX' }
     case 'quota.warning':
       return { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: at(30 * day), stopsAt: null }
+    case 'budget.organization':
+      return { mark: 'warning', work: 'all', period: 'month', amountUsd: 2000, percent: 80, resetsAt: at(9 * day), timeZone: 'UTC' }
+    case 'budget.person':
+      return { mark: 'end', work: 'all', period: 'day', amountUsd: 25, percent: 100, resetsAt: at(day), timeZone: 'UTC' }
     case 'api_token.expiring':
       return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
     case 'org.suspended':
@@ -96,8 +101,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
+    case 'git.account_needed':
+      return { why: 'asked', host: 'github.com' }
     case 'ai.connection_failing':
       return { connectionId: crypto.randomUUID(), name: 'Anthropic', stop: 'key' }
+    case 'security.findings.new':
+      return { repositoryId: crypto.randomUUID(), repository: 'acme/shop', why: 'taken', count: 3, worst: 'high', findingId: null }
+    case 'security.finding.assigned':
+      return { findingId: crypto.randomUUID(), repository: 'acme/shop' }
     case 'sso.domain_lapsed':
       return { domainId: crypto.randomUUID(), domain: 'acme.test', missingSince: at(-7 * day) }
     case 'sso.certificate_expiring':
@@ -338,6 +349,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { hostedId: crypto.randomUUID(), what: 'storage', level: 80 }
     case 'studio.hosted.help':
       return { hostedId: crypto.randomUUID(), doorId: crypto.randomUUID(), name: 'Kim Example', what: 'open', until: new Date(Date.now() + 4 * 3_600_000).toISOString() }
+    case 'studio.hosted.update':
+      return { hostedId: crypto.randomUUID(), what: 'planned', version: '1.8.3', at: new Date(Date.now() + 4 * 86_400_000).toISOString() }
+    case 'studio.hosted.restore':
+      return { hostedId: crypto.randomUUID(), what: 'asked', name: 'Olivia Owner', moment: new Date(Date.now() - 3 * 3_600_000).toISOString() }
+    case 'studio.hosted.takeaway':
+      return { hostedId: crypto.randomUUID(), deletesAt: new Date(Date.now() + 7 * 86_400_000).toISOString() }
     case 'studio.hosted.export_ready':
       return { hostedId: crypto.randomUUID(), deletesAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }
     case 'studio.given.decided':
@@ -397,7 +414,7 @@ export async function devNotify(deps: { db: Db; notifier: Notifier }, args: DevN
       if (needsWorkspace(args.type) && args.data.workspaceId === undefined) {
         const rows = await tx.named('notifications.dev_workspace')<{ id: string; name: string }>`
           select w.id, w.name from workspaces w
-          where w.org_id = ${orgId} and w.deleted_at is null
+          where w.org_id = ${orgId} and w.deleted_at is null and w.kind <> 'environment_build'
             and (w.owner_user_id = ${userId} or exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${userId}))
           order by w.created_at, w.id limit 1`
         workspace = rows[0] ?? null

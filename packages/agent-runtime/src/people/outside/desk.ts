@@ -140,8 +140,8 @@ function pageDesign(used: DesignInUse | null, language: MailLanguage): PageDesig
 const mayDecline = ({ enough, yes, design }: AskedOutside, { no }: AskedOutside['people'][number]): boolean => yes === undefined && (enough !== undefined || design !== undefined || no !== undefined)
 
 /** Whether a new link would change anything. Where the first answer from outside counts, one is enough, also when people here have to say yes after it. */
-export function mayRenew(row: Pick<Waiting, 'state' | 'endsAt'>, one: OutsideRow, all: readonly OutsideRow[], now: Date): boolean {
-  if (row.state !== 'open' || row.endsAt <= now || one.state === 'not_needed' || one.state === 'answered' || all.some(({ insteadOf }) => insteadOf === one.id)) return false
+export function mayRenew(row: Pick<Waiting, 'state' | 'endsAt'> & { goesAt?: Date | null }, one: OutsideRow, all: readonly OutsideRow[], now: Date): boolean {
+  if (row.state !== 'open' || row.goesAt || row.endsAt <= now || one.state === 'not_needed' || one.state === 'answered' || all.some(({ insteadOf }) => insteadOf === one.id)) return false
   const stands = standsOf(all)
   return stands === null ? !all.some(({ state, said }) => state === 'answered' && said !== 'no') : isStillNeeded(stands.enough, one.group, stands.all)
 }
@@ -336,7 +336,7 @@ export class OutsideDesk {
       const groups = new Set(rows.flatMap((one) => one.group ?? []))
       if (group === null ? stands?.enough === 'each_group' : !groups.has(group)) return refused('unknown_group', 'Choose the group to which this person belongs.')
       const before = asks.insteadOf === null ? null : (rows.find((one) => one.id === asks.insteadOf) ?? null)
-      const isOver = held.state !== 'open' || held.endsAt <= now || rows.length !== others.length || (stands === null ? rows.some(({ state, said }) => state === 'answered' && said !== 'no') : !isStillNeeded(stands.enough, group, [...stands.all, { group, is: 'open' }]))
+      const isOver = held.state !== 'open' || ('goesAt' in held && held.goesAt !== null) || held.endsAt <= now || rows.length !== others.length || (stands === null ? rows.some(({ state, said }) => state === 'answered' && said !== 'no') : !isStillNeeded(stands.enough, group, [...stands.all, { group, is: 'open' }]))
       if (isOver || (asks.insteadOf !== null && (before === null || before.state === 'answered' || before.state === 'not_needed' || rows.some(({ insteadOf }) => insteadOf === before.id)))) return { kind: 'late' }
       if (before === null && rows.length - rows.filter(({ insteadOf }) => insteadOf !== null).length >= PACKAGE_LIMITS.outsidePeople) return { kind: 'many' }
       const isKnown = rows.some(({ state, id: other }, index) => addresses[index]!.to?.address.toLowerCase() === known.to!.address.toLowerCase() && (state === 'asked' || state === 'answered') && other !== before?.id)

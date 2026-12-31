@@ -21,7 +21,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
-import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelWord, type ModelWork } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelBehindWord, type ModelWord, type ModelWork } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource, SpecAgentThinking } from '@nexgile/spec-model'
 import type { Term } from '@nexgile/spec-model/terms'
@@ -56,6 +56,7 @@ import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
 import type { JobTurns } from './turns.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 export const DISPATCH_JOB = 'specs.agent_job.dispatch'
 export const WATCHDOG_JOB = 'specs.agent_job.watchdog'
@@ -196,13 +197,15 @@ export interface CreateAgentJobInput {
   /** WHL-5's `weigh_report`: the recovery run whose report the agent puts in order, and how many lines (never taken from a request body). */
   reportOrder?: { runId: string; lines: number }
   /** WHL-5's `report_change`: the page on which the agent writes what was decided of these lines of a report (never taken from a request body). */
-  reportChange?: { runId: string; documentId: string; same: readonly string[] }
+  reportChange?: { runId: string; documentId: string | null; pageId: string | null; same: readonly string[] }
   /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words`: how many rules of a change of words (never taken from a request body). */
   wordChange?: { changeId: string; texts: number }
   /** SOU-3: the changed value whose places a `same_value` job looks at, and how many they are. */
   valueChange?: { changeId: string; places: number }
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
+  /** DPH-5's `check_depth`: the check it is the work of, its document when it is not about an answer, and how many requirements (never taken from a request body). */
+  depthCheck?: { checkId: string; documentId: string | null; requirements: number }
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
   /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */
@@ -217,6 +220,8 @@ export interface CreateAgentJobInput {
   reviewFindings?: readonly string[]
   /** KNW-4's `meeting_points`: the reading of a meeting that goes on (never taken from a request body). */
   meetingReadingId?: string
+  /** SOU-4's `meeting_cases`: the decisions of that reading whose cases the agent goes through (never taken from a request body). */
+  meetingDecisionIds?: readonly string[]
   /** RVW-6's `comment_checks`: the comments on the document that the agent looks at (never taken from a request body). */
   commentChecks?: readonly string[]
   /** MAP-4's `design_update`: the finished specs that a design takes in (never taken from a request body). */
@@ -393,6 +398,11 @@ export interface AgentJobKind {
   automatable?: boolean
   /** CWK-7: what its work is, for the model of an automation's job (absent: `other`). */
   work?: ModelWork
+  /**
+   * TIM-3: the kind is a step of long work, which has a model of its own (`long-work.ts`): this one, `null` for the default, or `gone` when the
+   * one that was given to it is not offered any more: then the job ends, and nothing is asked. Asked only while the words for the models are on.
+   */
+  modelOf?(tx: OrgTx, job: AgentJobRow): Promise<ModelBehindWord | 'gone' | null>
   /** GRN-6.1: the kind takes the person's `sources` (draft and refine); another kind answers 400 for them. */
   takesSources?: boolean
   /** TRC-9: the texts that `onResult` would show to the project; with it, an answer that rests on a restricted file waits for its person first. */
@@ -547,6 +557,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
       throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
     }
   }
+  await requireBudget(tx, { userId: input.requestedBy, work: 'specs' })
   // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
   const day = await agentDayLimit(tx, env, ready.hostedModel)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })

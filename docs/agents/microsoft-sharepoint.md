@@ -30,7 +30,7 @@ With the account of a person, the person must be allowed to do it in the site to
           only: { give-right: { library: ["b!2f0c…"] } }
 ```
 
-With this line, `give-right` works in this library and nowhere else: neither for a whole site nor for a list.
+With this line, `give-right` works in this library and nowhere else: neither for a whole site nor for a list. Reading is held to a place in the same way, such as `read-page: { site: ["https://acme.sharepoint.com/sites/finance"] }` or `read-file: { library: ["b!2f0c…"] }`. An action that then names no place, or another one, is refused before anything is sent. Name a site by its address, a library by its number from `find-libraries`, and a list in the way in which the workflow names it.
 
 `find-sites`, `find-in-site` and `list-recent-files` look through everything that the person can open. They need `Sites.Read.All`, so they too have to stand in `actions`. The last two work only for a person: Microsoft lets no program search.
 
@@ -39,7 +39,7 @@ With this line, `give-right` works in this library and nowhere else: neither for
 | Action | What it does | Taken back by |
 | --- | --- | --- |
 | `find-sites`, `read-site`, `list-sites-below` | Which sites there are, what one is, and what lies below it | |
-| `find-in-site` | Searches in pages, files, lists and entries of one site, and in what is written in them. What is some minutes old can still be missing | |
+| `find-in-site` | Searches in pages, files, lists and entries of one site, and in what is written in them. It looks for whole words, and for all of them: `contract` does not find "contracts", and `contract*` does. What is some minutes old can still be missing | |
 | `list-content-kinds` | The kinds of content that a site has, such as "Contract", with their columns | |
 | `make-site-below` | Makes a site below another one. Many companies have switched this off, and [Microsoft advises against it](https://learn.microsoft.com/en-us/sharepoint/information-architecture-modern-experience) | `delete-site-below` |
 | `delete-site-below` | Throws a site below another one away. A person is asked first, and sees what lies in it. Another site is never deleted | An administrator of the site above, for 93 days |

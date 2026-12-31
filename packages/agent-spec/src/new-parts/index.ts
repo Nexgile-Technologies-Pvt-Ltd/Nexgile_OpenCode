@@ -89,7 +89,7 @@ const ONE_FOR_DATA = new RegExp(`\\b(${FUNCTIONS_FOR_DATA.join('|')})\\s*\\(`)
 /** The kinds of a connection, and the fields that only one of them has. */
 const KINDS: Readonly<Record<string, { group: NewPartsGroup; fields: readonly string[] }>> = {
   app: { group: 'cnx', fields: ['app'] },
-  knowledge: { group: 'kbs', fields: ['base', 'test_documents'] },
+  knowledge: { group: 'kbs', fields: ['base', 'bases', 'label', 'test_documents'] },
   web: { group: 'cnx', fields: ['sites'] },
   sftp: { group: 'fil', fields: [] },
   // repositories in which an agent works (TOL-5)

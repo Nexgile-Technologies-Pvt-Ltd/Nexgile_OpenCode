@@ -13,6 +13,7 @@ import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platf
 import { auditMetricsFor, createAuditSink } from '../../audit/sink.ts'
 import { registerAutomationExportParts } from '../../automations/privacy.ts'
 import { testConfig } from '../../config.ts'
+import { registerEnvironmentsPrivacy } from '../../environments/privacy.ts'
 import { registerFeedbackExportParts } from '../../feedback/privacy.ts'
 import { AEAD_IV_BYTES, AEAD_TAG_BYTES } from '../../modules/keys/aead.ts'
 import { packEncrypted } from '../../notifications/email-data.ts'
@@ -22,7 +23,10 @@ import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fix
 import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
+import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
+import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
+import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
 import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
 import { registerPrivateAreaExportPart } from '../../knowledge/private/export.ts'
@@ -35,10 +39,12 @@ import { registerReplacementWordsExportPart } from '../../specs/parity/own-words
 import { registerPlanWordsExportPart } from '../../specs/plan-words-export.ts'
 import { registerProjectWordsExportPart } from '../../specs/project-words-export.ts'
 import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
+import { registerSecurityExportParts } from '../../security/findings/privacy.ts'
 import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
+import { registerWikiExportParts } from '../../wiki/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
 import { INVENTORY, inExport } from '../../../../../scripts/data-inventory.ts'
 import { TABLE_FILES, type TableFile } from '../export-tables.ts'
@@ -78,8 +84,14 @@ beforeAll(async () => {
   registerReplacementWordsExportPart()
   registerCodeWordsExportPart()
   registerProjectWordsExportPart()
+  registerSecurityExportParts(null)
+  registerEnvironmentsPrivacy(null, () => ({ machines: null }))
+  registerWikiExportParts(null)
   registerRunChangesExportPart()
+  registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
+  registerTaskAddressesExportPart()
+  registerInnerSystemsExportPart()
   registerTestsExportPart()
   registerQuestionAnswersExportPart()
   registerPlanWordsExportPart()
@@ -198,6 +210,8 @@ const SHAPES: Record<string, (word: string, row: Row) => unknown> = {
   // "Many alarms at once": the title, the state and how often
   'feedback_alarms.others': (word) => ({ alarms: [{ t: word, s: 'open', n: 1 }] }),
   'studio_drafts.files': (word) => [['project.yaml', word]],
+  // the pages that an answer writes: what is no page is left out
+  'spec_agent_chat_messages.written_pages': (word) => [{ key: `card:${word}`, title: word, documentId: null, proposalId: null, unit: 'requirements', planned: [word], written: [] }],
   // a message that a member sent
   'feedback_items.submitter': (word) => ({ kind: 'member', userId: f.people.commenter.userId, name: word }),
   'spec_impact_reports.starts': (word) => [{ name: word, gitRepositoryId: null, things: [] }],
@@ -281,6 +295,8 @@ const OPEN: Partial<FillOptions> = {
     if (table === 'knowledge_meetings' || table === 'knowledge_threads') return there
     // what the whole organisation shares, not one unit of it
     if (table === 'studio_store_entries' || table === 'studio_texts') return { unit_id: null }
+    // repositories are not only for those who may open them at their Git host
+    if (table === 'org_git_settings') return { agent_reads_person_access: false }
     return table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, ...there } : table === 'demand_lists' ? { is_limited: false } : null
   },
 }

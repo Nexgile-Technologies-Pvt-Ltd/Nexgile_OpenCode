@@ -29,6 +29,7 @@ import { planJson } from '../old-specs/service.ts'
 import { listPlans, readPlan } from '../old-specs/store.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { createRun, RECOVERY_FLAG, runJson, type DayLimit } from '../recovery/service.ts'
+import { wordsCount } from '../recovery/step-models.ts'
 import { readActiveRun, type RunRow } from '../recovery/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -162,7 +163,7 @@ async function moneyOf(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer:
     const at = new Date(env.now())
     const run = step === 'write' ? facts.run : facts.checkRun
     if (!run) return null
-    const { budgetUsd, spentUsd, estimate } = await runJson(tx, run, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, at, () => env.dayLimit(tx, run, at))
+    const { budgetUsd, spentUsd, estimate } = await runJson(tx, run, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true, hasWords: wordsCount(env.flagEnabled, tx.orgId, userId) }, at, () => env.dayLimit(tx, run, at))
     return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: Math.max(0, estimate.lowUsd - spentUsd), highUsd: Math.max(0, estimate.highUsd - spentUsd), measured: estimate.basis === 'measured' } }
   }
   if (!plan) return null

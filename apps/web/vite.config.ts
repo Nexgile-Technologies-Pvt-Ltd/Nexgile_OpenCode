@@ -27,6 +27,7 @@ import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
 import { webGuides } from './build/guides'
+import { webServiceWorker } from './build/service-worker'
 import { webLegalDocuments } from './build/legal-documents'
 import { webSecurityTxtPlugin } from './build/security-txt'
 
@@ -71,6 +72,8 @@ export default defineConfig(({ command }): UserConfig => ({
     webSecurity(),
     // BTN-2: the script of the feedback button for customers' own pages, every released version, at /button/
     webFeedbackButton(),
+    // EVR-1: messages while the app is closed, at /service-worker.js
+    webServiceWorker(),
     webFontNotices(),
     notices.plugin(),
     notices.devPlugin(),

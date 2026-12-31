@@ -10,6 +10,8 @@
  * PUT  /api/v1/relay/orders/:orderId/parts/:part  relay.part a part of a Git server's long answer, while it comes
  * POST /api/v1/relay/orders/:orderId/end      relay.end      the last part was sent, or the answer broke off
  * POST /api/v1/relay/events                   relay.event    what a Git server's webhook said, inside the network
+ * PUT  /api/v1/relay/systems                  relay.systems  the systems that programs in a workspace may reach through it (MCH-12)
+ * GET  /api/v1/relay/tunnels/:orderId         a WebSocket: one connection of a program to such a system (`../tunnel.ts`)
  *
  * **Every request but the first is signed** (`RELAY_HEADERS`): Ed25519 over `relaySignedText`, which has the method, the path,
  * the time, a word that is used once and the SHA-256 of the body. A recorded request cannot be sent again or changed, and what
@@ -41,7 +43,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
 /** The version of the relay in this repository. */
-export const RELAY_VERSION = '1.3.0'
+export const RELAY_VERSION = '1.4.0'
 
 export const RELAY_LIMITS = {
   /** Sources of one relay. */
@@ -83,6 +85,11 @@ export const RELAY_LIMITS = {
   gitPartsAhead: 4,
   gitPathChars: 4000,
   eventBytes: 256 * 1024,
+  /** MCH-12: systems of one relay that programs in a workspace reach, the names that one of them has, and the connections to all of them at once. */
+  systems: 1000,
+  systemNames: 20,
+  tunnelsAtOnce: 400,
+  systemsBytes: 2 * 1024 * 1024,
 } as const
 
 export const RELAY_HEADERS = { relay: 'x-relay-id', time: 'x-relay-time', nonce: 'x-relay-nonce', digest: 'x-relay-digest', signature: 'x-relay-signature' } as const
@@ -154,6 +161,47 @@ export const RelayTracker = z.strictObject({
 })
 export type RelayTracker = z.infer<typeof RelayTracker>
 
+/**
+ * MCH-12 (#2337): what programs in a workspace may reach inside the network. `https` and `http`: requests, each held to the paths and
+ * methods of the relay's file. `postgres`: a database that the relay signs in to, or that the program does. `tcp`: any other one.
+ */
+export const RELAY_SYSTEM_KINDS = ['https', 'http', 'postgres', 'tcp'] as const
+export type RelaySystemKind = (typeof RELAY_SYSTEM_KINDS)[number]
+
+/** A name as programs write it, in small letters, or an address: `packages.acme.internal`, `10.1.2.3`, `fd00::12`. */
+export const RelaySystemHost = z.string().min(1).max(253).regex(/^(?:[a-z0-9_](?:[a-z0-9._-]*[a-z0-9_])?|[0-9a-f:.]+)$/)
+
+export const RelaySystem = z.strictObject({
+  ref: RelaySourceRef,
+  kind: z.enum(RELAY_SYSTEM_KINDS),
+  name: z.string().min(1).max(RELAY_LIMITS.nameChars),
+  /** As people in the network write it, without a password: `https://api.acme.internal/v2`, or `db.acme.internal:5432`. */
+  address: z.string().min(1).max(500),
+  /** The names that programs reach it by, and its port. */
+  hosts: z.array(RelaySystemHost).min(1).max(RELAY_LIMITS.systemNames),
+  port: z.number().int().min(1).max(65_535),
+  /** Only requests that change nothing are let through. */
+  reads: z.boolean(),
+  /** Only some paths below its address are let through. */
+  limited: z.boolean(),
+  /** Whether the relay signs in to it, so that no password is needed in a workspace. */
+  signsIn: z.boolean(),
+  /** Why it cannot be used now: `unreachable`, `address_unknown`, `credential_refused`, `certificate_unknown`, `host_not_listed` or `wrong_answer`; null: it can. */
+  problem: Word.nullable(),
+})
+export type RelaySystem = z.infer<typeof RelaySystem>
+
+export const RelaySystemsBody = z.strictObject({
+  version: Version,
+  systems: z.array(RelaySystem).max(RELAY_LIMITS.systems),
+  /**
+   * The certificate of the relay's own authority (PEM), which it answers programs with in the place of an `https` system. It is good
+   * for the names of these systems alone, and its key stays at the relay. Null: there is no such system.
+   */
+  authority: z.string().max(200_000).nullable(),
+})
+export type RelaySystemsBody = z.infer<typeof RelaySystemsBody>
+
 // ── pairing ──────────────────────────────────────────────────────────────────
 
 export const RelayPairBody = z.strictObject({
@@ -209,6 +257,12 @@ export const RelayOrder = z.discriminatedUnion('do', [
     /** `bytes`: it is longer, and the relay asks for it (`relay.body`). */
     body: z.union([z.strictObject({ inline: Base64 }), z.strictObject({ bytes: z.number().int().min(1).max(RELAY_LIMITS.gitBodyBytes) })]).nullable(),
   }),
+  /**
+   * MCH-12, since 1.4.0: a program in a workspace opened a connection to `host`, one of the names of this system. The relay opens the
+   * WebSocket of the order (`GET /api/v1/relay/tunnels/:orderId`, signed as every request), and only then the way to the system. `by`:
+   * for the relay's own record.
+   */
+  z.strictObject({ do: z.literal('tunnel'), id: Id, source: RelaySourceRef, host: RelaySystemHost, by: z.strictObject({ workspace: z.string().max(200), person: z.string().max(320).nullable() }) }),
 ])
 export type RelayOrder = z.infer<typeof RelayOrder>
 
@@ -224,12 +278,14 @@ export const RelayWorkBody = z.strictObject({
   freeGit: z.number().int().min(0).max(RELAY_LIMITS.gitAtOnce).default(0),
   /** Its Jiras and the spaces that it publishes to. Their requests take the places of those to Git servers. A relay before 1.2.0 has none. */
   trackers: z.array(RelayTracker).max(RELAY_LIMITS.trackers).default([]),
+  /** MCH-12: how many more connections to systems it takes. A relay before 1.4.0, or without a system in its file, takes none. */
+  freeTunnels: z.number().int().min(0).max(RELAY_LIMITS.tunnelsAtOnce).default(0),
   /** RPO-9: whether the request stays open until there is work. One that has no room for orders of one kind asks again soon. */
   wait: z.boolean().default(true),
 })
 export type RelayWorkBody = z.infer<typeof RelayWorkBody>
 export const RelayWorkResult = z.strictObject({
-  orders: z.array(RelayOrder).max(RELAY_LIMITS.atOnce + RELAY_LIMITS.gitAtOnce),
+  orders: z.array(RelayOrder).max(RELAY_LIMITS.atOnce + RELAY_LIMITS.gitAtOnce + RELAY_LIMITS.tunnelsAtOnce),
   /** The newest version there is. */
   newest: Version,
   /** When the relay's own stops being served; null: nothing says so yet. */
@@ -446,6 +502,16 @@ export const RELAY_ROUTES = {
     response: Done,
     rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 },
     maxBodyBytes: RELAY_LIMITS.eventBytes,
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'relay.systems': defineRoute({
+    id: 'relay.systems',
+    method: 'PUT',
+    path: '/api/v1/relay/systems',
+    response: Done,
+    rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 },
+    maxBodyBytes: RELAY_LIMITS.systemsBytes,
     auth: 'webhook',
     scope: 'none',
   }),

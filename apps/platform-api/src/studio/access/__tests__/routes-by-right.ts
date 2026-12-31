@@ -9,11 +9,11 @@ import type { Action } from '../../../authz/actions.ts'
 export const NEEDS: Record<StudioProjectRight, string> = {
   look: `
     access.get locks.list branches.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject readySkills.inProject readySkills.readers decisionTables.ofProject decisionTables.effect git.get
-    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get classes.list classes.get classes.case answers.ofChat answers.notRight examples.list tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
+    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get findings.get watches.list classes.list classes.get classes.case answers.ofChat answers.notRight examples.list tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
   change: `
     answers.mark answers.unmark locks.ask branches.make branches.rename branches.delete branches.bringBack branches.takeIn projects.update versions.save versions.restore store.take texts.take readySkills.takeInto readySkills.newerIn readySkills.takeNewerIn decisionTables.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
-    judges.use judges.measure judges.stop judges.setSeverity judges.takeAll rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
+    judges.use judges.measure judges.stop judges.setSeverity judges.takeAll rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow findings.state watches.set classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
     tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.signAgain releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check trial.send`,
   release: `
     answers.done locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
@@ -44,8 +44,9 @@ export const OF_THE_ORGANISATION = idsOf(`
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.examples contentRules.addExample contentRules.changeExample
   contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.setsSeen contentRules.setReport contentRules.timeReport contentRules.timeFile
   runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
-  allRuntimes.get allRuntimes.csv tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
+  allRuntimes.get allRuntimes.csv findings.list allRuntimes.use allRuntimes.useFile builders.get builders.file builders.setPeople tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
   parts.list parts.stops parts.turn parts.ask
   hosted.get hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings
   hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
-  hosted.state hosted.breaks hosted.measurements hosted.setTold hosted.tryTold hosted.doors hosted.askHelp hosted.endHelp`)
+  hosted.state hosted.breaks hosted.measurements hosted.setTold hosted.tryTold hosted.doors hosted.askHelp hosted.endHelp
+  hosted.copies hosted.copiesHistory hosted.askRestore hosted.answerRestore hosted.useRestore hosted.dropRestore hosted.setWindow hosted.updateNow hosted.makeExport hosted.takeExport`)

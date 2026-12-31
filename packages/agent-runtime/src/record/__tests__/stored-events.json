@@ -2934,6 +2934,32 @@
       },
       "private": "AAHvVEFLQ2DueLH92EHlkgS2341coQ32Y6DEafkpUe2/ihKd5z9n4lSb+e3MSmkVha5N8fvOgPwJNh1xOjLKpgyeJi+8HwfI57IGNqRxUR70jMCwiT8A24KtHq0KpKGwKk8mzGS0KKs6y+j1CywJBV/hWl1nQ+cbi/mn7Z2+Jzfpb/GBmvtJUmWKGrPTmkiiFFBbfZ2ZCb7CwlaFUl7a",
       "digest": "c13e0adbc555ddd41e24d18f8d9854187bc246540d75950f6450dfe94a70a09a"
+    },
+    {
+      "number": 110,
+      "key": "example-110",
+      "at": "2026-12-04T10:01:50.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.said",
+      "v": 3,
+      "previousDigest": "c13e0adbc555ddd41e24d18f8d9854187bc246540d75950f6450dfe94a70a09a",
+      "details": {
+        "type": "approval.said",
+        "v": 3,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "person": "person-3",
+        "answer": "yes",
+        "role": "finance-lead",
+        "moreNeeded": 1,
+        "channel": null,
+        "goesAt": "2027-01-20T09:00:00.000Z"
+      },
+      "private": "AAFdBnAtD2g6HTQNs1pnpLTL6fi+UaNExxEjzsZx9jnIm9dsN3X+VT+PVcGwOUBtQlYaryTR7EMi/uU/hWdLl9WwWOh+5rn2Xt6AbktBfO5kA7GS5mdwF7lrUcn49bosDK//4YH/bC7kpJgjkMxvQ5Dvrd0P63yiE4rDBG4G",
+      "digest": "5c9185602b4957b23e63bac428ed1a5fcba621bf26254f7b05fcaa0b559a25a0"
     }
   ]
 }

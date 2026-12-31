@@ -4,7 +4,8 @@
  * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
  * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), a workspace of Slack and teams of
  * Microsoft Teams (SRC-13), the issues of a GitHub and a GitLab (`fake-issues.ts`), and a library of policies that is
- * reached over MCP (docs/specs/other-systems.md), and the files of a service (`fake-service-files.ts`). Development and tests only:
+ * reached over MCP (docs/specs/other-systems.md), the files of a service (`fake-service-files.ts`), and the push service of a browser
+ * (`fake-push-service.ts`, EVR-1). Development and tests only:
  * with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing, except
  * an address of this machine that a command names.
  *
@@ -42,6 +43,7 @@ import { createFakeSlack, type FakeSlack, type FakeSlackApp, type FakeSlackChann
 import { createFakeTeams, TEAMS_RIGHTS, type FakeTeam, type FakeTeams, type FakeTeamsChannel, type TeamsPost } from '../../apps/platform-api/test/fakes/fake-teams.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { fillMeetings, meetingCommands, meetingSignInPage, meetingsToEnter } from './fake-meeting-places.ts'
+import { fakePushService, type FakePushService } from './fake-push-service.ts'
 import { fakeServiceFiles } from './fake-service-files.ts'
 import { issueCommands, issueMessages, issuesToEnter, startFakeIssues, type FakeIssues } from './fake-issues.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -128,6 +130,8 @@ export interface FakeDocuments {
   issues: FakeIssues
   /** Where people have their meetings, which arrive by themselves (KNW-6). */
   meetings: FakeMeetings
+  /** Where messages for phones and computers go (EVR-1). */
+  push: FakePushService
 }
 
 /** Small rules of a made-up shop, enough to try a search and an answer with a source. */
@@ -1045,6 +1049,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
     },
     ...issueCommands(docs.issues, need),
     ...meetingCommands(docs.meetings, need),
+    ...docs.push.commands(need),
     fail: {
       takes: '{ match: { method?, host?, path?, skip?, times? }, fault: { kind: "status", status, retryAfter? } | { kind: "slow", ms } | { kind: "cut", afterBytes? } } orders a failure; { clear: true, path? } takes back every one, or those ordered for this path',
       run(i) {
@@ -1088,6 +1093,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
     async handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
+      if (pathname.startsWith('/push/')) return (await docs().push.answer(request))!
       const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, library, peoplesLibrary, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, meetings, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
@@ -1168,7 +1174,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues, meetings }
+  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues, meetings, push: fakePushService(() => server.url) }
   return docs
 }
 

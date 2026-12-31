@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
 import { build, type Rollup } from 'vite'
 import { namedAs } from '../../../../scripts/build/keys-in-code'
-import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, SECURITY_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -85,6 +85,14 @@ describe('splitMessages', () => {
     expect(Object.keys(parts.studio)).toEqual(['common.save', 'studio.a', 'studio.both', 'studio.app'])
     expect(Object.keys(parts.specs)).toEqual(['specs.a', 'studio.both'])
     expect(Object.keys(parts.app)).toEqual(['common.save', 'studio.app', 'studio.unnamed'])
+  })
+
+  test('the page Security has a set of its own; the app keeps of it only what it names', () => {
+    const messages = { 'common.save': 'Save', 'web.security.a': 'A', 'web.security.kept': 'Kept', 'web.title': 'The shell', 'web.titles.security': 'Security' }
+    const parts = splitMessages(messages, ["t('web.title'); t('web.titles.security')"], [], ["t('web.security.kept')"], [], ["t('web.title'); t('common.save'); t('web.security.a'); t('web.security.kept')"])
+    expect(Object.keys(parts.shell)).toEqual(['web.title', 'web.titles.security'])
+    expect(Object.keys(parts.security)).toEqual(['common.save', 'web.security.a', 'web.security.kept'])
+    expect(Object.keys(parts.app)).toEqual(['common.save', 'web.security.kept'])
   })
 
   test('a text of Studio that no module names is said, so that no page shows its key', () => {
@@ -181,6 +189,19 @@ describe('shellModules', () => {
     expect([...settings.matchAll(/import\('\.\.\/\.\.\/studio\//g)]).toHaveLength(loads.length)
   })
 
+  test('the page Security is loaded with its strings, and no other page of the shell loads a module of it or names a text of it', () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
+    const loads = [...routes.matchAll(/withSecurityStrings\(i18n, \(\) => import\('\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    expect(loads).toEqual([...SECURITY_BOUNDARIES])
+    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !name.startsWith('cloud/security/') && !name.includes('__tests__'))
+    const wrong = others.filter((name) => {
+      const code = readFileSync(resolve(src, name), 'utf8').replace(/withSecurityStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
+      return /['"`]web\.security\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/security\//m.test(code)
+    })
+    expect(wrong).toEqual([])
+  })
+
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {
     expect(APP_BOUNDARIES).toEqual(['/packages/app-ui/src/renderer/mount.tsx', '/packages/app-ui/src/renderer/artifact-web-mount.tsx'])
   })
@@ -192,7 +213,7 @@ describe('webLocaleSplit in a real build', () => {
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'] })],
+      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], securityBoundaries: ['/locale-split/security.js'] })],
       build: {
         write: false,
         minify: false,
@@ -210,9 +231,10 @@ describe('webLocaleSplit in a real build', () => {
   test('the shell\'s chunk holds the keys the shell and its lazy page name; the app\'s chunk the rest; the entry loads only the shell\'s', async () => {
     const output = await run()
     const chunks = output.output.filter((item): item is Rollup.OutputChunk => item.type === 'chunk')
-    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio)-/.test(chunk.fileName))
+    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio|security)-/.test(chunk.fileName))
     const specs = chunks.find(chunk => chunk.fileName.includes('locale-en-specs'))
     const studio = chunks.find(chunk => chunk.fileName.includes('locale-en-studio'))
+    const security = chunks.find(chunk => chunk.fileName.includes('locale-en-security'))
     const app = chunks.find(chunk => chunk.fileName.includes('locale-en-app'))
     expect(shell).toBeDefined()
     expect(app).toBeDefined()
@@ -220,9 +242,10 @@ describe('webLocaleSplit in a real build', () => {
     expect(Object.keys(messagesOf(specs!))).toEqual(['specs.area', 'specs.both'])
     expect(Object.keys(messagesOf(app!))).toEqual(['app.only', 'app.files_one', 'app.files_other', 'specs.both'])
     expect(Object.keys(messagesOf(studio!))).toEqual(['studio.area'])
+    expect(Object.keys(messagesOf(security!))).toEqual(['web.security.area'])
     const entry = chunks.find(chunk => chunk.isEntry)!
     expect(entry.imports).toContain(shell!.fileName)
-    for (const later of [specs!, studio!, app!]) {
+    for (const later of [specs!, studio!, security!, app!]) {
       expect(entry.imports).not.toContain(later.fileName)
       expect(entry.dynamicImports).toContain(later.fileName)
     }

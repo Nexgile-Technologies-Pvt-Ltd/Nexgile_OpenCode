@@ -78,7 +78,7 @@ const foundOf = (found: { ok: true; found: unknown } | { ok: false; code: string
   found.ok ? { kind: 'done', output: found.found as never } : { kind: 'refused', code: found.code, message: found.message }
 
 const sentFiles = (files: ReadonlyMap<string, OwnFile>): ReadonlyMap<string, SentFile> =>
-  new Map([...files].map(([id, { name, mediaType, data }]) => [id, {
-    id, name, mediaType, size: data.length, digest: createHash('sha256').update(data).digest('hex'),
+  new Map([...files].map(([id, { name, mediaType, data, link }]) => [id, {
+    id, name, mediaType, ...(link !== undefined && { link }), size: data.length, digest: createHash('sha256').update(data).digest('hex'),
     async *read() { for (let at = 0; at < data.length; at += PIECE) yield data.subarray(at, at + PIECE) },
   }]))

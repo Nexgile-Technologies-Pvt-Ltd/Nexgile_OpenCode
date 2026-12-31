@@ -495,6 +495,21 @@
 @media print { .spec-editor .spec-flags { display: none; } }
 
 /*
+ * DPH-5: what nobody says is a question under its requirement, with its answers (`comments/OpenQuestions.tsx`). The place is there before its
+ * question is drawn into it, and a page on paper has only the text.
+ */
+.spec-editor .spec-open-question { margin-block: 0.625rem 0.875rem; font: 400 0.8125rem/1.55 var(--font-sans, sans-serif); letter-spacing: normal; white-space: normal; user-select: text; }
+.spec-editor .spec-open-question > div { padding: 0.625rem 0.75rem; border: 1px solid color-mix(in srgb, var(--info-text) 30%, transparent); border-radius: 0.625rem; background: var(--info-tint); color: var(--foreground); }
+.spec-editor .spec-open-question > div:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+.spec-editor .spec-open-question p { margin: 0; overflow-wrap: anywhere; }
+.spec-editor .spec-open-question p + p { margin-block-start: 0.25rem; }
+.spec-editor .spec-question-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; margin-block-start: 0.5rem; }
+.spec-editor .spec-question-more { min-height: 1.75rem; padding: 0 0.375rem; border-radius: 0.375rem; background: none; color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.spec-editor .spec-question-more:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+@media (pointer: coarse) { .spec-editor .spec-question-actions button { min-height: 2.75rem; min-width: 2.75rem; } }
+@media print { .spec-editor .spec-open-question { display: none; } }
+
+/*
  * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block
  * scrolls both ways in its own box, so its scrollbar is in sight, and the gutter stays beside the text.
  */

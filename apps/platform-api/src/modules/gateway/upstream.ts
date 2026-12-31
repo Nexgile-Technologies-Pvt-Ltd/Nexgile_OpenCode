@@ -8,6 +8,7 @@
  * about a second after `/health` answers), a connection closed before it opened is tried again with a backoff of
  * 100 ms doubling to 1 s, within the same time limit (as PLT-15's `callRunner` does).
  */
+import { proxyTo } from '../runners/provider.ts'
 import { caFileReader } from '../runners/tls-ca-file.ts'
 
 export class UpstreamError extends Error {
@@ -66,7 +67,7 @@ function openOnce(url: string, o: UpstreamOptions, deadline: number): Promise<Up
     const init = {
       ...(secure ? { tls: { ...(o.tlsCa !== null ? { ca: o.tlsCa } : {}), rejectUnauthorized: true } } : {}),
       ...(o.traceparent ? { headers: { traceparent: o.traceparent } } : {}),
-      ...(o.proxy ? { proxy: o.proxy } : {}),
+      ...proxyTo(url, o.proxy),
     }
     const socket = Object.keys(init).length > 0 ? new (WebSocket as unknown as new (u: string, options: unknown) => WebSocket)(url, init) : new WebSocket(url)
     // Bun's own binary type: messages arrive as Buffer

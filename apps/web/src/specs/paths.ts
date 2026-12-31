@@ -229,6 +229,8 @@ export type SpecsRoute =
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   /** The project's work items by epic: a spec, its stories and their tasks. */
   | { page: 'epics'; key: string }
+  /** PAS-2: the work that is already done, read from the history of the code; `?show=` some of it. */
+  | { page: 'pastWork'; key: string }
   | { page: 'item'; key: string; itemKey: string }
   | { page: 'itemRun'; key: string; itemKey: string; runId: string }
   /** The project's timeline of versions (SPC-06). */
@@ -402,6 +404,7 @@ const PLAN_SEGMENT = 'plan'
 const ITEM_RUNS_SEGMENT = 'runs'
 /** Among a project's work items; no item has such a key (`NEX-12`). */
 const EPICS_SEGMENT = 'epics'
+const PAST_WORK_SEGMENT = 'past'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -528,6 +531,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (third === EPICS_SEGMENT && fourth === undefined) return { page: 'epics', key }
+    if (third === PAST_WORK_SEGMENT && fourth === undefined) return { page: 'pastWork', key }
     if (!isItemKeyOf(key, third)) return NOT_FOUND
     if (itemRunId !== undefined) return UUID.test(itemRunId) ? { page: 'itemRun', key, itemKey: third, runId: itemRunId.toLowerCase() } : NOT_FOUND
     return fourth === undefined ? { page: 'item', key, itemKey: third } : NOT_FOUND
@@ -1068,13 +1072,16 @@ export const knowledgeDeletedPath = (orgSlug: string, key: string): string => `$
 /** KNW-6: which of the person's meetings come here by themselves, and those that wait for a word of them. */
 export const arrivingMeetingsPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?meetings=arriving`
 
+/** EAS-4: the files that the person is adding, how far each one is, and which need them. */
+export const addingFilesPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?show=adding`
+
 /** KNW-1: what the texts of the files say about `text`. */
 export function knowledgeSearchPath(orgSlug: string, key: string, text: string): string {
   return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
 }
 
 /** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page; `private`: a folder that only the person sees (KNW-3). */
-export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'meetings' } | { is: 'start' }
+export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'meetings' } | { is: 'adding' } | { is: 'start' }
 
 export function knowledgeAddressOf(search: string): KnowledgeAddress {
   const query = new URLSearchParams(search)
@@ -1085,6 +1092,7 @@ export function knowledgeAddressOf(search: string): KnowledgeAddress {
   if (query.get('source') === 'new') return { is: 'connect' }
   if (query.get('show') === 'deleted') return { is: 'deleted' }
   if (query.get('meetings') === 'arriving') return { is: 'meetings' }
+  if (query.get('show') === 'adding') return { is: 'adding' }
   const text = (query.get('q') ?? '').trim()
   return text === '' ? { is: 'start' } : { is: 'search', text }
 }
@@ -1106,6 +1114,15 @@ export function knowledgeFilePath(orgSlug: string, key: string | null, fileId: s
 export const MEETING_PANEL = 'meeting'
 export const meetingPath = (orgSlug: string, key: string, fileId: string): string => `${knowledgeFilePath(orgSlug, key, fileId)}?panel=${MEETING_PANEL}`
 export const asksForMeeting = (search: string): boolean => new URLSearchParams(search).get('panel') === MEETING_PANEL
+/** SOU-4: a question beside the meeting whose answer a statement rests on, on the page that the reader is on; null outside a project. */
+export function meetingQuestionHref(pathname: string, fileId: string, questionId: string): string | null {
+  const page = projectOfPath(pathname)
+  return page && `${meetingPath(page.orgSlug, page.key, fileId)}&question=${encodeURIComponent(questionId)}`
+}
+export function meetingQuestionOf(search: string): string | null {
+  const id = (new URLSearchParams(search).get('question') ?? '').toLowerCase()
+  return UUID.test(id) ? id : null
+}
 
 /** The place that an address names; what makes no sense in it is left out. */
 export function knowledgePlaceOf(search: string): KnowledgePlace {
@@ -1595,6 +1612,11 @@ export function checkOf(search: string): AskedCheck | null {
 /** The work items of a project by epic, story and task. */
 export function epicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/items/${EPICS_SEGMENT}`
+}
+
+/** The work that is already done, read from the history of the code (PAS-2). `start`: it asks at once what the reading may cost. */
+export function pastWorkPath(orgSlug: string, key: string, { start = false }: { start?: boolean } = {}): string {
+  return `${projectPath(orgSlug, key)}/items/${PAST_WORK_SEGMENT}${start ? '?start=1' : ''}`
 }
 
 /** QAL-2: in the address of an item or a bug, its field that is to be open: who gives work to somebody finds the choice of the person open. */

@@ -16,16 +16,16 @@ export interface Language {
   examples?: { build?: string[][]; names?: Example[]; run: (name: Example) => string[]; env?: Record<string, string> }
   env?: Record<string, string>
 }
-export type Example = 'refund' | 'helpdesk' | 'more'
+export type Example = 'refund' | 'helpdesk' | 'more' | 'remember' | 'guard'
 const DOTNET = [process.env.DOTNET_ROOT && `${process.env.DOTNET_ROOT}/dotnet`, '/opt/dotnet/dotnet'].find((one) => one && existsSync(one)) ?? 'dotnet'
 const python = (...more: string[]): Language => ({ hand: [process.env.PYTHON ?? 'python3', '-I', '-X', 'dev', '-W', 'error', `${CLIENTS}/python/tests/hand.py`, ...more] })
 const pythonExamples = (file: (name: Example) => string): NonNullable<Language['examples']> => ({ run: (name) => [process.env.PYTHON ?? 'python3', '-B', '-X', 'dev', '-W', 'error', `${CLIENTS}/python/examples/${file(name)}.py`], env: { PYTHONPATH: `${CLIENTS}/python/src` } })
 const javaFiles = (part: 'main' | 'test'): string[] => [...new Bun.Glob('**/*.java').scanSync({ cwd: `${CLIENTS}/java/src/${part}`, absolute: true })]
 const DOTNET_QUIET = { DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' }
-export const CLASS: Record<Example, string> = { refund: 'Refund', helpdesk: 'HelpDesk', more: 'More' }
+export const CLASS: Record<Example, string> = { refund: 'Refund', helpdesk: 'HelpDesk', more: 'More', remember: 'Remember', guard: 'AskBefore' }
 export const LANGUAGES: Record<string, Language> = {
   python: { ...python(), examples: pythonExamples((name) => name) },
-  'python-async': { ...python('--async'), examples: { names: ['refund'], ...pythonExamples((name) => `${name}_async`) } },
+  'python-async': { ...python('--async'), examples: { names: ['refund', 'remember'], ...pythonExamples((name) => `${name}_async`) } },
   typescript: { build: [[process.execPath, 'build', `${CLIENTS}/typescript/tests/hand.ts`, '--target=node', `--outfile=${CLIENTS}/typescript/out/hand.mjs`]], hand: ['node', `${CLIENTS}/typescript/out/hand.mjs`],
     // as somebody has it who has installed the package
     examples: { build: [['node', resolve(CLIENTS, '../../node_modules/typescript/bin/tsc'), '-p', `${CLIENTS}/typescript`]], run: (name) => ['node', `${CLIENTS}/typescript/examples/${name}.mjs`] } },
@@ -88,11 +88,14 @@ const PRINTS: Record<Example, RegExp> = {
   // the same letter in every language, so only the first one books it
   refund: /^run\.started\n[\s\S]*\nrun\.done\n.*inv-1001/,
   helpdesk: /inv-1011 over 500[\s\S]*It asks for a yes: ?.*book-refund[\s\S]*Nothing was booked/,
+  guard: /^changed .*\[person 1 \w+\].*\nask_a_person [\s\S]*More than 1,000 EUR\.[\s\S]*\nchanged [\s\S]*\[person 1 \w+\][\s\S]*\nchanged Dear Kim Schneider, your money is on its way\.\nYou wrote: My name is Kim Schneider, IBAN AT611904300234573201\. Where is my money\?\n$/,
   more: /input_wrong[\s\S]*customerId[\s\S]*file-[\s\S]* ready\n[\s\S]*Nothing more for a second\n401\n$/,
+  // a second time it stands there, after the correction it has changed, and another language may correct it at this moment
+  remember: /^(kept|known|changed)\n[\s\S]*(30|14) days to pay from CRM\n/,
 }
 export async function runExample({ examples }: Language, name: Example, world: ClientsWorld): Promise<string | null> {
   const command = examples!.run(name)
-  const key = name === 'helpdesk' ? await world.tokenOf('member@acme.test') : world.keys.caller
+  const key = name === 'helpdesk' ? await world.tokenOf('member@acme.test') : world.keys[name === 'remember' ? 'memory' : name === 'guard' ? 'guard' : 'caller']
   const child = Bun.spawn(command, { env: { ...REST, ...examples!.env, NEXGILE_RUNTIME: world.address, NEXGILE_ACCESS_KEY: key }, stdout: 'pipe', stderr: 'pipe', timeout: 60_000 })
   const [said, wrong, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   return code === 0 && PRINTS[name].test(said.replaceAll('\r\n', '\n')) ? null : `it ends with ${code} and prints\n${`${said}${wrong}`.replaceAll(key, '…').slice(-1500)}`

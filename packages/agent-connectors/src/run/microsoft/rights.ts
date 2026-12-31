@@ -250,7 +250,7 @@ interface Picked { Key?: string; DisplayText?: string; IsResolved?: boolean; Ent
 /** Somebody whom the company knows, by the mail address: https://learn.microsoft.com/en-us/previous-versions/office/sharepoint-csom/dn551453(v=office.15) */
 async function pickedBy(parts: Asks, { place }: Thing, mail: string): Promise<{ login: string; name: string; kind: Who } | null> {
   // people, lists of addresses and groups with rights, from everywhere
-  const { value } = await atSite(parts, 'POST', place, PICKER, { body: { queryParams: { QueryString: mail, MaximumEntitySuggestions: 5, AllowEmailAddresses: false, AllowMultipleEntities: false, PrincipalSource: 15, PrincipalType: 7 } }, how: { mayRepeat: true } })
+  const { value } = await atSite(parts, 'POST', place, PICKER, { body: { queryParams: { QueryString: mail, MaximumEntitySuggestions: 5, AllowEmailAddresses: false, AllowMultipleEntities: false, PrincipalSource: 15, PrincipalType: 7 } }, how: { mayRepeat: true, prepares: true } })
   const text = (value as { value?: string } | undefined)?.value
   if (!isText(text)) throw new TypeError('SharePoint did not say who this is.')
   const { Key: login, DisplayText: name = mail, IsResolved: isKnown, EntityData: data } = JSON.parse(text) as Picked

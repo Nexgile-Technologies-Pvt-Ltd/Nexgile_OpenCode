@@ -46,6 +46,12 @@ alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
 usage.get GET /api/v1/areas/{area}/usage
 usage.report GET /api/v1/areas/{area}/usage/report
 usage.planned GET /api/v1/areas/{area}/usage/planned
+guard.ask POST /api/v1/areas/{area}/guard
+guard.restore POST /api/v1/areas/{area}/guard/restore
+guard.policies GET /api/v1/areas/{area}/guard/policies
+guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+guard.use GET /api/v1/areas/{area}/guard/use
+guard.calls GET /api/v1/areas/{area}/guard/calls
 quality.list GET /api/v1/areas/{area}/quality
 quality.days GET /api/v1/areas/{area}/quality/days
 quality.runs GET /api/v1/areas/{area}/quality/runs
@@ -64,6 +70,10 @@ quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
 quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
 case_tests.list GET /api/v1/areas/{area}/case-tests
 case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+case_sets.list GET /api/v1/areas/{area}/case-sets
+case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
+case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
+case_sets.open POST /api/v1/areas/{area}/case-sets/{set}/tests/{test}/open
 releases.list GET /api/v1/areas/{area}/releases
 releases.install POST /api/v1/areas/{area}/releases
 releases.get GET /api/v1/areas/{area}/releases/{release}
@@ -128,6 +138,15 @@ knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
+knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
+knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
+knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
+knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
+knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
+knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
+knowledge_groups.stop_measuring POST /api/v1/areas/{area}/knowledge-groups/measurements/{id}/stop
 knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
 knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
 knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark
@@ -170,6 +189,7 @@ knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sou
 knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
 knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
 memory.list GET /api/v1/areas/{area}/memory
+memory.entries GET /api/v1/areas/{area}/memory-list
 memory.find GET /api/v1/areas/{area}/memory-found
 memory.get GET /api/v1/areas/{area}/memory/{memory}
 memory.growth GET /api/v1/areas/{area}/memory-growth
@@ -309,6 +329,222 @@ export interface Me {
   areas: Array<MeAreas>
   version: string
   development: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestMessages {
+  role: 'user' | 'assistant' | 'system' | 'tool' | (string & {})
+  text: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestTool {
+  name: string
+  values?: Record<string, unknown>
+  answer?: unknown
+  onlyReads?: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestYes {
+  ticket: string
+  by: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequest {
+  kind: 'prompt' | 'tool_call' | 'tool_answer' | 'reply' | (string & {})
+  policies: Array<string>
+  text?: string
+  messages?: Array<GuardRequestMessages>
+  tool?: GuardRequestTool
+  map?: string
+  talk?: string
+  isBeginning?: boolean
+  restore?: boolean
+  language?: 'en' | 'de' | (string & {})
+  yes?: GuardRequestYes
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerMessages {
+  role: 'user' | 'assistant' | 'system' | 'tool' | (string & {})
+  text: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerTool {
+  name: string
+  values?: Record<string, unknown>
+  answer?: unknown
+  onlyReads?: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardFind {
+  what: 'value' | 'order' | 'topic' | 'harm' | 'server' | 'off_topic' | 'no_sense' | 'tool' | 'sign' | 'depth' | 'stop' | (string & {})
+  kind: string
+  name: string | null
+  rule: 'note' | 'hide' | 'ask' | 'refuse' | (string & {})
+  severity: 'low' | 'medium' | 'high' | 'critical' | (string & {})
+  count: number
+  at: Array<string>
+}
+
+/** Of `guard.ask`. */
+export interface GuardAsk {
+  question: string
+  ticket: string
+  until: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerOnly {
+  topics: Array<string>
+  says: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswer {
+  result: 'go_on' | 'changed' | 'ask_a_person' | 'blocked' | (string & {})
+  text?: string
+  messages?: Array<GuardAnswerMessages>
+  tool?: GuardAnswerTool
+  found: Array<GuardFind>
+  gaps: Array<string>
+  says: string | null
+  ask: GuardAsk | null
+  only: GuardAnswerOnly | null
+  notPutBack: Array<string>
+  settled: number | null
+  map: string | null
+  mapUntil: string | null
+  policies: Array<string>
+  call: string
+}
+
+/** Of `guard.restore`. */
+export interface GuardRestored {
+  text?: string
+  value?: unknown
+  notPutBack: Array<string>
+  call: string
+}
+
+/** Of `guard.policies`. */
+export interface GuardPolicy {
+  name: string
+  version: number
+  title: string | null
+  policy: unknown
+}
+
+/** Of `guard.policies`. */
+export interface GuardPolicies {
+  policies: Array<GuardPolicy>
+}
+
+/** Of `memory_entries.put`. */
+export interface MemoryPlace {
+  id: string
+  version: number
+}
+
+/** Of `memory_entries.put`. */
+export interface MemoryResult {
+  is: 'kept' | 'changed' | 'known' | 'waits' | 'refused' | (string & {})
+  key: string | null
+  entry: MemoryPlace | null
+  hidden: Array<string>
+  why: 'invalid' | 'hidden' | 'harmful' | 'marked' | 'rules' | 'too_long' | 'kind' | 'owner' | 'no_right' | 'future' | 'over' | 'twice' | 'other_owner' | 'deleted' | 'said_no' | 'objected' | 'full' | (string & {}) | null
+  message: string | null
+}
+
+/** Of `memory_entries.put`. */
+export interface MemoryResults {
+  entries: Array<MemoryResult>
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryAgent {
+  package: string
+  agent: string
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryEntry {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryPage {
+  entries: Array<MemoryEntry>
+  next: string | null
+}
+
+/** Of `memory_entries.find`. */
+export interface MemoryHit {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+  found: 'words' | 'meaning' | 'both' | (string & {})
+  likeness: number | null
+}
+
+/** Of `memory_entries.find`. */
+export interface MemoryFound {
+  entries: Array<MemoryHit>
+  more: boolean
+  without: 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
+}
+
+/** Of `memory_entries.get`. */
+export interface MemoryVersion {
+  version: number
+  text: string
+  kind: string | null
+  source: string | null
+  at: string
+  writtenAt: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  program: string | null
+}
+
+/** Of `memory_entries.get`. */
+export interface MemoryHistory {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+  versions: Array<MemoryVersion>
 }
 
 /** Of `starts.list`. */

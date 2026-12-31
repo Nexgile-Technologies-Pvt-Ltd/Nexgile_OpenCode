@@ -220,5 +220,6 @@ test('the provider key of a new AI connection is kept by the server, never by th
   })
   expect(stored).not.toContain(key)
   expect(cached).not.toContain(key)
+  // one is there only where somebody allowed messages (EVR-1), and it keeps nothing (push.e2e.ts)
   expect(await page.evaluate(async () => ('serviceWorker' in navigator ? (await navigator.serviceWorker.getRegistrations()).length : 0))).toBe(0)
 })

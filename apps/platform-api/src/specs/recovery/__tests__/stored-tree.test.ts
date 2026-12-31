@@ -28,7 +28,7 @@ describe('the tree that a run keeps', () => {
   })
 
   test('a source is what it is today, and one that not everybody may open any more is not named', () => {
-    const sources = [{ kind: 'knowledge', id: 'k2', title: 'as it was called' }, { kind: 'knowledge', id: 'gone', title: 'Board minutes.md' }, { kind: 'repository', id: 'shop', title: 'docs/guide.md' }]
+    const sources: PlacedFeature['sources'] = [{ kind: 'knowledge', id: 'k2', title: 'as it was called' }, { kind: 'knowledge', id: 'gone', title: 'Board minutes.md' }, { kind: 'repository', id: 'shop', title: 'docs/guide.md' }]
     const { features } = storedTree(tree([feature('ORD', { sources })]), context())
     expect(features[0]!.sources).toEqual([
       { kind: 'recording', fileId: 'k2', title: 'Interview.m4a', at: null },

@@ -204,8 +204,9 @@ const topOf = (path: string): string => path.split('/').slice(0, -1).slice(0, 3)
 
 /** A document as the plan of the reading knows it. */
 export interface DocumentToRead {
-  kind: 'knowledge' | 'repository'
-  /** The file of Knowledge, or the connection of the repository. */
+  /** Of a product without code also its pages, its description and the answers in Get started (new-product.ts). */
+  kind: 'knowledge' | 'repository' | 'page' | 'description' | 'answers'
+  /** The file of Knowledge, the connection of the repository, or the page; else the project. */
   id: string
   /** Its title; the path of a file of a repository. */
   title: string

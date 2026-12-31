@@ -6,6 +6,7 @@
 import type { DesignMapKind } from '@nexgile/platform-client'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { newDesignPageMarkdown } from '@nexgile/spec-model/design-pages'
 import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { designTemplateSections, newDesignDocMarkdown } from '@nexgile/spec-model/project-docs'
 import { SECTIONS, SERVICES } from './block-place.ts'
@@ -34,8 +35,8 @@ function sectionsOf(markdown: string): Section[] {
 const nameOf = (s: Section) => (s.heading === null ? '' : plainHeading(s.heading.replace(/^\s*#+\s*/, '')).toLowerCase())
 
 const LANGUAGES: readonly SpecLanguage[] = ['en', 'de', 'fr']
-/** What our template says below each heading: a hint of what to write there, which nobody wrote. */
-const HINTS = new Set(LANGUAGES.flatMap((language) => sectionsOf(newDesignDocMarkdown('overview', '-', { language })).filter((s) => s.depth === 2).map((s) => `${nameOf(s)}\n${s.body.trim()}`)))
+/** What our templates say below each heading: a hint of what to write there, which nobody wrote. */
+const HINTS = new Set(LANGUAGES.flatMap((language) => [newDesignDocMarkdown('overview', '-', { language }), newDesignPageMarkdown('overview', '-', language)].flatMap(sectionsOf).filter((s) => s.depth === 2).map((s) => `${nameOf(s)}\n${s.body.trim()}`)))
 const DIAGRAMS = new Set(LANGUAGES.map((l) => designTemplateSections('overview', l)[4]!.toLowerCase()))
 
 /** `start` with these blocks, each in the section for its kind. */

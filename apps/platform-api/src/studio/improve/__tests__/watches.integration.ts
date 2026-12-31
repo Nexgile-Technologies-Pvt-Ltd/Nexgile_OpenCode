@@ -7,7 +7,7 @@ import { WAITS_MS } from '../../runtimes/orders.ts'
 import { watchRuntimes } from '../../runtimes/jobs.ts'
 import { lookAround } from '../looking.ts'
 import { improveEnv } from '../routes.ts'
-import { changesOf, DAY_MS, EVERY_SIGN, findingsWorld, type FindingsWorld, type Groups, HOUR_MS, type Improve } from './findings-world.ts'
+import { changesOf, DAY_MS, EVERY_SIGN, findingsWorld, type FindingsWorld, type Groups, HOUR_MS, type Improve, twoAgents } from './findings-world.ts'
 
 setDefaultTimeout(60_000)
 const MINUTE_MS = 60_000
@@ -24,10 +24,10 @@ beforeEach(async () => {
 afterAll(async () => w?.close())
 
 const next = async (agent?: string) => (await w.watch(agent)).nextAt
-/** Six in the morning of tomorrow, or later on that day. */
+/** Until six in the morning, or another hour, that comes next. */
 const toMorning = (hours = 6) => {
   const { clock } = w.j.m.w
-  const ms = Math.ceil(clock.now / DAY_MS) * DAY_MS + hours * HOUR_MS - clock.now
+  const ms = Math.floor(clock.now / DAY_MS) * DAY_MS + hours * HOUR_MS - clock.now
   return ms > 0 ? ms : ms + DAY_MS
 }
 
@@ -130,6 +130,22 @@ describe('the rhythm', () => {
     await w.round()
     expect((await w.watches()).map(({ agent, spentUsd, isLooking }) => [agent, spentUsd, isLooking])).toEqual([['letters', '0.08', false], ['refunds', '0.08', false]])
   })
+})
+
+test('of seven projects at the same Runtime: five orders at once, and the others when one of those is over', async () => {
+  for (let n = 0; n < 7; n++) {
+    if (n > 0) w.project = await w.j.project(twoAgents())
+    await w.set()
+  }
+  expect(await w.round()).toEqual({ looks: 5, changes: 0, failed: 0 })
+  expect(await w.after(MINUTE_MS)).toEqual(NOTHING)
+  // a Runtime takes four with one question
+  const orders = [...(await w.orders()), ...(await w.orders())] as Groups[]
+  expect(orders).toHaveLength(5)
+  await w.found(orders[0]!, [])
+  expect(await w.after(MINUTE_MS)).toEqual(LOOK)
+  for (const order of orders.slice(1)) await w.found(order, [])
+  expect(await w.after(MINUTE_MS)).toEqual(LOOK)
 })
 
 describe('the money of a month', () => {

@@ -4,9 +4,10 @@
  *
  * | Route (no auth)                                            | Changes                         | Webhook sent                         |
  * |------------------------------------------------------------|---------------------------------|--------------------------------------|
- * | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft?, labels? }` → `{ number }` | a new open PR (the head branch is made from the base with one empty commit when it does not exist) | `pull_request` `opened` |
+ * | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft?, labels?, files?, fork? }` → `{ number }` | a new open PR (the head branch is made from the base with one empty commit when it does not exist, and gets `files` as one more commit; `fork` is the account whose fork the branch is in, PRQ-1) | `pull_request` `opened` |
  * | `POST /_dev/pulls/:owner/:repo/:number/edit` `{ title?, body? }` | the title or body           | `pull_request` `edited`              |
  * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
+ * | `POST /_dev/pulls/:owner/:repo/:number/draft`              | draft on (PRQ-1)                | `pull_request` `converted_to_draft`  |
  * | `POST /_dev/pulls/:owner/:repo/:number/labels` `{ labels }` | its labels, by name (IMP-5)     | `pull_request` `labeled` (`unlabeled` when one went) |
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
@@ -14,7 +15,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/reopen`             | open again (not a merged one)   | `pull_request` `reopened`            |
  * | `POST /_dev/pulls/:owner/:repo/:number/revert` `{ draft? }` → `{ number }` of the new one | what the Revert button of a merged pull request makes: `Revert "<title>"`, the text `Reverts <owner>/<repo>#<number>`, the branch `revert-<number>-<head>` | `pull_request` `opened` |
  * | `POST /_dev/pulls/:owner/:repo/:number/merge` `{ method?: 'merge' \| 'squash' \| 'rebase' }` | merged; the base branch moves to a merge commit, to one commit with all changes, or to a copy of each commit (SPC-13) | `pull_request` `closed`, `merged: true` |
- * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message? }` | one commit on the head branch (null deletes a path); `refs/pull/<n>/head` follows (SAG-06) | `pull_request` `synchronize` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message?, force? }` | one commit on the head branch (null deletes a path); `refs/pull/<n>/head` follows (SAG-06); with `force` the commit stands on the base branch, in place of all that was there (PRQ-1) | `pull_request` `synchronize` |
  * | `POST /_dev/pulls/:owner/:repo/:number/rerequest` `{ name? }` | nothing: Re-run of the check run `name` (default "Nexgile drift check") on the head (SAG-06) | `check_run` `rerequested` |
  * | `POST /_dev/pulls/:owner/:repo/:number/comment` `{ body, login?, onIssue? }` | a comment by `login` (the first fixture user by default; a login ending in `[bot]` is a bot); `onIssue` sends it as on an issue, not a pull request (SYNC-6) | `issue_comment` `created` |
  *
@@ -22,6 +23,8 @@
  * webhooks' `repository.private` follows (SAG-06). `POST /_dev/repos/:owner/:repo/collaborators` `{ login, role }`
  * (server.ts, SYNC-6) gives a person a role on a repository (`admin`, `maintain`, `write`, `triage`, `read`, or `none`
  * to take it away), which `GET /repos/:owner/:repo/collaborators/:login/permission` answers.
+ *
+ * `answer`, `resolve` and `delete-comment` (comments beside the lines, PRQ-1) are in reviews.ts.
  *
  * Each answers `{ number, delivery, status }` (the delivery id and platform-api's answer). The issue comment routes
  * (an installation token with pull requests or issues write, as GitHub accepts for a pull request's comments) are
@@ -32,6 +35,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mergedCommit, mergeIntoBase } from './git-data.ts'
 import { git, gitEnv } from './repos.ts'
+import { devReviewsRoute } from './reviews.ts'
 import { authorJson, checkRunJson, pullJson, repoJson, type Bases } from './rest.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type FakeState, type Pull } from './state.ts'
 
@@ -118,11 +122,12 @@ function validPath(path: string): boolean {
   return /^[^/\0][^\0]{0,499}$/.test(path) && !path.split('/').some((part) => part === '' || part === '.' || part === '..' || part === '.git')
 }
 
-/** One commit on `branch` writing `files` (null deletes a path), through a temporary index. */
-function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string): string {
+/** One commit on `branch` writing `files` (null deletes a path), through a temporary index; `onto`: on that branch's commit, as a force push. */
+function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string, onto?: string): string {
   const dir = s.gitDir(fullName)
-  const parent = s.sha(fullName, branch)
-  if (!parent) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'head', code: 'invalid' }])
+  const before = s.sha(fullName, branch)
+  const parent = onto ? s.sha(fullName, onto) : before
+  if (!parent || !before) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'head', code: 'invalid' }])
   const index = join(mkdtempSync(join(tmpdir(), 'fake-github-push-')), 'index')
   try {
     // update-index wants a work tree even with --cacheinfo: an empty one, never written to
@@ -139,7 +144,7 @@ function commitOnBranch(s: FakeState, fullName: string, branch: string, files: R
     }
     const tree = run(['write-tree'])
     const sha = run(['commit-tree', tree, '-p', parent, '-F', '-'], message)
-    run(['update-ref', `refs/heads/${branch}`, sha, parent])
+    run(['update-ref', `refs/heads/${branch}`, sha, before])
     return sha
   } finally {
     rmSync(dirname(index), { recursive: true, force: true })
@@ -159,6 +164,9 @@ export function reviewPayload(s: FakeState, p: Pull, review: { id: number; state
     ...(installation ? { installation } : {}),
   }
 }
+
+const FILES_WANTED = 'files must map paths to text (or null to delete the path)'
+const validFiles = (files: unknown): boolean => !!files && typeof files === 'object' && !Array.isArray(files) && Object.entries(files).every(([k, v]) => validPath(k) && (v === null || typeof v === 'string'))
 
 const labelsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string' && l !== '') : [])
 
@@ -182,9 +190,12 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     const head = typeof body.head === 'string' ? body.head : ''
     if (!title.trim() || !head) return json({ message: 'title and head are needed' }, 400)
     const base = typeof body.base === 'string' && body.base ? body.base : repo.defaultBranch
+    if (body.files !== undefined && !validFiles(body.files)) return json({ message: FILES_WANTED }, 400)
     ensureHeadBranch(s, repo.fullName, head, base)
+    if (body.files) commitOnBranch(s, repo.fullName, head, body.files as Record<string, string | null>, title)
     const p = s.createPull(repo.fullName, { title, body: typeof body.body === 'string' ? body.body : '', head, base, draft: body.draft === true, author: ctx.author })
     p.labels = labelsOf(body.labels)
+    if (typeof body.fork === 'string' && body.fork) p.fork = body.fork
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'opened', b, ctx.author), p.number)
   }
   const p = /^[1-9]\d*$/.test(seg[4] ?? '') ? s.pull(repo.fullName, Number(seg[4])) : undefined
@@ -200,6 +211,13 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     p.updatedAt = s.iso()
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'ready_for_review', b, ctx.author), p.number)
   }
+  if (what === 'draft') {
+    p.draft = true
+    p.updatedAt = s.iso()
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'converted_to_draft', b, ctx.author), p.number)
+  }
+  const beside = await devReviewsRoute(ctx, p, what!, body, b, installationOf(s, p.repo))
+  if (beside) return beside instanceof Response ? beside : send(ctx, beside.event, beside.payload, p.number)
   if (what === 'labels') {
     const before = p.labels
     p.labels = labelsOf(body.labels)
@@ -253,11 +271,9 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
   if (what === 'push') {
     if (p.state !== 'open') return json({ message: `${repo.fullName}#${p.number} is not open` }, 422)
     const files = body.files === undefined ? {} : body.files
-    if (!files || typeof files !== 'object' || Array.isArray(files) || Object.entries(files).some(([k, v]) => !validPath(k) || (v !== null && typeof v !== 'string'))) {
-      return json({ message: 'files must map paths to text (or null to delete the path)' }, 400)
-    }
+    if (!validFiles(files)) return json({ message: FILES_WANTED }, 400)
     const message = typeof body.message === 'string' && body.message.trim() ? body.message : `Push to ${p.head}`
-    commitOnBranch(s, repo.fullName, p.head, files as Record<string, string | null>, message)
+    commitOnBranch(s, repo.fullName, p.head, files as Record<string, string | null>, message, body.force === true ? p.base : undefined)
     s.syncPullRef(p)
     p.updatedAt = s.iso()
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'synchronize', b, ctx.author), p.number)

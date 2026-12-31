@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import type { StudioHosted, StudioHostedLook } from '@nexgile/platform-client'
-import { DangerButton, Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
+import { DangerButton, Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../../shell/FlagGate'
@@ -23,12 +23,13 @@ import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { STUDIO_PAGE } from '../../layout'
 import { focusLater } from '../../meanwhile'
-import { studioRuntimesPath } from '../../paths'
+import { studioHostedMovePath, studioRuntimesPath } from '../../paths'
 import { studioProblem } from '../../studio-errors'
+import { CopiesColumn } from '../copies/CopiesColumn'
 import { TAG } from '../TrialCard'
 import { WatchColumn } from '../watch/WatchColumn'
 import { AddAddressDialog, AddressDialog, DomainDialog, KeyDialog, RenewDialog, SignInDialog, SizeDialog } from './dialogs'
-import { EndDialog, EndedCard, type GoTo, LeaveDialog, LeavingCard, StayDialog } from './EndCard'
+import { EndDialog, EndedCard, type GoTo, LeavingCard, StayDialog } from './EndCard'
 import { OrderCard } from './OrderCard'
 import { HostedSettingsDialog } from './settings-text'
 import { StepsCard } from './StepsCard'
@@ -117,7 +118,7 @@ export function RealHostedView({ look, error, client, orgId, orgSlug, onRetry, o
                   <ExternalLink aria-hidden="true" className="size-4" />{t('studio.hosted.open')}<span className="sr-only"> {t('studio.trial.newTab')}</span>
                 </a>
               )}
-              {mayOrder && hasWorked && (hosted.state === 'ready' || hosted.state === 'changing') && <SecondaryButton onClick={() => setDialog('leave')} className="min-h-10" data-hosted-action="leave">{t('studio.hosted.leave.button')}</SecondaryButton>}
+              {mayOrder && hasWorked && (hosted.state === 'ready' || hosted.state === 'changing') && <ShellLink href={studioHostedMovePath(orgSlug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10`} data-hosted-action="move">{t('studio.hosted.leave.button')}</ShellLink>}
               {mayOrder && !hasWorked && hosted.state !== 'ending' && <SecondaryButton onClick={() => setDialog('end')} className="min-h-10" data-hosted-action="cancel">{t('studio.hosted.end.cancel')}</SecondaryButton>}
               {mayOrder && hasWorked && hosted.state === 'stopped' && <DangerButton onClick={() => setDialog('end')} className="min-h-10" data-hosted-action="end">{t('studio.hosted.end.button')}</DangerButton>}
             </div>
@@ -128,12 +129,13 @@ export function RealHostedView({ look, error, client, orgId, orgSlug, onRetry, o
       {!look && error === null && <LoadingRows label={t('studio.hosted.loading')} />}
       {hosted && <Trouble hosted={hosted} mayManage={mayManage} onOpen={setDialog} />}
       {hosted && (
-        <div className={`grid min-w-0 items-start gap-4 ${hasTwoCards || hasWorked ? 'lg:grid-cols-2' : 'max-w-3xl'}`}>
+        <div className={`grid min-w-0 items-start gap-4 ${hasWorked ? 'lg:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)]' : hasTwoCards ? 'lg:grid-cols-2' : 'max-w-3xl'}`}>
           <div className={hasWorked ? 'flex min-w-0 flex-col gap-4' : 'contents'}>
             {hosted.state === 'leaving' && <LeavingCard client={client} orgId={orgId} hosted={hosted} may={look!.may} onOpen={setDialog} goTo={goTo} />}
             {showsSteps && <StepsCard hosted={hosted} orgSlug={orgSlug} mayManage={mayManage} onSignIn={() => setDialog('signIn')} />}
             <WhereCard hosted={hosted} offer={look!.offer} may={look!.may} onOpen={setDialog} onAddress={(address) => setDialog({ address })} />
           </div>
+          {hasWorked && <CopiesColumn client={client} orgId={orgId} orgSlug={orgSlug} hosted={hosted} may={look!.may} onMoved={onRetry} />}
           {hasWorked && <WatchColumn client={client} orgId={orgId} orgSlug={orgSlug} hosted={hosted} may={look!.may} />}
         </div>
       )}
@@ -151,7 +153,6 @@ export function RealHostedView({ look, error, client, orgId, orgSlug, onRetry, o
       {open && dialog === 'address' && <AddAddressDialog {...open} />}
       {open && dialog === 'domain' && <DomainDialog {...open} />}
       {open && dialog === 'settings' && <HostedSettingsDialog client={client} orgId={orgId} hosted={open.hosted} onSaved={onRetry} onClose={close} />}
-      {open && dialog === 'leave' && <LeaveDialog {...open} onLook={andGoOn} />}
       {open && dialog === 'stay' && <StayDialog {...open} onLook={andGoOn} />}
       {open && dialog === 'end' && <EndDialog {...open} onLook={andGoOn} orgSlug={orgSlug} />}
     </div>

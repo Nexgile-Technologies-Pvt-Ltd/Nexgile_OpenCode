@@ -89,7 +89,7 @@ export function Cell({ of, className = '', children }: { of?: string; className?
   const column = useContext(Around).columns.find(({ id }) => id === of)
   const look = useLook()
   // where the rows stand below each other, a name with nothing behind it would look as if something was missing
-  const isEmpty = children === null || children === undefined || children === ''
+  const isEmpty = children === null || children === undefined || children === false || children === ''
   return (
     <td role="cell" className={`${CELL} ${look.cell} ${className}`}>
       {/* the head of the column says it to whoever hears the page */}

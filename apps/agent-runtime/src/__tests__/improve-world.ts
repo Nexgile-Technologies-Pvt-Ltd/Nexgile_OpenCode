@@ -382,7 +382,8 @@ releases:
   // ── what Studio asks for ───────────────────────────────────────────────────
 
   private send(work: Omit<Extract<StudioLinkOrder, { do: 'groups' }>, 'id' | 'link' | 'area' | 'from'> | Omit<Extract<StudioLinkOrder, { do: 'improve' }>, 'id' | 'link' | 'area' | 'from'>, draft?: Uint8Array, area = 'try-out', from = 'finance'): string {
-    return this.studio.order({ ...work, id: crypto.randomUUID(), link: 11, area, from } as StudioLinkOrder, draft)
+    // a look that names its signs is one of Studio since EVA-7
+    return this.studio.order({ ...work, id: crypto.randomUUID(), link: work.do === 'groups' && work.groups.signs ? 14 : 11, area, from } as StudioLinkOrder, draft)
   }
   orderGroups = (more: Partial<GroupsOrder> = {}, from?: string, area?: string): string => this.send({ do: 'groups', groups: { package: PACKAGE, days: 14, usd: '5', tests: [], ...more } }, undefined, area, from)
   orderChange = (group: string, more: Partial<ImproveOrder> = {}, draft = packed(), from?: string, area?: string): string =>

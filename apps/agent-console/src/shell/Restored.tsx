@@ -1,5 +1,5 @@
-/** What `AfterRestore.tsx` shows: that the actions of an area wait, how many nobody can tell about, and the form with which an operator opens it. */
-import { useId, useRef, useState, type FormEvent } from 'react'
+/** What `AfterRestore.tsx` shows: that the actions of an area wait, how many nobody can tell about, what was done outside since, and the form with which an operator opens it. */
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type Answer } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
@@ -10,6 +10,7 @@ import { FIELD } from '../ui/field.ts'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { Cell, Row, RowName, Table } from '../ui/Table.tsx'
 import { momentIn } from '../ui/time.ts'
 import { Said } from '../ui/Voice.tsx'
 
@@ -26,7 +27,7 @@ interface RestoredProps {
   onSend(): void
 }
 
-export function Restored({ area, known: { recovery, waiting, otherRuns }, at, isWaiting, refresh, onSend }: RestoredProps) {
+export function Restored({ area, known: { recovery, waiting, otherRuns, since }, at, isWaiting, refresh, onSend }: RestoredProps) {
   const { t, language } = useTexts()
   return (
     <>
@@ -52,6 +53,7 @@ export function Restored({ area, known: { recovery, waiting, otherRuns }, at, is
                 </p>
               )}
             </div>
+            {since !== null && <Since since={since} />}
             {area.roles.includes(OPEN) &&
               (otherRuns === 'no' ? (
                 <OpenForm areaId={area.id} at={at} refresh={refresh} onSend={onSend} />
@@ -62,6 +64,37 @@ export function Restored({ area, known: { recovery, waiting, otherRuns }, at, is
         </section>
       )}
     </>
+  )
+}
+
+const COLUMNS = ['action', 'key', 'at', 'was'] as const
+/** So many rows are added at a time. */
+const STEP = 50
+
+/** What the Runtime did outside after the moment to which it went back: what an operator looks for in the business systems. */
+function Since({ since: { count, actions } }: { since: NonNullable<Answer<'recovery.get'>['since']> }) {
+  const { t, language } = useTexts()
+  const [shown, setShown] = useState(STEP)
+  const columns = useMemo(() => COLUMNS.map((id) => ({ id, name: t(`restore.since.${id}`) })), [t])
+  if (count === 0) return <p className="mt-2 max-w-prose">{t('restore.since.none')}</p>
+  return (
+    <details className="mt-2">
+      <summary className="min-h-8 cursor-pointer font-medium">{t('restore.since', { count })}</summary>
+      <div className="mt-2 space-y-2 text-foreground">
+        <p className="max-w-prose">{t('restore.since.more')}</p>
+        <Table label={t('restore.since', { count })} columns={columns}>
+          {actions.slice(0, shown).map(({ at, action, key, runId, isSure }) => (
+            <Row key={`${runId} ${action} ${key}`}>
+              <RowName className="font-medium">{action}</RowName>
+              <Cell of="key">{key}</Cell>
+              <Cell of="at">{momentIn(language, Date.parse(at))}</Cell>
+              <Cell>{t(isSure ? 'restore.since.done' : 'restore.since.unclear')}</Cell>
+            </Row>
+          ))}
+        </Table>
+        {shown < actions.length ? <Button onClick={() => setShown(shown + STEP)}>{t('restore.since.further')}</Button> : count > actions.length && <p>{t('restore.since.cut', { count: actions.length })}</p>}
+      </div>
+    </details>
   )
 }
 

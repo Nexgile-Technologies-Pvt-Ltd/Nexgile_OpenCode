@@ -25,7 +25,10 @@ import { startSort } from '../code-sorts/service.ts'
 import { readSort, writeSort } from '../code-sorts/store.ts'
 import { OLD_SPECS_FROM_CODE_FLAG } from '../old-specs/rules-kind.ts'
 import { startPlan } from '../old-specs/service.ts'
+import { recoveryWorkEnv } from '../recovery/routes.ts'
 import { continueRun, setBudget, startRun } from '../recovery/service.ts'
+import type { RunRow } from '../recovery/store.ts'
+import { isModelBack } from '../recovery/work.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { oldSystemEnv } from './env.ts'
 import { said } from './events.ts'
@@ -103,12 +106,12 @@ async function lookAt(deps: AppDeps, tx: OrgTx, systemId: string, userId: string
   const left = cents(all - (areaMaxUsd ?? 0))
   await refuseWhenNotReady(tx, system.projectId, hostedModelGate(deps))
   await stop(null, spent)
-  await start(tx, ctx, actor, system, facts, { left, areaMaxUsd }, at, env.flagEnabled)
+  await start(tx, ctx, actor, system, facts, { left, areaMaxUsd, isModelThere: (run) => isModelBack(recoveryWorkEnv(deps), tx, run, at) }, at, env.flagEnabled)
   await said(tx, ctx, actor, system, 'auto_started', { step: next.step, budget_usd: left })
   deps.logger.info('An old system went on by itself', { event: 'specs.old_system.auto_started', system_id: system.id, step: next.step })
 }
 
-async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, system: SystemRow, facts: SystemFacts, { left, areaMaxUsd }: { left: number; areaMaxUsd: number | null }, at: Date, isOn: FactsEnv['flagEnabled']): Promise<void> {
+async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, system: SystemRow, facts: SystemFacts, { left, areaMaxUsd, isModelThere }: { left: number; areaMaxUsd: number | null; isModelThere: (run: RunRow) => Promise<boolean> }, at: Date, isOn: FactsEnv['flagEnabled']): Promise<void> {
   const { projectId } = system
   const { step, action, id } = facts.next!
   const ready = async () => undefined
@@ -123,7 +126,8 @@ async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, syst
   }
   if (step === 'write' || step === 'check') {
     await setBudget(tx, ctx, actor, projectId, id!, cents((step === 'write' ? facts.run : facts.checkRun)!.spentUsd + left), areaMaxUsd)
-    await (action === 'start' ? startRun : continueRun)(tx, ctx, actor, ready, projectId, id!)
+    if (action === 'start') await startRun(tx, ctx, actor, ready, projectId, id!)
+    else await continueRun(tx, ctx, actor, { ready, isModelThere }, projectId, id!)
     return
   }
   await startPlan(tx, ctx, actor, ready, projectId, id!, cents(facts.plan!.spentUsd + left), isOn(OLD_SPECS_FROM_CODE_FLAG))

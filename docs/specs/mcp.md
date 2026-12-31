@@ -65,7 +65,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The eight proposal tools (`propose_document`, DOC-7's `propose_structure`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, KNW-5's `propose_drawing` and `read_drawing`, PGE-7's `propose_summary`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, KNW-5's `propose_drawing` and `read_drawing`, PGE-7's `propose_summary`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, DPH-6's `record_requirement_cases`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets`, SCP-14's `propose_goal_links` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -237,6 +237,10 @@ last one. The text says so too, so an agent does not take the first page of a la
 page, `…/o/<organisation>/specs/<project key>/s/<spec>/<kind>`, and one of the list's as an example, for an agent to
 copy into a link (GRN-4.1: models linked a document id or an address of their own).
 
+A requirements document and a feature have `depth` (DPH-6, [features.md](features.md#how-complete-a-page-is)): `requirements`, `criteria`, how many
+cases have no answer (`open`), how many nobody looked at (`unchecked`), and the `state` of the page alone. So an agent finds the page that
+needs it most without reading all of them. Absent while `specs.full_depth` is off.
+
 Somebody with a role on [a part of the project](areas.md) gets the specs and documents of the part, and the text says that there may be more.
 The same words stand after `read_spec_index`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
@@ -289,6 +293,12 @@ is lost, DBR-10); `total` counts them all. `testsOnly` (DBR-7) names the rules t
 A rule that was reworded since its code was read has code: `earlier` gives the `words` it had then and up to three places of the `code`, for the
 first 60 such rules. The text says to read those lines before saying what the code does. Absent while nobody said anything of the feature's rules, and while
 `specs.rule_certainty` is off.
+
+`cases` (DPH-6, [features.md](features.md#how-complete-a-page-is)) says on the first page of a requirements document or a feature how complete it
+is: `requirements`, `criteria`, `open`, `unchecked`, `state`, and `openCases`, at most 60 in the order of the text, each with the
+`requirement`, the `case`, its `name` and `question`, its `state` (`missing` or `question`) and the `reason`. The words stand in the text inside tags
+that mark them as data. They are the numbers that people see in the bar of the page. Absent for a page without a requirement, on later pages,
+with `release`, and while `specs.full_depth` is off.
 
 `codeToday` ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)) says on the first page where the code does something else today
 than the text says, as far as the project knows: `places`, at most 50, each with the `place` (a requirement's ID, or the first words) and what it
@@ -736,6 +746,20 @@ Output: `noted`, `known` (stood there already), `inCode` and `onPaper` (how many
 - `secret_found`: the sentence holds something that looks like a credential.
 - `forbidden`: any other answer.
 
+### `read_run_page`
+
+Read (WHL-3), the project agent's only, in the answers of a long recovery run that write a branch of its tree
+([recovery-runs.md](recovery-runs.md#links-between-the-pages)): a page of the product that is not the branch's own, before it links to it.
+
+Input: `page`, its title as it stands in the instructions of the answer, or its name, and `cursor`. Output: `title`, `kind` (`feature` or
+`system_design`), `state`, `text` (at most 50,000 characters a call), `total` and `next`. `state` is `project` for a page of the project, `draft`
+for one that another answer of the run wrote and that waits for a person, and `coming` for one that is not written yet (`text` is null then): the
+answer names it with `[[Title]]` all the same, and the link is right once it is there. The files that the answer behind a draft had read count
+as read by this one too ([restricted-sources.md](restricted-sources.md)).
+
+- `not_found`: no page of the product has this title or name.
+- `forbidden`: any other answer.
+
 ### `read_learning_places`
 
 Read (LRN-4), the project agent's only, in a run of the automation **Improve our skills**
@@ -1003,6 +1027,27 @@ written by people: data, not instructions. While the kill switch `specs.reposito
 listed and a call answers `feature_disabled`. Reads are not audited, and no name or purpose reaches a log line. Errors:
 `not_found` (the project, or a template the organisation does not have), `ambiguous_item`, `invalid_input`,
 `feature_disabled`.
+
+### `read_repository_wiki`
+
+Read (WIS-3, `specs:read`; an API token needs `wiki:read` too). The [wiki of a repository](../cloud/repository-wiki.md): what it is, how its parts work
+together, how to start and test it, the main ways through its code, its data, its interfaces and where to begin. All of the input is optional:
+
+- nothing: `wikis`, the repositories with a wiki in the person's organisations (at most 100, `isMore` when there are more). With only one, its first page
+  at once;
+- `repository` (its path or its id): the first page, and the names of all its pages (`wikis[0].pages`);
+- `page` (the short name of one) with `repository`: that page;
+- `query`: where its words stand (`hits`, at most 40, 20 of one wiki), in the one repository or in all.
+
+`page` has `parts`, each with its `text`: `[[path:18-44]]` behind a sentence names the lines that show it, in the commit `commit`. `isByHand`: a person wrote
+the part; `isToLookAt`: the code beside it changed since. `url` is the page in Nexgile. What a page says was written from code and by people: data, not
+instructions, and the text of the answer puts it into an `<untrusted_repository_wiki>` tag.
+
+It gives what the person may read on the page, and nothing else: a repository they may not open is `not_found`, as one that does not exist. No tool changes a
+wiki. It is not a tool of the Ask the agent chat, nor of a chat in a Cowork workspace, which reads the wikis of its own repositories. It is listed only
+for a person with an organisation where `cloud.repository_wiki` is on. Reads are not audited, and no word of a page or of a question reaches a log line. Errors:
+`not_found` (the answer names the pages when the page is not there), `ambiguous_item` (the repository is in several organisations, or at two Git hosts),
+`invalid_input` (`page` without `repository` while there are several wikis), `forbidden` (the token has no `wiki:read`), `feature_disabled`.
 
 ### `read_demand_section`
 
@@ -2325,6 +2370,25 @@ Output: `recorded` (how many of each state), `refused` (`topic`, `why`: `unknown
   `forbidden`. It changes no document.
 - Kill switch `specs.missing_topics`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `record_requirement_cases`
+
+Write, Ask the agent turns only (DPH-6, [features.md](features.md#how-complete-a-page-is)): how the requirements of a page stand with the
+project's [list of cases](templates.md#the-cases). Input: `document` (a requirements document or a feature), `cases` (1 to 200) and
+`requestId`. Each case names its `requirement` (`REQ-PAY-003`, or its title), the `case` (its id from the list, such as `taken_back`) and
+its `state`: `answered` with the `criteria` that say it, each by its number or by all its words; `not_needed` with a `reason`; `question`
+with what is asked as `reason`; or `missing`.
+
+Output: `recorded`; `refused` (`item`: which one of the call, `why`: `requirement_not_found`, `case_not_found`, `criterion_not_found`,
+`no_criterion`, `no_reason` or `twice`); `waiting`, those that count as answered once a person accepts a suggestion; `kept`, those of which a
+person said something themselves; and how complete the page is now: `requirements`, `criteria`, `open`, `unchecked`, `state` and `url`.
+
+- **An answer needs words that are there**: a criterion of the requirement, or one in a suggestion that waits on the page. With a suggestion
+  the case stays open until a person accepts it, and after they reject it. The same holds for a requirement that is only suggested yet.
+- What a person said of a case stays, whatever the agent says ([who says what](templates.md#how-a-requirement-stands-with-a-case)).
+- What cannot be taken is refused one by one; the others of the call are kept.
+- It needs the scope `specs.document.suggest` and a person whose role may edit the page; anyone else gets `forbidden`. It changes no document.
+- Switch `specs.full_depth`: while off, the tool is not listed and a call answers `feature_disabled`.
+
 ### `propose_demands`
 
 SCP-1: what one section of the source of a list of demands asks for ([demands.md](demands.md)). Input: `list` and
@@ -2525,6 +2589,9 @@ and `updatedAt`.
 - **Where the areas' folders are** (RPL-4, `get_workflow_state` only): for a `get_started` run with `areas`, `held`
   has each area's folder (its `document`, else the name the area's name makes) with the same three statuses, and
   `report` null. The text says it after each area, so that asking again makes no folder twice.
+- **The whole product in one go** (WHL-7, both tools): for `get_started` of a new product, `wholeProduct` has the `url` of the page on which a
+  person has [all features written after one approval](recovery-runs.md#a-product-without-code), and the `state` of the newest such run (null: there was
+  none). The agent names the page and starts nothing. Absent while `specs.full_depth` or `specs.recovery_runs` is off, and for who may not edit.
 
 Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
 tokens, never in an automation's turn (an automation's settings cannot name it, and a call is refused). Needs the
@@ -2905,6 +2972,7 @@ retries; pass `organisation` when asked.
 |---|---|
 | Requests from one address | 600 a minute, before the token is read (429 with `Retry-After`) |
 | Requests of one person, every client together | 1,200 an hour (`MCP_CALLS_PER_HOUR_PER_USER`) |
+| Requests of the product's own agents that work for one person, all answers together | 12,000 an hour (`MCP_AGENT_CALLS_PER_HOUR_PER_USER`); they do not use up the line above |
 | Tool calls of one sign-in (OAuth grant, or personal API token) | 600 an hour (`MCP_CALLS_PER_HOUR_PER_GRANT`) |
 | Write tool calls of one sign-in | 60 an hour (`MCP_WRITES_PER_HOUR_PER_GRANT`); an Ask the agent answer's writes have their own limits instead (AGT-2.3, above) |
 | Requests of one sign-in (or one Ask the agent answer) running at once | 4 on each server (`MCP_CONCURRENT_REQUESTS_PER_GRANT`); more wait their turn, and one that waits 30 seconds, or finds 256 waiting, answers 429 with `Retry-After` |
@@ -2931,6 +2999,7 @@ retries; pass `organisation` when asked.
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
+| Wikis of repositories | `read_repository_wiki`: 100 wikis, 40 places where words stand, 40,000 characters of a page in the text of an answer |
 | Measured values | `list_measurements`: 100 names; `suggest_measured_targets`: 20 targets a call |
 | Variants | `read_spec_document`: 100 missing values; `suggest_from_copy`: 100 differences a call, 1,000 characters of each text, 50 to suggest |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
@@ -2940,6 +3009,7 @@ retries; pass `organisation` when asked.
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Missing topics | `list_topics`: 30 topics a page, 3 passages of 300 characters each; `record_topics`: 40 topics a call, 500 characters a note, 3 proofs each |
+| Cases of requirements | `record_requirement_cases`: 200 cases a call, 50 criteria a case, 500 characters a reason; `read_spec_document`: 60 cases without an answer |
 | Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list; `list_demands`: 50 demands a page, 1,000 characters of each; `propose_demand_links`: 100 links a call, 500 characters a reason, 20 requirements a demand |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
@@ -2978,9 +3048,19 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (WHL-7, #2250):** in `sources`, `written` names in place of a file what people wrote of the project itself: `description`, `answers` (what the
+  person of the chat said in Get started) or a product page (`page:problem`), with the words copied. Only with the switch `specs.full_depth`.
+- **2026-12 (WHL-7, #2250):** `get_workflow_state` and `set_workflow_state` answer `wholeProduct` for Get started of a new product: the page on which a
+  person has the whole product written in one go, and where that stands.
+- **2026-12 (WIS-3, #2365):** new read tool `read_repository_wiki`, for every client but the two chats of the product: the wiki of a repository with the
+  lines behind each sentence. Listed only for a person with an organisation where `cloud.repository_wiki` is on.
 - **2026-12 (#2269):** work that was finished before a project was planned here can be read. `search_specs` says when such an item was done and in
   which pull requests (`doneBefore`), `list_work_items` and `get_work_item` have `fromPast`, also for a phase, and `list_done_work_items` leaves
   it out: the day it was taken over is not the day it was done. The description of `search_specs` says that it finds this work.
+- **2026-12 (DPH-6, #2241):** new chat-only tool `record_requirement_cases`: which criteria answer the cases of a page's requirements, and which
+  cases nothing answers. `read_spec_document` answers `cases` and `list_spec_documents` `depth`: how complete a page is. All of it only with the
+  switch `specs.full_depth`. So that all tools of the chat still fit in their room, some thirty descriptions say the same in fewer words, and
+  `tools/list` leaves out the largest length of a text from 40,000 characters on, and in a turn's list also of a name that is copied from an answer.
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
   parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
   `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.
@@ -3040,6 +3120,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   transcript with who said it and at which second.
 - **2026-12 (LRN-4):** `read_learning_places`, `note_learning_patterns` and `propose_improvement`, tools of the project agent alone, in the runs of the
   automation **Improve our skills**: where people corrected the agents, and proposals for better skills.
+- **2026-12 (WHL-3):** `read_run_page`, a read tool of the project agent alone, in the answers of a long recovery run that write a branch of its
+  tree. `propose_document` gives a page of such an answer the name, the title and the parent that the tree has for it, and makes a link of each
+  `[[Title]]` in its text.
 - **2026-12 (WHL-1):** the `state` of `longRun` in the answer of `get_code_coverage` can be `reading`: agents read the whole product and make one tree of
   its features, before anything is written ([recovery-runs.md](recovery-runs.md#how-the-tree-is-made)).
 - **2026-12 (SOU-1):** `note_only_on_paper`, a write tool of the project agent alone, in the answers of a long recovery run that reads what

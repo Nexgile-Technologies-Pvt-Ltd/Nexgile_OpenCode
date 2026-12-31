@@ -1,6 +1,6 @@
 /**
- * PLT-05 step 5: the named permission sets. Every set stays within the App's registration; only `runner` may be
- * handed to a runner, and it holds no checks write (so a runner cannot forge the drift check); `workflows` is never
+ * PLT-05 step 5: the named permission sets. Every set stays within the App's registration; only `runner` and its two smaller
+ * ones (PRQ-6) may be handed to a runner, and it holds no checks write (so a runner cannot forge the drift check); `workflows` is never
  * asked for. The registration matches infra/dev/github-app-manifest.json and docs/cloud/github-app.md.
  */
 import { describe, expect, test } from 'bun:test'
@@ -29,13 +29,19 @@ describe('permission sets', () => {
     expect(PERMISSION_SETS.repository_sync).toEqual({ metadata: 'read' })
     expect(PERMISSION_SETS.repository_read).toEqual({ contents: 'read', metadata: 'read' })
     expect(PERMISSION_SETS.person_access).toEqual({ metadata: 'read' })
+    // PRQ-1: what writes comments cannot write code; the one call of GitHub that needs both has a token of its own
+    expect(PERMISSION_SETS.review).toEqual({ checks: 'write', pull_requests: 'write', issues: 'write', contents: 'read', metadata: 'read' })
+    expect(PERMISSION_SETS.review_resolve).toEqual({ pull_requests: 'write', contents: 'write', metadata: 'read' })
   })
 
-  test('only the runner set goes to a runner; it has no checks write and no workflows', () => {
-    expect(RUNNER_PERMISSION_SETS).toEqual(['runner'])
+  test('only the runner set and what is smaller go to a runner; it has no checks write and no workflows', () => {
+    expect(RUNNER_PERMISSION_SETS).toEqual(['runner', 'runner_talk', 'runner_read'])
+    for (const set of RUNNER_PERMISSION_SETS) expect(permissionProblem(permissionsOf(set), { purpose: 'runner' })).toBeNull()
+    // PRQ-6: neither can write to a repository
+    expect(PERMISSION_SETS.runner_talk).toEqual({ ...PERMISSION_SETS.runner, contents: 'read' })
+    expect(PERMISSION_SETS.runner_read).toEqual({ contents: 'read', metadata: 'read' })
     expect(PERMISSION_SETS.runner.checks).toBe('read')
     expect('workflows' in PERMISSION_SETS.runner).toBe(false)
-    expect(permissionProblem(permissionsOf('runner'), { purpose: 'runner' })).toBeNull()
     expect(permissionProblem(permissionsOf('drift_check'), { purpose: 'runner' })).toContain('checks: write, more than a runner may hold')
     expect(permissionProblem({ checks: 'write' }, { purpose: 'runner' })).toContain('more than a runner may hold')
   })

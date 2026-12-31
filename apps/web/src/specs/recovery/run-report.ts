@@ -56,9 +56,19 @@ export interface RunReportView {
   notChanged: ReadonlyMap<string, RecoveryProblem>
 }
 
+/** A page on which the agent can write what is decided: a document, or a page of the run that nobody took over yet. */
+export type LinePage = RecoveryReportLine['pages'][number]
+export const pageId = (p: Pick<LinePage, 'documentId' | 'pageId'>): string => (p.documentId ?? p.pageId)!
+/** The page that a line belongs to; without one it may be about any page of its part, and only a single one is meant for sure. */
+export const pageOfLine = (line: RecoveryReportLine): LinePage | null => {
+  const { page, pages } = line
+  if (!page) return pages.length === 1 ? pages[0]! : null
+  return pages.find((p) => (page.documentId === null ? p.documentId === null && p.title === page.title : p.documentId === page.documentId)) ?? null
+}
+
 interface Queued {
   line: string
-  documentId: string
+  page: Pick<LinePage, 'documentId' | 'pageId'>
   key: string
 }
 
@@ -123,9 +133,9 @@ export class RunReportStore {
   order = (body: OrderReportLineBody): Promise<RecoveryReport> => this.send(() => this.api.order(body))
   weigh = (key: string): Promise<RecoveryReport> => this.send(() => this.api.weigh(key))
 
-  /** Has the agent write what was decided of the line on the page, as suggestions; after those of the page that it writes now. */
-  change(line: string, documentId: string): void {
-    this.queue = [...this.queue.filter((q) => q.line !== line), { line, documentId, key: createIdempotencyKey() }]
+  /** Has the agent write what was decided of the line on the page: as suggestions, or into a page that nobody took over yet. After those of the page that it writes now. */
+  change(line: string, page: Queued['page']): void {
+    this.queue = [...this.queue.filter((q) => q.line !== line), { line, page, key: createIdempotencyKey() }]
     this.say(line, null)
     void this.changeNext()
   }
@@ -140,8 +150,8 @@ export class RunReportStore {
   private async changeNext(): Promise<void> {
     const { report } = this.view
     if (this.isChanging || !report) return
-    const isBusy = (documentId: string) => report.lines.some((l) => l.change?.state === 'working' && l.pages.some((p) => p.documentId === documentId))
-    const next = this.queue.find((q) => !isBusy(q.documentId))
+    const isBusy = (id: string) => report.lines.some((l) => l.change?.state === 'working' && l.pages.some((p) => pageId(p) === id))
+    const next = this.queue.find((q) => !isBusy(pageId(q.page)))
     if (!next) return
     const line = lineOf(report, next.line)
     const done = (problem: RecoveryProblem | null) => {
@@ -153,7 +163,7 @@ export class RunReportStore {
     this.isChanging = true
     let isLater = false
     try {
-      await this.send(() => this.api.change({ line: line.id, seen: line.seen, documentId: next.documentId }, next.key))
+      await this.send(() => this.api.change({ line: line.id, seen: line.seen, ...(next.page.documentId === null ? { pageId: pageId(next.page) } : { documentId: next.page.documentId }) }, next.key))
       done(null)
     } catch (error) {
       // somebody else has the agent write on that page: it is asked again with the next look

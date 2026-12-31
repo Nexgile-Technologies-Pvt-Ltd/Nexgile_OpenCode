@@ -6,6 +6,7 @@ import { STUDIO_LINK_DAY_NUMBERS, type StudioLinkNow, type StudioLinkNumber } fr
 import type { OrgTx } from '@nexgile/db'
 import { textList } from '../lists.ts'
 import { knownFacts } from './proof-days.ts'
+import { forgetUse } from './use-days.ts'
 
 /** The numbers of single agents would say what those of their area keep back. */
 const SAID_BY_AGENTS: readonly StudioLinkNumber[] = ['runs', 'failed', 'cost', 'agents']
@@ -35,10 +36,12 @@ export async function storeNow(tx: OrgTx, runtimeId: string, { keepsBack, areas,
   if (keepsBack.includes('proofs')) await tx.named('studio.runtimes.forget_proof_days')`delete from studio_proof_days where org_id = ${tx.orgId} and runtime_id = ${runtimeId}`
   if (keepsBack.includes('agents')) await tx.named('studio.runtimes.forget_agents')`delete from studio_runtime_agents where org_id = ${tx.orgId} and runtime_id = ${runtimeId}`
 
+  await forgetUse(tx, runtimeId, { areas, keepsBack })
+
   // the last one of an id that was sent twice holds, as one statement cannot write a line twice
   const tellsProofs = !keepsBack.includes('proofs')
-  const lines = [...new Map(areas.map(({ id, waiting, budget, proofs, facts }) => [id, {
-    area: id, waiting: waiting?.runs ?? null,
+  const lines = [...new Map(areas.map(({ id, waiting, budget, proofs, facts, use }) => [id, {
+    area: id, use: use ?? null, waiting: waiting?.runs ?? null,
     // no time is later than now, whatever the clock there says
     since: waiting?.since && waiting.runs > 0 ? new Date(Math.min(Date.parse(waiting.since), at.getTime())) : null,
     per: budget?.per ?? null, from: budget?.from ?? null, to: budget?.to ?? null, used: budget?.usedUsd ?? null, most: budget?.mostUsd ?? null, proofs: (tellsProofs && proofs) || null, facts: tellsProofs && facts ? knownFacts(facts, at) : null,
@@ -46,11 +49,11 @@ export async function storeNow(tx: OrgTx, runtimeId: string, { keepsBack, areas,
   await tx.named('studio.runtimes.areas_gone')`delete from studio_runtime_areas where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and area <> all(${textList(tx, lines.map(({ area }) => area))})`
   if (lines.length === 0) return
   await tx.named('studio.runtimes.areas')`
-    insert into studio_runtime_areas (org_id, runtime_id, area, waiting, waiting_since, budget_per, budget_from, budget_to, budget_used_usd, budget_most_usd, proofs, facts, told_at, known_since)
-    select ${tx.orgId}, ${runtimeId}, n.area, n.waiting, n.since, n.per, n."from", n."to", n.used, n.most, n.proofs, n.facts, ${at}, ${at}
-    from jsonb_to_recordset(${JSON.stringify(lines)}::text::jsonb) as n(area text, waiting int, since timestamptz, per text, "from" date, "to" date, used numeric, most numeric, proofs jsonb, facts jsonb)
+    insert into studio_runtime_areas (org_id, runtime_id, area, waiting, waiting_since, budget_per, budget_from, budget_to, budget_used_usd, budget_most_usd, proofs, facts, tells_use, told_at, known_since)
+    select ${tx.orgId}, ${runtimeId}, n.area, n.waiting, n.since, n.per, n."from", n."to", n.used, n.most, n.proofs, n.facts, n.use, ${at}, ${at}
+    from jsonb_to_recordset(${JSON.stringify(lines)}::text::jsonb) as n(area text, waiting int, since timestamptz, per text, "from" date, "to" date, used numeric, most numeric, proofs jsonb, facts jsonb, use text)
     on conflict (org_id, runtime_id, area) do update set waiting = excluded.waiting, waiting_since = excluded.waiting_since, budget_per = excluded.budget_per, budget_from = excluded.budget_from,
-      budget_to = excluded.budget_to, budget_used_usd = excluded.budget_used_usd, budget_most_usd = excluded.budget_most_usd, proofs = excluded.proofs, facts = excluded.facts, told_at = excluded.told_at`
+      budget_to = excluded.budget_to, budget_used_usd = excluded.budget_used_usd, budget_most_usd = excluded.budget_most_usd, proofs = excluded.proofs, facts = excluded.facts, tells_use = excluded.tells_use, told_at = excluded.told_at`
 }
 
 /** Another program has the place of the one before: what waited in its areas does not wait there. The numbers of its days stay. */

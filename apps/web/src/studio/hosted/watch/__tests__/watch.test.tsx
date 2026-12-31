@@ -124,7 +124,7 @@ describe('the card "Uptime"', () => {
     expect(textOf(card({ ...WATCH, promise: null, lastBreak: null }))).toMatch(/99\.96% December 2026 No break so far/)
     const away = card({ ...WATCH, now: 'down', since: '2026-12-30T15:58:00.000Z', lastBreak: { ...BREAK, until: null, done: null, writtenAt: null } })
     expect(textOf(away)).toMatch(/It has not been there since .* Nexgile was told and works on it\./)
-    expect(away).toMatch(/role="status"[^>]*data-hosted-away/)
+    expect(away).toMatch(/role="status"[^>]*><p [^>]*data-hosted-away/)
     // a break that was none is no last break
     expect(card({ ...WATCH, lastBreak: { ...BREAK, minutes: 0 } })).not.toContain('data-hosted-last-break')
   })

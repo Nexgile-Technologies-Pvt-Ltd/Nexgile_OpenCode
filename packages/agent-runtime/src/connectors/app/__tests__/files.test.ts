@@ -74,6 +74,23 @@ describe('nothing leaves', () => {
   })
 })
 
+describe('a system that gets a file by itself', () => {
+  const { 'attach-papers': attach } = ODD.actions
+  const fetching = { ...ODD, actions: { ...ODD.actions, 'attach-papers': { ...attach!, fetches: ['papers'] } } }
+  test('names it before, so that the gateway makes an address for it and for no other file', () => {
+    const linked = (apps: typeof ODD, action: string, input: JsonObject) => createAppConnector({ apps: { odd: apps }, functions: ODD_FUNCTIONS, connectionOf: async () => null }).linksTo!(callOf(action, input), 'write')
+    expect(linked(fetching, 'attach-papers', { papers: ['f-1', 'f-2'] })).toEqual(['f-1', 'f-2'])
+    expect([linked(fetching, 'put-paper', { name: 'x', paper: 'f-1' }), linked(ODD, 'attach-papers', { papers: ['f-1'] }), linked(fetching, 'attach-papers', { papers: 7 }), linked(fetching, 'fly', {})]).toEqual([[], [], [], []])
+  })
+  test('and the function gets the address beside the bytes, and nothing where there is none', async () => {
+    const seen: unknown[] = []
+    const functions = { odd: { ...ODD_FUNCTIONS.odd, 'send-letter': (async ({ file }) => { seen.push(file('f-1').link); return { id: 'x' } }) as AppFunction } }
+    const own = createAppConnector({ apps: { odd: ODD }, functions, connectionOf: async () => ({ settings: settingsAt(url), secret, scope: null }) })
+    for (const more of [{ link: 'https://files.example.test/f-1' }, {}]) await own.write(callOf('send-letter', { to: 'gus@globex.test', paper: 'f-1' }, { attemptId: 'a-1', files: filesOf(fileOf(NOTHING_LIKE_TEXT, more)) }))
+    expect(seen).toEqual(['https://files.example.test/f-1', undefined])
+  })
+})
+
 describe('a file that comes', () => {
   const read = (body: Uint8Array | string, headers: Record<string, string> = {}, status = 200) => {
     got.length = 0

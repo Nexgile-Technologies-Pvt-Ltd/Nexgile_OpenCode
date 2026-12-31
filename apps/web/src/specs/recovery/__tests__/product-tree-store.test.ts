@@ -13,6 +13,7 @@ async function open(service = new TreeService()) {
     change: (changes, key) => call('specs.recovery.tree.change', { changes }, key),
     undo: (version) => call('specs.recovery.tree.undo', { version }),
     ask: (text, key) => call('specs.recovery.tree.ask', { text }, key),
+    answer: (answer) => call('specs.recovery.tree.answer', answer),
   })
   await store.read()
   const id = (code: string) => store.get().features.find((f) => f.code === code)!.id

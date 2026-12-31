@@ -83,6 +83,7 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
     t: options.t,
     mac: options.mac,
     mayDecide: options.allowed.includes('document.suggest'),
+    hasQuestions: true,
     onOpen: (id) => {
       openThread(store, id)
       // who came to the mark with the keyboard goes on in what it opened

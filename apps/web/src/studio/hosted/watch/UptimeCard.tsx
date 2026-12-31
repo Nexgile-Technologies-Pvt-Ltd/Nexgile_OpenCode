@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { StudioHostedWatch } from '@nexgile/platform-client'
 import { formatDateTime, formatMonth } from '../../../format'
 import { ShellLink } from '../../../shell/ShellLink'
-import { LINK } from '../../changes/parts'
+import { LINK, SaidHere } from '../../changes/parts'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { studioHostedStatePath } from '../../paths'
 import { Days } from './Days'
@@ -33,8 +33,10 @@ export function UptimeCard({ watch, orgSlug }: { watch: StudioHostedWatch; orgSl
           <Days days={days.slice(-CARD_DAYS)} />
         </>
       )}
-      {isAway && since && <p role="status" className="font-medium text-destructive" data-hosted-away={since}>{t('studio.hosted.uptime.away', { time: formatDateTime(since) })}</p>}
-      {!isAway && (now === 'planned' || now === 'asked' || now === 'unknown') && <p role="status">{t(NOWS[now].word)}</p>}
+      <SaidHere>
+        {isAway && since && <p className="font-medium text-destructive" data-hosted-away={since}>{t('studio.hosted.uptime.away', { time: formatDateTime(since) })}</p>}
+        {!isAway && (now === 'planned' || now === 'asked' || now === 'unknown') && <p>{t(NOWS[now].word)}</p>}
+      </SaidHere>
       {lastBreak && !isAway && lastBreak.minutes > 0 && (
         <p dir="auto" className="wrap-anywhere" data-hosted-last-break={lastBreak.id}>{t('studio.hosted.uptime.last', { time: spanOf(t, lastBreak), minutes: minutesOf(lastBreak.minutes), why: whyOf(t, lastBreak) })}</p>
       )}

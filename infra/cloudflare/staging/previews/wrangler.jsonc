@@ -1,0 +1,25 @@
+// Every host of the preview addresses on staging (SHW-1, docs/cloud/previews.md): the Worker of ../../worker/site.ts, which
+// passes everything to platform-api's previews door. docs/cloud/fly.md, "Preview addresses", says how it is set up.
+//
+// Not deployed yet: it needs a domain that is registered for the previews alone. Its route goes in with the first deploy:
+//   "routes": [{ "pattern": "*.<preview domain>/*", "zone_name": "<preview domain>" }]
+//
+//   wrangler deploy --config infra/cloudflare/staging/previews/wrangler.jsonc
+//   wrangler secret put EDGE_SECRET --config infra/cloudflare/staging/previews/wrangler.jsonc   (from stdin, never typed)
+{
+  "name": "nexgile-staging-previews",
+  "main": "../../worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "SITE": "previews",
+    "API_ORIGIN": "https://nexgile-staging-api.fly.dev"
+  },
+  // A page of an app that is built as it is asked for loads hundreds of files; platform-api counts each preview itself.
+  "ratelimits": [
+    { "name": "ADDRESS_LIMITER", "namespace_id": "4373", "simple": { "limit": 12000, "period": 60 } }
+  ],
+  // No request log at the edge: a URL can carry a one-time code, and it is the app's.
+  "observability": { "enabled": false }
+}

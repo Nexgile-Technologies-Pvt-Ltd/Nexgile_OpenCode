@@ -107,7 +107,7 @@ export const sourceTools = (s: Pick<SourceList, 'files' | 'moreFiles' | 'tickets
   NOTE_ONLY_ON_PAPER,
 ]
 
-function listLines(s: SourceList, order: string): string[] {
+export function listLines(s: SourceList, order: string): string[] {
   const files = fitting(s.files.map(fileLine), LIST_CHARS)
   const tickets = fitting(s.tickets.map(ticketLine), LIST_CHARS / 2)
   const more = (left: number, what: string, how: string) => (left > 0 ? [`(${left} more ${what}: ${how})`] : [])
@@ -135,11 +135,12 @@ function languagesOf(files: readonly ListedFile[]): string[] {
   return [...times].sort((a, b) => b[1] - a[1]).map(([code]) => languageName(code)).filter((name): name is string => Boolean(name)).slice(0, 5)
 }
 
-function rulesOf(s: SourceList): string[] {
-  return [`- ${SOURCE_ORDER_RULES}`, ...(s.validity ? [`- ${KNOWLEDGE_VALIDITY_RULES}`] : []), ...(s.trust ? [`- ${KNOWLEDGE_TRUST_RULES}`] : []), ...(s.outline && s.files.some((f) => f.chars > WHOLE_FILE_CHARS) ? [`- ${LONG_KNOWLEDGE_FILE_RULES}`] : [])]
+/** Whom to believe, and how to read. `order`: of a product that nobody built there is another one. */
+export function rulesOf(s: SourceList, order: string = SOURCE_ORDER_RULES): string[] {
+  return [`- ${order}`, ...(s.validity ? [`- ${KNOWLEDGE_VALIDITY_RULES}`] : []), ...(s.trust ? [`- ${KNOWLEDGE_TRUST_RULES}`] : []), ...(s.outline && s.files.some((f) => f.chars > WHOLE_FILE_CHARS) ? [`- ${LONG_KNOWLEDGE_FILE_RULES}`] : [])]
 }
 
-const readingRules = (s: SourceList): string[] => {
+export const readingRules = (s: SourceList): string[] => {
   const languages = languagesOf(s.files)
   return [
     ...(s.files.length + s.moreFiles > 0
@@ -179,6 +180,22 @@ export function areaSourceLines(s: SourceList, opts: { questions: boolean }): st
     '',
     ...flagLines(),
     ...listLines(s, 'those first in which the words of this area were found'),
+  ]
+}
+
+/** DGN-2: what the answer that writes a page of the design is told of what people wrote: why something was decided often stands there and nowhere in the code. */
+export function pageSourceLines(s: SourceList): string[] {
+  if (!hasSources(s)) return []
+  return [
+    '## What people wrote about this part',
+    '',
+    'Look here for the reasons of decisions, for what the part has to keep to, and for what was agreed with other systems. The code says what is; a text that says something else is named in one sentence with its name and its day.',
+    '',
+    ...rulesOf(s),
+    ...readingRules(s),
+    '- Where a sentence of the page comes from a file or a ticket, say so in it: its name, and the section or the comment. What is only wished for or planned is not on the page.',
+    '',
+    ...listLines(s, 'those first in which the words of this part were found'),
   ]
 }
 
