@@ -1309,10 +1309,33 @@ public sealed record RunInfoNamesSteps
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariantsBy
+{
+    [JsonPropertyName("field")] public string Field { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariantsOf
+{
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("note")] public string? Note { get; init; }
+    [JsonPropertyName("notes")] public IReadOnlyDictionary<string, string> Notes { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariants
+{
+    [JsonPropertyName("by")] public RunInfoNamesRulesVariantsBy By { get; init; } = null!;
+    [JsonPropertyName("of")] public IReadOnlyDictionary<string, RunInfoNamesRulesVariantsOf> Of { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesRules
 {
     [JsonPropertyName("title")] public string Title { get; init; } = null!;
     [JsonPropertyName("notes")] public IReadOnlyDictionary<string, string> Notes { get; init; } = null!;
+    [JsonPropertyName("variants")] public RunInfoNamesRulesVariants? Variants { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>

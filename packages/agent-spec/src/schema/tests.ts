@@ -190,6 +190,31 @@ export const MadeFromSchema = z.strictObject({
   test: Sha256Schema.describe('The digest of this test as the program made it. A test that a person changed has another one, and the program leaves it alone.'),
 })
 
+const inVariant = z
+  .strictObject({
+    state: z.enum(['done', 'failed']).describe('"failed": the table gives an error for this variant.').optional(),
+    output: list(ExpressionSchema).describe('What is true for the output in this variant.').optional(),
+  })
+  .refine((value) => value.state !== undefined || value.output !== undefined, { error: 'Say what is expected in this variant: "output" or "state".' })
+
+/** One case for several variants of a decision table: the same input, and what differs. */
+export const VariantsInTestSchema = z
+  .strictObject({
+    in: z
+      .union([z.literal('all'), z.array(IdSchema).min(1).max(PACKAGE_LIMITS.variants + 1)], { error: 'Write "all", or a list with the ids of variants. "basis" is the table without its variants.' })
+      .describe('"all", or a list with the ids of variants. "basis" is the table without its variants. The field that chooses the variant gets a value of each of them.'),
+    but: z.record(IdSchema, inVariant).describe('What is expected in single variants in place of "expect", by the id of the variant.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.in === 'all') return
+    const names = value.in
+    names.forEach((id, index) => {
+      if (names.indexOf(id) !== index) ctx.addIssue({ code: 'custom', message: `"${id}" stands there twice.`, path: ['in', index] })
+    })
+    for (const id of Object.keys(value.but ?? {})) if (!names.includes(id)) ctx.addIssue({ code: 'custom', message: `This test does not run in the variant "${id}". Write it under "in" too, or take it out here.`, path: ['but', id] })
+  })
+export type VariantsInTest = z.infer<typeof VariantsInTestSchema>
+
 /** The made-up person for whom a test runs, or in whose name a simulated user writes: beside their roles. */
 export const ACCOUNT_OF_PERSON = {
   account: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of their account at the business systems where each person has an account of their own.'),
@@ -236,6 +261,7 @@ export const TestSchema = z
       .describe('What the workflow has kept from earlier runs when the test begins. Without it, this is the first run.')
       .optional(),
     input: z.record(FieldNameSchema, BroughtJsonSchema).describe('The input of what is tested. For a file that a person gave, its name and its text, as in an answer.'),
+    variants: VariantsInTestSchema.describe('This case for several variants of the decision table, one after the other. Only for a test of a rule whose table has variants. Without it, the input says which variant it is.').optional(),
     talk: z
       .array(MessageInTestSchema)
       .min(1)
@@ -272,6 +298,7 @@ export const TestSchema = z
     if (TESTED.filter((field) => value[field] !== undefined).length !== 1) ctx.addIssue({ code: 'custom', message: 'Say what is tested: exactly one of "workflow", "agent", "rule" and "action".' })
     const { made_from: madeFrom } = value
     if (madeFrom && /^(?:rule|action):/.test(madeFrom.entry) && madeFrom.entry !== `rule:${value.rule}` && madeFrom.entry !== `action:${value.action}`) ctx.addIssue({ code: 'custom', message: 'A test is made from the rule or the action that it tests.', path: ['made_from', 'entry'] })
+    if (value.variants && value.rule === undefined) ctx.addIssue({ code: 'custom', message: 'Only a decision table has variants: name its rule in "rule".', path: ['variants'] })
     if (value.talk && value.agent === undefined) ctx.addIssue({ code: 'custom', message: 'Only with an agent alone somebody talks: name it in "agent".', path: ['talk'] })
     if (value.talk && Object.keys(value.input).length > 0) ctx.addIssue({ code: 'custom', message: 'A conversation has no other input than its messages. Write "input: {}".', path: ['input'] })
     if (value.recorded && value.faults) ctx.addIssue({ code: 'custom', message: 'A test with recorded answers reaches no system, so nothing can go wrong there on purpose. Take "faults" out, or write what went wrong into "recorded" with "refused".', path: ['faults'] })
