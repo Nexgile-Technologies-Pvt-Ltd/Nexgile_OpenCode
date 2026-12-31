@@ -257,7 +257,7 @@ function Install({ area, me, refresh }: { area: string; me: { id: string }; refr
   }
   return (
     <Section title={t('agents.install')}>
-      <form onSubmit={submit} className="mb-3 flex flex-wrap items-end gap-3">
+      <form onSubmit={submit} onChange={() => setMissing(false)} className="mb-3 flex flex-wrap items-end gap-3">
         <label className="min-w-0 text-label">
           <span className="mb-1 block text-secondary">{t('agents.install.file')}</span>
           <input name="file" type="file" accept=".gz,application/gzip" aria-invalid={isMissing} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1" />
