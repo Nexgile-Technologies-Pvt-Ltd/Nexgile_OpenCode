@@ -190,6 +190,19 @@ test('ticked runs, what is left out and why, fewer of them by lot, one agent alo
   await expect(ofJudge(page, 'judge:service/polite')).toContainText(/“Judged on .+” 2\.0/)
   await expect(ofJudge(page, 'judge:service/short')).toContainText('not in the other round')
   await expect(low(page)).toContainText('No run with a low mark.')
+
+  // a new name, with the keys alone: they go on from the button that asked for it
+  const rename = main(page).getByRole('button', { name: 'Rename' })
+  await rename.press('Enter')
+  await expect(main(page).getByLabel('Name of this round')).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('Once more, and shorter')
+  await page.keyboard.press('Enter')
+  await expect(title(page, 'Once more, and shorter')).toBeVisible()
+  await expect(rename).toBeFocused()
+  await main(page).getByRole('button', { name: 'Delete' }).press('Enter')
+  await main(page).getByRole('button', { name: 'Go back' }).press('Enter')
+  await expect(main(page).getByRole('button', { name: 'Delete' })).toBeFocused()
   const once = page.url()
 
   // the other round is deleted while somebody compares with it

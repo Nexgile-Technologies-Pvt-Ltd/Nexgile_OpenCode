@@ -86,6 +86,12 @@ function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
   const kept = Object.fromEntries(['with'].flatMap((name) => (asked.get(name) ? [[name, asked.get(name)!]] : [])))
   const pathOf = (more: Record<string, string>): string => roundPath(area.id, round.id, { ...kept, ...more })
   const [doing, setDoing] = useState<'rename' | 'delete' | null>(null)
+  const id = useId()
+  /** Back to the button that opened it: whoever has only the keyboard goes on from there. */
+  const back = (from: 'rename' | 'delete') => (): void => {
+    setDoing(null)
+    document.getElementById(`${id}-${from}`)?.focus()
+  }
   const isOver = round.state !== 'working'
   // marks come one after the other: the reasons and the runs are asked for anew with them
   const moment = `${round.judged} ${round.noResult} ${round.state}`
@@ -101,8 +107,8 @@ function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
           )}
           {round.mayChange && (
             <>
-              <Button aria-expanded={doing === 'rename'} onClick={() => setDoing(doing === 'rename' ? null : 'rename')}>{t('rounds.rename')}</Button>
-              {isOver && <Button aria-expanded={doing === 'delete'} onClick={() => setDoing(doing === 'delete' ? null : 'delete')}>{t('rounds.delete')}</Button>}
+              <Button id={`${id}-rename`} aria-expanded={doing === 'rename'} onClick={() => setDoing(doing === 'rename' ? null : 'rename')}>{t('rounds.rename')}</Button>
+              {isOver && <Button id={`${id}-delete`} aria-expanded={doing === 'delete'} onClick={() => setDoing(doing === 'delete' ? null : 'delete')}>{t('rounds.delete')}</Button>}
             </>
           )}
         </div>
@@ -113,8 +119,8 @@ function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
         <p>{t('rounds.by', { who: round.by.name === null ? t('shell.somebody') : visible(round.by.name), at: momentIn(language, Date.parse(round.askedAt), zone) })}</p>
       </div>
       <KnownPart known={known}>
-        <Lingers isShown={doing === 'rename'}><Rename area={area.id} round={round} known={known} onDone={() => setDoing(null)} /></Lingers>
-        <Lingers isShown={doing === 'delete'}><Delete area={area.id} round={round} known={known} onBack={() => setDoing(null)} onGone={onGone} onLost={onLost} /></Lingers>
+        <Lingers isShown={doing === 'rename'}><Rename area={area.id} round={round} known={known} onDone={back('rename')} /></Lingers>
+        <Lingers isShown={doing === 'delete'}><Delete area={area.id} round={round} known={known} onBack={back('delete')} onGone={onGone} onLost={onLost} /></Lingers>
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
           <AboutRound round={round} />
           <div className="min-w-0 space-y-6">
