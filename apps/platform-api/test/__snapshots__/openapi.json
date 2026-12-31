@@ -5553,7 +5553,8 @@
                               "no_answer",
                               "timeout",
                               "too_much",
-                              "too_many_files"
+                              "too_many_files",
+                              "not_finished"
                             ]
                           }
                         },
@@ -6203,7 +6204,8 @@
                               "no_answer",
                               "timeout",
                               "too_much",
-                              "too_many_files"
+                              "too_many_files",
+                              "not_finished"
                             ]
                           }
                         },
@@ -6803,7 +6805,8 @@
                               "no_answer",
                               "timeout",
                               "too_much",
-                              "too_many_files"
+                              "too_many_files",
+                              "not_finished"
                             ]
                           }
                         },
@@ -7423,7 +7426,8 @@
                               "no_answer",
                               "timeout",
                               "too_much",
-                              "too_many_files"
+                              "too_many_files",
+                              "not_finished"
                             ]
                           }
                         },
@@ -8330,7 +8334,8 @@
                                             "no_answer",
                                             "timeout",
                                             "too_much",
-                                            "too_many_files"
+                                            "too_many_files",
+                                            "not_finished"
                                           ]
                                         }
                                       },

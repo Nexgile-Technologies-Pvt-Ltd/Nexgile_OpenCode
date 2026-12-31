@@ -154,7 +154,7 @@ export class SearchWorld {
 
   // ── the runner ────────────────────────────────────────────────────────────
 
-  private filesAt(commit: string): Map<string, string> {
+  filesAt(commit: string): Map<string, string> {
     const tree = this.git.trees.get(this.git.commits.get(commit)!.treeSha)!
     return new Map([...tree.values()].map((e) => [e.path, new TextDecoder().decode(this.git.blobs.get(e.sha)!)]))
   }
