@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -35,6 +35,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
   filetables: { title: 'Tables from files', about: 'A table that came as CSV, Excel or JSON is a part of the package, and every row of it is read before a release ([Tables from files](questions.md#tables-from-files)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
+  protect: { title: 'What is encrypted and opened', about: 'What a step `protect` has opened is hidden from people, from agents and in the record, so not every step can take it ([Encrypt, decrypt and sign](protect.md)).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
   groups: { title: 'Tests that compare groups of people', about: 'With `alike`, a test runs its cases once more for each group of people and compares what comes out ([Tests that compare groups](fairness-tests.md)). One that looks at nothing would find nothing.' },
   talks: { title: 'Conversations that are tried out', about: 'Simulated users and tests of a conversation begin as people do ([Simulated users](simulated-users.md)). What people cannot do, they cannot do either.' },
@@ -547,6 +548,31 @@ export const CODES = codes({
     group: 'documents', severity: 'error',
     says: 'A step puts several documents into a knowledge base, and all of them have the same key.',
     why: 'The key says which document it is, and the next one with the same key replaces it. Only the last one would be there at the end.',
+  },
+  PROTECT_DOES_NOT_FIT: {
+    group: 'protect', severity: 'error',
+    says: 'A step `protect`, or the list `protect` of a test, works on something that its way, or one of its fields, cannot take.',
+    why: 'A file, a text and the fields of a list are encrypted in different ways, and the step would fail in each run.',
+  },
+  PROTECT_FIELD_NOT_THERE: {
+    group: 'protect', severity: 'error',
+    says: 'A step `protect`, or the list `protect` of a test, names a field that is not there.',
+    why: 'Nothing would be encrypted there, and nobody would hear of it.',
+  },
+  OPENED_VALUE_NOT_HERE: {
+    group: 'protect', severity: 'error',
+    says: 'Something that a step `protect` has opened goes to a place where it would not be hidden any more.',
+    why: 'What was encrypted on its way would stand there in the clear, for everybody who may look there.',
+  },
+  OPENED_VALUE_IS_A_SIGN: {
+    group: 'protect', severity: 'warning',
+    says: 'An agent gets something that a step `protect` has opened, and may not read it.',
+    why: 'The model reads a sign in its place, and answers without knowing the value.',
+  },
+  SIGNATURE_NOT_ASKED: {
+    group: 'protect', severity: 'warning',
+    says: 'A step `protect` looks whether a signature is right, and nothing asks for the answer.',
+    why: 'Whoever changes the text on its way is found, and the case goes on all the same.',
   },
   DOCUMENT_FIELD_NOT_PLAIN: {
     group: 'documents', severity: 'error',

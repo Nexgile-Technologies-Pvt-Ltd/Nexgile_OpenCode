@@ -217,8 +217,10 @@ export interface Room {
   close(): Promise<void>
 }
 
+/** `bytes`: somebody outside has encrypted or signed it before the test begins (STP-1), so its text is not what stands in it any more. */
+export type GivenFile = TestFile & { bytes?: Uint8Array }
 /** The files of the input of a test, by their numbers. */
-export type GivenFiles = ReadonlyMap<string, TestFile>
+export type GivenFiles = ReadonlyMap<string, GivenFile>
 
 /** Where tests run. */
 export interface Bench {

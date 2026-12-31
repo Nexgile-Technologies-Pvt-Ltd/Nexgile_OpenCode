@@ -3,7 +3,7 @@
 export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions, type BudgetLimits, memoryProblem, personalReadsOf, rulesOfPage, toolNames } from './from-package.ts'
 export type { AnswerReader, LiveEvent } from './live-answer.ts'
 export { type Budgets, type BudgetState, type CallUse, fits, type SharedBudget, type Taken, together } from './budget.ts'
-export { type CaseFiles, type FileOfCase, type InputFile, MOST_FILES, type PicturesOfFile } from './input-files.ts'
+export { type CaseFiles, type FileOfCase, type InputFile, MOST_FILES, type PicturesOfFile, type RowsOfCase } from './input-files.ts'
 export { type CasePictures, MOST_PICTURES, type ShownFile } from './pictures.ts'
 export type { StepHelper } from './helper-step.ts'
 export type { AsksOther, OtherAnswer, OtherAsked, OtherHelper } from './other-helper.ts'

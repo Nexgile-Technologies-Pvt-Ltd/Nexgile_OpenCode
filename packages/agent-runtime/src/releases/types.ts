@@ -1,5 +1,6 @@
 /** Installed releases and what people do with them (RTM-6). docs/agents/releases.md is the page. */
 import type { MailKind } from '@nexgile/agent-spec/mails'
+import type { KeyPurpose } from '@nexgile/agent-spec/protect'
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AccountNeed, Clock } from '../contracts/index.ts'
@@ -54,6 +55,8 @@ export interface Missing {
   tools: ToolsMissing[]
   /** Roles that only stand in for a model. Without them it works, and nothing answers when that model is away. */
   reserves: string[]
+  /** Keys of the area that its steps `protect` name and that are not there, or not for what they do. Those steps fail until an administrator makes them. */
+  keys: string[]
   /** Its agents and workflows that call a system and may not: without access each of these calls is refused. In an area for tests nobody needs it. */
   access: AccessNeed[]
   /** Parts of the Runtime that it uses and that are switched off in the area (`areas.<id>.features`), by their names in the settings. */
@@ -192,6 +195,8 @@ export interface ReleasesOptions {
   isForTests(areaId: string): boolean
   /** Connections that an area for tests goes without: a release that names one is activated all the same. */
   leftOut?(areaId: string): readonly string[]
+  /** Whether an area has a key with this name for steps that encrypt or sign. Without it, nobody looks. */
+  hasKey?(areaId: string, name: string, purpose: KeyPurpose): boolean
   /** Only for the tests of a package: what the runs of this area take instead of the package. All tests install the same release, and each adds its start. */
   inTest?(areaId: string, pkg: AgentPackage): AgentPackage
   /** Aborted when the program ends: whoever waits for a release is let go. */

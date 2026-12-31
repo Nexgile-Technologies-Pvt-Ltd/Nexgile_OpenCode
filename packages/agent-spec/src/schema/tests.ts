@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { AlikeSchema } from './alike.ts'
 import { JudgedSchema } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { ProtectInTestSchema } from './protect-step.ts'
 import { TestFileSchema } from './test-files.ts'
 import { RowsBackSchema } from './test-rows.ts'
 import { DescriptionSchema, EmailSchema, FieldNameSchema, IdSchema, ReasonSchema, RoleSchema, TitleSchema, reference, text } from './text.ts'
@@ -261,6 +262,9 @@ export const TestSchema = z
       .describe('What the workflow has kept from earlier runs when the test begins. Without it, this is the first run.')
       .optional(),
     input: z.record(FieldNameSchema, BroughtJsonSchema).describe('The input of what is tested. For a file that a person gave, its name and its text, as in an answer.'),
+    protect: z.array(ProtectInTestSchema).min(1).max(PACKAGE_LIMITS.protectKeys)
+      .describe('What of the input somebody outside has encrypted or signed before the case begins, one after the other. Everything here has keys that are made up for the test, under the names of the package.')
+      .optional(),
     variants: VariantsInTestSchema.describe('This case for several variants of the decision table, one after the other. Only for a test of a rule whose table has variants. Without it, the input says which variant it is.').optional(),
     talk: z
       .array(MessageInTestSchema)
@@ -302,6 +306,7 @@ export const TestSchema = z
     if (value.variants && value.expect.alike) ctx.addIssue({ code: 'custom', message: 'A test for several variants compares no groups of people. Write a test of its own that compares them, without "variants".', path: ['variants'] })
     if (value.talk && value.agent === undefined) ctx.addIssue({ code: 'custom', message: 'Only with an agent alone somebody talks: name it in "agent".', path: ['talk'] })
     if (value.talk && Object.keys(value.input).length > 0) ctx.addIssue({ code: 'custom', message: 'A conversation has no other input than its messages. Write "input: {}".', path: ['input'] })
+    if (value.protect && value.workflow === undefined && value.agent === undefined) ctx.addIssue({ code: 'custom', message: 'Only the input of a workflow or an agent comes from outside. Take "protect" out.', path: ['protect'] })
     if (value.recorded && value.faults) ctx.addIssue({ code: 'custom', message: 'A test with recorded answers reaches no system, so nothing can go wrong there on purpose. Take "faults" out, or write what went wrong into "recorded" with "refused".', path: ['faults'] })
   })
   .meta({ id: 'Test', title: 'Test' })
