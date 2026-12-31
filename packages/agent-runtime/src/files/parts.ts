@@ -15,16 +15,31 @@ import { folderOfFile } from './folder.ts'
 export const PART_BYTES = 1024 * 1024
 /**
  * Bun frees the bytes of finished parts only when it tidies up, and does that far too late when many files move at once: 50 of 25 MB took 570 MB.
- * So after each of so many bytes it does it now, which takes 20 to 50 ms and leaves 200 MB (infra/load/agents/files.integration.ts).
+ * So after each of so many bytes it does it now, which leaves 200 MB (infra/load/agents/files.integration.ts). Nothing else goes on meanwhile: 20 to
+ * 50 ms in a quiet program, 200 ms in one with much work. So it takes at most a twentieth of the time, unless very many bytes wait for it.
  */
 const TIDY_BYTES = 16 * 1024 * 1024
-let moved = 0
-function tidyUpAfter(bytes: number): void {
-  moved += bytes
-  if (moved < TIDY_BYTES) return
-  moved = 0
-  Bun.gc(true)
+const TIDY_BYTES_AT_ONCE = 128 * 1024 * 1024
+const TIDY_REST = 20
+
+/** Says after each part of a file whether it is time to tidy up. `now`: in milliseconds. */
+export class Tidying {
+  private moved = 0
+  private restsUntil = 0
+  constructor(private readonly tidyUp: () => void, private readonly now: () => number = () => performance.now()) {}
+
+  after(bytes: number): void {
+    this.moved += bytes
+    if (this.moved < TIDY_BYTES) return
+    const began = this.now()
+    if (began < this.restsUntil && this.moved < TIDY_BYTES_AT_ONCE) return
+    this.moved = 0
+    this.tidyUp()
+    const ended = this.now()
+    this.restsUntil = ended + (ended - began) * (TIDY_REST - 1)
+  }
 }
+const tidying = new Tidying(() => Bun.gc(true))
 
 const KEY_BYTES = 32
 
@@ -54,7 +69,7 @@ export class FileParts {
     const sealed = encrypt(keyOf(keys, areaId, id, dataKey!), placeOf(areaId, id, at), bytes)
     const name = sha256(sealed)
     await objects.put(assertKey(`${folderOfFile(areaId, id)}${name}`), sealed)
-    tidyUpAfter(bytes.length)
+    tidying.after(bytes.length)
     return { name, size: bytes.length }
   }
 
@@ -138,7 +153,7 @@ export class FileParts {
       throw new FileLost(`The bytes of the file ${id} were changed in the object store.`)
     }
     if (bytes.length !== size) throw new FileLost(`The bytes of the file ${id} were changed in the object store.`)
-    tidyUpAfter(size)
+    tidying.after(size)
     return bytes
   }
 }

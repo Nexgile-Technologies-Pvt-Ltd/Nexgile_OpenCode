@@ -203,7 +203,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `most` | no | So many boxes work at the same time (10) |
 | `warm` | no | So many boxes wait for the next call, so that it begins at once (2) |
 | `waitSeconds` | no | So long a call waits for a free box, and is refused then (60) |
-| `processors` | no | So much of a processor a box has (1) |
+| `processors` | no | So much of a processor a box has (1). When all processors of the machine have work, a box of Docker gets a quarter of what the Runtime gets, so people wait no longer for a page or an answer |
 | `limits` | no | What one call may have at most: `seconds` (60), `memoryMb` (512), `processes` (64), `diskMb` (100), `outputKb` (1024) and `files` that come back (100) |
 | `endsWithInput` | no | `true`: it stops when its standard input ends. For a program that starts it, as `nexgile-agents dev` does |
 | `sitesInside` | no | Sites in your own network that a call may name, such as `*.intranet.example.com`. Without it, a name that leads into your network is refused also when a call names it |

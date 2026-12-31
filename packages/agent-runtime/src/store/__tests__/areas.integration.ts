@@ -2453,6 +2453,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endTryWorld: { call: (tx) => store.endTryWorld(tx, { place: 'shop', id: 'world-of-sales', at }), answer: undefined },
   // agents.ts
   sumCosts: { call: (tx) => store.sumCosts(tx, { from: '2026-12-01', to: '2026-12-31', timeZone: 'Europe/Berlin' }), answer: { total: { costUsd: '0', calls: 0, callsWithoutPrice: 0, runs: 0, tokensIn: 0, tokensOut: 0 }, days: [], agents: [], workflows: [], models: [] } },
+  sumCostsOfRecord: { call: (tx) => store.sumCostsOfRecord(tx, { from: '2026-12-01', to: '2026-12-31', timeZone: 'Europe/Berlin' }), answer: { total: { costUsd: '0', calls: 0, callsWithoutPrice: 0, runs: 0, tokensIn: 0, tokensOut: 0 }, days: [], agents: [], workflows: [], models: [] } },
   countOpenRunsOfWorkflows: { call: (tx) => store.countOpenRunsOfWorkflows(tx), answer: [] },
   countUnknownOfAgents: { call: (tx) => store.countUnknownOfAgents(tx), answer: [] },
   listAgentActions: { call: (tx) => store.listAgentActions(tx, { package: 'refunds', id: 'booker' }, { since: new Date(0) }), answer: [] },

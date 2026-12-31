@@ -230,6 +230,10 @@ jobs:
           echo "TEST_AZURITE_URL=https://127.0.0.1:10000/devstoreaccount1" >> "$GITHUB_ENV"
           echo "TEST_AZURITE_CA_FILE=$tls/cert.pem" >> "$GITHUB_ENV"
 
+      # A customer's program in Python works under the load of a Monday (infra/load/agents/monday.integration.ts)
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
       # The trials of Studio start a real Runtime and open its pages, the Console (apps/platform-api/src/studio/hosted/__tests__/)
       - name: Build the Console
         run: bun run --cwd apps/agent-console build
