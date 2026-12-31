@@ -419,6 +419,7 @@ test('slow, failed, and decided by somebody else meanwhile', async ({ browser, s
 
 test('with the switch off a page is as it was, and nothing is asked', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, TEAM)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const s = await invoicePages(team, { [EDDIE]: 'editor' })
   await suggestLimit(s)
   const page = team.people[EDDIE]!.page

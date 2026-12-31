@@ -252,6 +252,7 @@ test.describe('From a picture, with runner containers', () => {
   test('DPH-8: with the switch off nothing is said of the model, and the agent asks its question without a list', async ({ browser, specsTeam, scriptedModel }) => {
     test.setTimeout(300_000)
     const team = await specsTeam(browser, [{ email: EVA, orgRole: 'editor' }])
+    await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     const seen = { told: [] as string[], answers: [] as string[] }
     await twoModels(team, await anAgent(scriptedModel, seen))
     const project = await createProject(team, { name: 'Invoice approval', key: 'INV', visibility: 'private' })

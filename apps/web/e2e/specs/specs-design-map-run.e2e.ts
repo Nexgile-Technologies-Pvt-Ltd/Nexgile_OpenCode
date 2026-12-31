@@ -150,6 +150,7 @@ const runMap = (page: Page, state?: string) => page.locator(`[data-recovery-map$
 test('DGN-1: the plan of a run says how many parts it found and which file does not read; without the switch nothing of it', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, TEAM)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const { at, home, project } = await shopToRead(team, fakeGithub, 'SUM')
   const client = clientOf(team)
   // a run in full depth reads the product before it has a tree, which nobody answers here
