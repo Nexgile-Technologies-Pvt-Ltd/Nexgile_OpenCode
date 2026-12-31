@@ -78,6 +78,11 @@ describe('where a call of a page is answered', () => {
   it('the call carries who asks, with the role that was read for this call', async () => {
     await ask(threads.STOP_APP, ['ws', 'p', 'thr_far'], page('owner'))
     expect(sent[0]!.message).toMatchObject({ kind: 'call', client: 'page-1', as: { userId: 'u1', name: 'Eddie', role: 'owner' }, channel: threads.STOP_APP })
+    // Somebody whose own roles lack some of the rights (CTL-3)
+    const some = page()
+    some.principal = { ...some.principal!, rights: ['cowork.threads.start'] }
+    await ask(threads.STOP_APP, ['ws', 'p', 'thr_far'], some)
+    expect(sent[1]!.message).toMatchObject({ as: { role: 'editor', rights: ['cowork.threads.start'] } })
     // Nobody but a person calls from a page
     const noOne: RequestContext = { clientId: 'x', workspaceId: 'ws', webContentsId: null }
     const platform = page('platform')

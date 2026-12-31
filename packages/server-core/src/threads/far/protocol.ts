@@ -38,7 +38,8 @@ export function fitsTheLine(value: unknown): void {
   if (size > CALL_MAX_BYTES) throw new CodedError('TRANSFER_TOO_LARGE', `This is ${formatAttachmentBytes(size)}, more than one message can carry to or from the machine of a thread (${formatAttachmentBytes(CALL_MAX_BYTES)}).`, { size, limit: CALL_MAX_BYTES })
 }
 
-export interface Person { userId: string; name: string | null; role: 'owner' | 'editor' | 'viewer' }
+/** Whoever did something in the workspace. `rights` as in `Principal`: only of somebody whose own roles do not have all of them (CTL-3). */
+export interface Person { userId: string; name: string | null; role: 'owner' | 'editor' | 'viewer'; rights?: readonly string[] }
 
 // ─── The machine to its workspace ──────────────────────────────────────────
 

@@ -25,6 +25,8 @@ const MODEL = 'fake-model'
 export const REPO = 'acme-dev/hello-world'
 export const OLIVIA = '0a5c3c1e-0f5e-4c1b-9a53-3f1c1f3f0a01'
 export const VICTOR = '0a5c3c1e-0f5e-4c1b-9a53-3f1c1f3f0a02'
+export const EDDIE = '0a5c3c1e-0f5e-4c1b-9a53-3f1c1f3f0a07'
+const NAMES: Readonly<Record<string, string>> = { [OLIVIA]: 'Olivia Owner', [EDDIE]: 'Eddie Editor', [VICTOR]: 'Victor Viewer' }
 type Role = 'owner' | 'editor' | 'viewer'
 type Seen = RunnerThreadMachines['items'][number]
 
@@ -71,7 +73,9 @@ export class ThreadMachinesWorld {
   holdsBack = false
   /** What becomes of a message on its way: it never comes (`before`), or its answer does not (`after`). */
   loses: ((to: 'home' | 'machine', kind: string) => 'before' | 'after' | undefined) | null = null
-  readonly roles = new Map<string, Role>([[OLIVIA, 'owner'], [VICTOR, 'viewer']])
+  readonly roles = new Map<string, Role>([[OLIVIA, 'owner'], [EDDIE, 'editor'], [VICTOR, 'viewer']])
+  /** Of whoever does not have all that their role allows (CTL-3), as the platform reads it at each call between the machines. */
+  readonly rights = new Map<string, string[]>()
   private readonly cutOff = new Set<string>()
   private isHomeCutOff = false
   gh!: FakeGitHub
@@ -162,9 +166,10 @@ export class ThreadMachinesWorld {
       const machine = this.byId(machineId)
       if (!machine) return refusal(404, 'not_found')
       const role = userId ? this.roles.get(userId) : null
+      const rights = userId ? this.rights.get(userId) : undefined
       if (role === undefined) return refusal(403, 'forbidden')
       if (machine.state !== 'running') return refusal(409, 'asleep')
-      return this.handOn(machine, 'machine', 'machine:thread', { as: userId ? { userId, name: 'Olivia Owner', role } : null, message }, timeoutMs, this.cutOff.has(machine.threadId))
+      return this.handOn(machine, 'machine', 'machine:thread', { as: userId ? { userId, name: 'Olivia Owner', role, ...(rights ? { rights } : {}) } : null, message }, timeoutMs, this.cutOff.has(machine.threadId))
     })
     await (await this.run(this.home)).waitReady(60_000)
     this.workspace = String(runnerEvents(this.home.runner!.output(), 'runner.engine_workspace').at(-1)?.id)
@@ -178,7 +183,7 @@ export class ThreadMachinesWorld {
   }
 
   async connect(sub: string): Promise<RpcConn> {
-    const page = await connectRpc(this.home.runner!.rpcUrl, await this.home.platform.mintClientToken({ sub, role: this.roles.get(sub)!, name: sub === OLIVIA ? 'Olivia Owner' : 'Victor Viewer' }), { workspaceId: this.workspace })
+    const page = await connectRpc(this.home.runner!.rpcUrl, await this.home.platform.mintClientToken({ sub, role: this.roles.get(sub)!, name: NAMES[sub]! }), { workspaceId: this.workspace })
     await page.invoke('window:switchWorkspace', this.workspace)
     return page
   }

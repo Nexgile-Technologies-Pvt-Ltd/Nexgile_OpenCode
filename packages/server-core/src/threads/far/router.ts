@@ -324,5 +324,5 @@ class MachineIsAway extends CodedError {
 function personOf(ctx: RequestContext): Person | null {
   const { principal } = ctx
   if (!principal || principal.kind !== 'person' || principal.role === 'platform') return null
-  return { userId: principal.sub, name: principal.name, role: principal.role }
+  return { userId: principal.sub, name: principal.name, role: principal.role, ...(principal.rights ? { rights: principal.rights } : {}) }
 }

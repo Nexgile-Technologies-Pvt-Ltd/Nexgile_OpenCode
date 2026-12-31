@@ -255,7 +255,7 @@ export async function bringGuest({ api, cfg, run, isOver }: GuestOptions): Promi
       const { workspaceId } = brought.state.now
       const contextOf = (client: string, as: Person): RequestContext => ({
         clientId: pageHere(client), workspaceId, webContentsId: null,
-        principal: { sub: as.userId, orgId, workspaceId, role: as.role, name: as.name ?? '', kind: 'person', tokenId: `line:${run}` },
+        principal: { sub: as.userId, orgId, workspaceId, role: as.role, ...(as.rights ? { rights: as.rights } : {}), name: as.name ?? '', kind: 'person', tokenId: `line:${run}` },
       })
       const leave = (clients: Iterable<string>) => {
         for (const client of clients) {

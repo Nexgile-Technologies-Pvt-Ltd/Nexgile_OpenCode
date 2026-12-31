@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { THREAD_PERSON_SAID_KEPT, type ThreadRecord } from '@nexgile/shared/threads'
 import { doesWhatIsWritten } from '../src/__tests__/helpers/does-what-is-written.ts'
-import { REPO, ThreadMachinesWorld, threadMachinesSkip, VICTOR } from '../src/__tests__/helpers/thread-machines-world.ts'
+import { REPO, ThreadMachinesWorld, threadMachinesSkip, VICTOR, EDDIE } from '../src/__tests__/helpers/thread-machines-world.ts'
 
 if (threadMachinesSkip) console.log(`thread-machines-trouble.integration.test: skipped, ${threadMachinesSkip}`)
 
@@ -146,6 +146,17 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
     await world.tell(thread.id, 'RUN cat hello.txt\nREPORT Awake.')
     const awake = await world.until('Sleeps', reported('Awake.'), 'the report', 60_000)
     expect((await onlyOnce(awake)).some(m => m.toolResult === 'hello\n')).toBe(true)
+    // What somebody's own roles allow is read at each call, also when their page is older than the change
+    const eddie = await world.connect(EDDIE)
+    try {
+      world.rights.set(EDDIE, ['cowork.threads.start'])
+      expect((await eddie.request('terminal:open', thread.sessionId, { cols: 80, rows: 24 })).error).toMatchObject({ code: 'FORBIDDEN_ROLE', message: expect.stringContaining('cowork.terminal') })
+      world.rights.set(EDDIE, ['cowork.threads.start', 'cowork.terminal'])
+      expect((await eddie.request('terminal:open', thread.sessionId, { cols: 80, rows: 24 })).error).toBeUndefined()
+      await eddie.invoke('terminal:close', thread.sessionId)
+    } finally {
+      await eddie.close()
+    }
   }, 120_000)
 
   it('the app that others may open is found on its machine, which only sleeps while they may, and never runs in the workspace', async () => {
