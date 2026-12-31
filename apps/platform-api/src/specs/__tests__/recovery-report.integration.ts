@@ -35,6 +35,7 @@ import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } fr
 import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../test/helpers/scripted-jobs.ts'
+import { madeUpRepository } from '../../../test/helpers/tree-run.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { pdfFile, plainText } from '../../doc-files/__tests__/pdf-files.ts'
 import { wordFile } from '../../doc-files/__tests__/word-files.ts'
@@ -380,7 +381,20 @@ describe('what the report says (WHL-5)', () => {
       { why: 'plan_only', text: 'An app for the phone', files: 0, names: [] },
     ])
     expect(report.lines).toHaveLength(1)
-    expect(report.lines[0]).toMatchObject({ title: 'The code adds 19 euros for bulky goods.', sides: [{ who: 'agent', says: '07-delivery.md, src/price.ts' }] })
+    expect(report.lines[0]).toMatchObject({ title: 'The code adds 19 euros for bulky goods.', sides: [{ who: 'agent', says: '07-delivery.md, src/price.ts', places: [{ name: '07-delivery.md', fileId: null, url: null }, { name: 'src/price.ts', fileId: null, url: null }] }] })
+  })
+
+  test('each place that a sentence of the tree names opens where it is: the file, and the code as the run read it; without the file nobody is told', async () => {
+    const ids = await aRun({ differences: [{ kind: 'differs', short: 'The fee', text: 'The handbook says 4 euros, the code 5. (07-delivery.md; src/price.ts)' }] })
+    const fileId = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: ids.projectId, name: '07-delivery.md', createdBy: P.second.userId, chunks: [{ path: [], text: 'It costs 4 euros.' }] })
+    const repository = await madeUpRepository(w.t.admin, { orgId: A, by: P.editor.userId, name: `acme/shop-${ids.runId.slice(-6)}` })
+    const link = Bun.randomUUIDv7()
+    await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${link}, ${A}, ${ids.projectId}, ${repository.id})`
+    await w.t.admin`update recovery_runs set repositories = ${[{ id: link, fullName: repository.fullName, commitSha: 'c'.repeat(40), files: 1, planned: 1, leftOut: [], truncated: false, error: null }]}::jsonb where id = ${ids.runId}`
+    await w.t.admin`update recovery_features set sources = ${[{ kind: 'document', fileId, title: '07-delivery.md', at: null }]}::jsonb where run_id = ${ids.runId}`
+    expect((await get(ids)).lines[0]!.sides).toEqual([expect.objectContaining({ who: 'agent', places: [{ name: '07-delivery.md', fileId, url: null }, { name: 'src/price.ts', fileId: null, url: `https://github.test/${repository.fullName}/blob/${'c'.repeat(40)}/src/price.ts` }] })])
+    await readByOnly(w.t.admin, { orgId: A, projectId: ids.projectId, fileId, people: [P.second.userId] })
+    expect(await get(ids)).toMatchObject({ lines: [], closed: 1 })
   })
 
   test('a page that is written later, changed or deleted counts at once', async () => {
@@ -567,6 +581,25 @@ describe('a flag of a page that nobody took over yet (WHL-4)', () => {
     expect(named(await get(ids), TELLS.question!).options.map((o) => o.text)).toEqual([{ is: 'writes', line: `${SOLD_OUT} to the shopper` }, { is: 'writes', line: 'IF the product is sold out THEN the shop SHALL' }])
   })
 
+  test('the file that it rests on opens at the words that it quotes, before the page is taken over and after', async () => {
+    const ids = await aRun({})
+    const words = 'A basket is kept for 14 days.'
+    const file = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: ids.projectId, name: 'baskets.md', createdBy: P.second.userId, chunks: [{ path: ['Baskets'], text: `We are kind. ${words}` }] })
+    const next = await aRun({ pages: [{ ...BASKET, flags: [{ ...KEEPS, quote: words, file }, TELLS] }] }, ids)
+    const at = async () => named(await get(next), KEEPS.question!).sides.find((s) => s.who === 'file')!.file!
+    const read = async (passage: string, of = file) => (await on.call(P.editor, 'GET', `/api/v1/orgs/${A}/knowledge/${of}/text?passage=${passage}`)).body.passage
+    const { pageId } = await draftOf(next)
+    expect(await at()).toEqual({ id: file, version: null, passage: `${pageId}.0` })
+    expect(await read(`${pageId}.0`)).toMatchObject({ state: 'marked', quote: words })
+    // another flag of the page rests on another file, and there is none with that number
+    for (const n of [1, 7]) expect(await read(`${pageId}.${n}`)).toMatchObject({ state: 'not_kept', quote: null })
+    const [m] = (await w.t.admin`select m.chat_id::text as chat, d.message_id::text as message, d.proposal_id as proposal from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.id = ${pageId}`) as [{ chat: string; message: string; proposal: string }]
+    ok(await on.call(P.editor, 'POST', `/api/v1/orgs/${A}/agent-chats/${m.chat}/messages/${m.message}/apply`, { proposalId: m.proposal }))
+    const now = await at()
+    expect(now.passage).toBe(named(await get(next), KEEPS.question!).threadId!)
+    expect(await read(now.passage!)).toMatchObject({ state: 'marked', quote: words })
+  })
+
   test('one press writes it into the page with the decision as its source, and the flag is in no number any more; taking it back brings both back', async () => {
     const ids = await aRun({ pages: [BASKET] })
     const before = await draftOf(ids)
@@ -598,8 +631,11 @@ describe('a flag of a page that nobody took over yet (WHL-4)', () => {
     expect(sources).toEqual([{ label: `OP-${point}`, kind: 'statement', quote: '14 days, as the handbook says' }])
     const flags = (await w.t.admin`select t.status, t.resolved_by::text as by, (select array_agg(c.body order by c.created_at, c.id) from spec_comments c where c.thread_id = t.id) as said from spec_comment_threads t where t.document_id = ${documentId} and t.flag is not null order by t.status desc`) as Array<{ status: string; by: string | null; said: string[] }>
     expect(flags).toEqual([{ status: 'resolved', by: P.second.userId, said: [KEEPS.question!, '14 days, as the handbook says\n\nKim said so'] }, { status: 'open', by: null, said: [TELLS.question!] }])
-    // the report has it as before, at the page that is there now
-    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', decision: { text: '14 days, as the handbook says', why: 'Kim said so', by: { id: P.second.userId } }, page: { documentId } })
+    // the report has it as before, at the page that is there now: once, though that page rests on the open point that the decision became
+    const after = await get(ids)
+    expect(after.lines.map((l) => [l.title, l.state, l.does])).toEqual([[TELLS.question!, 'open', 'flag'], [KEEPS.question!, 'decided', 'flag']])
+    expect(after.counts).toEqual({ differs: { open: 0, asked: 0, decided: 1 }, nobody: { open: 1, asked: 0, decided: 0 } })
+    expect(named(after, KEEPS.question!)).toMatchObject({ state: 'decided', decision: { text: '14 days, as the handbook says', why: 'Kim said so', by: { id: P.second.userId } }, page: { documentId } })
     // what was assumed there was wrong: a text that goes on with it has no source, and one that says what was decided has
     await w.t.admin`update open_points set state = 'wrong' where org_id = ${A} and project_id = ${ids.projectId} and number = ${point}`
     await inOrg(async (tx) => {

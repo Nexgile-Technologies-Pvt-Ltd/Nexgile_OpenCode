@@ -214,7 +214,8 @@ export const CommentPlace = z.discriminatedUnion('readable', [
     /** The criterion, requirement or heading, by its ID when the comment was written. */
     anchor: z.string().max(COMMENT_LIMITS.otherAnchorChars).nullable(),
     fileId: Id.nullable(),
-    code: z.strictObject({ repository: z.string().max(CODE_REPOSITORY_MAX_CHARS).nullable(), path: z.string().max(CODE_PATH_MAX_CHARS), line: PlaceLine, endLine: PlaceLine }).nullable(),
+    /** `url`: the lines on the repository's host, in its main branch as it is today; null when it is not connected (any more), or its host's addresses are not known. */
+    code: z.strictObject({ repository: z.string().max(CODE_REPOSITORY_MAX_CHARS).nullable(), path: z.string().max(CODE_PATH_MAX_CHARS), line: PlaceLine, endLine: PlaceLine, url: z.string().max(2_048).nullable().optional() }).nullable(),
     /** SOU-2: a copied ticket and its address; `comment` is the number of the one of its comments that says it. Absent for any other place. */
     ticket: z.strictObject({ key: z.string().max(COMMENT_LIMITS.otherTicketChars), comment: z.number().int().min(1).nullable(), url: z.string().max(2000).nullable() }).optional(),
     quote: z.string().max(COMMENT_LIMITS.otherQuoteChars).nullable(),

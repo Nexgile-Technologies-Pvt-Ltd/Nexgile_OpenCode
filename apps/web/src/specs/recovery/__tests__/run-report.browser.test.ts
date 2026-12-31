@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { BrowserContextOptions, Page } from '@playwright/test'
 import type { RecoveryReportLine } from '@nexgile/platform-client'
 import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
-import { KIM, LINES, ORDERS, RETURNS, type ReportService } from './report-fixtures'
+import { KIM, LINES, ME, ORDERS, RETURNS, type ReportService } from './report-fixtures'
 
 const fixture = await browserPage(join(import.meta.dir, 'browser/report-entry.tsx'))
 type InPage = Window & { service: ReportService; letGo?(): void }
@@ -236,6 +236,38 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await sheet(page, GIFT).locator('[data-report-person]').selectOption({ label: 'Adam Orders' })
     await sheet(page, GIFT).locator('[data-report-ask-send]').click()
     await sheet(page, GIFT).locator('[data-report-decision="asked"]').filter({ hasText: 'Adam Orders was asked' }).waitFor()
+  }), 60_000)
+
+  test('what the reader was asked stands before everything else and is counted; what others were asked stays folded', () => open('', async (page) => {
+    await set(page, GIFT, { state: 'asked', asked: { person: ME, at: '2026-12-30T08:00:00.000Z' } })
+    await set(page, SHIPPED, { state: 'asked', asked: { person: KIM, at: '2026-12-30T08:00:00.000Z' } })
+    await look(page)
+    const mine = page.locator('[data-report-mine="1"]')
+    await mine.getByRole('heading', { name: 'Asked of you, 1' }).waitFor()
+    expect(await page.locator('[data-report-lines] h3').first().innerText()).toBe('Asked of you, 1')
+    expect(await mine.locator('[data-report-line]').evaluateAll((all) => all.map((l) => l.getAttribute('data-report-line')))).toEqual([GIFT])
+    await title(page, /9 things need you/)
+    const others = page.locator('[data-report-folded="asked"]')
+    expect([await others.count(), await others.getAttribute('data-count'), await others.locator('summary').innerText()]).toEqual([1, '1', 'Asked, 1'])
+    // answered, it is decided as every other one
+    await mine.locator('[data-report-does="decide"]').click()
+    await sheet(page, GIFT).locator('[data-report-answer="other"]').check()
+    await sheet(page, GIFT).locator('[data-report-text]').fill('At the till')
+    await sheet(page, GIFT).locator('[data-report-save]').click()
+    await page.locator('[data-report-mine]').waitFor({ state: 'detached' })
+    await title(page, /8 things need you/)
+  }), 60_000)
+
+  test('the places that the agent names open one by one: a document, a file of the code on its host, and one that nobody can open', () => open('', async (page) => {
+    const [fileId, url] = [KIM.id, 'https://git.test/acme/shop/blob/main/src/price.ts']
+    await set(page, GIFT, { sides: [{ who: 'agent', name: null, says: '07-delivery.md, src/price.ts, old.txt', headings: [], file: null, url: null, places: [{ name: '07-delivery.md', fileId, url: null }, { name: 'src/price.ts', fileId: null, url }, { name: 'old.txt', fileId: null, url: null }] }] })
+    await look(page)
+    await row(page, GIFT).locator('h4 a').click()
+    const places = sheet(page, GIFT).locator('[data-report-places="3"] li')
+    expect(await places.allInnerTexts()).toEqual(['07-delivery.md', 'src/price.ts', 'old.txt'])
+    expect(await places.locator('a').evaluateAll((all) => all.map((a) => [a.getAttribute('href'), a.getAttribute('target')]))).toEqual([[`/o/acme-dev/specs/SHOP/knowledge/${fileId}`, null], [url, '_blank']])
+    // their names stand there once
+    expect((await sheet(page, GIFT).innerText()).split('src/price.ts')).toHaveLength(2)
   }), 60_000)
 
   test('a question that was not sent says so at its line', () => open('', async (page) => {

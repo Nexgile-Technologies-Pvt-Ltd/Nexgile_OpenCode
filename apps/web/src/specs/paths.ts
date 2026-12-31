@@ -1143,7 +1143,7 @@ export function knowledgePlaceOf(search: string): KnowledgePlace {
   const passage = (query.get('passage') ?? '').toLowerCase()
   return {
     version: /^[1-9]\d{0,8}$/.test(version) ? Number(version) : null,
-    passage: UUID.test(passage) || /^\d{1,18}$/.test(passage) ? passage : null,
+    passage: UUID.test(passage.replace(/\.\d{1,3}$/, '')) || /^\d{1,18}$/.test(passage) ? passage : null,
   }
 }
 

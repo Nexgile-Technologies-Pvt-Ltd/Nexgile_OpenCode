@@ -54,6 +54,14 @@ function Section({ title, children, ...data }: { title: string; children: ReactN
   )
 }
 
+/** What says something, as a link where it opens: beside the page, or on its own host. */
+function SideName({ name, href }: { name: string; href: ReturnType<typeof sideHref> }) {
+  const words = <bdi>{name}</bdi>
+  const link = `min-w-0 wrap-anywhere ${SPECS_LINK}`
+  if (!href) return <span className="min-w-0 wrap-anywhere">{words}</span>
+  return href.isOutside ? <a href={href.href} target="_blank" rel="noopener noreferrer nofollow" className={link} data-report-source="">{words}</a> : <ShellLink href={href.href} className={link} data-report-source="">{words}</ShellLink>
+}
+
 export function LineSheet(props: LineSheetProps) {
   const { sheet, line, report } = props
   if (!line) return <SideSheet sheet={sheet} title="" is="missing" />
@@ -101,9 +109,15 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
                 <li key={i} className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-sunken p-3" data-report-side={side.who}>
                   <p className="flex min-w-0 items-start gap-1.5 font-medium">
                     <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />
-                    {!href ? <bdi className="min-w-0 wrap-anywhere">{name}</bdi> : href.isOutside ? <a href={href.href} target="_blank" rel="noopener noreferrer nofollow" className={`min-w-0 wrap-anywhere ${SPECS_LINK}`} data-report-source=""><bdi>{name}</bdi></a> : <ShellLink href={href.href} className={`min-w-0 wrap-anywhere ${SPECS_LINK}`} data-report-source=""><bdi>{name}</bdi></ShellLink>}
+                    <SideName name={name} href={href} />
                   </p>
-                  <p dir="auto" className="whitespace-pre-line wrap-anywhere">{side.says ?? t(`${K}.saysNothing`)}</p>
+                  {/* the places that the agent names are its words: each opens where it can */}
+                  {!side.places || side.says !== side.places.map((p) => p.name).join(', ') ? <p dir="auto" className="whitespace-pre-line wrap-anywhere">{side.says ?? t(`${K}.saysNothing`)}</p> : null}
+                  {side.places && (
+                    <ul role="list" className="flex min-w-0 flex-col gap-1" data-report-places={side.places.length}>
+                      {side.places.map((p) => <li key={p.name} className="min-w-0"><SideName name={p.name} href={sideHref({ file: p.fileId ? { id: p.fileId, version: null, passage: null } : null, url: p.url }, place)} /></li>)}
+                    </ul>
+                  )}
                 </li>
               )
             })}

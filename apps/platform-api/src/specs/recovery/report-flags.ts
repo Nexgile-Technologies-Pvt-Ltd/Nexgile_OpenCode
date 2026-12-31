@@ -138,10 +138,12 @@ async function threads(tx: OrgTx, pages: readonly ReportPage[]): Promise<FlagRow
   const there = new Map(pages.flatMap((p) => (p.documentId !== null && !p.isGone ? [[p.documentId, p] as const] : [])))
   if (there.size === 0) return []
   const rows = await tx.named('specs.recovery.report_flags')<ThreadRow>`
-    select t.id as "threadId", t.document_id as "documentId", t.kind, t.flag, t.other, t.status = 'open' as "isOpen", t.kept, coalesce(t.anchor -> 'quote' ->> 'exact', '') as line, q.question,
+    select t.id as "threadId", t.document_id as "documentId", t.kind, t.flag, t.other, t.status = 'open' as "isOpen", t.kept, coalesce(t.anchor -> 'quote' ->> 'exact', '') as line, coalesce(q.question, first.body) as question,
       s.accepted_text as now, r.body as why, t.resolved_by as by, t.resolved_at as at, m.id as "askedId", m.at as "askedAt"
     from spec_comment_threads t
       left join spec_review_questions q on q.org_id = t.org_id and q.thread_id = t.id
+      -- one without answers, or decided before its page was there, keeps its question as the words of the comment
+      left join lateral (select c.body from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id and c.deleted_at is null order by c.seq limit 1) first on true
       left join spec_comments r on r.org_id = t.org_id and r.id = t.not_a_problem
       left join lateral (select coalesce(x.accepted_text, x.after_text) as accepted_text from spec_suggestions x where x.org_id = t.org_id and x.id = t.settled_by) s on true
       left join lateral (
@@ -213,10 +215,10 @@ export async function flagsOfRun(tx: OrgTx, projectId: string, userId: string, p
 const TYPES = { file: 'file', attachment: 'file', ticket: 'ticket', code: 'code', document: 'page' } as const
 
 /** What the other place says, as a side of a line. */
-export function sideOfFlag({ other, says }: Pick<FlagLine, 'other' | 'says'>): RecoveryReportSide | null {
+export function sideOfFlag({ id, other, says }: Pick<FlagLine, 'id' | 'other' | 'says'>): RecoveryReportSide | null {
   if (!other?.readable) return says ? { who: 'agent', name: null, says, headings: [], file: null, url: null } : null
   const name = other.code ? `${other.code.path}:${other.code.line}` : other.name
-  return { who: TYPES[other.type], name, says: says || other.quote || null, headings: [], file: other.fileId ? { id: other.fileId, version: null, passage: null } : null, url: other.ticket?.url ?? null }
+  return { who: TYPES[other.type], name, says: says || other.quote || null, headings: [], file: other.fileId ? { id: other.fileId, version: null, passage: other.quote ? id : null } : null, url: other.ticket?.url ?? other.code?.url ?? null }
 }
 
 /** Whether a flag rests on these words of a file or a ticket: then it is what this promise is about, with what the page says of it. */

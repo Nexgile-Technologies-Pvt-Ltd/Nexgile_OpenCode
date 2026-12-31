@@ -1,7 +1,8 @@
 /**
  * TRC-6: the passages that an address leads to. `knowledge_passages` holds what answers of the agent cite: the words as the
  * file writes them, the headings above them and the version they were read in. A requirement's source (TRC-1) is a passage
- * of its own, and so is what a long run found only on paper (SOU-1, `recovery_promises`), and a search hit, by the id of its chunk
+ * of its own, and so is what a long run found only on paper (SOU-1, `recovery_promises`), the other place of a comment, the one of a flag
+ * whose page nobody took over yet (WLK-2, `<page>.<number>`), and a search hit, by the id of its chunk
  * while the file is not read anew.
  */
 import { createHash } from 'node:crypto'
@@ -43,6 +44,15 @@ export async function keepPassages(tx: OrgTx, passages: readonly CitedPassage[])
 /** The passage of this file with that id; null when nothing is known of it any more. */
 export async function passageOf(tx: OrgTx, fileId: string, id: string): Promise<StoredPassage | null> {
   if (/^\d+$/.test(id)) return null
+  const waiting = /^([0-9a-f-]{36})\.(\d{1,3})$/i.exec(id)
+  if (waiting) {
+    const [flag] = await tx.named('knowledge.passages.read_waiting')<{ quote: string | null }>`
+      select x -> 'flags' -> ${Number(waiting[2])}::int -> 'other' ->> 'quote' as quote
+      from recovery_documents d join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
+        cross join lateral jsonb_array_elements(case when jsonb_typeof(m.proposals) = 'array' then m.proposals else '[]'::jsonb end) x
+      where d.org_id = ${tx.orgId} and d.id = ${waiting[1]!}::uuid and x ->> 'id' = d.proposal_id and x -> 'flags' -> ${Number(waiting[2])}::int -> 'other' ->> 'fileId' = ${fileId}`
+    return flag?.quote ? { quote: flag.quote, headingPath: [], now: null } : null
+  }
   const [row] = await tx.named('knowledge.passages.read')<{ quote: string | null; headingPath: string[]; nowVersion: number | null; nowQuote: string | null }>`
     select p.quote, p.heading_path as "headingPath", null::int as "nowVersion", null::text as "nowQuote" from knowledge_passages p
     where p.org_id = ${tx.orgId} and p.file_id = ${fileId} and p.id = ${id}
@@ -53,6 +63,9 @@ export async function passageOf(tx: OrgTx, fileId: string, id: string): Promise<
     union all
     select r.quote, r.heading_path, null, null from recovery_promises r
     where r.org_id = ${tx.orgId} and r.file_id = ${fileId} and r.id = ${id}
+    union all
+    select t.other ->> 'quote', '{}', null, null from spec_comment_threads t
+    where t.org_id = ${tx.orgId} and t.id = ${id} and t.other ->> 'type' = 'file' and t.other ->> 'fileId' = ${fileId} and t.other ->> 'quote' is not null
     limit 1`
   if (!row) return null
   return { quote: row.quote, headingPath: row.headingPath, now: row.nowVersion !== null && row.nowQuote !== null ? { version: row.nowVersion, quote: row.nowQuote } : null }

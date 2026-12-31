@@ -854,7 +854,9 @@ points, the rules and the areas, so a decision made anywhere stands in it at onc
 sentence says how much needs you, or why the run ended early; then come the lines with one button each, the numbers with links to what they count, what was left
 out, and what comes next. The page reads the report again when something changes in the project, every minute, and every four seconds while the agent works on it.
 
-- Five lines of each group are shown, then a hundred more at a time. What somebody was asked and what is decided is folded below them.
+- **Asked of you** comes first, for whoever was asked something and did not answer yet: it counts as one of the things that need them.
+- Five lines of each group are shown, then a hundred more at a time. What others were asked and what is decided is folded below them.
+- A page that is taken over rests on the open point that a decision became. That point is no line of its own: the difference stands there once, with its question.
 - A line opens beside the list (`?sheet=line:<id>`). **Decide and go on** opens the next one that waits.
 - **Accept what is not flagged** leads to the pages of the run that wait without a flag ([page by page](ask-the-agent.md)); nothing is accepted by one press here.
 - **What comes next** starts nothing by itself: tests for the pages that somebody took over are asked for in a chat with the agent, the questions are sent after you
@@ -881,7 +883,8 @@ that wrote none of their pages is not there (`report-part.ts`).
 
 **Missing** and **Unclear** are "nobody could say", all others "documents and code differ". A question that several areas asked in the same words is one line, and so
 is a difference that stands on several pages of the run. What became a flag is not named again as a promise, or as a difference of the tree. Each line has
-its sources with the words that they say. A line that rests on a file which you may not open is not shown: the report says how many there are. All of them come out of
+its sources with the words that they say, and each opens where it is: a file at those words, a ticket on its page, code at its lines on the repository's host.
+What the tree names has the places between which the agent saw it. A line that rests on a file which you may not open is not shown: the report says how many there are. All of them come out of
 `linesOfRun` in `report-lines.ts`, which is where another kind of line goes in.
 
 ### The order

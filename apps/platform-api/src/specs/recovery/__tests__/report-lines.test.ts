@@ -8,7 +8,7 @@ describe('the files that a sentence names at its end', () => {
     ['Nobody says it (12-follow-an-order.md).', 'Nobody says it', '12-follow-an-order.md'],
     ['Zwei Quellen sagen es. (Handbuch Über uns.docx, src/preis.kt)', 'Zwei Quellen sagen es.', 'Handbuch Über uns.docx, src/preis.kt'],
     ['Two\n lines. ( a.md ;b.ts )', 'Two lines.', 'a.md, b.ts'],
-  ])('%s', (sentence, text, files) => expect(withoutFiles(sentence)).toEqual({ text, files }))
+  ])('%s', (sentence, text, files) => expect(withoutFiles(sentence)).toEqual({ text, files: files.split(', ') }))
 
   test.each([
     'The shop takes it back within 14 days (30 in the app).',
@@ -18,7 +18,7 @@ describe('the files that a sentence names at its end', () => {
     '(07-delivery.md)',
     'Open (a.md; ) and more',
     '',
-  ])('a remark in brackets stays: %s', (sentence) => expect(withoutFiles(sentence)).toEqual({ text: sentence, files: null }))
+  ])('a remark in brackets stays: %s', (sentence) => expect(withoutFiles(sentence)).toEqual({ text: sentence, files: [] }))
 
   test('a very long sentence takes no time', () => {
     const from = performance.now()

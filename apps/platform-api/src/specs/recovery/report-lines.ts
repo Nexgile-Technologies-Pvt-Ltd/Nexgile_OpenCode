@@ -25,6 +25,7 @@ import {
   type RecoveryReportLine,
   type RecoveryReportSide,
 } from '@nexgile/platform-client'
+import type { ProductFeature } from '@nexgile/spec-model/product-tree'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { ticketAddress } from '../../trackers/client.ts'
 import { trackersOf } from '../../trackers/store.ts'
@@ -32,6 +33,7 @@ import { repositoryUrlSql } from '../code-imports/address.ts'
 import { fitText } from '../fit-text.ts'
 import type { SettledFlag } from '../flags/stored.ts'
 import { pointRows, pointsFor, type OpenPointRow } from '../open-points/store.ts'
+import { filePage } from '../repo-sync/host-pages.ts'
 import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import { listVerdicts, type VerdictRow } from '../rule-verdicts/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -39,7 +41,7 @@ import type { ReportPage } from './report-pages.ts'
 import { quoteKeyOf, readPromises, type PromisePlace, type PromiseRow } from './source-store.ts'
 import { flagsOfRun, isAbout, saysTheSame, sideOfFlag, type FlagLine } from './report-flags.ts'
 import type { FlagAt } from './report-waiting.ts'
-import { readAreas, type AreaRow, type RunRow } from './store.ts'
+import { readAreas, readRepositories, type AreaRow, type RunRow } from './store.ts'
 import { readFeatures } from './tree-store.ts'
 import { readMerges } from './work-store.ts'
 
@@ -93,12 +95,12 @@ const title = (text: string) => cut(oneLine(text), L.titleChars)
 const says = (text: string) => cut(text, L.sideChars)
 const IS_FILE = /\.[a-z][a-z0-9]{0,5}$/i
 /** A sentence of the tree without the files that it names at its end, "… when the parcel is free. (07-delivery.md; src/price.ts)": they are where it comes from, and no part of the question. */
-export function withoutFiles(sentence: string): { text: string; files: string | null } {
+export function withoutFiles(sentence: string): { text: string; files: string[] } {
   const line = oneLine(sentence).trim().replace(/\.$/, '')
   const at = line.endsWith(')') ? line.lastIndexOf('(') : -1
   const [text, files] = [line.slice(0, Math.max(0, at)).trim(), line.slice(at + 1, -1).split(/[;,]/).map((f) => f.trim())]
   // each of them is a file: a remark in brackets stays
-  return text && files.every((f) => IS_FILE.test(f)) ? { text, files: files.join(', ') } : { text: sentence, files: null }
+  return text && files.every((f) => IS_FILE.test(f)) ? { text, files } : { text: sentence, files: [] }
 }
 const digest = (...parts: string[]) => new Bun.CryptoHasher('sha256').update(parts.join('\n')).digest('hex')
 
@@ -315,6 +317,17 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
     const own = pages.find((p) => (f.documentId !== null ? p.documentId === f.documentId : p.kind === 'feature' && nameOf(p.title) === nameOf(f.name)))
     return own ? pageOf(own) : { title: f.name, kind: 'feature', documentId: f.documentId, name: null, isGone: false, proposal: null }
   }
+  const repositories = await readRepositories(tx, run.id)
+  const addresses = await addressesOf(tx, repositories.map((r) => r.id))
+  /** Where a place that the agent named opens: a document of the feature, or a file of the code as the run read it. */
+  const placeOf = (f: ProductFeature, name: string): NonNullable<Side['places']>[number] => {
+    const fileId = f.sources.find((s) => s.fileId !== null && s.title === name)?.fileId ?? null
+    const own = f.places.find((p) => name === p.path || (p.path.endsWith('/') && name.startsWith(p.path)))
+    const repository = repositories.find((r) => (own ? r.id === own.repositoryId : repositories.length === 1))
+    const address = repository && addresses.get(repository.id)
+    // a document that is no source of the feature has a name only: without a folder nobody knows whether it is code
+    return { name, fileId, url: fileId === null && address && (own || name.includes('/')) ? filePage(address, { path: name, commit: repository.commitSha }) : null }
+  }
   return (await readFeatures(tx, run.id))
     .filter((f) => f.state === 'in')
     .flatMap((f) =>
@@ -328,7 +341,7 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
           kind: TREE_KIND[d.kind],
           // the few words of the tree ("code: 50 euros") say too little without it
           title: title(text),
-          sides: isLong || files ? [{ ...NO_SIDE, who: 'agent', says: says(isLong ? d.text : files!) }] : [],
+          sides: isLong || files.length > 0 ? [{ ...NO_SIDE, who: 'agent', says: says(isLong ? d.text : files.join(', ')), ...(files.length > 0 ? { places: files.slice(0, L.sidePlaces).map((name) => placeOf(f, name)) } : {}) }] : [],
           files: f.sources.flatMap((s) => s.fileId ?? []),
           now: null,
           page: pageOfFeature(f),

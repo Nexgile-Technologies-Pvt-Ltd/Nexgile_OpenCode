@@ -17,7 +17,7 @@ import { allOf, countKinds, heaviestFirst, inOrder, isOpenFinding, numberKinds }
 import { DIFFERENCE_STATE_WORDS, differenceHref, DifferenceLink } from '../OpenDifference'
 import { existingThreadOf, commentErrorKey } from '../model'
 import { anchorWords, otherHref } from '../other-place'
-import { ANA, comment, t, thread } from './fixtures'
+import { ANA, BEN, comment, t, thread } from './fixtures'
 
 const finding = (kind: FindingKind, extra: Partial<SpecCommentThread> = {}) => thread({ kind, ...extra })
 const starts = (...threads: SpecCommentThread[]) => new Map(threads.map((one, i) => [one.id, 10 * (i + 1)]))
@@ -222,6 +222,9 @@ describe('the other place', () => {
     expect(otherHref(place({ document }), here)).toBe('/o/acme/specs/SC/s/saved-basket/requirements')
     expect(otherHref(place({ document: { ...document, specSlug: null, kind: 'feature', docName: 'basket' } }), here)).toBe('/o/acme/specs/SC/features/basket')
     expect(otherHref(place({ type: 'file', fileId: ANA }), here)).toBe(`/o/acme/specs/SC/knowledge/${ANA}`)
+    // with the comment that quotes it, at its words
+    expect(otherHref(place({ type: 'file', fileId: ANA, quote: '14 days' }), here, BEN)).toBe(`/o/acme/specs/SC/knowledge/${ANA}?passage=${BEN}`)
+    expect(otherHref(place({ type: 'file', fileId: ANA, quote: null }), here, BEN)).toBe(`/o/acme/specs/SC/knowledge/${ANA}`)
     expect(otherHref(place({ type: 'code', code: { repository: null, path: 'src/a.ts', line: 1, endLine: 2 } }), here)).toBeNull()
     expect(otherHref(place({ document }), '/somewhere')).toBeNull()
   })

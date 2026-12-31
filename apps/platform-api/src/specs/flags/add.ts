@@ -15,10 +15,16 @@ import { keyOf } from './threads.ts'
 const SAME = 0.5
 const alike = (a: string, b: string) => wordOverlap(wordsOf(a), wordsOf(b)) >= SAME
 
-/** Whether two flags are about the same difference: at one line, with the same words of the same place, or the same question. */
+/** A heading, or nothing: the agent did not say at which line. */
+const isLoose = (anchor: string) => anchor === '' || anchor.startsWith('#')
+
+/**
+ * Whether two flags are about the same difference: at one line, with the same words of the same place, or the same question. One that stands
+ * at a heading with words that another one has at a criterion of the page is that one.
+ */
 export function sameFlag(a: ProposalFlag, b: ProposalFlag): boolean {
-  if (a.anchor !== b.anchor) return false
   const isOneOther = a.other !== null && b.other !== null && JSON.stringify(keyOf(a.other, true)) === JSON.stringify(keyOf(b.other, true))
+  if (a.anchor !== b.anchor) return isOneOther && (isLoose(a.anchor) || isLoose(b.anchor))
   return isOneOther || alike(a.question, b.question)
 }
 

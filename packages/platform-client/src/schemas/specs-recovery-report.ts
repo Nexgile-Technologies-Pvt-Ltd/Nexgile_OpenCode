@@ -22,6 +22,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { WaitingFlagPassage } from './knowledge-text.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 import { RECOVERY_DOCUMENT_KINDS, RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
 import { RECOVERY_NO_FEATURE_REASONS } from './specs-recovery-tree.ts'
@@ -40,6 +41,8 @@ export const RECOVERY_REPORT_LIMITS = {
   decisionChars: 1_000,
   whyChars: 1_000,
   sides: 6,
+  /** Places that one side names. */
+  sidePlaces: 10,
   /** Things that a part of the report names; `count` says how many there are. */
   named: 10,
   options: 10,
@@ -103,9 +106,11 @@ export const RecoveryReportSide = z.strictObject({
   says: z.string().max(L.sideChars).nullable(),
   /** The chapters of the file, from the top. */
   headings: z.array(z.string()).max(50),
-  /** Of a file: it opens at these words, by the promise that has them. */
-  file: z.strictObject({ id: Id, version: z.number().int().min(1).nullable(), passage: Id.nullable() }).nullable(),
+  /** Of a file: it opens at these words, by the promise or the comment that has them, or by the flag of a page that waits (`<page>.<number>`). */
+  file: z.strictObject({ id: Id, version: z.number().int().min(1).nullable(), passage: z.union([Id, WaitingFlagPassage]).nullable() }).nullable(),
   url: z.string().max(8_000).nullable(),
+  /** WLK-2: of what the agent saw in the tree: the places that it names, each where it opens. `says` has their names. */
+  places: z.array(z.strictObject({ name: z.string().max(4_200), fileId: Id.nullable(), url: z.string().max(8_000).nullable() })).max(L.sidePlaces).optional(),
 })
 export type RecoveryReportSide = z.infer<typeof RecoveryReportSide>
 

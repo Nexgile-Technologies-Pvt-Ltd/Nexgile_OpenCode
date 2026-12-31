@@ -18812,6 +18812,17 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                           },
                                         ],
                                       },
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "maxLength": 2048,
+                                            "type": "string",
+                                          },
+                                          {
+                                            "type": "null",
+                                          },
+                                        ],
+                                      },
                                     },
                                     "required": [
                                       "repository",

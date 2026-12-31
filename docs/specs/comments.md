@@ -329,6 +329,9 @@ written for now and why, a question, and two or three answers of which one can b
 - **In the text** a flag has a row under its line: its kind, what the other place says, and **Decide**, which opens the answers. On a page with more
   than 8 flags, and in a table, only the chips of the kinds stand at the margin, one for each kind of a line. **Open all … flags in the text**
   above the text shows the rows, and the address keeps it (`?flags=open`). On paper only the text stands.
+- **Both sides are quoted.** The open flag has the words of this page and, below them, the name of the other place with its words. The name opens that
+  place beside the text, and from there the file at those words, the ticket on its own page, or the lines of code on the repository's host, in its
+  main branch as it is today. A place that the reader may not open is not named.
 - **One press decides.** Each answer is a button, on the card in the tab Comments and in the open flag. It keeps the text, puts other words in the
   place of those it is about, adds some, or takes them away, here or at the other place. As with every offered change, a changed text waits as a
   suggestion, or is in the text at once for who chose **Accept at once**, and **Undo** takes it back. **Both are right, because …** (or **It
@@ -340,6 +343,8 @@ written for now and why, a question, and two or three answers of which one can b
   "Possible answers" in what the flag says, and a person answers in their own words.
 - **When the sentence was changed** since, the answers do not fit any more and are not offered. The flag stays until somebody says why the text stays, or
   resolves it.
+- **One difference is one flag.** A later answer of the same run does not add a flag again that has the same words of the same place at the same
+  line, or that names only a heading for them.
 - **The same difference in other places**, on this page or another one of the project, can be decided together with it when it rests on the same words of the
   same source: each place that has such an answer gets it, and the others stay open. It is ticked where all of them are about the same words.
 - **Who may.** Whoever may edit the text decides. A Commenter's decision to change the text is a suggestion, and one to keep it a reply, and the flag stays open. Who
