@@ -200,13 +200,34 @@ function readFinding(said: Record<string, unknown>, own: ShownRequirement, place
   return why || kind === 'twice' ? { kind, ...at, other, why } : null;
 }
 
+/** Where a requirement begins in an answer, and one case with what is said of it, in which no bracket stands. */
+const REQUIREMENT_IN = /"requirement"\s*:\s*"([^"\n]*)"/g;
+const CASE_IN = /"([\w-]+)"\s*:\s*(\{[^{}]*\})/g;
+
+/** The cases of an answer whose brackets do not close as they should: in one of twelve one is missing or too many, and five requirements would be read again for it. */
+function casesIn(reply: string): Array<Record<string, unknown>> {
+  const begins = [...reply.matchAll(REQUIREMENT_IN)];
+  return begins.map((begin, i) => {
+    const text = reply.slice(begin.index + begin[0].length, begins[i + 1]?.index);
+    const cases = [...text.matchAll(CASE_IN)].flatMap(([, id, said]) => {
+      try {
+        return [[id!, JSON.parse(said!) as unknown] as const];
+      } catch {
+        return [];
+      }
+    });
+    return { requirement: begin[1], cases: Object.fromEntries(cases) };
+  });
+}
+
 /**
  * What a reader said of each requirement by its key. A case that it leaves out, or whose words do not stand where they
  * should, is not in it, and neither is a criterion that is said to answer too much. Null: the reply holds no answer.
  */
 export function parseDepthLook(reply: string, input: { page: DepthPage; look: readonly ToLookAt[] }): Map<string, Look> | null {
-  const list = listOf(reply, DEPTH_LOOK_LANGUAGE, 'requirements');
-  if (!list) return null;
+  const whole = listOf(reply, DEPTH_LOOK_LANGUAGE, 'requirements', { isWhole: true });
+  const list = whole ?? casesIn(reply);
+  if (!whole && list.length === 0) return null;
   const places = placesOf(input.page);
   const out = new Map<string, Look>();
   for (const entry of list) {

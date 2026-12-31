@@ -182,6 +182,32 @@ describe('the page beside its sources', () => {
   })
 })
 
+describe('an answer with a bracket too many or too few', () => {
+  const two = [{ key: 'R1', cases: ['normal_way', 'limits'] }, { key: 'R2', cases: ['normal_way', 'limits'] }]
+  const input = { page: PAGE, look: two.map(({ key, cases }) => ({ ...LOOK[0]!, requirement: key, cases })) }
+  const no = { is: 'not_needed', why: 'No "number" in it.' }
+  const right = `\`\`\`depth-look\n${JSON.stringify({ requirements: two.map(({ key }) => ({ requirement: key, cases: { normal_way: { is: 'nobody', why: 'Who?' }, limits: no } })) })}\n\`\`\``
+  const states = (text: string) => [...(parseDepthLook(text, input) ?? [])].map(([key, cases]) => [key, [...cases].map(([id, c]) => `${id} ${c.is}`).join(', ')])
+  const all = 'normal_way missing, limits not_needed'
+  test('of the reader is read case by case', () => {
+    expect(states(right)).toEqual([['R1', all], ['R2', all]])
+    // as a real model wrote them: one too many behind a requirement, one too few there, none for the whole, and an end in the middle
+    expect(states(right.replace('}}},{', '}}}},{'))).toEqual([['R1', all], ['R2', all]])
+    expect(states(right.replace('}}},{', '}},{'))).toEqual([['R1', all], ['R2', all]])
+    expect(states(right.replace('}}}]}', '}}}]'))).toEqual([['R1', all], ['R2', all]])
+    expect(states(right.slice(0, right.lastIndexOf('"limits"') + 30))).toEqual([['R1', all], ['R2', 'normal_way missing']])
+    // one case that cannot be read is asked again, and so is an answer in which nothing can
+    expect(states(right.replace('"is":"nobody","why"', '"is":"nobody" "why"'))).toEqual([['R1', 'limits not_needed'], ['R2', all]])
+    expect(states('```depth-look\n{"requirements": [{"requirement": "R9", "cases": {"limits": {"is": "nobody"}}]}\n```')).toEqual([])
+  })
+  test('of the others is read entry by entry', () => {
+    const found = (brackets: string) => parseDepthFind(`\`\`\`depth-find\n{"findings":[{"requirement":"R1","kind":"unclear","where":"R1.2","words":"above 5,000 euros","why":"Of what?"${brackets},{"requirement":"R2","kind":"unclear","where":"R2.1","words":"ask for a reason","why":"How long?"}]}\n\`\`\``, { page: PAGE })
+    expect([...found('}')!.keys()]).toEqual(['R1', 'R2'])
+    expect([...found('}}')!.keys()]).toEqual(['R1', 'R2'])
+    expect([...found('')!.keys()]).toEqual(['R2'])
+  })
+})
+
 describe('the writer', () => {
   const gaps: DepthGap[] = [
     { key: 'G1', requirement: 'R1', what: { caseId: 'no_right', source: { where: 'S1', words: 'without the role Approver sees no button' }, why: 'Nothing says it.', wrote: [], said: '' } },
