@@ -1,6 +1,7 @@
 /** What the service and its threads say to each other about the files of the code index (WIS-1). */
 import type { UsesOfThing } from '@nexgile/code-graph'
 import type { CodebaseSearchHit, CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
+import type { PathsFound, PathsQuestion } from './paths.ts'
 
 /** A sealed file on this service's disk. The number of its object names it: other bytes have another one. */
 export interface LocalFile {
@@ -31,6 +32,7 @@ export type ThreadAsk =
   | { do: 'words'; file: LocalFile; query: string; options: WordOptions; until: number }
   | { do: 'names'; file: LocalFile; text: string; limit: number; until: number }
   | { do: 'file'; file: LocalFile; path: string; until: number }
+  | { do: 'paths'; file: LocalFile; question: PathsQuestion; until: number }
   | { do: 'uses'; file: LocalFile; texts: LocalFile | null; question: UsesQuestion; until: number }
 
 export interface ThreadAnswers {
@@ -39,6 +41,7 @@ export interface ThreadAnswers {
   words: { hits: CodebaseSearchHit[]; otherFiles: string[]; terms: string[]; files: number; truncated: boolean }
   names: CodebaseSymbolMatch[]
   file: { text: string | null; size: number } | null
+  paths: PathsFound
   uses: UsesOfThing
 }
 

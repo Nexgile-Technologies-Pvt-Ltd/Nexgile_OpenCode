@@ -103,17 +103,18 @@ export interface AskedRepository {
   /** Null: nobody looked at it yet. */
   state: HostedState | null
   /** The index that is searched; null while there is none. */
-  index: { commit: string; builtAt: Date; files: number; filesTotal: number } | null
+  index: { commit: string; builtAt: Date; files: number; filesTotal: number; /** Something newer was pushed, and is not in it yet. */ isBehind: boolean } | null
 }
 
 /** The connected repositories by name; `ids`: only those. */
 export async function askedRepositories(tx: OrgTx, ids: readonly string[] | null): Promise<AskedRepository[]> {
-  const rows = await tx.named('hosted_code.asked')<Omit<AskedRepository, 'index'> & { commit: string | null; builtAt: Date; files: number; filesTotal: number }>`
-    select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", h.state, f.commit_sha as commit, f.built_at as "builtAt", f.files, f.files_total as "filesTotal"
+  const rows = await tx.named('hosted_code.asked')<Omit<AskedRepository, 'index'> & { commit: string | null; builtAt: Date; files: number; filesTotal: number; isBehind: boolean }>`
+    select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", h.state, f.commit_sha as commit, f.built_at as "builtAt", f.files, f.files_total as "filesTotal",
+      coalesce(h.wanted_at is not null or h.building_at is not null or h.state = 'failed', false) as "isBehind"
     from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
       left join hosted_code_files f on f.org_id = r.org_id and f.repository_id = r.id and f.kind = 'index' and f.object_id is not null
     where r.org_id = ${tx.orgId} and r.removed_at is null and (${ids === null} or r.id = any(${`{${(ids ?? []).join(',')}}`}::uuid[])) order by r.full_name collate "C", r.id`
-  return rows.map(({ commit, builtAt, files, filesTotal, ...r }) => ({ ...r, index: commit === null ? null : { commit, builtAt, files, filesTotal } }))
+  return rows.map(({ commit, builtAt, files, filesTotal, isBehind, ...r }) => ({ ...r, index: commit === null ? null : { commit, builtAt, files, filesTotal, isBehind } }))
 }
 
 // ---- for the page ----

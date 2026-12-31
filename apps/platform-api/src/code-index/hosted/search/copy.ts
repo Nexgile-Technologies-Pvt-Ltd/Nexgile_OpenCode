@@ -13,6 +13,7 @@ import { sealedSize } from '../seal.ts'
 import { askAgain, readFiles, type HostedFile } from '../store.ts'
 import { LocalFiles, type LoadProblem, type WantedFile } from './local-files.ts'
 import type { LocalFile, ThreadAnswers, ThreadAsk, ThreadProblem, UsesQuestion, WordOptions } from './messages.ts'
+import type { PathsQuestion } from './paths.ts'
 import { Threads, type Answered, type ThreadLike } from './threads.ts'
 
 const DAY_MS = 86_400_000
@@ -23,6 +24,7 @@ export type CopyAsk = { orgId: string; repositoryIds: string[]; withinMs: number
   | { do: 'words'; query: string; options: WordOptions }
   | { do: 'names'; text: string; limit: number }
   | { do: 'file'; path: string }
+  | { do: 'paths'; question: PathsQuestion }
   | { do: 'uses'; question: UsesQuestion }
 )
 export interface CopyAnswers {
@@ -30,6 +32,7 @@ export interface CopyAnswers {
   words: ThreadAnswers['words']
   names: CodebaseSymbolMatch[]
   file: ThreadAnswers['file']
+  paths: ThreadAnswers['paths']
   uses: UsesOfThing
 }
 /** `none`: there is no such file. `loading`: it is on its way from the storage. `not_available`: it cannot be had, or read, now. */
@@ -175,5 +178,6 @@ export class CodeCopy {
 function questionOf(ask: Exclude<CopyAsk, { do: 'uses' }>, file: LocalFile, until: number): ThreadAsk {
   if (ask.do === 'names') return { do: 'names', file, text: ask.text, limit: ask.limit, until }
   if (ask.do === 'file') return { do: 'file', file, path: ask.path, until }
+  if (ask.do === 'paths') return { do: 'paths', file, question: ask.question, until }
   return { do: ask.do, file, query: ask.query, options: ask.options, until }
 }
