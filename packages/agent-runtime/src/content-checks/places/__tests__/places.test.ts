@@ -92,6 +92,11 @@ describe('the sentence says what a word is', () => {
     expect(wordsOf('Das hier ist Wasserleitung, das dort ist Gebrauchsanleitung.', 'job')).toEqual([])
   })
 
+  test('the head of a column says what is below it, whatever the word looks like', () => {
+    expect(wordsOf('| Name | City | Country |\n| --- | --- | --- |\n| Kim Berg | medium | Blue |\n| Tom Alt | Quorve | Hammer |', 'town')).toEqual(['medium', 'Quorve'])
+    expect(wordsOf('| Name | Size | Colour |\n| --- | --- | --- |\n| Kim Berg | medium | Blue |', 'town')).toEqual([])
+  })
+
   test('fields one behind the other in one line', () => {
     expect(wordsOf('Box 7. Last occupation: signalwoman. Town: Leeds, Country: Wales; Employer: Hart and Sons', 'job', 'organisation')).toEqual(['signalwoman', 'Hart and Sons'])
   })
