@@ -385,6 +385,14 @@ describe('asked now', () => {
   })
 })
 
+test('one time of a schedule stands there once, whoever writes it second', async () => {
+  const one = await order()
+  const { insertRun } = await import('../pages.ts')
+  const run = { scheduleId: one.id, dueAt: new Date(MONDAY), at: new Date(MONDAY) }
+  const [first, second] = await x.w.t.db.withOrg(x.A, async (tx) => [await insertRun(tx, run), await insertRun(tx, run)])
+  expect([typeof first, second, await runs(one.id)]).toEqual(['string', null, ['waiting']])
+})
+
 test('four workers beside each other ask and say everything once', async () => {
   const [a, b] = [await order(), await order({ goesTo: { to: 'channel', roomId: open } })]
   await to(MONDAY)
