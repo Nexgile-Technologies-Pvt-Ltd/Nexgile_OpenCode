@@ -6,6 +6,7 @@ import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { ContentKind, Json, RunEvent, RunScope } from '../contracts/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
+import type { OpenedMark } from '../store/index.ts'
 import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import { shorten } from './data-text.ts'
 import type { SourceText } from './prompt.ts'
@@ -47,9 +48,12 @@ export interface PicturesOfFile {
 }
 
 /** `about`: what is in it and what is missing, where every kind of file is read (FIL-3). */
-export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | 'lost' })
+export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | 'lost' | /** A step has opened it with a key, and agents may not read it. */ 'opened' })
 
 /** `givenTables`: those in the CSV, Excel and JSON files that a person has added, for an agent that is asked about them (DAT-6). */
+/** `opened`: a step has opened the file with a key of the area, so what stands in it is hidden in the run. */
+export type RowsOfCase = RowsRead & { opened?: OpenedMark }
+
 export interface CaseFiles extends Partial<ReadsGivenTables> {
   /**
    * The text of a file that a person gave with an answer. Null: nobody gave this case such a file.
@@ -57,8 +61,10 @@ export interface CaseFiles extends Partial<ReadsGivenTables> {
    * - Repeat: the same text. A file never changes; a word that was read from a picture does, when a person corrects it.
    * - Restart: it is read again.
    * - Cancel: rejects with the reason of `signal`.
+   *
+   * One that a step has opened with a key is not read, unless agents may read all of it. `forWork`: not for an agent, but for a step or a check of the Runtime itself.
    */
-  read(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<FileOfCase | null>
+  read(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null>
 
   /**
    * The rows of a table in such a file as data, for a step that takes them (FIL-3), or why there are none. Null: nobody gave this case such a file.
@@ -67,7 +73,7 @@ export interface CaseFiles extends Partial<ReadsGivenTables> {
    * - Restart: it is read again.
    * - Cancel: rejects with the reason of `signal`.
    */
-  rows(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead | null>
+  rows(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsOfCase | null>
 
   /**
    * Hears which kinds of personal data the checks of the content have found in a file that an agent read: kinds, and never a value. The list of all files shows them (FIL-7).
@@ -138,7 +144,7 @@ export function onBench(of: InputFile, file: FileOfCase | null): SourceText | nu
   return { source, text: `[An archive with ${file.about?.holds.files ?? file.files.length} files. It lies in the folder /work/given of your workbench: unpack it there.]`, unread: true }
 }
 
-const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${why === 'lost' ? 'It is lost.' : WHY_UNREADABLE[why]} When you need it, say so. Do not guess what stands in it.]`
+const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${why === 'lost' ? 'It is lost.' : why === 'opened' ? 'It came encrypted, and a step of the workflow has opened it for the work alone: no agent may read it.' : WHY_UNREADABLE[why]} When you need it, say so. Do not guess what stands in it.]`
 
 /** Where a page or a chapter begins, its name stands above it. */
 function withPlaces(parts: readonly Part[]): string[] {

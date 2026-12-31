@@ -211,7 +211,7 @@ export class WorkflowRun {
   /** What a rule decides about: the true values, also of the person of the run. */
   async forRule(input: JsonObject): Promise<Known<JsonObject> & { run: NonNullable<ExprValues['run']> }> {
     const { person, ...run } = this.run
-    const known = await knownValues<JsonObject>(this.services.content, this.scope, person ? { input, person: { ...person } } : { input })
+    const known = await knownValues<JsonObject>(this.services.content, this.scope, person ? { input, person: { ...person } } : { input }, 'for work')
     const { input: value, person: whole } = known.value
     return { ...known, value: value as JsonObject, run: { ...run, ...(whole !== undefined && { person: whole as unknown as RunPerson }) } }
   }
@@ -748,11 +748,11 @@ export class WorkflowRun {
 
   /**
    * Looks at a value that a person or a system gave, or that goes to a system (SHP-3), and writes down what was found. Only what comes back
-   * goes on: what the area hides is hidden in it.
+   * goes on: what the area hides is hidden in it. `sent`: what the system was given before it said this, with its signs.
    */
-  async looked(work: Work, place: 'input' | 'from_outside' | 'to_system', value: Json, signal: AbortSignal): Promise<Json> {
+  async looked(work: Work, place: 'input' | 'from_outside' | 'to_system', value: Json, signal: AbortSignal, sent?: Json): Promise<Json> {
     const { areaId, caseId } = this.scope
-    const { value: checked, ...note } = await this.services.content.check({ areaId, caseId, place, value, about: { run: this.scope.runId, workflow: this.start.workflow } }, signal)
+    const { value: checked, ...note } = await this.services.content.check({ areaId, caseId, place, value, about: { run: this.scope.runId, workflow: this.start.workflow }, ...(sent !== undefined && { sent }) }, signal)
     return this.noted(work, place, checked, note)
   }
 
@@ -838,7 +838,7 @@ export class WorkflowRun {
     const decided = signs === null
       ? decide(all)
       : await this.durable(key, async () => {
-          const { value } = await knownValues(this.services.content, this.scope, signs)
+          const { value } = await knownValues(this.services.content, this.scope, signs, 'for work')
           return decide({ ...all, ...value })
         })
     return 'is' in decided ? { value: decided.is, rests: this.restsOf(part, frame) } : { problem: notReadable(path, decided) }

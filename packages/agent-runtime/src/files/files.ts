@@ -19,7 +19,7 @@ import { sha256 } from '../store/objects.ts'
 import { folderOfFile } from './folder.ts'
 import { forgetGoneFiles, forgetOne } from './gone.ts'
 import { FILE_ID, type FilePlace } from './in-input.ts'
-import { lookInto } from './look.ts'
+import { type FileToLookAt, lookInto } from './look.ts'
 import { fileName } from './name.ts'
 import { FileLost, FileParts, newFileKey, PART_BYTES } from './parts.ts'
 import { type FileRules, MOST_FOR_BASES, MOST_FOR_SOURCE, MOST_OF_A_FILE, MOST_UNUSED } from './rules.ts'
@@ -245,14 +245,19 @@ export class Files {
    * A look at a file that is whole in the memory, such as one that somebody gives with an answer. Nothing of it is kept here. Throws `ScannerAway`
    * when the area names a program for viruses, and that gives no answer.
    */
-  async lookAt(areaId: string, { id, name, bytes, by }: { id: string; name: string; bytes: Uint8Array; by: FileGiver }): Promise<FileFound> {
+  lookAt(areaId: string, { id, name, bytes, by }: { id: string; name: string; bytes: Uint8Array; by: FileGiver }): Promise<FileFound> {
+    const places = { size: bytes.length, read: async (from: number, to: number) => bytes.subarray(from, to) }
+    return this.lookThrough(areaId, { id, name, places, bytes: async function* () { yield bytes }, by })
+  }
+
+  /** The same for one whose bytes lie in the object store already, without a row: it is never whole in the memory. */
+  async lookThrough(areaId: string, { by, ...file }: Omit<FileToLookAt, 'said'> & { by: FileGiver }): Promise<FileFound> {
     const { store, clock, rulesOf } = this.options
     const { scanner } = rulesOf(areaId)
     const end = await looking.turn()
     try {
-      const places = { size: bytes.length, read: async (from: number, to: number) => bytes.subarray(from, to) }
-      const found = await lookInto({ id, name, said: null, places, bytes: async function* () { yield bytes } }, scanner, () => clock.now(), this.stopped.signal)
-      if (isVirus(found)) await store.inArea(areaId, (tx) => tellOfVirus(tx, clock, { id, by, scanner: scanner!.name }, found), 'files.look')
+      const found = await lookInto({ ...file, said: null }, scanner, () => clock.now(), this.stopped.signal)
+      if (isVirus(found)) await store.inArea(areaId, (tx) => tellOfVirus(tx, clock, { id: file.id, by, scanner: scanner!.name }, found), 'files.look')
       return found
     } finally {
       end()

@@ -1,0 +1,15 @@
+id: new-accounts
+title: Two people have a new account
+workflow: take-accounts
+input:
+  changes:
+    - { number: "1001", iban: DE89 3704 0044 0532 0130 00, signature: "-" }
+    - { number: "1002", iban: AT61 1904 3002 3457 3201, signature: "-" }
+protect:
+  - { at: changes, do: encrypt, way: rsa-oaep-256, key: new-accounts, fields: [iban] }
+  - { at: changes, do: sign, way: ed25519, key: portal-signature, fields: [number, iban] }
+expect:
+  result: taken
+  output:
+    - not is_missing(${output.accounts}) and len(${output.accounts}) == 2
+    - not is_missing(${output.accounts}) and join(pick(${output.accounts}, "iban"), ", ") == "DE89 3704 0044 0532 0130 00, AT61 1904 3002 3457 3201"
