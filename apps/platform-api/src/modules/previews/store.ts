@@ -1,5 +1,5 @@
 /**
- * The `previews` and `preview_passes` rows (SHW-1, migration 0621): every query of the module, in the caller's transaction. Each runs under the
+ * The `previews` and `preview_passes` rows (SHW-1, migration 0622): every query of the module, in the caller's transaction. Each runs under the
  * organisation's row-level security (`Db.withOrg`), except those that a visitor causes before the organisation is known (`previews.door`) and the
  * sweep's (`previews.sweep`; both in SYSTEM_DB_USES.md).
  */
