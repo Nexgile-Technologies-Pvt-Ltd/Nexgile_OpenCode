@@ -214,6 +214,7 @@ import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
 import { FINDING_SOURCE_ROUTES } from './schemas/finding-sources.ts'
 import { INCIDENT_ROUTES } from './schemas/incidents.ts'
 import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
+import { PUBLIC_CODE_ROUTES } from './schemas/public-code.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
@@ -501,6 +502,7 @@ export const ROUTES = {
   ...FINDING_SOURCE_ROUTES,
   ...INCIDENT_ROUTES,
   ...CODE_SEARCH_ROUTES,
+  ...PUBLIC_CODE_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,

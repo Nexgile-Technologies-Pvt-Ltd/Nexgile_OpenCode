@@ -280,6 +280,7 @@ import {
   REVIEW_EXPORT_MAX_MONTHS,
   REVIEW_LIMIT_MAX_USD,
   REVIEW_LIMIT_MIN_USD,
+  PUBLIC_CODE_LIMITS,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
@@ -313,7 +314,7 @@ import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/s
 import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
 import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
 import { OWN_PAGES_MAX, WIKI_FILE_MAX_BYTES } from '../../apps/platform-api/src/wiki/settings-file.ts'
-import { PERSON_SOURCE_BODY_BYTES, RUNNER_DATA_LIMITS, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
+import { PERSON_SOURCE_BODY_BYTES, RUNNER_DATA_LIMITS, RUNNER_PUBLIC_CODE_LIMITS, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
@@ -364,6 +365,9 @@ import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store
 import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
 import { FILES_READ } from '../../apps/platform-api/src/specs/release-fixes/answers.ts'
 import { COMMITS } from '../../apps/platform-api/src/specs/release-fixes/look.ts'
+import { SERVICE_MS } from '../../apps/platform-api/src/security/public-code/outside.ts'
+import { MAX_SET_BYTES } from '../../apps/platform-api/src/security/public-code/set.ts'
+import { CHECKS_KEPT_DAYS } from '../../apps/platform-api/src/security/public-code/store.ts'
 import { KEPT_DAYS } from '../../apps/platform-api/src/specs/release-fixes/store.ts'
 import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent-jobs/sources.ts'
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
@@ -604,6 +608,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['security.batches.*', 'SCN-3'],
   ['security.*', 'SCN-1'],
   ['codeSearches.*', 'SCN-2'],
+  ['publicCode.*', 'SCN-7'],
   ['specs.codeUses.*', 'DBR-4'],
   ['specs.codeOwners.*', 'RPO-12'],
   ['specs.configTables.*', 'DBR-2'],
@@ -1021,6 +1026,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.commitSigning', 'PRQ-7'],
   ['runner.commitSigningSign', 'PRQ-7'],
   ['runner.personGit', 'PRQ-6'],
+  ['runner.publicCode', 'SCN-7'],
+  ['runner.publicCodeCheck', 'SCN-7'],
+  ['runner.publicCodeLines', 'SCN-7'],
   ['runner.personGitPull', 'PRQ-6'],
   ['runner.personGitPush', 'PRQ-6'],
   ['runner.personGitRead', 'PRQ-6'],
@@ -3387,6 +3395,14 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Cost of the automatic reviews of a repository, where an Owner or Admin set it', key: 'repository', limit: 'none until it is set', window: 'a UTC day; a UTC month', over: 'the review is left out, the check says until when; after a higher limit it can be made up', owner: 'PRQ-2' },
     { what: "Characters of a team's rules for the reviews (`REVIEW.md`)", key: 'review', limit: `${num(REVIEW_RULES_LIMITS.fileChars)} of one file, ${num(REVIEW_RULES_LIMITS.reviewChars)} together`, window: '—', over: 'the end is not read; the page and the summary say so', owner: 'PRQ-2' },
     { what: 'Months in one file of the numbers of the reviews', key: 'request', limit: num(REVIEW_EXPORT_MAX_MONTHS), window: '—', over: '400 that names `to`', owner: 'PRQ-2' },
+    // SCN-7: new code against public code
+    { what: 'New code that is compared with public code at once', key: 'check', limit: `${num(RUNNER_PUBLIC_CODE_LIMITS.files)} files, ${num(RUNNER_PUBLIC_CODE_LIMITS.prints)} fingerprints (about 60,000 new lines)`, window: '—', over: 'the rest is not compared: the check says "Only a part was checked", and so does the pull request', owner: 'SCN-7' },
+    { what: 'Passages kept of one check of public code', key: 'check', limit: num(PUBLIC_CODE_LIMITS.hits), window: '—', over: 'those that have to be written anew come first; the page says that only the first ones are kept', owner: 'SCN-7' },
+    { what: 'Projects whose code may be used', key: 'organisation', limit: `${num(PUBLIC_CODE_LIMITS.allowed)} names of ${num(PUBLIC_CODE_LIMITS.allowedChars)} characters`, window: '—', over: '400 that names `allowed`', owner: 'SCN-7' },
+    { what: 'Checks of public code in one file', key: 'request', limit: num(PUBLIC_CODE_LIMITS.exported), window: '—', over: 'the newest ones are in it', owner: 'SCN-7' },
+    { what: 'Checks of public code kept', key: 'organisation', limit: `${num(CHECKS_KEPT_DAYS)} days`, window: '—', over: 'the daily sweep deletes them', owner: 'SCN-7' },
+    { what: 'Time for the outside service that compares with public code', key: 'check', limit: `${num(SERVICE_MS / 1000)} s`, window: '—', over: 'the check goes on with our own set and says that the service gave no answer', owner: 'SCN-7' },
+    { what: 'The set of fingerprints of public code', key: 'installation', limit: `${num(MAX_SET_BYTES / 1024 / 1024)} MB, in the memory of each instance`, window: '—', over: '`public-code-set.ts put` refuses it', owner: 'SCN-7' },
     // PRQ-9: approving by a rule
     { what: 'Days that a rule watches before it may approve', key: 'rule', limit: num(APPROVAL_WATCH_DAYS), window: '—', over: '409 `still_watching`; a change of its conditions begins them again', owner: 'PRQ-9' },
     { what: 'Rules that approve small pull requests', key: 'organisation', limit: num(APPROVAL_RULES_MAX), window: '—', over: '409 `too_many_rules`', owner: 'PRQ-9' },

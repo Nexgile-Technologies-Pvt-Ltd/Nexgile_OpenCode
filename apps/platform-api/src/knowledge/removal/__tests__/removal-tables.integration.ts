@@ -162,6 +162,7 @@ const HOLDS_NONE: Record<string, string> = {
   'other scanners that are read, their projects and entries, and which groups of findings are repaired: names of files and packages of the code, and no knowledge file': `security_sources security_source_projects security_source_pages security_source_entries security_batches security_batch_pieces`,
   'which agents look into alarms, what they found out about incidents in words of an agent, what a channel was told, and a report that people write, and no knowledge file': `incident_agents incidents incident_alarms incident_events incident_messages`,
   'searches of the code of a repository: what a program lists of it and agents say about it, and what the team tells them about their code, and no knowledge file': `code_searches code_search_settings code_search_parts`,
+  'which new lines of a branch are like public code, two lines of each of them, and what the organisation wants to happen then, and no knowledge file': `public_code_checks public_code_settings`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
   'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':

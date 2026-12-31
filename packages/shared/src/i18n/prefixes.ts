@@ -580,6 +580,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.settings.audit.seal.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   'web.settings.audit.overview.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
+  // SCN-7: the table of the checks for the legal department, with the words of the page
+  'web.publicCode.file.*': 'apps/platform-api/src/security/public-code/csv.ts',
   'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.confidence.*': 'apps/platform-api/src/security/findings/csv.ts',

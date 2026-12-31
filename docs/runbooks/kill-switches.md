@@ -3457,6 +3457,21 @@ Off by default until the owner turns it on (`set cloud.findings --enabled true`,
 - **Other scanners and repair in groups**: no scanner is read or written to, and no further pull request of a group begins; those that are open stay. When it
   is on again, each scanner is read within the hour, states that waited are written, and the groups go on.
 
+### cloud.public_code_check
+
+Off by default until the owner turns it on (`set cloud.public_code_check --enabled true`, or `--allow-org <slug>` for some organisations). An organisation is checked only when an
+owner or an admin of it turned the check on, too.
+
+- **When**: [the check of new code against public code](../cloud/public-code-check.md) keeps pull requests from being opened that should be, threads write good code anew
+  again and again, the set of fingerprints is wrong, or it takes too much memory of the service.
+- **Command and back on**: `set cloud.public_code_check --enabled false`, or `set cloud.public_code_check --deny-org <slug>` for one organisation, then
+  `set cloud.public_code_check --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the card "Copied from public code?" is not on the page Searches. Programs get 403 `feature_disabled`. A thread opens its pull request without a check, also one
+  that was told to write lines anew just before.
+- **What keeps working**: everything else. The checks that were made stay.
+- **Only the set is wrong**: `bun scripts/public-code-set.ts remove` in `apps/platform-api` takes it away, or `put` lays another one there; each instance sees it within 5 minutes.
+  Checks then say that nobody compared.
+
 ### cloud.weakness_search
 
 Off by default until the owner turns it on (`set cloud.weakness_search --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.findings` too.

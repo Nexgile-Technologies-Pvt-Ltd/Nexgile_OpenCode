@@ -445,6 +445,8 @@ describe('bun run db:migrate', () => {
       'project_requests',
       'project_topic_checks',
       'project_topics',
+      'public_code_checks',
+      'public_code_settings',
       'publish_projects',
       'publish_targets',
       'published_page_edits',

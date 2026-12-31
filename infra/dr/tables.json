@@ -2476,6 +2476,12 @@
   "code_searches": {
     "optional": true
   },
+  "public_code_checks": {
+    "optional": true
+  },
+  "public_code_settings": {
+    "optional": true
+  },
   "security_finding_events": {
     "optional": true
   },

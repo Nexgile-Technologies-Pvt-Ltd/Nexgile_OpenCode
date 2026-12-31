@@ -1181,6 +1181,9 @@
  *
  * CLI-8 (2026-12-31): the list of all work (what an entry is, its three routes) adds 3,830 bytes minified and 1,310 gzip to main's 2,089,993 and
  * 511,655, which had left 7,159 and 345. The plans go on, so the budget is now 2,072 KB minified and 508 KB gzip.
+ *
+ * SCN-7 (2026-12-31): new code against public code (its six routes, the settings, a check with what it found, and the runner's three routes) adds
+ * 6,472 bytes minified and 1,676 gzip, which the budget has room for.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

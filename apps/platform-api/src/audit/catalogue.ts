@@ -5479,6 +5479,31 @@ export const AUDIT_ACTIONS = {
     description: 'An owner or an admin changed when a repository is searched by itself, what a search may cost, or what it is told.',
     sample: { search: 'weaknesses', at_night: true, each_month: true, before_version: false, limit_usd: 20, night_limit_usd: 5, notes_changed: false },
   },
+  'public_code.settings_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ is_on: z.boolean(), permissive: Code, weak: Code, strong: Code, unknown: Code, waits_for_check: z.boolean(), allowed: z.number().int().min(0) }),
+    description: 'An owner or an admin said whether new code is compared with public code before a pull request, what happens with which kind of licence, and how many open-source projects may be used.',
+    sample: { is_on: true, permissive: 'note', weak: 'note', strong: 'rewrite', unknown: 'note', waits_for_check: false, allowed: 1 },
+  },
+  // `signs_in`: a key goes with each question. Not named "key", which the audit writer would replace with [REDACTED].
+  'public_code.service_set': {
+    targetType: 'organization',
+    details: z.strictObject({ host: z.string().max(253), signs_in: z.boolean() }),
+    description: 'An owner or an admin agreed that fingerprints of new code go to an outside service, which compares them with public code.',
+    sample: { host: 'codes.example.com', signs_in: true },
+  },
+  'public_code.service_removed': {
+    targetType: 'organization',
+    details: z.strictObject({ host: z.string().max(253) }),
+    description: 'An owner or an admin removed the outside service that compared new code with public code. Nothing goes there any more.',
+    sample: { host: 'codes.example.com' },
+  },
+  'public_code.exported': {
+    targetType: 'organization',
+    details: z.strictObject({ checks: z.number().int().min(0) }),
+    description: 'Somebody downloaded the checks of new code against public code as a table.',
+    sample: { checks: 41 },
+  },
   'specs.finding.reported': {
     targetType: 'spec_security_finding',
     details: z.strictObject({ projectId: Uuid, findingId: Uuid, outcome: z.enum(['created', 'repeated', 'reopened']) }),

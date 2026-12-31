@@ -109,6 +109,8 @@ export interface ShellRouteDefinition {
   flag?: FlagKey
   /** The flag is off by default: the page waits for the platform's answer before it shows (`FlagGate`). */
   flagOffByDefault?: boolean
+  /** A part of the page has a flag of its own, also off by default: the page shows as soon as one of the two is on. */
+  flagOr?: FlagKey
 }
 
 const PlaceholderPage = lazy(() => import('./PlaceholderPage'))
@@ -260,8 +262,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
   // SCN-1: what is weak in the code, and one finding (docs/cloud/security-findings.md)
   { name: 'security', pattern: '/o/:orgSlug/agents/security/*', page: SecurityPage, signIn: true, area: 'agents', flag: 'cloud.findings', flagOffByDefault: true },
-  // SCN-2: whole repositories searched for weaknesses, and one search (docs/cloud/code-searches.md)
-  { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOffByDefault: true },
+  // SCN-2: whole repositories searched for weaknesses, and one search (docs/cloud/code-searches.md); SCN-7: new code against public code (docs/cloud/public-code-check.md)
+  { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOr: 'cloud.public_code_check', flagOffByDefault: true },
   // AUT-6: what an agent found out about the alarms, one incident, and the form of the agent (docs/cloud/alerts-and-incidents.md)
   { name: 'incidents', pattern: '/o/:orgSlug/agents/incidents/*', page: IncidentsPage, signIn: true, area: 'agents', flag: 'cloud.incident_agent', flagOffByDefault: true },
   // WIS-3: the wikis of the repositories, one of them, and one of its pages (docs/cloud/repository-wiki.md)

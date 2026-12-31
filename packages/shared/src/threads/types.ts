@@ -593,6 +593,8 @@ export const threadRecordSchema = z.object({
   pushed: z.boolean().optional(),
   /** It reported, and its pull request was not looked for yet: how often that failed. Absent once it was: a restart or a host that is away loses none. */
   prLookup: z.number().int().min(0).optional(),
+  /** SCN-7: the commits about which it was told that their new lines are like public code, so that no pull request was opened (the newest last). */
+  codeTold: z.array(z.string()).optional(),
   /** Threads of this project it waits for. */
   waitsFor: z.array(nonEmpty),
   /** How its result is checked, one line each. */

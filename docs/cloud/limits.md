@@ -483,6 +483,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `previews.saveRules` (PUT /api/v1/orgs/:orgId/preview-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.unlock` (POST /api/v1/previews/unlock) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| `publicCode.checks` (GET /api/v1/orgs/:orgId/public-code/checks) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.file` (GET /api/v1/orgs/:orgId/public-code/checks/file) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.overview` (GET /api/v1/orgs/:orgId/public-code) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.removeService` (DELETE /api/v1/orgs/:orgId/public-code/service) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.service` (PUT /api/v1/orgs/:orgId/public-code/service) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.settings` (PUT /api/v1/orgs/:orgId/public-code/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
 | `pullRequestReview.ask` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/questions) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
 | `pullRequestReview.deleteDraft` (DELETE /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review/drafts/:draftId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
 | `pullRequestReview.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
@@ -585,6 +591,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.personSources` (POST /internal/v1/runner/person-sources) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-7 |
 | `runner.previews.create` (POST /internal/v1/runner/previews) | organisation | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.publicCode` (POST /internal/v1/runner/public-code) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `runner.publicCodeCheck` (POST /internal/v1/runner/public-code/check) | runner instance | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `runner.publicCodeLines` (POST /internal/v1/runner/public-code/lines) | runner instance | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-7 |
 | `runner.refresh` (POST /internal/v1/runner/refresh) | runner instance | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.register` (POST /internal/v1/runner/register) | runner instance | 5 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.repositoryWiki` (POST /internal/v1/runner/repository-wiki) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-3 |
@@ -2944,6 +2953,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.personSourceStates` | request | 1 MiB | — | 413 `payload_too_large` | CTL-7 |
 | A request body of `runner.personSources` | request | 1 MiB | — | 413 `payload_too_large` | CTL-7 |
 | A request body of `runner.previews.create` | request | 1 MiB | — | 413 `payload_too_large` | SHW-2 |
+| A request body of `runner.publicCode` | request | 1 MiB | — | 413 `payload_too_large` | SCN-7 |
+| A request body of `runner.publicCodeCheck` | request | 8 MiB | — | 413 `payload_too_large` | SCN-7 |
+| A request body of `runner.publicCodeLines` | request | 1 MiB | — | 413 `payload_too_large` | SCN-7 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.repositoryWiki` | request | 1 MiB | — | 413 `payload_too_large` | WIS-3 |
@@ -3737,6 +3749,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Cost of the automatic reviews of a repository, where an Owner or Admin set it | repository | none until it is set | a UTC day; a UTC month | the review is left out, the check says until when; after a higher limit it can be made up | PRQ-2 |
 | Characters of a team's rules for the reviews (`REVIEW.md`) | review | 32,000 of one file, 40,000 together | — | the end is not read; the page and the summary say so | PRQ-2 |
 | Months in one file of the numbers of the reviews | request | 13 | — | 400 that names `to` | PRQ-2 |
+| New code that is compared with public code at once | check | 2,000 files, 100,000 fingerprints (about 60,000 new lines) | — | the rest is not compared: the check says "Only a part was checked", and so does the pull request | SCN-7 |
+| Passages kept of one check of public code | check | 100 | — | those that have to be written anew come first; the page says that only the first ones are kept | SCN-7 |
+| Projects whose code may be used | organisation | 200 names of 214 characters | — | 400 that names `allowed` | SCN-7 |
+| Checks of public code in one file | request | 10,000 | — | the newest ones are in it | SCN-7 |
+| Checks of public code kept | organisation | 1,095 days | — | the daily sweep deletes them | SCN-7 |
+| Time for the outside service that compares with public code | check | 12 s | — | the check goes on with our own set and says that the service gave no answer | SCN-7 |
+| The set of fingerprints of public code | installation | 512 MB, in the memory of each instance | — | `public-code-set.ts put` refuses it | SCN-7 |
 | Days that a rule watches before it may approve | rule | 14 | — | 409 `still_watching`; a change of its conditions begins them again | PRQ-9 |
 | Rules that approve small pull requests | organisation | 100 | — | 409 `too_many_rules` | PRQ-9 |
 | Changed lines and changed files of a pull request that a rule approves | pull request | 500 lines, 50 unless the rule says otherwise; 50 files | — | the rule leaves it to a person, and its record says why | PRQ-9 |

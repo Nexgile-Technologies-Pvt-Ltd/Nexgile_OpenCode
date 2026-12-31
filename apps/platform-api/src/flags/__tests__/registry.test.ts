@@ -33,6 +33,8 @@ describe('the registry', () => {
       // SCN-2: the search of whole repositories, off until the owner turns it on
       ['cloud.weakness_search', false, '2027-06-27'],
       ['cloud.incident_agent', false, '2027-06-27'],
+      // SCN-7: new code is compared with public code, off until the owner turns it on
+      ['cloud.public_code_check', false, '2027-06-28'],
       // MCH-3: environments that are built ahead, off until the owner turns it on
       ['cloud.environments', false, '2027-06-27'],
       // MCH-5: Docker in a workspace, off until the owner turns it on
@@ -944,6 +946,8 @@ describe('the registry', () => {
     // SCN-2: every route of the page Searches
     for (const id of routes.keys()) if (id.startsWith('codeSearches.')) expect(routes.get(id)).toEqual(['cloud.weakness_search'])
     for (const id of routes.keys()) if (id.startsWith('incidents.')) expect(routes.get(id)).toEqual(['cloud.incident_agent'])
+    // SCN-7: every route of "Copied from public code?" (what a runner asks answers "not on" by itself)
+    for (const id of routes.keys()) if (id.startsWith('publicCode.')) expect(routes.get(id)).toEqual(['cloud.public_code_check'])
     // DOR-4: every route of the page Chat programs, and what a chat program tells
     for (const id of routes.keys()) if (id.startsWith('chatPrograms.')) expect(routes.get(id)).toEqual(['cloud.chat_programs'])
     // STU-1: every route of Studio
@@ -1184,6 +1188,13 @@ describe('the registry', () => {
       'previews.rules',
       'previews.saveRules',
       'previews.update',
+      // SCN-7: is new code copied from public code
+      'publicCode.checks',
+      'publicCode.file',
+      'publicCode.overview',
+      'publicCode.removeService',
+      'publicCode.service',
+      'publicCode.settings',
       // PRQ-5: what a person says about one
       'pullRequestReview.ask',
       'pullRequestReview.deleteDraft',

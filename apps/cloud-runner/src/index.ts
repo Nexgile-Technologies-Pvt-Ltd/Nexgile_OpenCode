@@ -544,7 +544,7 @@ const [
   { ensureEngineWorkspace },
   { installRunnerCredentials },
   { setExtraCommandEnv, setPlainCommandEnv },
-  { CLAUDE_AUTH_ENV_KEYS },
+  { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
   { startHeartbeat },
@@ -578,6 +578,7 @@ const [
   { createRunnerWebReader },
   { createSpecsConnection, turnPersonsStore },
   { startPersonGit },
+  { startPublicCodeCheck },
   { createPersonSources },
   { createWorkspacePeople, STALE_MS },
   { personRefusal, setPersonRights },
@@ -641,6 +642,7 @@ const [
   import('./web-reader.ts'),
   import('./specs-connection.ts'),
   import('./person-git/start.ts'),
+  import('./public-code/index.ts'),
   import('./person-sources/start.ts'),
   import('./workspace-people.ts'),
   import('@nexgile/shared/agent/person-rights'),
@@ -715,6 +717,10 @@ const personGit = platformApi && session && github && !building
       // a shell in which several people typed is no session: nobody knows whose command it is
       return people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
     } })
+  : null
+// SCN-7: new lines are compared with public code before there is a pull request, and at each new commit of one
+const publicCode = platformApi && session && github && !building
+  ? startPublicCodeCheck({ github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, isThread: isThreadSession, timeScale: cfg.timeScale })
   : null
 // CTL-7: the sources that each person signs in to with their own account; a turn waits for its answers too
 const personSources = platformApi && session && !building
@@ -2097,6 +2103,7 @@ const shutdown = createShutdown({
         specsConnection?.stop()
         taskStarts?.stop()
         personGit?.stop()
+        publicCode?.stop()
         personSources?.stop()
         rules?.stop()
         messageRules?.stop()

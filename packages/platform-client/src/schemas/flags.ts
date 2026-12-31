@@ -25,6 +25,8 @@ export const FLAG_KEYS = [
   'cloud.findings',
   'cloud.weakness_search',
   'cloud.incident_agent',
+  // SCN-7: new code is compared with public code before a pull request
+  'cloud.public_code_check',
   'cloud.environments',
   // MCH-5: Docker and system packages in a workspace
   'cloud.containers',

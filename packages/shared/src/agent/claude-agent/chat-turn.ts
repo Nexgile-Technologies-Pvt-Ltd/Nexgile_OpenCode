@@ -41,6 +41,7 @@ import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { throughPullRequestGate } from '../core/pull-request-gate.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getPromptSuggestionsEnabled, getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
@@ -681,6 +682,9 @@ export async function* chatTurn(
                 signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0],
               });
             }
+            // SCN-7: the new lines of a pull request are looked at before it is opened; any other call waits for nothing
+            const gated = throughPullRequestGate(checkResult, { toolName: input.tool_name, input: toolInput, sessionId, workingDirectory: this.config.session?.workingDirectory, signal: hookOptions?.signal });
+            if (gated !== checkResult) checkResult = await gated;
 
             // Agent calls that name no model get the decision model's pick or the Settings default,
             // when cheaper than the session's model (first-party Claude only: aliases may not resolve elsewhere).

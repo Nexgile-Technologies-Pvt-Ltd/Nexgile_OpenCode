@@ -71,6 +71,7 @@ import {
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
 import { COMMIT_SIGNING_ROUTE, RunnerCommitSigning, RunnerCommitSigningRequest, RunnerSignature, RunnerSignRequest } from './commit-signing.ts'
+import { PUBLIC_CODE_ROUTE, RUNNER_PUBLIC_CODE_LIMITS, RunnerPublicCode, RunnerPublicCodeCheck, RunnerPublicCodeCheckRequest, RunnerPublicCodeLinesRequest, RunnerPublicCodeRequest } from './public-code.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
@@ -513,6 +514,37 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/read`,
     body: RunnerPersonReadRequest,
     response: RunnerPersonPush,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // SCN-7: new code is compared with public code before a pull request (internal/public-code.ts).
+  'runner.publicCode': defineRoute({
+    id: 'runner.publicCode',
+    method: 'POST',
+    path: `/internal/v1/runner/${PUBLIC_CODE_ROUTE}`,
+    body: RunnerPublicCodeRequest,
+    response: RunnerPublicCode,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.publicCodeCheck': defineRoute({
+    id: 'runner.publicCodeCheck',
+    method: 'POST',
+    path: `/internal/v1/runner/${PUBLIC_CODE_ROUTE}/check`,
+    body: RunnerPublicCodeCheckRequest,
+    response: RunnerPublicCodeCheck,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_PUBLIC_CODE_LIMITS.bodyBytes,
+  }),
+  'runner.publicCodeLines': defineRoute({
+    id: 'runner.publicCodeLines',
+    method: 'POST',
+    path: `/internal/v1/runner/${PUBLIC_CODE_ROUTE}/lines`,
+    body: RunnerPublicCodeLinesRequest,
+    response: RunnerPublicCode,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

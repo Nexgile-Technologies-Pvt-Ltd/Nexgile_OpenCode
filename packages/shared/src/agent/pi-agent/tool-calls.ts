@@ -18,6 +18,7 @@ import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { runSupervisedReview, SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from '../core/supervised-review.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { throughPullRequestGate } from '../core/pull-request-gate.ts'
 import { buildPiIgnoreResultFilter } from '../core/ignore-guard.ts'
 import { getSessionReadScope } from '../session-scoped-tool-callback-registry.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
@@ -257,6 +258,10 @@ export async function handlePreToolUseRequest(
   if (needsGuardedModeCheck(checkResult, { sessionId, toolName }, this.guardedModeCheck)) {
     checkResult = await applyGuardedModeCheck(checkResult, buildCheckInput(), this.guardedModeCheck, { signal: turnSignal });
   }
+
+  // SCN-7: the new lines of a pull request are looked at before it is opened; any other call waits for nothing
+  const gated = throughPullRequestGate(checkResult, { toolName, input, sessionId, workingDirectory: this.config.session?.workingDirectory, signal: turnSignal });
+  if (gated !== checkResult) checkResult = await gated;
 
   // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change. The
   // subprocess waits for this response before running the tool, so the snapshot is the original.

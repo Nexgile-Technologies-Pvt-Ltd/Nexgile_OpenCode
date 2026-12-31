@@ -1,6 +1,7 @@
 /**
  * The page Searches of Cowork, `/o/:orgSlug/agents/searches?repository=…` and `/o/:orgSlug/agents/searches/:searchId` (SCN-2, docs/cloud/code-searches.md):
- * whole repositories searched for weaknesses, by hand or on a schedule. What is found stands on the page Security.
+ * whole repositories searched for weaknesses, by hand or on a schedule. What is found stands on the page Security. Beside them stands whether new code is
+ * copied from public code (SCN-7), with a page of its own behind `/agents/searches/public-code`.
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,7 +12,7 @@ import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-hea
 import { Notice } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
-import { flagsStore } from '../../shell/flags'
+import { flagsStore, useSetFlags } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -20,6 +21,10 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, FIELD, LABEL, LINK } from '../looks'
+import { isPublicCode } from '../public-code/asked'
+import { PublicCodeCard } from '../public-code/PublicCodeCard'
+import { PublicCodePage } from '../public-code/PublicCodePage'
+import type { PublicCodeClient } from '../public-code/use-public-code'
 import { repositoriesOf } from '../repositories'
 import { securityPath } from '../security/asked'
 import { isGone, useAnswer } from '../use-answer'
@@ -41,7 +46,7 @@ const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-
 
 type Dialog = { kind: 'start' | 'settings'; search: OneKind['search'] } | { kind: 'continue'; search: CodeSearch }
 
-function OpenSearches({ client, rest }: { client: SearchesClient; rest: string }) {
+function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient & PublicCodeClient; rest: string; hasPublicCode: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const { orgId, slug } = useCurrentOrg()
@@ -166,7 +171,7 @@ function OpenSearches({ client, rest }: { client: SearchesClient; rest: string }
       )}
       {!isLoading && !isNone && repositoryId === null && !place.searchId && last.error === null && <p className={`${CARD} px-5 py-6 text-label text-secondary`} data-choose-first="">{t('web.searches.chooseFirst')}</p>}
       {last.error !== null && <NotRead error={last.error} reading={last.reading} onRetry={last.again} />}
-      {(of || shown) && (
+      {(of || shown || hasPublicCode) && (
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
           {shown ? (
             <SearchCard
@@ -174,11 +179,14 @@ function OpenSearches({ client, rest }: { client: SearchesClient; rest: string }
               onStop={() => stop(shown)} onContinue={() => { clear(); setDialog({ kind: 'continue', search: shown }) }} refused={dialog === null && <Refused error={step.error} />}
             />
           ) : of && <NoSearchYet repository={of.repository.fullName} mayStart={of.mayStart} isOff={read.isOther || of.notReady !== null} onStart={() => setDialog({ kind: 'start', search: 'weaknesses' })} />}
-          {of && (
-            <LookFor of={of} busy={isBusy} isOther={read.isOther} onPlanned={plan} onSettings={({ search }) => { clear(); setDialog({ kind: 'settings', search }) }} onStart={({ search }) => { clear(); setDialog({ kind: 'start', search }) }}>
-              {dialog === null && <Refused error={planning.error} />}
-            </LookFor>
-          )}
+          <div className="flex min-w-0 flex-col gap-4 empty:hidden">
+            {of && (
+              <LookFor of={of} busy={isBusy} isOther={read.isOther} onPlanned={plan} onSettings={({ search }) => { clear(); setDialog({ kind: 'settings', search }) }} onStart={({ search }) => { clear(); setDialog({ kind: 'start', search }) }}>
+                {dialog === null && <Refused error={planning.error} />}
+              </LookFor>
+            )}
+            {hasPublicCode && <PublicCodeCard client={client} orgId={orgId} slug={slug} />}
+          </div>
         </div>
       )}
       {!isNone && !openError && !(isLoading && repositoryId === null) && <SearchHistory key={repositoryId ?? 'all'} client={client} orgId={orgId} repositoryId={repositoryId} shownId={shown?.id ?? null} news={of?.searches.map(({ latest }) => `${latest?.id}.${latest?.status}`).join() ?? ''} hrefOf={(row) => searchesPath(slug, { searchId: row.id })} onOff={onOff} />}
@@ -190,6 +198,14 @@ function OpenSearches({ client, rest }: { client: SearchesClient; rest: string }
 }
 
 /** Another organisation starts anew: nothing of the one before shows. */
-export default function SearchesPage({ params, client = platform }: ShellPageProps & { client?: SearchesClient }) {
-  return <OpenSearches key={useCurrentOrg().orgId} client={client} rest={params['*'] ?? ''} />
+export default function SearchesPage({ params, client = platform }: ShellPageProps & { client?: SearchesClient & PublicCodeClient }) {
+  const { orgId } = useCurrentOrg()
+  const rest = params['*'] ?? ''
+  const isOn = useSetFlags(orgId)
+  const hasPublicCode = isOn('cloud.public_code_check')
+  const hasSearches = isOn('cloud.weakness_search') && isOn('cloud.findings')
+  if (isPublicCode(rest) && !hasPublicCode) return <FeatureDisabledPage flag="cloud.public_code_check" />
+  // SCN-7 stands alone where nobody searches whole repositories
+  if (hasPublicCode && (isPublicCode(rest) || !hasSearches)) return <PublicCodePage key={orgId} client={client} isOwnPage={!hasSearches} />
+  return <OpenSearches key={orgId} client={client} rest={rest} hasPublicCode={hasPublicCode} />
 }

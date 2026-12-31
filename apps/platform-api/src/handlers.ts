@@ -167,6 +167,7 @@ import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { codeFindingHandlers } from './security/findings/routes.ts'
 import { codeSearchHandlers } from './security/search/index.ts'
 import { incidentHandlers } from './incidents/index.ts'
+import { publicCodeHandlers, publicCodeRunnerHandlers } from './security/public-code/index.ts'
 import { findingSourceHandlers } from './security/sources/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioSkillHandlers } from './studio/skills/routes.ts'
@@ -266,6 +267,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...coworkRunnerHandlers(deps),
     ...personGitRunnerHandlers(deps),
     ...commitSigningRunnerHandlers(deps),
+    ...publicCodeRunnerHandlers(deps),
     ...personSourceHandlers(deps),
     ...addressListHandlers(deps),
     ...taskStartHandlers(deps),
@@ -382,6 +384,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     }),
     ...codeFindingHandlers(deps),
     ...codeSearchHandlers(deps),
+    ...publicCodeHandlers(deps),
     ...findingSourceHandlers(deps),
     ...incidentHandlers(deps),
     ...opsHandlers(deps),

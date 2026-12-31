@@ -278,6 +278,8 @@ import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy
 import { followFindings } from './security/findings/follow.ts'
 import { findingsEnv, watchRepairs } from './security/findings/index.ts'
 import { registerSecurityExportParts } from './security/findings/privacy.ts'
+import { publicCodeEnv, registerPublicCodeJobs } from './security/public-code/index.ts'
+import { registerPublicCodeExportPart } from './security/public-code/privacy.ts'
 import { registerSearchExportParts } from './security/search/privacy.ts'
 import { incidentsEnvOf, registerIncidentExportParts, registerIncidentJobs, watchIncidents } from './incidents/index.ts'
 import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushes } from './security/search/index.ts'
@@ -1189,6 +1191,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const search = searchEnv(deps)
     registerCodeSearchJobs(registry, () => search)
     deps.lifecycle.onShutdown('code_search.runs', () => handOnSearches())
+    // SCN-7: public_code.retention, daily
+    const publicCode = publicCodeEnv(deps)
+    registerPublicCodeJobs(registry, () => publicCode)
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // The jobs this instance waits for go on in their runners: another instance takes them over
@@ -1575,6 +1580,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSearchExportParts(deps.git)
     // AUT-6: the incidents that agents looked into
     registerIncidentExportParts(deps.git)
+    registerPublicCodeExportPart(deps.git)
     // MCH-3: the environments with their builds, what a person started of them, and the copies of disks when an organisation goes
     registerEnvironmentsPrivacy(deps.git, () => environments)
     // PRQ-4: the files of pull requests that a person marked as read

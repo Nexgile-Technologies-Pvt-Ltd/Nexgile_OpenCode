@@ -156,6 +156,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isMeetingsKey = (key: string) => ['chosen', 'readers', 'signInHelp', 'apisOff'].some((name) => key === `web.settings.connections.meetings.${name}`);
   // SCN-3 (#2358): and what SonarQube, Snyk and GitLab call a project, on the page of other scanners and where a finding says that it went with one
   const isScannerKey = (key: string) => key.startsWith('web.security.scanners.') || key === 'web.security.history.because.takenOut';
+  // SCN-7 (#2362): and that new code is like that of an open source project of somebody else, with its licence; only the web app has the page
+  const isPublicCodeKey = (key: string) => key.startsWith('web.publicCode.');
   // AUT-6 (#2353): and that alarms come to a Specs project, on the page of alerts and incidents and in the right of a token; only the web app has both
   const isIncidentsKey = (key: string) => key.startsWith('web.incidents.') || key === 'web.apiTokens.scopes.incidentsRead';
   // and of any other system over MCP that its agent is let in for each Specs project
@@ -219,7 +221,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

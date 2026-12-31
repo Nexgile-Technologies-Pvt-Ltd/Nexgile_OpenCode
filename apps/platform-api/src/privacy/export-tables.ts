@@ -29,6 +29,7 @@ import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
+import { PUBLIC_CODE_ORG_COLUMNS } from '../security/public-code/export-columns.ts'
 import { SEARCH_ORG_COLUMNS, SEARCH_PERSONAL_COLUMNS } from '../security/search/export-columns.ts'
 import { INCIDENT_ORG_COLUMNS, INCIDENT_PERSONAL_COLUMNS } from '../incidents/export-columns.ts'
 import { PULL_REQUEST_PERSONAL_COLUMNS } from '../pull-requests/export-columns.ts'
@@ -811,6 +812,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SEARCH_ORG_COLUMNS,
     // AUT-6's part (incidents/privacy.ts), which does the same
     ...INCIDENT_ORG_COLUMNS,
+    ...PUBLIC_CODE_ORG_COLUMNS,
     ...ENVIRONMENT_ORG_COLUMNS,
     // WIS-3's part (wiki/privacy.ts), which does the same
     ...WIKI_ORG_COLUMNS,

@@ -8,10 +8,22 @@
  * (`gitlab`, RPO-3.3: `azure_devops`, RPO-4: `bitbucket`): the thread then only pushes its branch, and the runner opens the request when the thread's turn ends (as the project's landing says) and
  * merges it on **Merge it**. RPO-17: `none` for a read-only copy of uploaded code, where the thread pushes nothing.
  */
+import type { CodeCheck } from '@nexgile/shared/threads/code-check'
 import type { PrTemplate } from '@nexgile/shared/threads/pr-template'
 import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import { ThreadGitHub } from './github'
 import type { TemplateFor } from './pr-template'
+
+/** SCN-7: the new code of which branch is compared with public code. */
+export interface CodeToCheck {
+  branch: string
+  /** The branch that it goes into, without `origin/`; the default branch when absent. */
+  base?: string
+  /** This commit; without it the folder as it lies there. */
+  head?: string
+  /** The pull request that is open already. */
+  pr?: { number: number; url: string }
+}
 
 export type ThreadGitHost = Pick<
   ThreadGitHub,
@@ -22,6 +34,8 @@ export type ThreadGitHost = Pick<
     prTemplate?(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined>
     /** Who opens and merges the requests of the repository at `cwd`: the thread with `gh` (`agent`, the default) or this host. */
     requestsBy?(cwd: string): Promise<RequestsBy>
+    /** SCN-7: whether the new lines of a change are like public code, and what the organisation wants then; undefined where nobody looks. */
+    codeCheck?(cwd: string, change: CodeToCheck): Promise<CodeCheck | undefined>
   }
 
 let installed: ThreadGitHost | null = null
@@ -67,6 +81,7 @@ export function routedThreadGitHost(fallback: ThreadGitHost): ThreadGitHost {
     },
     prTemplate: async (cwd, change) => pick().prTemplate?.(cwd, change),
     requestsBy: cwd => requestsByOf(pick(), cwd),
+    codeCheck: async (cwd, change) => pick().codeCheck?.(cwd, change),
   }
 }
 
