@@ -14,6 +14,7 @@ import { setupI18n } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { formatAttachmentBytes, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { FakePage } from '../../__tests__/fakes'
+import { FileGone } from '../file-gone'
 import { memoryKeeper } from '../kept-uploads'
 import { CHECK_WAIT_MS } from '../send-file'
 import { MiB, ORG, platformError, RUNNER_WS, storage, taking, WS, type StorageOptions } from './storage'
@@ -137,17 +138,12 @@ describe('hashInWorker', () => {
     expect(worker.terminated).toBe(1)
   })
 
-  test('the worker\'s error, a worker that fails to run, and an abort reject and end it', async () => {
+  test('the worker\'s error and an abort reject and end it', async () => {
     const failing = new FakeWorker()
     const first = hashInWorker(new Blob(['a']), { worker: () => failing })
     failing.reply({ type: 'error', message: 'NotReadableError' })
     expect((await failureOf(first) as unknown as Error).message).toBe('NotReadableError')
     expect(failing.terminated).toBe(1)
-
-    const broken = new FakeWorker()
-    const second = hashInWorker(new Blob(['a']), { worker: () => broken })
-    broken.onerror?.(new Event('error'))
-    expect((await failureOf(second) as unknown as Error).message).toBe('The file could not be read')
 
     const controller = new AbortController()
     const stopped = new FakeWorker()
@@ -157,6 +153,28 @@ describe('hashInWorker', () => {
     expect(stopped.terminated).toBe(1)
     // A late answer after the abort changes nothing
     stopped.reply({ type: 'done', sha256: SHA })
+  })
+
+  test('a worker whose script did not arrive is no mistake of the file: the page hashes it itself', async () => {
+    const broken = new FakeWorker()
+    const progress: number[] = []
+    const hashing = hashInWorker(new Blob(['abc']), { worker: () => broken, onProgress: done => progress.push(done) })
+    broken.onerror?.(new Event('error'))
+    expect(await hashing).toBe(await hashBlob(new Blob(['abc'])))
+    expect(progress).toEqual([3])
+    expect(broken.terminated).toBe(1)
+
+    // a file that is gone is still said to be gone, and an abort still ends it
+    const gone = new FakeWorker()
+    const reading = hashInWorker({ size: 3, slice: () => ({ arrayBuffer: () => Promise.reject(new Error('NotFoundError')) }) as unknown as Blob }, { worker: () => gone })
+    gone.onerror?.(new Event('error'))
+    expect(await failureOf(reading)).toBeInstanceOf(FileGone)
+    const controller = new AbortController()
+    const last = new FakeWorker()
+    const stopping = hashInWorker(new Blob(['abc']), { worker: () => last, signal: controller.signal })
+    last.onerror?.(new Event('error'))
+    controller.abort()
+    expect((await failureOf(stopping) as unknown as Error).name).toBe('AbortError')
   })
 
   test('without a worker (or one that cannot start) the page hashes the file itself', async () => {
