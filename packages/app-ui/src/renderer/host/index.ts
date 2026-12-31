@@ -13,13 +13,13 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostComputer, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostComputer, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -264,6 +264,11 @@ export function useWebEditor(): HostWebEditor | null {
   const webEditor = peekAppHost()?.webEditor
   const useIsOffered = webEditor?.useIsOffered ?? neverOffered
   return useIsOffered() && webEditor ? webEditor : null
+}
+
+/** SHW-8: adding files from the person's computer to the workspace's folders; undefined on desktop. The host is set once, before the app mounts. */
+export function fileUploadsOfHost(): HostFileUploads | undefined {
+  return peekAppHost()?.fileUploads
 }
 
 /** SHW-6: whether the host shows the editor beside the app now, which leaves the app less room. */

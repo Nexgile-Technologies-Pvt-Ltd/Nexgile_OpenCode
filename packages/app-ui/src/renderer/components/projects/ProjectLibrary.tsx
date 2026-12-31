@@ -1,7 +1,7 @@
 /**
  * Files under Context on a project's page (PRJ-05, issue #207): the project's Library.
  *
- * - **Add files…** (up to 100 at a time, 480 MB each, 2 GB in all) and **Add folder…**
+ * - **Add files…** (up to 100 at a time, 1 GB each, 2 GB in all) and **Add folder…**
  *   (its first 100 files, 200 MB at most, without hidden files, `node_modules` or files
  *   over 30 MB; the row and a notice say how many were left out).
  * - A file a session saved as its output (`project_library_save`) is listed with that
@@ -33,7 +33,7 @@ import { useOpenThreadPane } from '@/components/projects/threads/useOpenThreadPa
 import { LibraryVersionBadge, LibraryVersions } from '@/components/projects/LibraryVersions'
 
 /** The limits the Add buttons explain (LIBRARY_FILE_LIMITS / LIBRARY_FOLDER_LIMITS in shared). */
-const LIMITS = { pickFiles: 100, fileMb: 480, folderFiles: 100, folderMb: 200, folderFileMb: 30 } as const
+const LIMITS = { pickFiles: 100, fileGb: 1, folderFiles: 100, folderMb: 200, folderFileMb: 30 } as const
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -198,7 +198,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
   }), [run, workspaceId, projectSlug, t])
 
   const listLabel = t('projectLibrary.title')
-  const hint = t('projectLibrary.hint', { fileMb: LIMITS.fileMb, files: LIMITS.pickFiles })
+  const hint = t('projectLibrary.hint', { fileGb: LIMITS.fileGb, files: LIMITS.pickFiles })
   const actions = (
         <div className="flex items-center gap-2">
           <IconButton

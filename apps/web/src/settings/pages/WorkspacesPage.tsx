@@ -51,6 +51,7 @@ import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { OrgContainersPanel } from '../OrgContainersPanel'
+import { OrgFileLimitPanel } from '../OrgFileLimitPanel'
 import { CodeIndexDialog } from './CodeIndexDialog'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
@@ -189,6 +190,7 @@ export default function WorkspacesPage() {
         {view === 'interactive' ? <InteractiveWorkspaces {...list} /> : <AgentWorkspaces key={view} kind={view} {...list} />}
       </SettingsCard>
       <OrgContainersPanel canEdit={memberAllows(org, 'org.update')} />
+      <OrgFileLimitPanel canEdit={memberAllows(org, 'org.update')} />
 
       {dialog?.open.kind === 'access' && (
         <AccessDialog

@@ -41,7 +41,7 @@ import { canRetry, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeContentT
 import { isBeingWrittenDown, recordingTypeOf, refusedFileProblem } from '../recordings-model'
 import { bytesOf, PICK_KEYS, type KnowledgeUploadDeps, type PickedFile } from '../upload'
 import { forEach } from './for-each'
-import { sendInParts } from './parts'
+import { sendInParts } from '../../../host/files/parts'
 import type { Picked } from './pick'
 
 /** Files that get an address with one request, and the bytes before the last of them: an address is good for 15 minutes. */

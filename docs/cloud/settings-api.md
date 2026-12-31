@@ -209,6 +209,7 @@ Scopes: `settings_network:read` and `settings_network:write`.
 | `network` | The hosts that workspaces may reach | read, change | nothing | nothing |
 | `network-systems` | For whom a system behind a relay is open (several) | read, change | nothing | The systems are written in the file of the relay. |
 | `containers` | Whether agents may use containers in a workspace, and how large these may be | read, change | nothing | nothing |
+| `file-limit` | The largest file that a person may put into a workspace, in MB | read, change | nothing | nothing |
 | `previews` | How far people may share an app that runs in a workspace | read, change | nothing | nothing |
 | `published-pages` | How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model | read, change | nothing | nothing |
 | `shared-chats` | How far people may share a single chat with others of the organisation: to read, to write in, or not at all | read, change | nothing | nothing |

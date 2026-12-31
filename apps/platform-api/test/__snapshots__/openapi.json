@@ -15196,6 +15196,7 @@
                               "network",
                               "network-systems",
                               "containers",
+                              "file-limit",
                               "previews",
                               "published-pages",
                               "shared-chats",
@@ -15452,6 +15453,7 @@
                                   "network",
                                   "network-systems",
                                   "containers",
+                                  "file-limit",
                                   "previews",
                                   "published-pages",
                                   "shared-chats",
@@ -15663,6 +15665,7 @@
                               "network",
                               "network-systems",
                               "containers",
+                              "file-limit",
                               "previews",
                               "published-pages",
                               "shared-chats",
@@ -15909,6 +15912,7 @@
                             "network",
                             "network-systems",
                             "containers",
+                            "file-limit",
                             "previews",
                             "published-pages",
                             "shared-chats",
@@ -16000,7 +16004,7 @@
                   },
                   "whole": {
                     "default": [],
-                    "maxItems": 86,
+                    "maxItems": 87,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -16033,6 +16037,7 @@
                         "network",
                         "network-systems",
                         "containers",
+                        "file-limit",
                         "previews",
                         "published-pages",
                         "shared-chats",
@@ -16207,6 +16212,7 @@
                 "network",
                 "network-systems",
                 "containers",
+                "file-limit",
                 "previews",
                 "published-pages",
                 "shared-chats",
@@ -16313,6 +16319,7 @@
                               "network",
                               "network-systems",
                               "containers",
+                              "file-limit",
                               "previews",
                               "published-pages",
                               "shared-chats",
@@ -16573,6 +16580,7 @@
                 "network",
                 "network-systems",
                 "containers",
+                "file-limit",
                 "previews",
                 "published-pages",
                 "shared-chats",
@@ -342199,6 +342207,310 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/config/file-limit": {
+      "get": {
+        "operationId": "settingsApi.list.file-limit",
+        "summary": "The largest file that a person may put into a workspace, in MB: read page by page",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:read",
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:read",
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Setting.file-limit"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/file-limit/{id}": {
+      "get": {
+        "operationId": "settingsApi.get.file-limit",
+        "summary": "The largest file that a person may put into a workspace, in MB: read one",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:read",
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:read",
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.file-limit"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "settingsApi.change.file-limit",
+        "summary": "The largest file that a person may put into a workspace, in MB: change the fields that are given",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The etag that was read, or * for whatever is there.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "mb": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "managedByCode": {
+                    "type": "boolean",
+                    "description": "true: the page says that it is kept in code; false: not any more; left out: as it is."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.file-limit"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/config/previews": {
       "get": {
         "operationId": "settingsApi.list.previews",
@@ -372846,6 +373158,67 @@
               "isOn",
               "memoryMb",
               "diskGb"
+            ],
+            "additionalProperties": false
+          },
+          "about": {
+            "type": "object",
+            "description": "What the page says about it besides, and nobody sets."
+          },
+          "etag": {
+            "type": "string",
+            "description": "For If-Match: another one as soon as the value is another one."
+          },
+          "managedByCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingKeptInCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Setting.file-limit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "about",
+          "etag",
+          "managedByCode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "file-limit"
+          },
+          "id": {
+            "type": "string",
+            "const": "org"
+          },
+          "value": {
+            "type": "object",
+            "properties": {
+              "mb": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "mb"
             ],
             "additionalProperties": false
           },

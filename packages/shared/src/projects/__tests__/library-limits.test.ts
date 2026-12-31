@@ -22,26 +22,26 @@ describe('libraryPickProblem', () => {
   test('a pick within every limit is fine, at each edge', () => {
     expect(libraryPickProblem([])).toBeNull();
     expect(libraryPickProblem(files(100))).toBeNull();
-    expect(libraryPickProblem([{ name: 'exact.bin', size: 480 * MiB }])).toBeNull();
-    // 2048 MiB exactly, in five files
-    expect(libraryPickProblem([...files(4, 480 * MiB), { name: 'rest.bin', size: 128 * MiB }])).toBeNull();
+    expect(libraryPickProblem([{ name: 'exact.bin', size: 1024 * MiB }])).toBeNull();
+    // 2048 MiB exactly, in three files
+    expect(libraryPickProblem([{ name: 'large.bin', size: 1024 * MiB }, ...files(2, 512 * MiB)])).toBeNull();
   });
 
-  test('101 files; a file one byte over 480 MiB (named); a pick over 2 GiB', () => {
+  test('101 files; a file one byte over 1 GiB (named); a pick over 2 GiB', () => {
     expect(libraryPickProblem(files(101))).toEqual({ code: 'tooManyFiles', message: 'Pick at most 100 files at a time.' });
-    expect(libraryPickProblem([{ name: 'ok.txt', size: 1 }, { name: 'huge.bin', size: 480 * MiB + 1 }])).toEqual({
+    expect(libraryPickProblem([{ name: 'ok.txt', size: 1 }, { name: 'huge.bin', size: 1024 * MiB + 1 }])).toEqual({
       code: 'fileTooBig',
-      message: 'huge.bin is larger than 480 MB, the most one file can be.',
+      message: 'huge.bin is larger than 1 GB, the most one file can be.',
     });
-    expect(libraryPickProblem([...files(4, 480 * MiB), { name: 'rest.bin', size: 128 * MiB + 1 }])).toEqual({
+    expect(libraryPickProblem([...files(3, 512 * MiB), { name: 'rest.bin', size: 512 * MiB + 1 }])).toEqual({
       code: 'pickTooBig',
       message: 'These files come to more than 2 GB, the most one pick can be.',
     });
   });
 
   test('checked in library.ts\'s order: how many, then each file, then the total', () => {
-    expect(libraryPickProblem([...files(100), { name: 'huge.bin', size: 481 * MiB }])?.code).toBe('tooManyFiles');
-    expect(libraryPickProblem([{ name: 'a.bin', size: 481 * MiB }, ...files(5, 480 * MiB)])?.code).toBe('fileTooBig');
+    expect(libraryPickProblem([...files(100), { name: 'huge.bin', size: 1025 * MiB }])?.code).toBe('tooManyFiles');
+    expect(libraryPickProblem([{ name: 'a.bin', size: 1025 * MiB }, ...files(5, 1024 * MiB)])?.code).toBe('fileTooBig');
   });
 });
 
@@ -49,12 +49,12 @@ describe('one source for the limits and the words', () => {
   test('library.ts exports the same limit objects', () => {
     expect(library.LIBRARY_FILE_LIMITS).toBe(LIBRARY_FILE_LIMITS);
     expect(library.LIBRARY_FOLDER_LIMITS).toBe(LIBRARY_FOLDER_LIMITS);
-    expect(LIBRARY_FILE_LIMITS).toEqual({ files: 100, fileBytes: 480 * MiB, totalBytes: 2048 * MiB });
+    expect(LIBRARY_FILE_LIMITS).toEqual({ files: 100, fileBytes: 1024 * MiB, totalBytes: 2048 * MiB });
   });
 
   test('the sentences are the ones the Library has always used', () => {
     expect(libraryTooManyFilesMessage()).toBe('Pick at most 100 files at a time.');
-    expect(libraryFileTooBigMessage('/tmp/x.bin')).toBe('/tmp/x.bin is larger than 480 MB, the most one file can be.');
+    expect(libraryFileTooBigMessage('/tmp/x.bin')).toBe('/tmp/x.bin is larger than 1 GB, the most one file can be.');
     expect(libraryPickTooBigMessage()).toBe('These files come to more than 2 GB, the most one pick can be.');
   });
 

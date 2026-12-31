@@ -169,6 +169,9 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.file.STAT]: firstArg,
   [RPC_CHANNELS.file.READ_ATTACHMENT]: firstArg,
   [RPC_CHANNELS.file.OFFICE_PREVIEW]: firstArg,
+  // SHW-8: the folder that a file from the person's computer is added to
+  [RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE]: field(1, 'folder'),
+  [RPC_CHANNELS.file.IMPORT_TRANSFER]: field(1, 'folder'),
   [RPC_CHANNELS.shell.OPEN_FILE]: firstArg,
   [RPC_CHANNELS.shell.SHOW_IN_FOLDER]: firstArg,
   [RPC_CHANNELS.fs.SEARCH]: firstArg,

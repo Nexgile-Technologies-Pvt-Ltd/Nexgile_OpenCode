@@ -5,14 +5,13 @@
  * 1. Library uploads: a 90 MB file shows each phase (checking, uploading, adding) and lands in the runner with the
  *    same SHA-256; its transfer is `claimed` and its object is gone. Cancel at about half of the upload leaves no file
  *    under `.nexgile/uploads/`, a `failed` transfer and no `ready` object. A 200 MB file lands the same way, and a
- *    481 MB pick is refused with the Library's words before any request.
- * 2. (Chromium) The notice held in each phase (the CPU slowed for checking, the PUT held for uploading, the runner's
+ *    pick of more than 1 GB is refused with the Library's words before any request.
+ * 2. (Chromium) The notice held in each phase (the CPU slowed for checking, the parts held for uploading, the runner's
  *    `file:importTransfer` held for adding): axe at 1280 and 390 px, and a screenshot of each.
- * 3. Failures the person sees: a fifth upload in flight (four held by the platform API) shows the wait the platform
- *    gave; storage not available (the create answered 503 by `page.route`) shows Retry and the request id; a PUT
- *    refused with 403 starts again with a new create once, then says it failed. The web app cancels each given-up
- *    transfer, so none holds a place and nothing is left under `.nexgile/uploads/`. axe on each notice at 1280 and
- *    390 px.
+ * 3. What the person sees when it does not go smoothly (SHW-8): a fifth upload in flight (four held by the platform API)
+ *    waits and says so, and goes on when a place is free; a platform that answers 503 is asked again, and the file lands;
+ *    a part that is refused with 403 ends it with the reason. The web app cancels the given-up transfer, so it holds no
+ *    place and nothing is left under `.nexgile/uploads/`. axe on each notice at 1280 and 390 px.
  * 4. (Chromium) Downloading a 300 MB file the chat's agent made saves a file with the runner file's SHA-256 while the
  *    page's JavaScript heap grows by less than 50 MB (`Performance.getMetrics`); a 40 MB PDF in the chat's folder opens
  *    in the in-app preview.
@@ -42,8 +41,10 @@ import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/works
 const MB = 1_000_000
 const MiB = 1024 * 1024
 const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
-/** The object store's signed URLs: the browser's PUT of an upload, its GET of a download or a preview. */
+/** The object store's signed URLs: the browser's GET of a download or a preview. */
 const toStorage = (url: URL) => url.origin === new URL(stack.objectStorage).origin
+/** The parts of an upload (SHW-8). */
+const PART = /\/api\/v1\/orgs\/[^/]+\/objects\/[^/]+\/parts\/\d+/
 
 // ---- files on this machine ------------------------------------------------------------------------------------------
 
@@ -98,7 +99,7 @@ function inRunner(workspaceId: string, script: string, input?: Buffer): string {
 }
 
 /** The large files this file makes in a runner, wherever they land (uploads, the Library's copies, a chat's folder). */
-const LARGE_NAMES = ['dataset-*mb.bin', 'phases-60mb.bin', 'build-300mb.bin', 'manual-40mb.pdf', 'orders.csv', 'orders-sorted.csv']
+const LARGE_NAMES = ['dataset-*mb.bin', 'waits-20mb.bin', 'away-20mb.bin', 'phases-60mb.bin', 'build-300mb.bin', 'manual-40mb.pdf', 'orders.csv', 'orders-sorted.csv']
 
 /** The workspaces this test made, whose large files go before the workspace does. */
 let made: string[] = []
@@ -172,7 +173,7 @@ interface CreateSeen {
 function recordTransfers(page: Page): { creates: CreateSeen[]; cancels: string[]; puts: number } {
   const seen = { creates: [] as CreateSeen[], cancels: [] as string[], puts: 0 }
   page.on('request', (request) => {
-    if (request.method() === 'PUT' && toStorage(new URL(request.url()))) seen.puts++
+    if (request.method() === 'PUT' && PART.test(request.url())) seen.puts++
   })
   page.on('response', async (response) => {
     const req = response.request()
@@ -331,7 +332,7 @@ test.describe('large files through object storage (WEB-14)', () => {
     await cleanUp(page, org)
   })
 
-  test('Library: a 90 MB file shows each phase and lands with its SHA-256; Cancel half way leaves nothing; 200 MB lands; 481 MB is refused', async ({ page, org, fakeGithub, fakeModel, browserName }) => {
+  test('Library: a 90 MB file shows each phase and lands with its SHA-256; Cancel half way leaves nothing; 200 MB lands; more than 1 GB is refused', async ({ page, org, fakeGithub, fakeModel }) => {
     test.setTimeout(600_000)
     const { workspace } = await readyWorkspace(page, org, { fakeGithub, model: fakeModel })
     const transfers = recordTransfers(page)
@@ -359,48 +360,29 @@ test.describe('large files through object storage (WEB-14)', () => {
     await expect.poll(() => transferState(org, workspace.id, first.transferId!), { timeout: 30_000 }).toBe('claimed')
     await expect.poll(() => objectState(org, first.objectId!), { timeout: 60_000 }).toMatch(/^(deleting|deleted|gone)$/)
 
-    // Cancel half way through the upload: the PUT is held until the notice says Uploading, then Cancel
+    // Cancel half way through the upload: six of its eleven parts go through, and the others are on their way when Cancel is pressed
     const before = runnerUploads(workspace.id)
     const fCancel = randomFile('cancel-me-90mb.bin', 90 * MB)
     let release: () => void = () => {}
     const held = new Promise<void>(r => (release = r))
-    let cdp: CDPSession | null = null
-    if (browserName === 'chromium') {
-      // Chromium: the upload really runs, throttled to about 20 MB/s, and Cancel goes at 40 to 70%
-      cdp = await page.context().newCDPSession(page)
-      await cdp.send('Network.enable')
-      await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 20 * MB })
-    } else {
-      // Firefox and WebKit have no upload throttle: the PUT waits here, so Cancel goes while it is in flight
-      await page.route(toStorage, async (route) => {
-        if (route.request().method() !== 'PUT') return route.continue()
-        await held
-        await route.abort().catch(() => {})
-      })
-    }
+    let through = 6
+    await page.route(PART, async (route) => {
+      if (through-- > 0) return route.continue()
+      await held
+      await route.abort().catch(() => {})
+    })
     const createsBefore = transfers.creates.length
     await pick(page, addFiles, [fCancel.path])
     const cancelNotice = toastOf(page, 'cancel-me-90mb.bin')
-    if (browserName === 'chromium') {
-      await expect(async () => {
-        const text = (await cancelNotice.textContent()) ?? ''
-        const percent = Number(/Uploading… (\d+)%/.exec(text)?.[1] ?? -1)
-        expect(percent, `the notice said: ${text}`).toBeGreaterThanOrEqual(40)
-        expect(percent).toBeLessThanOrEqual(70)
-      }).toPass({ timeout: 60_000, intervals: [50] })
-    } else {
-      await expect(cancelNotice.filter({ hasText: /Uploading… \d+%/ })).toBeVisible({ timeout: 60_000 })
-    }
+    await expect(cancelNotice).toContainText(/Uploading… 5\d%/, { timeout: 60_000 })
     // A notice about something else can come on top meanwhile, such as "A new member joined". Under the pointer the stack lies open, for a person too
-    if (cdp) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 5 * MB })
     await expect(async () => {
       await cancelNotice.hover({ force: true, timeout: 1_000 })
       await cancelNotice.getByRole('button', { name: en('web.files.upload.cancel') }).click({ timeout: 1_000 })
     }).toPass({ timeout: 10_000 })
     await expect(toastOf(page, en('web.files.upload.cancelled', { name: 'cancel-me-90mb.bin' }))).toBeVisible({ timeout: 30_000 })
     release()
-    if (cdp) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
-    else await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
     const cancelled = transfers.creates.slice(createsBefore).find(c => c.transferId)!
     expect(cancelled, 'the cancelled upload was created').toBeTruthy()
     await expect.poll(() => transfers.cancels.includes(cancelled.transferId!), { timeout: 15_000 }).toBe(true)
@@ -417,17 +399,17 @@ test.describe('large files through object storage (WEB-14)', () => {
     noteSha256('dataset-200mb.bin', 'picked', 'runner', f200.sha256, landed200[0]?.split(/\s+/)[0] ?? 'none')
     expect(landed200.map(line => line.split(/\s+/)[0])).toEqual([f200.sha256])
 
-    // 481 MB: the Library's own words, and no create, no PUT
-    const big = join(scratch, 'too-big-481mb.bin')
+    // More than 1 GB: the Library's own words, and no create, no part
+    const big = join(scratch, 'too-big-1025mb.bin')
     writeFileSync(big, '')
-    truncateSync(big, 481 * MiB)
-    expect(statSync(big).size).toBe(481 * MiB)
+    truncateSync(big, 1025 * MiB)
+    expect(statSync(big).size).toBe(1025 * MiB)
     const createsThen = transfers.creates.length
     const putsThen = transfers.puts
     await pick(page, addFiles, [big])
-    await expect(toastOf(page, 'too-big-481mb.bin is larger than 480 MB, the most one file can be.')).toBeVisible()
+    await expect(toastOf(page, 'too-big-1025mb.bin is larger than 1 GB, the most one file can be.')).toBeVisible()
     await holds(() => transfers.creates.length, createsThen, 1_000, 'the creates after the refused pick')
-    expect(transfers.puts, 'no PUT for the refused pick').toBe(putsThen)
+    expect(transfers.puts, 'no part of the refused pick').toBe(putsThen)
     await axeAtBothWidths(page, 'library-too-big')
   })
 
@@ -452,8 +434,8 @@ test.describe('large files through object storage (WEB-14)', () => {
 
     let releasePut: () => void = () => {}
     const putHeld = new Promise<void>(r => (releasePut = r))
-    await page.route(toStorage, async (route) => {
-      if (route.request().method() === 'PUT') await putHeld
+    await page.route(PART, async (route) => {
+      await putHeld
       await route.continue()
     })
     let releaseImport: () => void = () => {}
@@ -484,18 +466,15 @@ test.describe('large files through object storage (WEB-14)', () => {
     expect(runnerCopies(workspace.id, 'phases-60mb.bin').map(line => line.split(/\s+/)[0])).toEqual([file.sha256])
   })
 
-  test('failures: busy with the wait, storage not available with Retry and the reference, a refused PUT tried once more; none holds a place', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+  test('not smoothly: more uploads than the platform takes at once wait, a 503 is asked again, a refused part says why; none holds a place', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
     test.setTimeout(420_000)
     // The browser reports the answers the test makes (429, 503, 403) as resource errors of its own
     consoleGuard.allow(/Failed to load resource: the server responded with a status of (429|503|403)/)
     const { workspace } = await readyWorkspace(page, org, { fakeGithub, model: fakeModel })
     const transfers = recordTransfers(page)
-    const { addFiles } = await openLibrary(page)
-    const before = runnerUploads(workspace.id)
-    const file = randomFile('notice-check-20mb.bin', 20 * MB)
-    const name = 'notice-check-20mb.bin'
+    const { panel, addFiles } = await openLibrary(page)
 
-    // Busy: four uploads of this person already in flight (made through the platform, never sent)
+    // Four uploads of this person already in flight (made through the platform, never sent)
     const held = await asOwner(org, async c => {
       const ids: string[] = []
       for (let i = 0; i < 4; i++) {
@@ -504,53 +483,52 @@ test.describe('large files through object storage (WEB-14)', () => {
       }
       return ids
     })
-    await pick(page, addFiles, [file.path])
-    const busy = toastOf(page, /^Too many uploads at once\. Try notice-check-20mb\.bin again in \d+ seconds?\./)
-    await expect(busy).toBeVisible({ timeout: 30_000 })
-    await expect(busy.getByRole('button', { name: en('web.files.retry') })).toBeVisible()
-    await axeAtBothWidths(page, 'upload-busy')
-    // The four given up through the platform free their places at once
+    const first = randomFile('waits-20mb.bin', 20 * MB)
+    await pick(page, addFiles, [first.path])
+    const waits = toastOf(page, 'waits-20mb.bin')
+    await expect(waits).toContainText(en('web.files.upload.waits'), { timeout: 30_000 })
+    await expect(waits.getByRole('button', { name: en('web.files.upload.cancel') })).toBeVisible()
+    await axeAtBothWidths(page, 'upload-waits')
+    // The four given up through the platform free their places: it goes on by itself
     await asOwner(org, async c => {
       for (const transferId of held) expect((await c.call('fileTransfers.cancel', { params: { orgId: org.id, workspaceId: workspace.id, transferId } })).state).toBe('failed')
     })
-    // Closing the notice leaves the file out
-    await busy.getByRole('button', { name: 'Close toast' }).click()
-    await expect(busy).toHaveCount(0)
+    await expect(panel.getByText('waits-20mb.bin', { exact: true })).toBeVisible({ timeout: 120_000 })
+    expect(runnerCopies(workspace.id, 'waits-20mb.bin').map(line => line.split(/\s+/)[0])).toEqual([first.sha256])
 
-    // Storage not available: the create answers 503 with a request id
-    await page.route(/\/file-transfers$/, route => route.request().method() === 'POST'
-      ? route.fulfill({ status: 503, contentType: 'application/json', headers: { 'x-request-id': 'req_e2e_storage_down' }, body: JSON.stringify({ error: { code: 'unavailable', message: 'Object storage is not available.', requestId: 'req_e2e_storage_down' } }) })
-      : route.continue())
-    await pick(page, addFiles, [file.path])
-    const down = toastOf(page, en('web.files.upload.storageUnavailable', { name }))
-    await expect(down).toBeVisible({ timeout: 60_000 })
-    await expect(down).toContainText(en('web.files.upload.reference', { id: 'req_e2e_storage_down' }))
-    await expect(down.getByRole('button', { name: en('web.files.retry') })).toBeVisible()
-    await axeAtBothWidths(page, 'upload-storage-unavailable')
-    await page.unroute(/\/file-transfers$/)
+    // The platform is away for a moment: 503 to every part
+    let isAway = true
+    await page.route(PART, route => (isAway
+      ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Object storage is not available.', requestId: 'req_e2e_storage_down' } }) })
+      : route.continue()))
+    const second = randomFile('away-20mb.bin', 20 * MB)
+    await pick(page, addFiles, [second.path])
+    const away = toastOf(page, 'away-20mb.bin')
+    await expect(away).toContainText(en('web.files.upload.lineGone'), { timeout: 30_000 })
+    await axeAtBothWidths(page, 'upload-away')
+    isAway = false
+    await expect(panel.getByText('away-20mb.bin', { exact: true })).toBeVisible({ timeout: 120_000 })
+    expect(runnerCopies(workspace.id, 'away-20mb.bin').map(line => line.split(/\s+/)[0])).toEqual([second.sha256])
+    await page.unroute(PART)
 
-    // A PUT refused with 403 (an expired link): one new create, then the failure
-    await page.route(toStorage, route => route.request().method() === 'PUT' ? route.fulfill({ status: 403, body: '' }) : route.continue())
+    // A part that is refused: the person may not add files any more
+    const before = runnerUploads(workspace.id)
+    await page.route(PART, route => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'forbidden', message: 'Viewers cannot add files to this workspace.', requestId: 'req_e2e_viewer' } }) }))
     const createsThen = transfers.creates.length
-    // Retry on the storage notice uploads the file again (a new create, a new key)
-    await down.getByRole('button', { name: en('web.files.retry') }).click()
-    const failed = toastOf(page, en('web.files.upload.failed', { name }))
-    await expect(failed).toBeVisible({ timeout: 60_000 })
-    await axeAtBothWidths(page, 'upload-failed')
-    await page.unroute(toStorage)
+    const third = randomFile('refused-20mb.bin', 20 * MB)
+    await pick(page, addFiles, [third.path])
+    const refused = toastOf(page, en('web.files.upload.forbidden', { name: 'refused-20mb.bin' }))
+    await expect(refused).toBeVisible({ timeout: 60_000 })
+    await expect(refused).toContainText(en('web.files.upload.reference', { id: 'req_e2e_viewer' }))
+    await expect(refused.getByRole('button', { name: en('web.files.retry') })).toHaveCount(0)
+    await axeAtBothWidths(page, 'upload-refused')
+    await page.unroute(PART)
     const made = transfers.creates.slice(createsThen).filter(c => c.transferId)
-    expect(made, 'the refused PUT started again with a new create, once').toHaveLength(2)
-    expect(new Set(made.map(c => c.transferId)).size).toBe(2)
-    // Both given-up transfers were cancelled, so none holds a place: four new ones go through
-    await expect.poll(() => made.every(c => transfers.cancels.includes(c.transferId!)), { timeout: 15_000 }).toBe(true)
-    for (const c of made) expect(await transferState(org, workspace.id, c.transferId!)).toBe('failed')
-    await asOwner(org, async c => {
-      for (let i = 0; i < 4; i++) {
-        const made = await c.call('fileTransfers.create', { params: { orgId: org.id, workspaceId: workspace.id }, body: { fileName: `after-${i}.bin`, contentType: 'application/octet-stream', sizeBytes: 1000, sha256: 'b'.repeat(64) } }, { idempotencyKey: crypto.randomUUID() })
-        await c.call('fileTransfers.cancel', { params: { orgId: org.id, workspaceId: workspace.id, transferId: made.transfer.id } })
-      }
-    })
-    expect(runnerUploads(workspace.id), 'no failure left a file under .nexgile/uploads/').toEqual(before)
+    expect(made).toHaveLength(1)
+    // It was cancelled, so it holds no place
+    await expect.poll(() => transfers.cancels.includes(made[0]!.transferId!), { timeout: 15_000 }).toBe(true)
+    expect(await transferState(org, workspace.id, made[0]!.transferId!)).toBe('failed')
+    expect(runnerUploads(workspace.id), 'the refused one left no file under .nexgile/uploads/').toEqual(before)
   })
 
   test('the agent\'s 300 MB file downloads with its SHA-256 and a small heap; a 40 MB PDF opens in the preview', async ({ page, org, fakeGithub, scriptedModel, browserName }) => {

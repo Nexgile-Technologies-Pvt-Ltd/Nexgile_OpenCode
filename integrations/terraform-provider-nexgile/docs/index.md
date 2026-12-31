@@ -79,6 +79,7 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 - [`nexgile_network`](resources/network.md) The hosts that workspaces may reach
 - [`nexgile_network_system`](resources/network_system.md) For whom a system behind a relay is open
 - [`nexgile_containers`](resources/containers.md) Whether agents may use containers in a workspace, and how large these may be
+- [`nexgile_file_limit`](resources/file_limit.md) The largest file that a person may put into a workspace, in MB
 - [`nexgile_previews`](resources/previews.md) How far people may share an app that runs in a workspace
 - [`nexgile_published_pages`](resources/published_pages.md) How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model
 - [`nexgile_shared_chats`](resources/shared_chats.md) How far people may share a single chat with others of the organisation: to read, to write in, or not at all

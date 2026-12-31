@@ -35,6 +35,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   network: { title: 'The hosts that workspaces may reach' },
   'network-systems': { title: 'For whom a system behind a relay is open', why: 'the systems are written in the file of the relay' },
   containers: { title: 'Whether agents may use containers in a workspace, and how large these may be' },
+  'file-limit': { title: 'The largest file that a person may put into a workspace, in MB' },
   previews: { title: 'How far people may share an app that runs in a workspace' },
   'published-pages': { title: 'How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model' },
   'shared-chats': { title: 'How far people may share a single chat with others of the organisation: to read, to write in, or not at all' },

@@ -14,7 +14,7 @@
  * where files live, and both expire after a day through `storage.sweep`.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { FILE_UPLOAD_GOES_ON_HOURS, WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { ATTACHMENT_LIMITS, ATTACHMENT_STORED_TYPES } from '@nexgile/platform-client'
 import type { NexgileEnv } from '../../config.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -42,7 +42,7 @@ import { TEST_DATA_OBJECT_CLASS, TEST_DATA_UPLOAD_OBJECT_CLASS } from '../../tes
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
 
-/** One signed PUT covers a browser upload up to this size (multipart uploads from browsers are later work). */
+/** The largest upload of a browser that may come in one signed PUT. A class with a larger file takes it in parts (`goesOnHours`, SHW-8). */
 export const MAX_BROWSER_UPLOAD_BYTES = 480 * MiB
 
 /** How long a download link of a class without `downloadLinkSeconds` stays valid. */
@@ -132,6 +132,8 @@ export interface ObjectClassSpec {
   refuses?(orgId: string, mediaType: string): Promise<boolean>
   /** `both`: a browser through `createUpload` and the server through `putFromServer` (SAG-02's files and notes). */
   uploadedBy: 'browser' | 'server' | 'both'
+  /** SHW-8: how long after its beginning an upload that is not finished goes on; without it, an hour after its last part. The storage drops parts after a day. */
+  goesOnHours?: number
   /** Days from creation until `storage.sweep` deletes it; null: until deleted. */
   retentionDays: number | null
   countsTowardQuota: boolean
@@ -143,6 +145,8 @@ export interface ObjectClassSpec {
   developmentOnly?: boolean
   /** The consumer's permission rule for reading one object (the object's details and its download link). */
   canRead(ctx: RequestContext, object: ObjectRow): Promise<boolean>
+  /** SHW-8: throws when the person may not go on with an upload that they began; asked with every part. */
+  mayGoOn?(tx: OrgTx, object: ObjectRow, userId: string): Promise<void>
   /** Called by `storage.verify` in the transaction that makes the object `ready`; a throw rolls it back and retries. */
   onReady?(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
   /** Called when verification rejects an upload or storage.sweep expires a pending or timed-out upload. */
@@ -190,6 +194,14 @@ const attachmentHooks = (): SpecAttachmentHooks => {
   return specAttachmentHooks
 }
 
+/** SHW-8: who may put a file into a workspace (`file-transfers/rights.ts`), registered at startup for the same reason; until then no part of one is taken. */
+type MayAddFiles = (tx: OrgTx, workspaceId: string, userId: string) => Promise<void>
+let mayAddFiles: MayAddFiles = () => Promise.reject(new Error('objects: the rights of workspace_upload are not registered (registerWorkspaceUploadRights)'))
+
+export function registerWorkspaceUploadRights(rights: MayAddFiles): void {
+  mayAddFiles = rights
+}
+
 export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // OPS-07: an organisation's export, downloaded by the person who requested it, for 24 hours of each link.
   export: {
@@ -235,6 +247,8 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
     maxBytes: WORKSPACE_UPLOAD_MAX_BYTES,
     contentTypes: 'any',
     uploadedBy: 'browser',
+    goesOnHours: FILE_UPLOAD_GOES_ON_HOURS,
+    mayGoOn: (tx, object, userId) => (object.workspaceId ? mayAddFiles(tx, object.workspaceId, userId) : Promise.resolve()),
     retentionDays: 1,
     countsTowardQuota: false,
     canRead: creatorOnly,

@@ -1265,7 +1265,11 @@ never through the gateway. `file:importTransfer(workspaceId, { transferId })` (e
 storage: the runner reads it in 5 MiB pieces from platform-api's internal API (`GET /internal/v1/runner/file-transfers/:id/content?offset=n`),
 writes a hidden temporary file in its own `<workspace>/.nexgile/uploads/<uuid>/` folder while hashing it, checks the
 size and SHA-256 the platform declares, renames it to its name (WEB-02's rules) and reports `claimed`, after which the
-platform deletes the object. `file:exportTransfer(workspaceId, { path })` (viewer, its path confined like the channels
+platform deletes the object. With `folder` in place of the uploads (SHW-8) the file goes into that folder of the workspace under its own name,
+or `name (2).ext` where the name is taken (`files-place.ts` of server-core); the finished file is linked to its name, so nothing is ever overwritten. An
+import is written down in `<config>/file-imports/<id>.json` before it has a name: the same import asked again, also after the
+runner was killed in the middle, joins the one that runs or answers the same path, and a start of the runner ends what was left
+open. `file:transferRoom(workspaceId)` (editor) answers the bytes that the volume still takes before it counts as full, and the largest file. `file:exportTransfer(workspaceId, { path })` (viewer, its path confined like the channels
 above) sends a regular file of at most 2 GiB in 5 MiB parts, each with its SHA-256, then `complete` with the whole
 file's; the browser downloads it from a signed URL. Two transfers run at a time and eight wait; one more answers
 `HANDLER_ERROR` with `data.reason: 'busy'`. A failure answers a `data.reason` (`disk_full` with `DISK_FULL` for

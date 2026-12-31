@@ -1040,6 +1040,12 @@ export const AUDIT_ACTIONS = {
     description: 'The language in which the app starts for people of the organisation who chose none was set, or taken back to that of their browser (EVR-5).',
     sample: { language: 'de' },
   },
+  'org.file_limit_changed': {
+    targetType: ORG,
+    details: z.strictObject({ mb: z.int().min(1).nullable(), was_mb: z.int().min(1).nullable() }),
+    description: 'The largest file that a person may put into a workspace was changed, in MiB; null is what the installation allows (SHW-8).',
+    sample: { mb: 200, was_mb: null },
+  },
   // MCH-5: Docker and system packages in the workspaces (src/containers)
   'org.containers_changed': {
     targetType: ORG,

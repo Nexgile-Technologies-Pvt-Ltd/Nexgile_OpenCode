@@ -51,6 +51,9 @@ import { adjustUsage, COUNTED_STATES, defaultStorageQuota, quotaExceeded, type S
 /** A signed upload URL lives 15 minutes; a `pending` row an hour (then `storage.sweep` removes it). */
 export const UPLOAD_URL_SECONDS = 900
 export const PENDING_LIFETIME_MS = 3_600_000
+/** When an upload that is not finished is given up: some time after its last part, or after it began (`goesOnHours`). */
+export const pendingUntil = (spec: Pick<ObjectClassSpec, 'goesOnHours'> | undefined, createdAt: Date, now: number): Date =>
+  new Date(spec?.goesOnHours ? createdAt.getTime() + spec.goesOnHours * 3_600_000 : now + PENDING_LIFETIME_MS)
 /** Uploads whose parts are joined at the same time. */
 const JOINED_TOGETHER = 8
 
@@ -483,6 +486,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
   const awaited = async (tx: OrgTx, objectId: string, userId: string): Promise<ObjectRow> => {
     const object = await selectObject(tx, { id: objectId, orgId: tx.orgId })
     if (!object || object.createdBy !== userId || object.state !== 'pending' || classes[object.class]?.uploadedBy === 'server') throw notFound()
+    await classes[object.class]?.mayGoOn?.(tx, object, userId)
     return object
   }
   const arrivedParts = async (tx: OrgTx, objectId: string): Promise<number[]> => {
@@ -546,7 +550,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
           state, created_by, created_at, expires_at)
         values (${id}, ${input.orgId}, ${cls}, ${spec.bucket}, ${key}, ${input.workspaceId ?? null}, ${input.ownerRef ?? null},
           ${sanitizeFileName(input.fileName)}, ${mediaType}, ${input.sizeBytes}, decode(${input.sha256}, 'hex'), 'pending',
-          ${input.createdBy}, ${created}, ${new Date(created.getTime() + PENDING_LIFETIME_MS)})
+          ${input.createdBy}, ${created}, ${pendingUntil(spec, created, created.getTime())})
         returning ${columns(tx)}`
       if (spec.countsTowardQuota) await adjustUsage(tx, input.orgId, input.sizeBytes)
       const signed = await store.presignPut(spec.bucket, key, { expiresInSeconds: UPLOAD_URL_SECONDS, contentType: mediaType, sizeBytes: input.sizeBytes })
@@ -561,7 +565,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const object = await selectObject(tx, { id: objectId, orgId: tx.orgId, forUpdate: true })
       if (!object || object.state !== 'pending' || classes[object.class]?.uploadedBy === 'server') return null
       const from = now()
-      await tx.sql`update objects set expires_at = ${new Date(from + PENDING_LIFETIME_MS)} where id = ${objectId} and org_id = ${tx.orgId} and state = 'pending'`
+      await tx.sql`update objects set expires_at = ${pendingUntil(classes[object.class], object.createdAt, from)} where id = ${objectId} and org_id = ${tx.orgId} and state = 'pending'`
       const signed = await store.presignPut(object.bucket, object.key, { expiresInSeconds: UPLOAD_URL_SECONDS, contentType: object.contentType, sizeBytes: object.sizeBytes })
       options.metrics?.signedUrls.inc({ class: object.class, method: 'PUT' })
       return { url: signed.url, method: 'PUT', headers: signed.headers, expiresAt: new Date(from + UPLOAD_URL_SECONDS * 1000).toISOString() }
@@ -571,6 +575,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const object = await selectObject(tx, { id: objectId, orgId: tx.orgId, forUpdate: true })
       if (!object || object.createdBy !== userId || classes[object.class]?.uploadedBy === 'server') throw notFound()
       if (object.state !== 'pending') return { id: object.id, state: object.state }
+      await classes[object.class]?.mayGoOn?.(tx, object, userId)
       if (object.uploadId) {
         const parts = partsOfObject(object.sizeBytes)
         if ((await arrivedParts(tx, objectId)).length < parts) throw new ApiError('conflict', 'Send every part of the file first.', { details: { reason: 'parts_missing', parts } })
@@ -617,7 +622,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         async (tx) => {
           // what was stored for this part before is replaced, so a part that came with other bytes is not here any more
           const [kept] = await tx.sql`
-            update objects set expires_at = ${new Date(now() + PENDING_LIFETIME_MS)},
+            update objects set expires_at = ${pendingUntil(classes[object.class], object.createdAt, now())},
               parts = (select coalesce(array_agg(n order by n), '{}') from (select unnest(parts) as n except select ${p.part}::int union select ${p.part}::int where ${isAsSent}) x)
             where id = ${objectId} and org_id = ${orgId} and state = 'pending' and upload_id = ${uploadId} returning id`
           if (kept) return

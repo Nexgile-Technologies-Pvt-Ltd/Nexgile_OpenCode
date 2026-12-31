@@ -240,6 +240,8 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       } else {
         await mountApp(appHost, appElement.current, { wrap })
       }
+      // SHW-8: files that were on their way when the page was closed go on
+      if (!creation) void host.uploads?.begin()
       setState({ phase: 'mounted' })
       props.current.onMounted?.(host)
     }

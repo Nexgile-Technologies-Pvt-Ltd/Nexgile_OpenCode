@@ -48,6 +48,7 @@ import {
   RealTestDataSettings,
   RefuseSecretFilesSettings,
   SpecsWebSearchSettings,
+  SetOrgFileLimitBody,
   UpdateOrgBody,
 } from './orgs.ts'
 import { CreateMachinePoolBody } from './own-machines.ts'
@@ -148,6 +149,7 @@ export const SETTINGS_KINDS = {
   network: { area: 'network', page: 'network', one: true, may: change, sets: ['allowedHosts'] },
   'network-systems': { area: 'network', page: 'network', may: change, key: 'about.name', refs: { repositoryIds: 'repositories' }, sets: ['workspaceIds', 'repositoryIds'] },
   containers: { area: 'network', page: 'network', one: true, may: change },
+  'file-limit': { area: 'network', page: 'workspaces', one: true, may: change },
   previews: { area: 'network', page: 'previews', one: true, may: change },
   'published-pages': { area: 'network', page: 'published-pages', one: true, may: change },
   'shared-chats': { area: 'network', page: 'shared-chats', one: true, may: change },
@@ -295,6 +297,7 @@ export const SETTINGS_VALUES = {
   network: z.strictObject({ allowedHosts: EgressSettingsChange.shape.allowedHosts }),
   'network-systems': z.strictObject({ openFor: SetSystemAccessBody.shape.openFor, workspaceIds: SetSystemAccessBody.shape.workspaceIds, repositoryIds: SetSystemAccessBody.shape.repositoryIds }),
   containers: z.strictObject(containers),
+  'file-limit': SetOrgFileLimitBody.pick({ mb: true }),
   previews: PreviewRules,
   'published-pages': PublicationRules,
   'shared-chats': SharedChatMost,

@@ -142,7 +142,7 @@ limits that apply and how much is used.
 | Repositories in one workspace | 5 |
 | A workspace's computer | up to 4 CPUs, 8 GB of memory and 40 GB of disk ([sizes](#size-name-and-times)) |
 | One turn of the agent | 4 hours; send a message to continue from where it stopped |
-| One file you upload to a workspace | 480 MiB |
+| One file you upload to a workspace | 1 GB, or less where your organisation chose less |
 | Tabs open at once, for one person | 10 |
 
 When a limit is reached, the page names it. A limit of the plan is raised with a plan change

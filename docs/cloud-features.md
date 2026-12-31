@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1069 channels.
+1070 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 836 | 0 |
+| Served by runner | 837 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 168 | |
@@ -191,7 +191,7 @@ Not offered:
 
 ### file
 
-16 channels: 15 work, 1 not offered.
+17 channels: 16 work, 1 not offered.
 
 Works in the cloud:
 
@@ -209,9 +209,10 @@ Works in the cloud:
 | `file:storeAttachment` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | Stores an attachment in the session's folder. |
 | `file:generateThumbnail` | Served by runner | viewer and up | Draws a thumbnail of bytes the tab sends. |
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `file:uploadToWorkspace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
-| `file:importTransfer` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<uuid>/, checks its SHA-256 and claims the transfer (WEB-14). Two transfers at a time, eight waiting. |
+| `file:uploadToWorkspace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/, or to a folder of the workspace that the person chose (SHW-8), and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
+| `file:importTransfer` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<transfer id>/ or, without overwriting, to a folder of the workspace that the person chose (SHW-8), checks its SHA-256 and claims the transfer (WEB-14). Asked again, it answers the same. Two transfers at a time, eight waiting. |
 | `file:exportTransfer` | Served by runner | viewer and up | A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace's folders (runner override). |
+| `file:transferRoom` | Served by runner | viewer and up | How much the workspace's disk still takes, and the largest file, which the page says before it sends one (SHW-8). |
 
 Not offered:
 

@@ -1949,6 +1949,32 @@
    ]
   },
   {
+   "kind": "file-limit",
+   "name": "file_limit",
+   "title": "The largest file that a person may put into a workspace, in MB",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_network:read",
+    "write": "settings_network:write"
+   },
+   "fields": [
+    {
+     "name": "mb",
+     "as": "mb",
+     "words": "The largest file in MB, for everybody in the organisation. Empty: the most that the platform takes.",
+     "type": "int",
+     "min": 1,
+     "nullable": true,
+     "default": null,
+     "more": "At least 1."
+    }
+   ]
+  },
+  {
    "kind": "previews",
    "name": "previews",
    "title": "How far people may share an app that runs in a workspace",

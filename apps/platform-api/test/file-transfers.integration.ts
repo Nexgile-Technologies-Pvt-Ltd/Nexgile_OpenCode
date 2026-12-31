@@ -26,7 +26,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CreateFileTransferResponse, FileTransferSummary, WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { CreateFileTransferResponse, FileTransferSummary, OBJECT_PART_BYTES, WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { RunnerTransferCompleteResponse, RunnerTransferCreateResponse, TRANSFER_PART_BYTES } from '@nexgile/platform-client/internal'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
@@ -37,11 +37,13 @@ import { sweepTransfers, TRANSFER_ROW_RETENTION_MS } from '../src/modules/file-t
 import { runnerBusyFrom } from '../src/modules/runners/heartbeat.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
+import { OBJECT_CLASSES } from '../src/modules/storage/classes.ts'
+import { sweepStorage } from '../src/modules/storage/lifecycle.ts'
 import { createFsStore, type DevObjectStore } from '../src/modules/storage/local-stores.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 import { spawnOnDb } from './helpers/platform-db.ts'
-import { acceptLegalDocuments } from './helpers/sign-in.ts'
+import { acceptLegalDocuments, authHeaders } from './helpers/sign-in.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 const MiB = 1024 * 1024
@@ -400,7 +402,7 @@ describe('the create route refuses', () => {
     expect(foreign.status).toBe(403)
   })
 
-  test('over 480 MiB 413 with the limit; a bad body 400; a stopped workspace 409 workspace_not_running', async () => {
+  test('over 1 GiB 413 with the limit; a bad body 400; a stopped workspace 409 workspace_not_running', async () => {
     const big = await create(ctx.members.A.editor, ws, createBody(body, { sizeBytes: WORKSPACE_UPLOAD_MAX_BYTES + 1 }))
     expect([big.status, big.body.error?.code, big.body.error?.details]).toEqual([413, 'payload_too_large', { maxBytes: WORKSPACE_UPLOAD_MAX_BYTES }])
     expect((await create(ctx.members.A.editor, ws, createBody(body, { sizeBytes: WORKSPACE_UPLOAD_MAX_BYTES })))).toMatchObject({ status: 201 })
@@ -468,6 +470,94 @@ describe('the create route refuses', () => {
     } finally {
       await flags.stop()
     }
+  })
+})
+
+describe('the limit of one file (SHW-8)', () => {
+  const body = bytes(10)
+  const limitPath = () => `/api/v1/orgs/${A()}/settings/file-limit`
+  const setLimit = (mb: number | null, was: number | null) => app.call(ctx.members.A.owner, 'PUT', limitPath(), { mb, was })
+
+  test('an organisation that chose less: exactly its limit goes, one byte more is refused with the number; an upload that began before goes on', async () => {
+    const editor = ctx.members.A.editor
+    const before = await create(editor, ws, createBody(body, { sizeBytes: 11 * MiB }))
+    expect(before.status).toBe(201)
+    expect((await setLimit(10, null)).body).toEqual({ mb: 10, mostMb: 1024 })
+    try {
+      expect((await create(editor, ws, createBody(body, { sizeBytes: 10 * MiB }))).status).toBe(201)
+      const over = await create(editor, ws, createBody(body, { sizeBytes: 10 * MiB + 1 }))
+      expect([over.status, over.body.error?.code, over.body.error?.details]).toEqual([413, 'payload_too_large', { maxBytes: 10 * MiB }])
+      const piece = bytes(OBJECT_PART_BYTES)
+      expect((await putPart(editor, before.body.objectId, 1, piece)).status).toBe(200)
+      // The other organisation keeps its own
+      expect((await app.call(ctx.members.B.owner, 'GET', `/api/v1/orgs/${B()}/settings/file-limit`)).body).toEqual({ mb: null, mostMb: 1024 })
+    } finally {
+      expect((await setLimit(null, 10)).status).toBe(200)
+    }
+  })
+
+  test('an installation that allows less: nobody gets more, whatever the organisation chose before', async () => {
+    const small = newApp({ config: { fileTransfers: { uploadMaxMb: 5 } } })
+    expect((await setLimit(700, null)).status).toBe(200)
+    try {
+      const over = await create(ctx.members.A.editor, ws, createBody(body, { sizeBytes: 5 * MiB + 1 }), {}, small)
+      expect([over.status, over.body.error?.details]).toEqual([413, { maxBytes: 5 * MiB }])
+      expect((await create(ctx.members.A.editor, ws, createBody(body, { sizeBytes: 5 * MiB }), {}, small)).status).toBe(201)
+    } finally {
+      expect((await setLimit(null, 700)).status).toBe(200)
+    }
+  })
+})
+
+/** One part of an upload, as the page sends it. */
+async function putPart(who: Person, objectId: string, part: number, piece: Uint8Array) {
+  const { origin } = new URL(BASE)
+  const res = await app.fetch(`${origin}/api/v1/orgs/${A()}/objects/${objectId}/parts/${part}?sha256=${sha(piece)}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream', 'content-length': String(piece.byteLength), ...authHeaders(who, origin) },
+    body: piece as Uint8Array<ArrayBuffer>,
+  })
+  return { status: res.status, body: (await res.json()) as Record<string, any> }
+}
+
+const partsOf = async (who: Person, objectId: string) => app.call(who, 'GET', `/api/v1/orgs/${A()}/objects/${objectId}/parts`)
+const file = bytes(2 * OBJECT_PART_BYTES + 5, 3)
+const piece = (n: number) => file.slice((n - 1) * OBJECT_PART_BYTES, n * OBJECT_PART_BYTES)
+
+describe('an upload in parts (SHW-8)', () => {
+  const editor = () => ctx.members.A.editor
+
+  test('a right that ends on the way: the next part, the question which are there, and complete are refused', async () => {
+    const own = await runningWorkspace()
+    await grant(own, editor(), 'editor')
+    const { objectId } = (await create(editor(), own, createBody(file))).body
+    expect((await putPart(editor(), objectId, 1, piece(1))).status).toBe(200)
+    await grant(own, editor(), 'viewer')
+    const refused = await putPart(editor(), objectId, 2, piece(2))
+    expect([refused.status, refused.body.error?.code]).toEqual([403, 'forbidden'])
+    expect((await partsOf(editor(), objectId)).status).toBe(403)
+    expect((await app.call(editor(), 'POST', `/api/v1/orgs/${A()}/objects/${objectId}/complete`)).status).toBe(403)
+    await w.t.admin`delete from workspace_access where workspace_id = ${own.id} and user_id = ${editor().userId}`
+    expect((await putPart(editor(), objectId, 2, piece(2))).status).toBe(404)
+    // With the right again it goes on
+    await grant(own, editor(), 'editor')
+    expect((await partsOf(editor(), objectId)).body.here).toEqual([1])
+    expect((await putPart(editor(), objectId, 2, piece(2))).status).toBe(200)
+  }, 30_000)
+
+  test('nobody else sends or reads a part of it', async () => {
+    const { objectId } = (await create(editor(), ws, createBody(file))).body
+    for (const who of [ctx.members.A.owner, ctx.members.A.viewer, ctx.members.B.owner]) {
+      expect((await putPart(who, objectId, 1, piece(1))).status).toBe(404)
+      expect((await partsOf(who, objectId)).status).toBe(404)
+    }
+  })
+
+  test('cancelled, it takes no part any more', async () => {
+    const { objectId, transfer } = (await create(editor(), ws, createBody(file))).body
+    expect((await putPart(editor(), objectId, 1, piece(1))).status).toBe(200)
+    expect((await app.call(editor(), 'POST', `${createPath(ws)}/${transfer.id}/cancel`)).status).toBe(200)
+    expect((await putPart(editor(), objectId, 2, piece(2))).status).toBe(404)
   })
 })
 
@@ -873,6 +963,35 @@ function rssOf(pid: number): number {
   const m = /VmRSS:\s+(\d+) kB/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))
   return m ? Number(m[1]) * 1024 : 0
 }
+
+// After everything that needs the runner's session: it moves the clock by two days
+describe('an upload in parts, a day long (SHW-8)', () => {
+  const editor = () => ctx.members.A.editor
+
+  test('goes on hours later where it was, also with more than an hour between two parts, and is whole; after a day it is over', async () => {
+    const c = await create(editor(), ws, createBody(file))
+    const { objectId, transfer } = c.body
+    expect((await putPart(editor(), objectId, 2, piece(2))).status).toBe(200)
+    const began = w.clock.now
+    // The sweep of every few minutes, 23 hours after the page was closed
+    w.clock.now += 23 * 3_600_000
+    await sweepStorage({ db: w.t.db, store, classes: OBJECT_CLASSES, replica: null, auditSink: w.deps.auditSink }, { now: new Date(w.clock.now) })
+    await w.t.db.system('file_transfers.sweep', (tx) => sweepTransfers(tx, new Date(w.clock.now)))
+    expect((await partsOf(editor(), objectId)).body).toEqual({ partBytes: OBJECT_PART_BYTES, parts: 3, here: [2] })
+    expect((await getTransfer(editor(), ws, transfer.id)).body.state).toBe('awaiting_upload')
+    for (const n of [1, 3]) expect((await putPart(editor(), objectId, n, piece(n))).status).toBe(200)
+    expect((await app.call(editor(), 'POST', `/api/v1/orgs/${A()}/objects/${objectId}/complete`)).status).toBe(200)
+    expect(await app.deps.objects.verify(A(), objectId)).toEqual({ state: 'ready' })
+    expect((await getTransfer(editor(), ws, transfer.id)).body.state).toBe('stored')
+
+    const left = await create(editor(), ws, createBody(file))
+    expect((await putPart(editor(), left.body.objectId, 1, piece(1))).status).toBe(200)
+    w.clock.now += 24 * 3_600_000 + 1000
+    await sweepStorage({ db: w.t.db, store, classes: OBJECT_CLASSES, replica: null, auditSink: w.deps.auditSink }, { now: new Date(w.clock.now) })
+    expect((await partsOf(editor(), left.body.objectId)).status).toBe(404)
+    expect(w.clock.now - began).toBeGreaterThan(24 * 3_600_000)
+  }, 30_000)
+})
 
 describe('platform-api memory with 4 imports and 4 exports of 90 MB at once', () => {
   test.skipIf(process.platform !== 'linux')(

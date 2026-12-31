@@ -128,6 +128,8 @@ export const RPC_CHANNELS = {
     IMPORT_TRANSFER: 'file:importTransfer',
     /** WEB-14 (cloud runner only): sends a workspace file to object storage for the browser to download; answers the transfer */
     EXPORT_TRANSFER: 'file:exportTransfer',
+    /** SHW-8 (cloud runner only): how much the workspace's disk still takes, and the largest file it takes */
+    TRANSFER_ROOM: 'file:transferRoom',
   },
   fs: {
     SEARCH: 'fs:search',

@@ -64,20 +64,28 @@ import type { HostLog, WebHostEnvironment, WebHostMethodContext, WebHostMethods,
 import { windowMethods } from './methods/window'
 import { browserPage, browserPickFiles } from './page'
 import { webCrashReporter } from './shell-host'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { DEFAULT_MAX_MESSAGE_BYTES, maxAttachmentBytes, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
 import { hostRoleAllows, peekAppHost, type WorkspaceAccess } from '@/host'
 import { downloadBytes } from '@/lib/browser-download'
+import { getPathBasename } from '@/lib/platform'
 import { isForbiddenRole } from '@/lib/feature-disabled'
 import { isConnectionLoss, wordConnectionLoss } from '@/lib/file-error'
 import { callNeeds } from '@nexgile/shared/protocol/cloud-rights'
 import { refusedForRole, roleRefusalKey } from './role-refusal'
 import { isScreenCommand } from './screen-commands'
-import type { PlatformClient } from '@nexgile/platform-client'
-import { createLargeFiles, type LargeFiles, type LargeFilesDeps, type PlatformWorkspace } from './files/large-files'
+import { createIdempotencyKey, type PlatformClient } from '@nexgile/platform-client'
+import { bytesToBase64 } from './client-capabilities'
+import { hashInWorker } from './files/hash'
+import { memoryKeeper, uploadKeeper, type UploadKeeper } from './files/kept-uploads'
+import { createLargeFiles, FILES_AT_ONCE, type LargeFiles, type LargeFilesDeps, type PlatformWorkspace } from './files/large-files'
 import { createFileOpener, type LargeFileDownload } from './files/open-file'
-import { createLimitedReads, type FileBreadcrumb } from './files/read-limits'
+import { onBackAgain } from './files/patient'
+import { createLimitedReads, sizeMb, type FileBreadcrumb } from './files/read-limits'
+import { createPlaces } from './files/send-file'
 import { downloadWithNotice } from './files/transfer-notices'
+import { createUploadLine, UPLOADS_CHANNEL, type ChannelLike, type UploadLine } from './files/upload-line'
+import { uploadProblemText } from './files/upload-problem-text'
 import { platform as tabPlatform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
@@ -120,6 +128,8 @@ export interface WebHost {
   readonly runnerWorkspaceId: string | null
   /** The methods the web host answers itself (the coverage test checks every `browser` method is one). */
   readonly browserMethods: ReadonlySet<string>
+  /** SHW-8: the files that go from the person's computer into folders; none without the platform. */
+  uploads?: UploadLine
   /**
    * The page may be going away (`beforeunload`): for a short while a call that fails because the
    * connection is lost waits forever instead, as after `dispose`. Firefox closes the runner's
@@ -285,6 +295,15 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // Runner files (WEB-09): every read is checked against what one answer carries first, and
   // opening a file downloads it (`files/`)
   const breadcrumb = (crumb: FileBreadcrumb) => crash.addBreadcrumb?.({ category: 'files', message: crumb.message, data: crumb.data })
+  // What this browser keeps of files on their way, and the places that all of them share (SHW-8)
+  const places = createPlaces(FILES_AT_ONCE)
+  let kept: UploadKeeper | null = null
+  const keeper = (): UploadKeeper => {
+    if (kept) return kept
+    const userId = sessionStore.snapshot().session?.user.id
+    const place = { userId: userId ?? '', orgId: conn.platform?.orgId ?? '', workspaceId: conn.platform?.workspaceId ?? '' }
+    return kept = userId && typeof indexedDB !== 'undefined' ? uploadKeeper(place) : memoryKeeper(place)
+  }
   // Files over one message's limit, through object storage (WEB-14): only with the platform behind the page
   const largeFiles: LargeFiles | undefined = deps.largeFiles ?? (conn.platform
     ? createLargeFiles({
@@ -293,10 +312,35 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       runnerWorkspaceId: () => context.workspace.id,
       invoke: (channel, ...args) => rpc.invoke(channel, ...args),
       downloadUrl: url => page.downloadUrl(url),
+      keeper,
+      places,
       ...deps.largeFileDeps,
     })
     : undefined)
   const large = () => (largeFiles?.available() ? largeFiles : undefined)
+  // Files that are added to a folder from the Explorer (SHW-8)
+  const uploads = conn.platform ? createUploadLine({
+    platform: deps.platform ?? tabPlatform,
+    target: () => conn.platform ?? null,
+    runnerWorkspaceId: () => context.workspace.id,
+    invoke: (channel, ...args) => rpc.invoke(channel, ...args),
+    hash: deps.largeFileDeps?.hash ?? hashInWorker,
+    places,
+    onBackAgain,
+    newKey: createIdempotencyKey,
+    newId: createIdempotencyKey,
+    uploadSmall: (workspaceId, file) => rpc.invoke(RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE, workspaceId, file) as Promise<{ path: string }>,
+    base64: bytesToBase64,
+    smallBytes: () => maxAttachmentBytes(client.getConnectionState().maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES),
+    keeper: keeper(),
+    locks: typeof navigator === 'undefined' ? null : navigator.locks ?? null,
+    channel: typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(UPLOADS_CHANNEL) as unknown as ChannelLike,
+    words: (problem, upload) => uploadProblemText(problem, upload, sessionStore.snapshot().session?.memberships.find((m) => m.orgId === conn.platform?.orgId)),
+    note: (failure, size) => breadcrumb({ message: 'file_transfer_failed', data: { area: 'files', direction: 'upload', phase: failure.detail.phase ?? 'unknown', code: failure.code, sizeMb: sizeMb(size) } }),
+    tell: (kind, upload) => (kind === 'added'
+      ? page.toast({ message: i18n.t('web.files.upload.addedElsewhere', { name: upload.name, folder: getPathBasename(upload.folder) || upload.folder }) })
+      : page.toast({ kind: 'error', message: upload.problem?.words ?? i18n.t('web.files.upload.failed', { name: upload.name }) })),
+  }) : undefined
   const runnerRead = <T>(method: string) => getMethod(api, method) as (path: string) => Promise<T>
   const readBinary = runnerRead<Uint8Array>('readFileBinary')
   const reads = createLimitedReads({
@@ -458,6 +502,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     client,
     availability,
     capabilities: createWebHostCapabilities(availability, { notificationState: notifications.state }),
+    ...(uploads && { uploads }),
     get runnerWorkspaceId() {
       return context.workspace.id
     },
@@ -469,6 +514,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       if (disposed) return
       disposed = true
       removeWorkspaceBreadcrumbs()
+      uploads?.stop()
       client.destroy()
     },
   }

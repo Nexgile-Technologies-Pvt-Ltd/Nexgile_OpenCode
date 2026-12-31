@@ -646,6 +646,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // WEB-14: files larger than one message, through object storage (served by the cloud runner only)
   RPC_CHANNELS.file.IMPORT_TRANSFER,
   RPC_CHANNELS.file.EXPORT_TRANSFER,
+  RPC_CHANNELS.file.TRANSFER_ROOM,
 
   // fs — workspace filesystem
   RPC_CHANNELS.fs.SEARCH,

@@ -36,7 +36,7 @@ may read it.
 | `export` | OPS-07 | `exports` | 5 GiB | `application/zip` | the service | 7 days | no | the person who requested it | 24 hours |
 | `personal_export` | OPS-07 | `exports` | 5 GiB | `application/zip` | the service | 7 days | no | the person it belongs to | 24 hours |
 | `dev_demo` | PLT-17 | `objects` | 1 MiB | `text/plain` | a browser | 1 day | no | the person who uploaded it | 5 minutes |
-| `workspace_upload` | WEB-14 | `exports` | 480 MiB | any | a browser | 1 day | no | the person who uploaded it (the runner reads it over the internal API) | 5 minutes |
+| `workspace_upload` | WEB-14 | `exports` | 1 GiB, in parts | any | a browser | 1 day | no | the person who uploaded it (the runner reads it over the internal API) | 5 minutes |
 | `workspace_download` | WEB-14 | `exports` | 2 GiB | any | the service, in parts | 1 day | no | the person who asked for it | 5 minutes |
 | `feedback_attachment` | SAG-05 | `objects` | 10 MiB | PNG, JPEG, GIF, WebP, PDF, `text/plain`, `application/json` | a browser or an API client | until its item is deleted | yes | whoever may read the feedback item, once the file passed its checks (before that, its uploader) | 5 minutes |
 | `agent_chat_attachment` | AGT-4.2 | `objects` | 25 MiB | the knowledge types (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, HTML) and PNG, JPEG, GIF, WebP | a browser or an API client | until its chat is deleted (at Delete chat), or 7 days when no question took it | yes | the chat's owner alone, while the chat is not deleted | 5 minutes |
@@ -72,7 +72,7 @@ in the consumer's own change, with the values its issue gives:
 knowledge: {
   bucket: 'objects',
   owner: 'SAG-02',
-  maxBytes: 50 * MiB,                  // a browser upload: at most 480 MiB (one signed PUT)
+  maxBytes: 50 * MiB,                  // a browser upload: at most 480 MiB in one signed PUT; more with `goesOnHours`, in parts
   contentTypes: ['application/pdf', 'text/markdown', 'text/plain'], // or 'any'; media types without parameters
   uploadedBy: 'browser',               // or 'server' (putFromServer)
   retentionDays: null,                 // null: until deleted
@@ -82,7 +82,7 @@ knowledge: {
 },
 ```
 
-`classes.test.ts` fails for a class without `canRead`, a browser class above 480 MiB, an unknown bucket or a type that
+`classes.test.ts` fails for a class without `canRead`, a browser class above 480 MiB that is not sent in parts (`goesOnHours`), an unknown bucket or a type that
 is not a media type.
 
 ## Objects and keys
@@ -160,7 +160,8 @@ compared first, and a changed object answers 409 with `object_changed`. A downlo
 
 ## Limits and quota
 
-- Each class's size and types; 480 MiB for any browser upload (one signed PUT).
+- Each class's size and types; 480 MiB for a browser upload in one signed PUT. `workspace_upload` takes 1 GiB in parts, and goes
+  on for 24 hours after it began (`goesOnHours`); an unfinished upload of another class ends an hour after its last part.
 - Per organisation, the bytes of `pending`, `verifying` and `ready` objects of the classes that count, at most
   the plan's `storage.bytes.max` (PLT-11 passes its `StorageQuotaPolicy`; on the `default` plan
   `PLATFORM_DEFAULT_STORAGE_BYTES_MAX`, 10 GiB; [usage-and-quotas.md](usage-and-quotas.md)). The check locks the

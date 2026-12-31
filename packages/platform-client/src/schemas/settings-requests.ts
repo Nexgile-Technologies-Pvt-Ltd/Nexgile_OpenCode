@@ -33,6 +33,7 @@ export const SETTING_REQUESTS = {
   network: ['orgs.egress.set'],
   'network-systems': ['network.systems.setAccess'],
   containers: ['orgs.containers.set'],
+  'file-limit': ['orgs.fileLimit.set'],
   previews: ['previews.saveRules'],
   'published-pages': ['publications.saveRules'],
   'shared-chats': ['sharedChats.saveRules'],

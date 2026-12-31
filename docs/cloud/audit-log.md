@@ -379,6 +379,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.describe_pictures_changed` | `organization` | `enabled` |  | The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8). |
 | `org.time_zone_changed` | `organization` | `time_zone` |  | The time zone whose calendar decides which day it is for the organisation was chosen, or taken back to UTC (TRC-4). |
 | `org.language_changed` | `organization` | `language` |  | The language in which the app starts for people of the organisation who chose none was set, or taken back to that of their browser (EVR-5). |
+| `org.file_limit_changed` | `organization` | `mb`, `was_mb` |  | The largest file that a person may put into a workspace was changed, in MiB; null is what the installation allows (SHW-8). |
 | `org.containers_changed` | `organization` | `is_on`, `memory_mb`, `disk_gb`, `was_on`, `was_memory_mb`, `was_disk_gb` |  | Docker in the workspaces of the organisation was turned on or off, or what it may use at most of the memory and the disk of a workspace was changed (MCH-5). |
 | `org.push_shows_changed` | `organization` | `shows` |  | How much a message on a phone or a computer may show was changed: `line`, the first line of a question and the name of its thread, or `waits`, only that something waits (EVR-1). |
 | `org.refuse_secret_files_changed` | `organization` | `enabled` |  | A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9). |

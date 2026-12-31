@@ -377,6 +377,7 @@ const EXPECTED_CHANNELS: string[] = [
   'file:readUserAttachment',
   'file:stat',
   'file:storeAttachment',
+  'file:transferRoom',
   'file:uploadToWorkspace',
   'fs:listDirectory',
   'fs:search',
