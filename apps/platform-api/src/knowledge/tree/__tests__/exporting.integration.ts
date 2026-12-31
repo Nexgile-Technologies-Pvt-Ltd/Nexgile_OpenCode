@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { KnowledgeTreePage } from '@nexgile/platform-client'
+import { REPO_SYNC_LIMITS, type KnowledgeTreePage } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { safeSegment } from '../../../privacy/index.ts'
@@ -242,9 +242,9 @@ describe('what does not go', () => {
 
   test('more pages, or more text, than one export takes: it says so, and the project goes without them', async () => {
     const one = await t.page('The one')
-    // its rows, 2,000 times
+    // its rows, as often as an export takes files: with the page itself that is one too many
     await sql`
-      with many as materialized (select gen_random_uuid() as file, gen_random_uuid() as document, 'Many ' || g as name from generate_series(1, 2000) g),
+      with many as materialized (select gen_random_uuid() as file, gen_random_uuid() as document, 'Many ' || g as name from generate_series(1, ${REPO_SYNC_LIMITS.filesPerTransfer}) g),
         documents as (insert into spec_documents select (jsonb_populate_record(d, jsonb_build_object('id', m.document, 'title', m.name, 'name', m.document))).* from many m, spec_documents d where d.id = ${one.documentId}),
         files as (insert into knowledge_files select (jsonb_populate_record(f, jsonb_build_object('id', m.file, 'document_id', m.document, 'name', m.name))).* from many m, knowledge_files f where f.id = ${one.file.id})
       insert into knowledge_versions select (jsonb_populate_record(v, jsonb_build_object('file_id', m.file, 'object_id', null, 'original_ref', m.name))).* from many m, knowledge_versions v where v.file_id = ${one.file.id}`
@@ -253,7 +253,7 @@ describe('what does not go', () => {
       expect(res.text).toContain('leave out Knowledge')
       return [res.status, res.body.error?.code, res.body.error?.details]
     }
-    expect(await asked()).toEqual([422, 'limit_reached', { limit: 'files_per_export', max: 2_000 }])
+    expect(await asked()).toEqual([422, 'limit_reached', { limit: 'files_per_export', max: REPO_SYNC_LIMITS.filesPerTransfer }])
     // fewer of them, with as much text as a document takes
     await sql`update knowledge_files set status = 'deleted' where name like 'Many %' and name not like 'Many 1__'`
     await sql`update spec_documents set markdown = repeat('x', 524288) where title like 'Many 1__'`
