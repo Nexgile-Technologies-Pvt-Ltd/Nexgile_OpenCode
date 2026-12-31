@@ -24,7 +24,7 @@ const aSlug = () => `sc-${++n}-${Date.now().toString(36)}`.replace(/[^a-z0-9-]/g
 
 /** How many non-deleted organisations this person created. */
 async function orgsCreatedBy(userId: string): Promise<number> {
-  const rows = await w.t.admin<{ n: number }>`select count(*)::int as n from organizations where created_by = ${userId} and deleted_at is null`
+  const rows = await w.t.admin<{ n: number }[]>`select count(*)::int as n from organizations where created_by = ${userId} and deleted_at is null`
   return rows[0]!.n
 }
 
@@ -86,7 +86,7 @@ describe('single-organisation mode: a first sign-in needs an invitation', () => 
     const email = uniqueEmail('stranger')
     const out = await signInOutcome(single, email)
     expect(out.location).toContain('/sign-in?error=signup_closed')
-    const rows = await w.t.admin<{ n: number }>`select count(*)::int as n from users where lower(primary_email::text) = ${email.toLowerCase()}`
+    const rows = await w.t.admin<{ n: number }[]>`select count(*)::int as n from users where lower(primary_email::text) = ${email.toLowerCase()}`
     expect(rows[0]!.n).toBe(0)
   })
 

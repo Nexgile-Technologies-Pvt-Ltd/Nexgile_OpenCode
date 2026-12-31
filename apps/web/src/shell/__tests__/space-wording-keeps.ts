@@ -142,6 +142,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.agents.empty.descriptionNoCreate': 'team',
   'cloud.agents.ownerLeft': 'team',
   'cloud.errors.domainTaken': 'team',
+  'cloud.errors.singleOrg': 'organisations',
   'cloud.errors.ssoRequired': 'team',
   'cloud.github.installError.already_attached': 'otherSpace',
   // PRQ-6: an organisation at the Git server
