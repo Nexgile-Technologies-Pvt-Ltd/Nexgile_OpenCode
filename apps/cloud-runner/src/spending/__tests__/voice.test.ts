@@ -35,7 +35,7 @@ const open = (): Spending => {
     report: (side: SideUsageInput) => meter.onSideUsage(side), waiting: () => [],
   })
   meter = new UsageMeter({ configDir: dir, enqueue: (more) => events.push(...more), spending: made.metered })
-  made.setEngine({ sessionIds: () => ['chat-1'], has: (id) => id === 'chat-1', connectionOf: () => 'speech', modelOf: () => 'm', spendingOf: () => ({ payer: null, work: 'chat' }), isWorking: () => false, stopAtBudget: () => { throw new Error('no chat stops at a dictation') }, budgetsChanged: () => {}, look: () => {} })
+  made.setEngine({ sessionIds: () => ['chat-1'], has: (id) => id === 'chat-1', connectionOf: () => 'speech', modelOf: () => 'm', spendingOf: () => ({ payer: null, work: 'chat' }), isWorking: () => false, hasRoom: async () => true, stopAtBudget: () => { throw new Error('no chat stops at a dictation') }, budgetsChanged: () => {}, look: () => {} })
   return made
 }
 beforeEach(() => {

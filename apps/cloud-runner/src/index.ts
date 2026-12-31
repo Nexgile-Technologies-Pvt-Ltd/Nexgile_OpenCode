@@ -967,7 +967,7 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
       },
       httpHosts: cfg.devEndpointHosts,
       standIns: cfg.testProviderStandIns,
-      ...(spending ? { spending: { isOn: spending.isOn, pass: spending.pass } } : {}),
+      ...(spending ? { spending: { isOn: spending.isForAll, pass: spending.pass } } : {}),
       ...(messageRules ? { look: { isOn: messageRules.isOn, pass: messageRules.look } } : {}),
       onOutcome: outcome => {
         incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
@@ -2058,6 +2058,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
         spendingOf: sessionId => sessionManager.spendingOf(sessionId),
         isWorking: sessionId => sessionManager.sessions.get(sessionId)?.isProcessing ?? false,
+        hasRoom: sessionId => threadsBackground.mayAskModel(sessionId),
         stopAtBudget: (sessionId, end) => {
           sessionManager.stopTurnAtBudget(sessionId, end).catch(error => logEvent('spending', { result: 'not_stopped', sessionId, error: error instanceof Error ? error.message.slice(0, 200) : 'error' }, 'error'))
         },

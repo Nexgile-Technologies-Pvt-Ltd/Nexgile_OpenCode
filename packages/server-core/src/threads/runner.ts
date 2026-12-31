@@ -399,6 +399,8 @@ interface ThreadSession {
   lastStep?: string | true
   /** The calls of its chat that work now, by their ids. */
   openCalls?: Set<string>
+  /** While it has a limit: its last request to a model left, and what that cost was not heard yet. */
+  costUnheard?: { heard: Promise<void>; hear: () => void }
   /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
   spendSaid?: number
   offActivity?: () => void
@@ -446,6 +448,13 @@ const STOP_SETTLE_MS = 7000
 const ACTIVITY_CHECK_MS = 150
 /** How often a thread that waits for its sub-tasks is looked at: they spend from its budget too. */
 const SUBTASK_CHECK_MS = 5000
+/**
+ * A request to a model of a thread with a limit (`mayAskModel`) waits until what the request before it cost was heard, at most so long: one that
+ * failed costs nothing and says nothing. Then a moment more, because some agents say it in two parts.
+ */
+const COST_HEARD_WITHIN_MS = 2_000
+const COST_IN_PARTS_MS = 25
+const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.() })
 /** Whether a tool's call starts sub-tasks and waits for them. */
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
@@ -4173,7 +4182,10 @@ export class ThreadRunner {
       if (event.toolName === 'TodoWrite') this.planWritten(live, event.input)
     }
     // What the request cost is counted while this event is handled, right after its announcement
-    if (event?.type === 'usage_update') queueMicrotask(() => this.stopAtBudget(sessionId, event))
+    if (event?.type === 'usage_update') queueMicrotask(() => {
+      this.stopAtBudget(sessionId, event)
+      live.costUnheard?.hear()
+    })
     if (event?.toolUseId && !event.parentToolUseId) {
       const open = (live.openCalls ??= new Set())
       if (event.type === 'tool_start') open.add(event.toolUseId)
@@ -4267,6 +4279,9 @@ export class ThreadRunner {
    *
    * It stops with the step that reached the budget (#2352): the request of that step is paid, so its calls end first, and its report
    * among them holds. The next request is not waited for, nor are sub-agents, which ask on and on. `counted`: a request was just counted.
+   *
+   * The agent sends that next request in the same moment in which its calls end, so in the cloud it is asked for here before it leaves
+   * (`mayAskModel`); elsewhere it is broken off on its way.
    */
   private stopAtBudget(sessionId: string, counted?: SessionActivityEvent): boolean {
     const live = this.bySession.get(sessionId)
@@ -4303,6 +4318,41 @@ export class ThreadRunner {
       live.spendSaid = spent
       this.host.changed(live.workspaceId, config.id)
     }
+    return false
+  }
+
+  /**
+   * Before a request of a chat to a model leaves: whether its thread has money for it. One that has none stops when the calls of its last step
+   * have ended, as always, and a call that would ask a model itself gets nothing any more.
+   */
+  async mayAskModel(sessionId: string): Promise<boolean> {
+    if (!this.hasLimit(sessionId)) return true
+    // What the agent says of its last request comes on another way than its next one, and on a busy machine later
+    const before = this.bySession.get(sessionId)?.costUnheard
+    if (before) await Promise.race([before.heard, wait(COST_HEARD_WITHIN_MS)])
+    await wait(COST_IN_PARTS_MS)
+    if (this.stopAtBudget(sessionId)) return false
+    const live = this.bySession.get(sessionId)
+    if (!live || live.budgetStop || live.lastStep !== undefined) return !live
+    let hear = () => {}
+    const heard = new Promise<void>((resolve) => { hear = resolve })
+    live.costUnheard = { heard, hear }
+    return true
+  }
+
+  /** Whether the thread of a chat may cost only so much. */
+  private hasLimit(sessionId: string): boolean {
+    const live = this.bySession.get(sessionId)
+    if (!live) return false
+    try {
+      const { workspaceRootPath, config } = this.resolve(live.workspaceId, live.projectId)
+      const thread = readThreadsIndex(workspaceRootPath, config.slug).threads.find(th => th.id === live.threadId)
+      if (thread?.budget || thread?.goal) return true
+    } catch {
+      return false
+    }
+    // its limit was taken away in its last step
+    live.lastStep = undefined
     return false
   }
 
@@ -4712,6 +4762,7 @@ export class ThreadRunner {
     live.budgetStop = undefined
     live.lastStep = undefined
     live.openCalls = undefined
+    live.costUnheard = undefined
     // AUT-7: the goal's money is used: it asks nobody
     if (isAtGoal && !live.stopping && !live.report) {
       this.waitForGoal(live.workspaceId, project, thread.id)

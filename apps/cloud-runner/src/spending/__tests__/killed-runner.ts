@@ -54,7 +54,7 @@ const save = (id: string, totals: SessionTotals) => {
 spending.setEngine({
   sessionIds: () => CHATS, has: (id) => CHATS.includes(id), connectionOf: () => 'org-models', modelOf: () => 'm',
   spendingOf: (id) => ({ payer: `run:00000000-0000-4000-8000-00000000000${CHATS.indexOf(id) % 2}`, work: 'thread' }),
-  isWorking: (id) => working.has(id), stopAtBudget: () => {}, budgetsChanged: () => {}, look: () => {},
+  isWorking: (id) => working.has(id), hasRoom: async () => true, stopAtBudget: () => {}, budgetsChanged: () => {}, look: () => {},
 })
 const heartbeat = () => spending!.onHeartbeat({ budgets: true, version: 1 })
 heartbeat()
