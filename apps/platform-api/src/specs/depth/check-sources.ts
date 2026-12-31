@@ -5,7 +5,8 @@
  * - **Only what everybody who reads the project may open** (`knowledgeToRead`): what the agents write goes into a page that others read. A file for
  *   some people, one that its label keeps from the model, and one that counts no more are left out; the agents are told how many.
  * - **Of a product without code also what people wrote in the project itself** (`written`): its pages rest on that as much as on a file.
- * - **What people decided under Open points of a project** (`decisions`), in its own words: a decision changes no document.
+ * - **What people decided under Open points of a project** (`decisions`), in its own words: a decision changes no document. And what they decided at
+ *   the comments of the pages themselves (`answered`).
  * - **Whole, as long as they fit** (`SOURCE_CHARS`): a mistake stands between two documents, and passages that a search found do not show it. Of more
  *   than that, first the files that the page names, then the passages that share its words.
  */
@@ -44,6 +45,8 @@ export interface SourcesAsked {
   words: readonly string[]
   /** WLK-1: what people decided under Open points: the documents still say the other thing. */
   decisions?: string | null
+  /** The same of the comments on these pages (`decidedOn`). */
+  answered?: string | null
   /** WHL-7: what people wrote of a product without code in the project itself: its description, its pages, what they answered in Get started. */
   written?: ReadonlyArray<Pick<Written, 'source' | 'text' | 'date'>>
 }
@@ -107,6 +110,7 @@ export async function sourcesToRead(tx: OrgTx, retriever: KnowledgeRetriever | n
   const chat = asked.messageId === null ? '' : await askedFor(tx, asked.messageId)
   if (chat) show('Chat', 'message', null, chat, null)
   if (asked.decisions) show('Open points', 'page', null, asked.decisions, null, true)
+  if (asked.answered) show('Answers at the comments of the page', 'page', null, asked.answered, null, true)
   let room = SOURCE_CHARS
   for (const w of asked.written ?? []) {
     if (room <= 0) break

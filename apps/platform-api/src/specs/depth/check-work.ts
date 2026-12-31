@@ -26,7 +26,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { besideOf } from './check-beside.ts'
 import { checkDepth, type DepthPorts, type DepthWork, type PageNow } from './check-course.ts'
 import type { DepthCheckEnv } from './check-env.ts'
-import { readPage, writePage } from './check-pages.ts'
+import { decidedOn, readPage, writePage } from './check-pages.ts'
 import { askInDocument } from './check-queue.ts'
 import { sourcesToRead, type Cited, type SourcesRead } from './check-sources.ts'
 import {
@@ -134,7 +134,7 @@ async function prepare(env: DepthCheckEnv, job: CheckJob): Promise<Round | null>
       const requirements = pages.flatMap((p) => depthPageParts(p.markdown, p.kind).requirements)
       const run = check.runId === null ? null : await readRun(tx, check.runId)
       const written = run?.isNew ? await writtenForProduct(tx, { userId, projectId: project.id }) : []
-      const sources = await sourcesToRead(tx, env.retriever, { userId, projectId: project.id, messageId: check.messageId, cited: await citedOf(tx, check), words: [...pages.map((p) => p.title), ...requirements.map((r) => r.title)], decisions: await decisionsText(tx, project.id, userId), written })
+      const sources = await sourcesToRead(tx, env.retriever, { userId, projectId: project.id, messageId: check.messageId, cited: await citedOf(tx, check), words: [...pages.map((p) => p.title), ...requirements.map((r) => r.title)], decisions: await decisionsText(tx, project.id, userId), answered: await decidedOn(tx, check.pages.flatMap((p) => p.documentId ?? [])), written })
       const own = await requirementsOf(tx, check.id)
       // whoever asks for a look wants what stands in the sources now
       const others = await knownOf(tx, { projectId: project.id, userId, sourcesSha: check.began === 'person' ? sources.sha : null }, [...new Set(requirements.map(requirementSha))])

@@ -309,7 +309,8 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
    What people of the project decided under [Open points](open-points.md) is one of these sources, and it holds where a document says something else. So does
-   what a person answered in Get started, for a product without code.
+   what a person answered in Get started, for a product without code, and what people decided at the comments of the page: its text was kept, a change was
+   accepted, or a finding was called not a problem. Neither is asked again in other words. A comment that was only closed decides nothing.
    It also gets the requirements of up to six **other pages of the product** that touch this one: those that name it or that it names, and in a long run those at the
    same place of the tree. Several agents write these at the same time, so one page says "every invoice goes on at once" and another one "the second of two equal
    invoices waits". What cannot both hold in one moment is a finding with the words of both; a rule of another page is never missing here.
