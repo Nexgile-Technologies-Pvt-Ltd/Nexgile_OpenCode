@@ -44,7 +44,7 @@ None of this wakes a workspace.
 - **A call is lost, or its answer is.** The runner does not know whether it arrived, so it tells the entries of that call again. Each call has a number (`n`) and names the last one that was answered (`after`). A call with a number that is not newer changes nothing.
 - **The runner starts again.** It begins a new list. The entries of the old one stay until the new one is complete, so the list never flickers.
 - **The platform's database is an older one.** It does not have the call that the runner names, answers `again`, and gets the whole list.
-- **The workspace stops.** What was in the middle of a turn shows as stopped and waits for nobody, because the question goes with the turn. A thread that is blocked still waits, and the answer wakes its workspace. Until the runner told its new list after a start, the workspace counts as asleep.
+- **The workspace stops.** What was in the middle of a turn shows as stopped, also after the start until somebody writes to it, and waits for nobody, because the question goes with the turn. A thread that is blocked still waits, and the answer wakes its workspace. Until the runner told its new list after a start, the workspace counts as asleep.
 - **A chat is deleted.** Its row loses its words at once and stays for an hour, so that open pages hear of it.
 - **The mark of a reader is old** (50 minutes), or the person may open another set of workspaces than before: the answer is the whole list (`isWhole`).
 
