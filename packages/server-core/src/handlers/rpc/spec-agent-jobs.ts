@@ -391,7 +391,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       throw canceled()
     }
     const started = now()
-    let stopReason: Exclude<SpecAgentJobError, 'turn_failed'> | null = null
+    // Set in `stop`, which the compiler does not follow: with a type on the left it would think of it as null for good
+    let stopReason = null as Exclude<SpecAgentJobError, 'turn_failed'> | null
     const stop = async (reason: Exclude<SpecAgentJobError, 'turn_failed'>) => {
       if (stopReason) return
       stopReason = reason
