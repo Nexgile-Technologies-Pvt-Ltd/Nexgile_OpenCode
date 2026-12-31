@@ -114,7 +114,8 @@ Paths below `/.nexgile/` are the platform's own and never reach the app.
    everything below one registered domain. The platform does not start with an address below its own domain. Each preview gets a name below it, so the domain needs a
    DNS record and a certificate for `*.<preview domain>`.
 2. **The settings of platform-api**: [`PLATFORM_PREVIEWS_ADDRESS`](platform-api.md), such as `https://previews.example.net`, and `PLATFORM_PREVIEWS_DAYS` for a shorter
-   time than seven days. Without the address there are no previews, whatever the switch says.
+   time than seven days. Without the address there are no previews, whatever the switch says. The web app is built with the same address in
+   `NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS`, so that it may show [the editor of a workspace](web-editor.md) in its page.
 3. **What stands in front.** The web server or load balancer sends every request for `*.<preview domain>` to platform-api's public listener, with the host as the visitor
    asked for it, WebSockets included, and without a limit of its own for the size or the silence of a connection. With `PLATFORM_EDGE_SECRET` it sends
    `X-Nexgile-Edge-Secret`; if it cannot keep the host, it sends the visitor's host in `X-Nexgile-Preview-Host`, which counts only together with that secret. On Cloudflare

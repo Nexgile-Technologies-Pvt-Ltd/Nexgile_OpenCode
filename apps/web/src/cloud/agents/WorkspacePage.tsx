@@ -53,6 +53,7 @@ import { LoadingScreen } from '../../shell/LoadingScreen'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { settingsPath } from '../../settings/registry'
 import { currentReturnTo, returnToFromQuery, signInPathFor } from '../../shell/return-to'
 import { workspaceVisibility } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
@@ -68,6 +69,8 @@ import { threadMachines } from '../threads/ThreadMachine'
 import { hostDatabases } from '../data/host-databases'
 import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
+import { BesideEditor } from '../web-editor/BesideEditor'
+import { mayHaveEditor, workspaceWebEditor } from '../web-editor/web-editor'
 import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -409,6 +412,9 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
   // CLI-6: its chats go on at the person's computer
   const computer = useMemo(() => hostComputer({ client: platform, orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
+  // SHW-6: the editor in the browser
+  const mayEdit = mayHaveEditor(access, knownWorkspace?.myRights)
+  const webEditor = useMemo(() => workspaceWebEditor({ client: platform, orgId: org.orgId, workspaceId, isAllowed: mayEdit }), [org.orgId, workspaceId, mayEdit])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -494,6 +500,32 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const current = workspace ?? store.find(workspaceId)
   const openingCowork = !creation && !!current?.cowork && current.repositories.length === 0 && current.state === 'running' && current.desiredState === 'running'
   if (phase === 'app' && host) {
+    const sharedApp = (
+      <WorkspaceAppPage
+        connection={() => { throw new Error('the workspace page passes its host') }}
+        host={host}
+        cowork={openingCowork}
+        connectingFallback={pending ? null : undefined}
+        view={view}
+        workspaceMenu={workspaceMenu}
+        workspaceAccess={access}
+        workspaceRights={knownWorkspace?.myRights}
+        memberId={memberId}
+        featureFlags={featureFlags}
+        libraryOrganisation={libraryOrganisation}
+        PullRequestReview={PullRequestReview}
+        useAnswerHandoffs={useAnswerHandoffs}
+        taskStarts={taskStarts}
+        ownUse={ownUse}
+        dictation={dictation}
+        threadMachines={ofThreads}
+        previews={previews}
+        computer={computer}
+        webEditor={creation ? undefined : webEditor.host}
+        sourceSignIns={sourceSignIns}
+        databases={databases}
+      />
+    )
     return (
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
@@ -501,29 +533,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
         <div className="relative flex min-h-0 flex-1 flex-col" data-cowork-host="">
           <AppBox covered={overlay !== null || !!pending}>
-            <WorkspaceAppPage
-              connection={() => { throw new Error('the workspace page passes its host') }}
-              host={host}
-              cowork={openingCowork}
-              connectingFallback={pending ? null : undefined}
-              view={view}
-              workspaceMenu={workspaceMenu}
-              workspaceAccess={access}
-              workspaceRights={knownWorkspace?.myRights}
-              memberId={memberId}
-              featureFlags={featureFlags}
-              libraryOrganisation={libraryOrganisation}
-              PullRequestReview={PullRequestReview}
-              useAnswerHandoffs={useAnswerHandoffs}
-              taskStarts={taskStarts}
-              ownUse={ownUse}
-              dictation={dictation}
-              threadMachines={ofThreads}
-              previews={previews}
-              computer={computer}
-              sourceSignIns={sourceSignIns}
-              databases={databases}
-            />
+            {creation ? sharedApp : <BesideEditor editor={webEditor} networkPath={memberAllows(org, 'org.update') ? settingsPath(org.slug, 'network') : null}>{sharedApp}</BesideEditor>}
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}
         </div>

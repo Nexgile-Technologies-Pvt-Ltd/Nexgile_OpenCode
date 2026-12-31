@@ -679,6 +679,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'person_source_tries.user_id',
     'org_address_refusals.user_id',
     'org_address_ways_back.user_id',
+    'web_editor_profiles.user_id',
     'user_git_link_attempts.user_id',
     'user_identities.user_id',
     'user_sessions.user_id',

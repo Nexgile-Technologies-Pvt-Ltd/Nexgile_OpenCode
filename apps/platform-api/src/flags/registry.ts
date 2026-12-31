@@ -559,6 +559,18 @@ export const FLAGS = [
     enforcedIn: 'modules/previews/door.ts, handlers.ts (previews.open and previews.unlock) and making.ts (runner.previews.create), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
   },
   {
+    key: 'cloud.web_editor',
+    description:
+      'The editor that developers know, in the browser (SHW-6): whoever may change files and use the terminal in a workspace opens an open build of VS Code there, at a file, a thread or the changes, each person with their own settings and extensions, which come along into their next workspace. A workspace gets it when somebody opens it for the first time. It needs the preview domain (PLATFORM_PREVIEWS_ADDRESS). Off by default, until the release notes say it. While it is off nobody opens one (403 feature_disabled), its addresses lead nowhere within seconds, and the runners end those that run; the settings that people have are kept, and each person can have theirs forgotten.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['webEditor.state', 'webEditor.open', 'webEditor.close'] },
+    enforcedIn: 'modules/previews/door.ts and handlers.ts (previews.open), for the addresses of the kind editor, and the runner, through the heartbeat (apps/cloud-runner/src/web-editor/way.ts); webEditor.forget works whatever this says',
+  },
+  {
     key: 'cloud.handoff',
     description:
       'A chat goes from the desktop app into a workspace and on there, with its folder, its commits and its changes (CLI-5), and back (CLI-6). Off by default; it is turned on for one organisation at a time. While it is off the desktop app does not offer it, nothing can be sent, and what is on its way is not made into a chat (it is deleted after a day). Chats that moved before stay as they are.',

@@ -423,6 +423,7 @@ host service and to `docker compose`. Rules:
 | `OAUTH_ACCESS_TOKEN_TTL_SECONDS`, `OAUTH_REFRESH_IDLE_DAYS`, `OAUTH_REFRESH_ABSOLUTE_DAYS`, `OAUTH_EXTRA_REDIRECT_SCHEMES` | `3600`, `30`, `90` and empty: platform-api's own defaults, so changing one in `infra/.env.local` tries another lifetime or a private-use redirect scheme ([oauth.md](oauth.md)) | HND-06 |
 | `MCP_ALLOWED_ORIGINS`, `MCP_CALLS_PER_HOUR_PER_GRANT`, `MCP_WRITES_PER_HOUR_PER_GRANT`, `MCP_CALLS_PER_HOUR_PER_USER`, `MCP_AGENT_CALLS_PER_HOUR_PER_USER`, `MCP_CONCURRENT_REQUESTS_PER_GRANT` | empty, `600`, `60`, `1200`, `12000` and `4`: platform-api's own defaults; set `MCP_ALLOWED_ORIGINS` to the MCP Inspector's page (`http://localhost:6274`) for the manual check of [mcp.md](../specs/mcp.md) | HND-01 |
 | `HND_CLOUD_RUN_DEFAULT_BUDGET_USD`, `HND_CLOUD_RUN_MAX_BUDGET_USD`, `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`, `HND_CLOUD_RUNS_ACTIVE_PER_ORG`, `HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` | `5`, `50`, `20`, `20` and `200`: platform-api's own defaults, so changing one in `infra/.env.local` tries another budget or limit of Run in cloud ([platform-api.md](platform-api.md)) | HND-02 |
+| `COWORK_THREADS_PER_TOKEN_PER_HOUR`, `COWORK_THREADS_PER_TOKEN_PER_DAY` | `30` and `200`: platform-api's own defaults. The threads that one API token may start in an hour and in a day ([api-threads.md](api-threads.md)) | DOR-2 |
 | `PLATFORM_MASTER_KEY` | generated | PLT-09 |
 | `PLATFORM_EMAIL_PROVIDER`, `PLATFORM_SMTP_URL` | `smtp`, `smtp://127.0.0.1:1025` (Mailpit) | PLT-12 |
 | `PLATFORM_EMAIL_MAX_PER_PERSON_HOUR` | `10000` (20 everywhere else: the browser tests share a few test people) | PLT-12 |
@@ -475,6 +476,7 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_WEB_PORT`, `NEXGILE_WEB_PLATFORM_URL`, `NEXGILE_WEB_DEV_RUNNER_URL` | `5180`, `http://127.0.0.1:4100`, `ws://127.0.0.1:9100` | WEB-01 |
 | `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS` | `127.0.0.1:4120,host.docker.internal:4120` (the fake model, for the web dev server only) | WEB-06 |
 | `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | `http://127.0.0.1:9500` (the S3 server: the page's `connect-src` for signed uploads and PDF previews of large files) | WEB-14 |
+| `NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS` | `http://previews.localhost:4100` (the same as `PLATFORM_PREVIEWS_ADDRESS`: the page may show the [editor in the browser](web-editor.md)) | SHW-6 |
 | `NEXGILE_DEV_RUNNERS` | `host` (default) or `provider` (cloud workspaces in containers, PLT-07) | OPS-01 |
 | `NEXGILE_DEV_CONTAINER_HOST` | unset; in provider mode on Docker Engine for Linux, the address `container-gateway` listens on (when unset: the gateway of Docker's bridge network, `docker network inspect bridge`) | OPS-01 |
 | `NEXGILE_DEV_GITHUB_WEBHOOK_SECRET` | generated | OPS-01 |

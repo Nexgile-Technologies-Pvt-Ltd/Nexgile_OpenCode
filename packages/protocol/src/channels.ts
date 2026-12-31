@@ -1030,6 +1030,18 @@ export const RPC_CHANNELS = {
     LINK: 'previews:link',
   },
   /**
+   * The editor in the browser (SHW-6), one for each person; answered only by a cloud runner and called only by platform-api's web-editor service.
+   * The arguments and answers are in platform-client/internal web-editor-calls.ts.
+   */
+  webEditor: {
+    // (WebEditorOpenArgs) → WebEditorOpenResult: starts a person's editor, or opens a file in the one that runs
+    OPEN: 'webEditor:open',
+    // (WebEditorPersonArgs) → WebEditorStatus: how a person's editor is
+    STATE: 'webEditor:state',
+    // (WebEditorPersonArgs) → WebEditorStatus: ends it
+    CLOSE: 'webEditor:close',
+  },
+  /**
    * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
    * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
    */

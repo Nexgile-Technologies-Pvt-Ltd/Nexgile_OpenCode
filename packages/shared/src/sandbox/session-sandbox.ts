@@ -79,6 +79,8 @@ export interface WrapSpawnExtra {
   readable?: string[];
   /** RUN-21: `blocked` takes the network away whatever the settings say; nothing here can widen it. */
   network?: 'blocked';
+  /** SHW-6: folders that this command sees, and writes, in place of others. Both exist. With bubblewrap only. */
+  mounts?: readonly { source: string; target: string }[];
 }
 
 /** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
@@ -608,6 +610,7 @@ export class SessionSandbox {
       ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
       ...(system ? { system } : {}),
       ...(card.length > 0 ? { devices: card } : {}),
+      ...(extra.mounts?.length ? { mounts: extra.mounts } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;

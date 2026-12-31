@@ -137,6 +137,11 @@ export const PLATFORM_SERVICES = {
    */
   previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },
   /**
+   * The editor in the browser (SHW-6): platform-api starts, asks about and ends the editor of the one person who asked it, after it checked that they
+   * may write in the workspace, and hands over what it keeps of their settings. The page itself goes over HTTP like an app's (preview-calls.ts).
+   */
+  'web-editor': { channels: ['webEditor:open', 'webEditor:state', 'webEditor:close'], pushes: [] },
+  /**
    * Chats that move here from a person's computer (CLI-5): platform-api asks which commits the workspace has, has the runner
    * make the chat from the file that the person sent, and take away what a move that did not end has made. Nothing here
    * reads a chat. The runner makes a chat once for each move, for the person who sent it.

@@ -63,6 +63,8 @@ export const FLAG_KEYS = [
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',
+  // SHW-6: an open build of VS Code in the browser, for each person of a workspace
+  'cloud.web_editor',
   'cloud.handoff',
   'cloud.private_network',
   // PRQ-4: the open pull requests, and a page that shows and explains one

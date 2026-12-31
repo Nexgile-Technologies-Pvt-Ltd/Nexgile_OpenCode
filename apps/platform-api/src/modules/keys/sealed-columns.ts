@@ -146,6 +146,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update person_source_sign_ins set tokens_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tokens_encrypted = ${r.value}`,
   },
   {
+    name: 'web_editor_profiles.profile_encrypted',
+    label: 'web-editor-profile',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_web_editor_read')<SealedRow>`
+      select id::text as id, profile_encrypted as value from web_editor_profiles
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(profile_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_web_editor_write')`
+      update web_editor_profiles set profile_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and profile_encrypted = ${r.value}`,
+  },
+  {
     name: 'person_sources.client_encrypted',
     label: 'person-source-client',
     read: (tx, before, after, limit) => tx.named('keys.sealed_source_client_read')<SealedRow>`

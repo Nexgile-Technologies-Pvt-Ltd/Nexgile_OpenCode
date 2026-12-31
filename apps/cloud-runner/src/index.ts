@@ -82,7 +82,7 @@ import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUN
 import { createPlatformApi } from './platform-api.ts'
 import { createRunFilms } from './run-films.ts'
 import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
-import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RunnerPreviewResponse, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
+import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR_ROUTE, RunnerPreviewResponse, RunnerWebEditorKept, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
@@ -939,6 +939,8 @@ let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
 let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComputerUse
 // MCH-5: Docker in the workspace, and the system packages that were added to it
 let machine: import('./containers/index.ts').WorkspaceMachine | null = null
+// SHW-6: the editors in the browser, one for each person who opens it
+let webEditors: import('./web-editor/editors.ts').WebEditors | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
@@ -958,6 +960,7 @@ if (sandboxForced) {
     { RUNNER_DOCKER_FOLDER, dockerDiskFolder, dockerFiles },
     { systemFolder },
     { prepareCard },
+    { editorFolder },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -975,6 +978,7 @@ if (sandboxForced) {
     import('./containers/folder.ts'),
     import('./system/packages.ts'),
     import('./graphics.ts'),
+    import('./web-editor/folder.ts'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -1035,7 +1039,7 @@ if (sandboxForced) {
   setCloudDenyList([
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
-    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
+    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -1077,6 +1081,27 @@ if (sandboxForced) {
       : null,
   })
   await machine.prepare()
+  if (platformApi && session && !building) {
+    const [{ WebEditors }, { Layers }, { WEB_EDITOR_LAYER }, { WEB_EDITOR_FEATURE }, { loadEditorSettingsState }, { isFolderTrusted }, { TERMINAL_FEATURE }] = await Promise.all([
+      import('./web-editor/editors.ts'), import('./layers/layer.ts'), import('./web-editor/version.ts'), import('./web-editor/way.ts'), import('@nexgile/shared/editor-settings/storage'), import('@nexgile/shared/config/trusted-folders'),
+      import('./terminal.ts'),
+    ])
+    const layers = new Layers({ folder: join(editorFolder(cfg.dataDir), 'layers'), ...(cfg.layersUrl && { mirror: cfg.layersUrl }) })
+    layers.tidy(WEB_EDITOR_LAYER)
+    const editors = new WebEditors({
+      launch: launcher.launch, layers, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot, timeScale: cfg.timeScale,
+      ...(cfg.extensionStoreUrl && { store: cfg.extensionStoreUrl }),
+      env: () => process.env,
+      isOn: () => !isFeatureDisabled(WEB_EDITOR_FEATURE) && !isFeatureDisabled(TERMINAL_FEATURE),
+      workspaceSettings: () => loadEditorSettingsState().values,
+      isTrusted: isFolderTrusted,
+      ...(personGit ? { personGit } : {}),
+      keep: async (person, change) => (await platformApi!.call({ method: 'POST', route: RUNNER_WEB_EDITOR_ROUTE, token: session!.token(), body: { person, change }, schema: RunnerWebEditorKept })).result,
+      used: () => activity.touch('person_active'),
+    })
+    onDisabledFeaturesChanged(() => { void editors.applySwitch() })
+    webEditors = editors
+  }
 }
 
 // RUN-05: repository trust. The reconcile runs before the engine starts, so before anything can start a thread
@@ -1288,7 +1313,7 @@ let browserSessions: SessionManagerT | null = null
 // RUN-17: the browser, thread apps and their port checks reach the workspace's dev servers through their sandboxes'
 // inbound sockets, which the dev-server host lists (`terminals`, made below; nothing asks before the first session)
 let devServerSockets: RunnerTerminalsT | null = null
-const portRouter = createRunnerPortRouter({ inboundSockets: () => [...(devServerSockets?.inboundSockets() ?? []), ...(machine?.inboundSockets() ?? [])] })
+const portRouter = createRunnerPortRouter({ inboundSockets: () => [...(devServerSockets?.inboundSockets() ?? []), ...(machine?.inboundSockets() ?? []), ...(webEditors?.inboundSockets() ?? [])] })
 const browserHost = await createHeadlessBrowserHost({
   configDir: cfg.configDir,
   runnerMode: cfg.mode,
@@ -1348,7 +1373,7 @@ const terminals = createRunnerTerminals({
 })
 devServerSockets = terminals
 personOfCommands = (session) => {
-  if (session.startsWith('terminal:')) return terminals.openedBy(session.slice('terminal:'.length))
+  if (session.startsWith('terminal:')) return webEditors?.personOf(session.slice('terminal:'.length)) ?? terminals.openedBy(session.slice('terminal:'.length))
   const managed = browserSessions?.sessions.get(session)
   const works = managed ? turnPersonOf(managed) : null
   return works?.kind === 'person' ? works.id : null
@@ -1421,6 +1446,7 @@ const previews = createRunnerPreviews({
   chatTitle: id => browserSessions?.sessions.get(id)?.name,
   threadOfChat: id => threadsBackground.threadAndChat({ sessionId: id }),
   chatOfThread: id => threadsBackground.threadAndChat({ threadId: id })?.sessionId,
+  editorOf: person => webEditors?.wayTo(person) ?? null,
   commandOf: owner => terminals.devServerCommand(owner),
   used,
   chatsFile: join(cfg.configDir, PREVIEW_CHATS_FILE),
@@ -1741,6 +1767,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // DBR-3.2: codeHistory:lines, what "Why?" beside a rule asks
     codeHistory,
     previews,
+    webEditors,
     chatMoves,
     webReader,
     volumeHold,
@@ -1877,6 +1904,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await sealedPages.close('shutdown')
       // RUN-07: every shell and dev server ends (their clients get terminal:exit) and the pty host exits
       await terminals.shutdown()
+      // SHW-6: every editor in the browser ends, and what people changed in their settings a moment ago goes out
+      await webEditors?.shutdown()
       // RUN-13: every language server and debug session ends
       await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped

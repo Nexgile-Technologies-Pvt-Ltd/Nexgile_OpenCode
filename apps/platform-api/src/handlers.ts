@@ -37,6 +37,7 @@ import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { threadMachineHandlers } from './modules/runners/threads/handlers.ts'
 import { threadLineHandlers } from './modules/runners/threads/line-routes.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
+import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
@@ -272,6 +273,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
     ...previewHandlers(deps),
+    ...webEditorHandlers(deps),
     ...chatMoveHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),

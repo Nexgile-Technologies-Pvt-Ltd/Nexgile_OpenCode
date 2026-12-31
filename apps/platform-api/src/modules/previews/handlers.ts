@@ -35,7 +35,7 @@ import { pathIn } from './door.ts'
 import { UNLOCKS_OF_ONE } from './limits.ts'
 import { tellOfLink } from './links.ts'
 import { lookBeforeMaking, makePreview, mostDays } from './making.ts'
-import { endPreview, hashOfPass, hashOfPassword, isPassword, newPass, PREVIEW_PATHS, previewJson, PREVIEWS_FLAG } from './service.ts'
+import { endPreview, flagOf, hashOfPass, hashOfPassword, isPassword, newPass, PREVIEW_PATHS, previewJson, PREVIEWS_FLAG } from './service.ts'
 import { previewOrigin, type PreviewsConfig } from './settings.ts'
 import {
   changePreview, countGuest, findPreview, insertGuestPass, insertPass, isOnThreadMachine, type KeptRules, membersAmong, openedBefore, openPreviews, passwordByName, PREVIEW_CODE_MS,
@@ -278,7 +278,7 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
         const by = actorOf(ctx)
         const config = deps.config.previews
         const there = config && (await deps.db.system('previews.door', (tx) => previewByName(tx, body.name), { name: 'previews.by_name' }))
-        if (!config || !there || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId: there.orgId })) throw new ApiError('not_found')
+        if (!config || !there || !deps.flags.isEnabled(flagOf(there.kind), { orgId: there.orgId })) throw new ApiError('not_found')
         const at = new Date(deps.now())
         const answer = await deps.authorizer.inOrg(principal, 'workspace.list', { orgId: there.orgId }, async ({ tx, standing }) => {
           const visit = await readVisit(tx, there.id, { userId: principal.userId, who: standing }, at)
@@ -289,12 +289,16 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
             return null
           }
           const whose = { person: nameOf(preview), organization: visit.organization }
+          // Nobody is told that a colleague has an editor, and there is nobody to ask for it
+          if (!visit.mayOpen && preview.kind === 'web_editor') throw new ApiError('not_found')
           if (!visit.mayOpen) return { state: 'ask' as const, ...whose }
           const isKnown = preview.createdBy === principal.userId || body.seen || (await openedBefore(tx, preview.id, principal.userId))
           if (!isKnown) return { state: 'first' as const, ...whose, address: previewOrigin(config, preview.name), title: preview.title, namesVisitors: preview.namesVisitors }
           const code = newPass()
           await insertPass(tx, tx.orgId, { previewId: preview.id, hash: hashOfPass(code), kind: 'code', userId: principal.userId, sessionId: principal.sessionId, at, expiresAt: new Date(at.getTime() + PREVIEW_CODE_MS) })
-          await deps.auditSink.record({ orgId: tx.orgId, actor: by.actor, action: 'preview.opened', target: { type: 'preview', id: preview.id }, outcome: 'success', details: { workspace_id: preview.workspaceId }, requestId: by.requestId, ip: by.ip, userAgent: by.userAgent }, tx)
+          const who = { orgId: tx.orgId, actor: by.actor, outcome: 'success' as const, requestId: by.requestId, ip: by.ip, userAgent: by.userAgent }
+          if (preview.kind === 'web_editor') await deps.auditSink.record({ ...who, action: 'web_editor.opened', target: { type: 'workspace', id: preview.workspaceId }, details: {} }, tx)
+          else await deps.auditSink.record({ ...who, action: 'preview.opened', target: { type: 'preview', id: preview.id }, details: { workspace_id: preview.workspaceId } }, tx)
           return { state: 'open' as const, url: `${previewOrigin(config, preview.name)}${PREVIEW_PATHS}/enter?${new URLSearchParams({ code, to: pathIn(body.path) })}` }
         }, { name: 'previews.open' })
         if (!answer.allowed) throw deniedError(answer.decision)

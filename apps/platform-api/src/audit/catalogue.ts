@@ -1718,9 +1718,28 @@ export const AUDIT_ACTIONS = {
   },
   'preview.ended': {
     targetType: 'preview',
-    details: z.strictObject({ workspace_id: Uuid, reason: z.enum(PREVIEW_END_REASONS) }),
-    description: 'The address of a preview ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, who made it may no longer change the workspace (creator_left), or the rules of the organisation do not allow it any more (rules).',
+    details: z.strictObject({ workspace_id: Uuid, reason: z.enum(PREVIEW_END_REASONS), kind: z.literal('web_editor').optional() }),
+    description: 'The address of a preview, or of a person\'s own editor (kind web_editor), ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, who made it may no longer change the workspace (creator_left), or the rules of the organisation do not allow it any more (rules).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'person' },
+  },
+  // SHW-6: a person's own editor in the browser (web-editor/handlers.ts)
+  'web_editor.opened': {
+    targetType: 'workspace',
+    details: z.strictObject({}),
+    description: 'A person opened their own editor in this workspace in a browser: they got a way in for one minute. What they do there is not written down; what they change shows in the files and in Git.',
+    sample: {},
+  },
+  'web_editor.closed': {
+    targetType: 'workspace',
+    details: z.strictObject({}),
+    description: 'A person closed their own editor in this workspace, for every window of theirs. An editor that nobody looks at ends by itself after a while, without a row here.',
+    sample: {},
+  },
+  'web_editor.settings_forgotten': {
+    targetType: 'user',
+    details: z.strictObject({}),
+    description: 'A person had what the platform kept of their editor deleted: their settings files and the names of their extensions.',
+    sample: {},
   },
   'workspace.volume_deleted': {
     targetType: 'workspace',

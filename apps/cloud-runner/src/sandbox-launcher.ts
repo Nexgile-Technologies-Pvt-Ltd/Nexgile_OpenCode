@@ -30,6 +30,7 @@ import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, t
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import { OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
+import { editorFolder } from './web-editor/folder.ts'
 
 /** Not below `/run/nexgile`, which is small and lets nothing be started. */
 export const RUNNER_SYSTEMS_FOLDER = '/tmp/.nexgile-systems'
@@ -87,6 +88,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     posix.join(paths.dataDir, '.lease'),
     // MCH-5: the disk of the workspace's Docker, as one file
     dockerDiskFolder(paths.dataDir),
+    // SHW-6: the editor in the browser, with each person's own part; an editor gets the program and its person's part back
+    editorFolder(paths.dataDir),
     posix.join(paths.homeDir, '.claude'),
     // Where the credential socket lives when /run/nexgile is not writable (a development runner)
     posix.join(paths.homeDir, '.nexgile'),
@@ -270,6 +273,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         ...(req.cwdReadOnly ? { cwdReadOnly: true } : {}),
         ...(req.readable?.length ? { readable: [...req.readable] } : {}),
         ...(req.network === 'blocked' ? { network: 'blocked' as const } : {}),
+        ...(req.mounts?.length ? { mounts: req.mounts } : {}),
       })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

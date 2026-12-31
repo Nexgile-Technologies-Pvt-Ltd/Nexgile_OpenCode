@@ -2569,6 +2569,10 @@ The base tables:
   `studio_test_sets` gets `all_with_release`, that somebody has said so (never of a set of real runs), and `studio_test_cases` gets `last_tests`: of an open case, which
   report it ran for last, how many of its runs passed and which kinds of things went wrong, without a word of a run. A locked case has none. Expand only: a constant and
   an empty column in every row from before.
+- `0731_web_editor.sql` (SHW-6, [the editor in the browser](web-editor.md)) adds `kind` to `previews`: `app`, an app that somebody shared, or `web_editor`, the address of one person's
+  own editor. It adds one table on the tenant convention, `web_editor_profiles`: the settings files and the extensions that a person has in the editor of every workspace of the
+  organisation, encrypted with the organisation's key; the row goes with their membership. Expand only: a column with a default and a new table; the code of before makes and reads
+  rows of the kind `app` alone.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -4,7 +4,7 @@
  * sweep's (`previews.sweep`; both in SYSTEM_DB_USES.md).
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import { audiencesWithin, mayThere, type OrgRole, ownsIt, type PersonPlace, placeIn, PREVIEW_RULES, type PreviewAudience, type PreviewEndReason, type PreviewReach, type PreviewRules, type WorkspaceRole } from '@nexgile/platform-client'
+import { audiencesWithin, mayThere, mayUseEditor, type OrgRole, ownsIt, type PersonPlace, placeIn, PREVIEW_RULES, type PreviewAudience, type PreviewEndReason, type PreviewReach, type PreviewRules, type WorkspaceRole } from '@nexgile/platform-client'
 import { threadAppOwner } from '@nexgile/shared/threads/apps'
 import { standingAcross, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
@@ -15,8 +15,12 @@ export const PREVIEW_KEPT_MS = 30 * 86_400_000
 /** How long a code in an address works. */
 export const PREVIEW_CODE_MS = 60_000
 
+/** `editor`: the address of one person's own editor (SHW-6, `web-editor/`): that person alone opens it, and it stands in no list of shared apps. */
+export type PreviewSort = 'app' | 'web_editor'
+
 export interface PreviewRow {
   id: string
+  kind: PreviewSort
   orgId: string
   workspaceId: string
   name: string
@@ -41,7 +45,7 @@ export interface PreviewRow {
   revision: number
 }
 
-const columns = (tx: Tx) => tx.fragment`p.id, p.org_id as "orgId", p.workspace_id as "workspaceId", p.name, p.port, p.app_owner as "appOwner", p.session_id as "sessionId", p.title, p.command, p.branch, p.audience,
+const columns = (tx: Tx) => tx.fragment`p.id, p.kind, p.org_id as "orgId", p.workspace_id as "workspaceId", p.name, p.port, p.app_owner as "appOwner", p.session_id as "sessionId", p.title, p.command, p.branch, p.audience,
   case when p.audience = 'people' then coalesce((select json_agg(json_build_object('userId', pp.user_id, 'displayName', u.display_name) order by u.display_name, pp.user_id) from preview_people pp join users u on u.id = pp.user_id where pp.org_id = p.org_id and pp.preview_id = p.id), '[]'::json) else '[]'::json end as people,
   p.password_hash as "passwordHash", p.names_visitors as "namesVisitors", p.in_pull_request as "inPullRequest", p.created_by as "createdBy", (select u.display_name from users u where u.id = p.created_by) as "createdByName", p.created_at as "createdAt", p.expires_at as "expiresAt",
   p.ended_at as "endedAt", p.end_reason as "endReason", p.revision`
@@ -151,7 +155,7 @@ export const reachOf = (rules: PreviewRules, place: PersonPlace | null): Preview
 
 /** No address of the organisation lasts longer than this from now on. */
 export async function capExpiry(tx: OrgTx, until: Date): Promise<number> {
-  const rows = await tx.named('previews.cap')<{ id: string }>`update previews set expires_at = greatest(${until}, created_at + interval '1 minute'), link_due = link_due or in_pull_request where org_id = ${tx.orgId} and ended_at is null and expires_at > ${until} returning id`
+  const rows = await tx.named('previews.cap')<{ id: string }>`update previews set expires_at = greatest(${until}, created_at + interval '1 minute'), link_due = link_due or in_pull_request where org_id = ${tx.orgId} and kind = 'app' and ended_at is null and expires_at > ${until} returning id`
   return rows.length
 }
 
@@ -159,7 +163,7 @@ export async function capExpiry(tx: OrgTx, until: Date): Promise<number> {
 export async function openWithMaker(tx: OrgTx): Promise<Array<{ id: string; audience: PreviewAudience; place: PersonPlace | null }>> {
   const rows = await tx.named('previews.open_makers')<{ id: string; audience: PreviewAudience; role: WorkspaceRole | null; who: Standing | null }>`
     select p.id, p.audience, a.role, ${standingAcross(tx)} as who from previews p left join workspace_access a on a.workspace_id = p.workspace_id and a.user_id = p.created_by left join memberships m on m.org_id = p.org_id and m.user_id = p.created_by
-    where p.org_id = ${tx.orgId} and p.ended_at is null`
+    where p.org_id = ${tx.orgId} and p.kind = 'app' and p.ended_at is null`
   return rows.map(({ id, audience, role, who }) => ({ id, audience, place: placeIn(role, who) }))
 }
 
@@ -177,7 +181,7 @@ const pattern = (search: string): string => `%${search.replace(/[\\%_]/g, '\\$&'
 /** The open addresses, the newest first. The id begins with the time, so the primary key has them in this order. */
 export async function orgPreviews(tx: OrgTx, of: { at: Date; search: string | null; before: string | null; limit: number }): Promise<{ rows: OrgPreviewRow[]; total: number }> {
   const like = of.search === null ? null : pattern(of.search)
-  const found = tx.fragment`p.org_id = ${tx.orgId} and p.ended_at is null and p.expires_at > ${of.at} and (${like}::text is null or p.name ilike ${like} or p.title ilike ${like} or p.branch ilike ${like} or w.name ilike ${like} or c.display_name ilike ${like})`
+  const found = tx.fragment`p.org_id = ${tx.orgId} and p.kind = 'app' and p.ended_at is null and p.expires_at > ${of.at} and (${like}::text is null or p.name ilike ${like} or p.title ilike ${like} or p.branch ilike ${like} or w.name ilike ${like} or c.display_name ilike ${like})`
   const from = tx.fragment`previews p join workspaces w on w.id = p.workspace_id left join users c on c.id = p.created_by`
   const rows = await tx.named('previews.of_org')<OrgPreviewRow>`
     select ${columns(tx)}, w.name as "workspaceName", p.guest_visits as "guestVisits",
@@ -192,30 +196,30 @@ export async function orgPreviews(tx: OrgTx, of: { at: Date; search: string | nu
 /** The open ones among these, or of one person, or all. */
 export async function openOnes(tx: OrgTx, of: { ids: string[] } | { createdBy: string } | { all: true }): Promise<string[]> {
   const which = 'ids' in of ? tx.fragment`and id = any(${idList(of.ids)}::uuid[])` : 'createdBy' in of ? tx.fragment`and created_by = ${of.createdBy}` : tx.fragment``
-  const rows = await tx.named('previews.open_ones')<{ id: string }>`select id from previews where org_id = ${tx.orgId} and ended_at is null ${which} order by id for update`
+  const rows = await tx.named('previews.open_ones')<{ id: string }>`select id from previews where org_id = ${tx.orgId} and kind = 'app' and ended_at is null ${which} order by id for update`
   return rows.map((row) => row.id)
 }
 
 export async function openPreviewOfApp(tx: OrgTx, workspaceId: string, port: number, appOwner: string): Promise<PreviewRow | null> {
   const [row] = await tx.named('previews.of_app')<PreviewRow>`
-    select ${columns(tx)} from previews p where p.org_id = ${tx.orgId} and p.workspace_id = ${workspaceId} and p.port = ${port} and p.app_owner = ${appOwner} and p.ended_at is null`
+    select ${columns(tx)} from previews p where p.org_id = ${tx.orgId} and p.workspace_id = ${workspaceId} and p.kind = 'app' and p.port = ${port} and p.app_owner = ${appOwner} and p.ended_at is null`
   return row ?? null
 }
 
 export async function findPreview(tx: OrgTx, workspaceId: string, id: string): Promise<PreviewRow | null> {
-  const [row] = await tx.named('previews.find')<PreviewRow>`select ${columns(tx)} from previews p where p.org_id = ${tx.orgId} and p.id = ${id} and p.workspace_id = ${workspaceId}`
+  const [row] = await tx.named('previews.find')<PreviewRow>`select ${columns(tx)} from previews p where p.org_id = ${tx.orgId} and p.id = ${id} and p.workspace_id = ${workspaceId} and p.kind = 'app'`
   return row ?? null
 }
 
 export async function openPreviews(tx: OrgTx, workspaceId: string, at: Date): Promise<PreviewRow[]> {
   return tx.named('previews.list')<PreviewRow>`
-    select ${columns(tx)} from previews p where p.org_id = ${tx.orgId} and p.workspace_id = ${workspaceId} and p.ended_at is null and p.expires_at > ${at} order by p.created_at desc, p.id desc`
+    select ${columns(tx)} from previews p where p.org_id = ${tx.orgId} and p.workspace_id = ${workspaceId} and p.kind = 'app' and p.ended_at is null and p.expires_at > ${at} order by p.created_at desc, p.id desc`
 }
 
 /** Ends it and every pass to it. Null when it had ended before. */
-export async function markEnded(tx: OrgTx, id: string, at: Date, reason: PreviewEndReason, by: string | null): Promise<{ workspaceId: string } | null> {
-  const [row] = await tx.named('previews.end')<{ workspaceId: string }>`
-    update previews set ended_at = ${at}, end_reason = ${reason}, ended_by = ${by}, link_due = (link_due or in_pull_request) and ${reason}::text not in ('chat_deleted', 'workspace_deleted') where org_id = ${tx.orgId} and id = ${id} and ended_at is null returning workspace_id as "workspaceId"`
+export async function markEnded(tx: OrgTx, id: string, at: Date, reason: PreviewEndReason, by: string | null): Promise<{ workspaceId: string; kind: PreviewSort } | null> {
+  const [row] = await tx.named('previews.end')<{ workspaceId: string; kind: PreviewSort }>`
+    update previews set ended_at = ${at}, end_reason = ${reason}, ended_by = ${by}, link_due = (link_due or in_pull_request) and ${reason}::text not in ('chat_deleted', 'workspace_deleted') where org_id = ${tx.orgId} and id = ${id} and ended_at is null returning workspace_id as "workspaceId", kind`
   if (!row) return null
   await tx.named('previews.end_passes')`delete from preview_passes where org_id = ${tx.orgId} and preview_id = ${id}`
   await previewChanged(tx, id)
@@ -267,7 +271,7 @@ interface VisitRow extends PreviewRow {
   organization: string
   state: string
   desiredState: string
-  kind: string
+  workspaceKind: string
   workspaceName: string
   appId: string
   appState: string
@@ -289,7 +293,7 @@ interface VisitRow extends PreviewRow {
 export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string; who: Standing } | null, at: Date): Promise<PreviewVisit | null> {
   const userId = visitor?.userId ?? null
   const [row] = await tx.named('previews.visit')<VisitRow>`
-    select ${columns(tx)}, o.name as organization, w.state, w.desired_state as "desiredState", w.kind, w.name as "workspaceName",
+    select ${columns(tx)}, o.name as organization, w.state, w.desired_state as "desiredState", w.kind as "workspaceKind", w.name as "workspaceName",
       coalesce(m.id, w.id) as "appId", coalesce(m.state, w.state) as "appState", coalesce(m.desired_state, w.desired_state) as "appDesired", (select u.display_name from users u where u.id = w.owner_user_id) as "ownerName",
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${userId}::uuid) as "visitorRole",
       exists (select 1 from preview_people pp where pp.org_id = p.org_id and pp.preview_id = p.id and pp.user_id = ${userId}::uuid) as "isNamed", r.owners, r.editors,
@@ -300,23 +304,24 @@ export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string
       ${threadPlace(tx)} left join workspaces m on m.id = t.workspace_id
     where p.org_id = ${tx.orgId} and p.id = ${id}`
   if (!row) return null
-  const { organization, state, desiredState, kind, workspaceName, appId, appState, appDesired, ownerName, visitorRole, isNamed, owners, editors, makerRole, makerWho, makerBarredAt, ...preview } = row
+  const { organization, state, desiredState, workspaceKind, workspaceName, appId, appState, appDesired, ownerName, visitorRole, isNamed, owners, editors, makerRole, makerWho, makerBarredAt, ...preview } = row
   const place = placeIn(visitorRole, visitor?.who)
   const maker = placeIn(makerRole, makerWho)
-  const isDeleted = kind !== 'interactive' || state === 'deleted' || state === 'deleting' || desiredState === 'deleted'
+  const isDeleted = workspaceKind !== 'interactive' || state === 'deleted' || state === 'deleting' || desiredState === 'deleted'
   const rules = { ...PREVIEW_RULES, ...(owners && editors && { owners, editors }) }
-  const gone = preview.endReason ?? (preview.expiresAt <= at ? 'expired' : isDeleted ? 'workspace_deleted' : makerBarredAt !== null || !mayThere(maker, 'cowork.browser.use') ? 'creator_left'
-    : !audiencesWithin(reachOf(rules, maker)).includes(preview.audience) ? 'rules' : null)
+  const gone = preview.endReason ?? (preview.expiresAt <= at ? 'expired' : isDeleted ? 'workspace_deleted' : makerBarredAt !== null || !(preview.kind === 'web_editor' ? mayUseEditor(maker) : mayThere(maker, 'cowork.browser.use')) ? 'creator_left'
+    : preview.kind === 'app' && !audiencesWithin(reachOf(rules, maker)).includes(preview.audience) ? 'rules' : null)
   const { audience } = preview
-  const isShared = visitor === null ? audience === 'public' : place !== null || audience === 'org' || audience === 'public' || (audience === 'people' && isNamed)
+  // An editor is its person's alone, whatever others may do in the workspace
+  const isShared = preview.kind === 'web_editor' ? userId !== null && preview.createdBy === userId : visitor === null ? audience === 'public' : place !== null || audience === 'org' || audience === 'public' || (audience === 'people' && isNamed)
   return { preview, organization, workspace: { name: workspaceName }, app: { workspaceId: appId, state: appState, isWanted: appDesired === 'running' }, place, ownerName, gone, mayOpen: gone === null && isShared }
 }
 
 // ── the door ─────────────────────────────────────────────────────────────────
 
 /** Which preview a name leads to, for somebody whose organisation is not known yet. */
-export async function previewByName(tx: Tx, name: string): Promise<{ orgId: string; id: string } | null> {
-  const [row] = await tx.named('previews.by_name')<{ orgId: string; id: string }>`select org_id as "orgId", id from previews where name = ${name} and ended_at is null`
+export async function previewByName(tx: Tx, name: string): Promise<{ orgId: string; id: string; kind: PreviewSort } | null> {
+  const [row] = await tx.named('previews.by_name')<{ orgId: string; id: string; kind: PreviewSort }>`select org_id as "orgId", id, kind from previews where name = ${name} and ended_at is null`
   return row ?? null
 }
 
@@ -367,6 +372,7 @@ export interface UsedCode {
   userId: string
   sessionId: string
   expiresAt: Date
+  kind: PreviewSort
 }
 
 /** A code works once: whoever comes second with it gets nothing. */
@@ -374,12 +380,13 @@ export async function takeCode(tx: Tx, name: string, hash: Uint8Array, at: Date)
   const [row] = await tx.named('previews.code_use')<UsedCode>`
     delete from preview_passes c using previews p
     where c.hash = ${hash} and c.kind = 'code' and c.expires_at > ${at} and p.org_id = c.org_id and p.id = c.preview_id and p.name = ${name} and p.ended_at is null and p.expires_at > ${at}
-    returning c.org_id as "orgId", c.preview_id as "previewId", c.user_id as "userId", c.session_id as "sessionId", p.expires_at as "expiresAt"`
+    returning c.org_id as "orgId", c.preview_id as "previewId", c.user_id as "userId", c.session_id as "sessionId", p.expires_at as "expiresAt", p.kind`
   return row ?? null
 }
 
 export interface PassRow extends SessionTimes {
   orgId: string
+  kind: PreviewSort
   previewId: string
   userId: string
   name: string | null
@@ -389,11 +396,56 @@ export interface PassRow extends SessionTimes {
 
 export async function readPass(tx: Tx, name: string, hash: Uint8Array, at: Date): Promise<PassRow | null> {
   const [row] = await tx.named('previews.pass')<PassRow>`
-    select c.org_id as "orgId", c.preview_id as "previewId", c.user_id as "userId", u.display_name as name, s.id as "sessionId", s.identity_provider_id as provider, s.revoked_at as "revokedAt",
+    select c.org_id as "orgId", p.kind, c.preview_id as "previewId", c.user_id as "userId", u.display_name as name, s.id as "sessionId", s.identity_provider_id as provider, s.revoked_at as "revokedAt",
       s.last_seen_at as "lastSeenAt", s.idle_expires_at as "idleExpiresAt", s.absolute_expires_at as "absoluteExpiresAt", coalesce(u.disabled_at, u.suspended_at) as "userDisabledAt", u.deleted_at as "userDeletedAt"
     from preview_passes c join previews p on p.org_id = c.org_id and p.id = c.preview_id join user_sessions s on s.id = c.session_id and s.user_id = c.user_id join users u on u.id = c.user_id
     where c.hash = ${hash} and c.kind = 'pass' and c.expires_at > ${at} and p.name = ${name} and p.ended_at is null`
   return row ?? null
+}
+
+// ── a person's own editor (SHW-6) ────────────────────────────────────────────
+
+/** The address of this person's editor in the workspace, usable until `until`. Null: they have none, or it ended. */
+export async function editorAddress(tx: OrgTx, workspaceId: string, userId: string, at: Date, until: Date): Promise<PreviewRow | null> {
+  const [found] = await tx.named('previews.editor_extend')<{ id: string }>`
+    update previews set expires_at = greatest(expires_at, ${until}) where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and kind = 'web_editor' and created_by = ${userId} and ended_at is null and expires_at > ${at} returning id`
+  if (!found) return null
+  const [row] = await tx.named('previews.editor')<PreviewRow>`select ${columns(tx)} from previews p where p.org_id = ${tx.orgId} and p.id = ${found.id}`
+  return row ?? null
+}
+
+/** False: the name is taken, or the person has one since this moment. */
+export async function insertEditorAddress(tx: OrgTx, of: { id: string; workspaceId: string; name: string; port: number; owner: string; userId: string; at: Date; until: Date }): Promise<boolean> {
+  const rows = await tx.named('previews.editor_insert')`
+    insert into previews (id, org_id, workspace_id, kind, name, port, app_owner, audience, created_by, created_at, expires_at)
+    values (${of.id}, ${tx.orgId}, ${of.workspaceId}, 'web_editor', ${of.name}, ${of.port}, ${of.owner}, 'people', ${of.userId}, ${of.at}, ${of.until})
+    on conflict do nothing returning id`
+  return rows.length > 0
+}
+
+/** Those of this person that are over, or whose time is: a new one can take their place. */
+export async function endedEditorAddresses(tx: OrgTx, workspaceId: string, userId: string, at: Date): Promise<string[]> {
+  const rows = await tx.named('previews.editor_over')<{ id: string }>`
+    select id from previews where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and kind = 'web_editor' and created_by = ${userId} and ended_at is null and expires_at <= ${at}`
+  return rows.map((row) => row.id)
+}
+
+/** The organisations where somebody has an editor. */
+export async function orgsWithEditors(tx: Tx): Promise<string[]> {
+  return (await tx.named('previews.editor_orgs')<{ orgId: string }>`select distinct org_id as "orgId" from previews where kind = 'web_editor' and ended_at is null`).map((row) => row.orgId)
+}
+
+/** Editors of people who may not have one there any more. */
+export async function lostEditors(tx: OrgTx): Promise<Array<{ id: string; workspaceId: string; userId: string | null }>> {
+  const rows = await tx.named('previews.editors_lost')<{ id: string; workspaceId: string; userId: string | null; role: WorkspaceRole | null; who: Standing | null }>`
+    select p.id, p.workspace_id as "workspaceId", p.created_by as "userId", a.role, ${standingAcross(tx)} as who from previews p left join workspace_access a on a.workspace_id = p.workspace_id and a.user_id = p.created_by left join memberships m on m.org_id = p.org_id and m.user_id = p.created_by
+    where p.org_id = ${tx.orgId} and p.kind = 'web_editor' and p.ended_at is null`
+  return rows.filter(({ role, who }) => !mayUseEditor(placeIn(role, who))).map(({ id, workspaceId, userId }) => ({ id, workspaceId, userId }))
+}
+
+/** Whether this person ever had an editor in the workspace, as far as its rows are kept. */
+export async function hadEditor(tx: OrgTx, workspaceId: string, userId: string): Promise<boolean> {
+  return (await tx.named('previews.editor_had')`select 1 from previews where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and kind = 'web_editor' and created_by = ${userId} limit 1`).length > 0
 }
 
 // ── the sweep ────────────────────────────────────────────────────────────────

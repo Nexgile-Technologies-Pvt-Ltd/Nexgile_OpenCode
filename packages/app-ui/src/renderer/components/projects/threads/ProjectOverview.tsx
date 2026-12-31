@@ -59,6 +59,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { StarSpinner } from '@nexgile/ui'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -96,6 +97,7 @@ import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
 import { THREAD_COLORS, type ProjectThreadsState, type ThreadColor, type ThreadMarksPatch, type ThreadRecord } from '@nexgile/shared/threads/types'
 import { requestListKey } from '@nexgile/shared/threads/pull-requests'
 import { threadState, type ThreadState } from '@nexgile/shared/threads/state'
+import { useThreadEditorPlace } from './thread-editor-place'
 import {
   THREAD_FILTERS,
   isSnoozed,
@@ -601,6 +603,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
   const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => navigate(routes.view.allSessions(sessionId)))
   const moveBack = moveBackState(thread)
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  const editorPlace = useThreadEditorPlace(thread)
   const summary = state === 'finished' && !reason ? thread.lastReport?.report.summary : undefined
   const { icon: StateIcon, className: stateClass } = STATE_ICONS[state]
   const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
@@ -714,6 +717,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
             <Columns3 className="h-3.5 w-3.5" />
             <span className="flex-1">{t(thread.attempt ? 'threads.overview.menu.compareAttempts' : 'threads.overview.menu.sideBySide')}</span>
           </StyledDropdownMenuItem>
+          <OpenInVsCodeItem place={editorPlace} />
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem onClick={() => setRenaming(true)} data-testid="overview-menu-rename">
             <Pencil className="h-3.5 w-3.5" />

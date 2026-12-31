@@ -644,6 +644,10 @@ export interface RunnersConfig {
   hourPrices: Readonly<Record<PlainResourceClassName, number>> | null
   /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
   otlpEndpoint: string | null
+  /** RUNNER_LAYERS_URL: a mirror of the programs that a workspace fetches when somebody asks for them (SHW-6, `NEXGILE_RUNNER_LAYERS_URL`); null: from their publishers. */
+  layersUrl: string | null
+  /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
+  extensionStoreUrl: string | null
   /**
    * RUNNER_TLS_CA_FILE: a PEM file of the certificate authorities a runner's wss:// RPC endpoint must chain to, for
    * PLT-15's `callRunner` (OPS-11 sets it with the runner certificates). Unset (development and test, where the
@@ -1661,6 +1665,8 @@ const EnvSchema = z.object({
   SPECS_MAX_VERSIONS_PER_DOCUMENT: int(10, 1_000_000).default(5000),
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
+  RUNNER_LAYERS_URL: z.string().max(2048).optional(),
+  RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
   DICTATION_MODEL_DIR: z.string().max(500).optional(),
@@ -1876,6 +1882,18 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     }
   }
 
+  const placeOf = (key: 'RUNNER_LAYERS_URL' | 'RUNNER_EXTENSION_STORE_URL'): string | null => {
+    const text = e[key]?.trim()
+    if (!text) return null
+    const url = URL.parse(text)
+    if (!url || (url.protocol !== 'https:' && !(!strict && url.protocol === 'http:')) || url.search || url.hash) problems.push(`${key}: must be an https address without a query`)
+    else if (url.username || url.password) problems.push(`${key}: must not contain a user name or password`)
+    else return url.href.replace(/\/+$/, '')
+    return null
+  }
+  const layersUrl = placeOf('RUNNER_LAYERS_URL')
+  const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
+
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
     .map((x) => x.trim().toLowerCase())
@@ -1937,6 +1955,8 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
     hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
+    layersUrl,
+    extensionStoreUrl,
     tlsCaFile,
     dialProxy,
     runtimeClass,
@@ -3617,6 +3637,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_versions_auto_idle_seconds: config.specsCollab.versionsAutoIdleSeconds,
     specs_versions_auto_max_seconds: config.specsCollab.versionsAutoMaxSeconds,
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
+    runner_layers_url_set: config.runners.layersUrl !== null,
+    runner_extension_store_url_set: config.runners.extensionStoreUrl !== null,
     runner_tls_ca_file_set: config.runners.tlsCaFile !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     // Email: the provider and where it sends, never PLATFORM_SMTP_URL (it holds the password).

@@ -40,6 +40,9 @@ export const samePlace = (a: PersonPlace | null, b: PersonPlace | null): boolean
 /** Whether they may do this there. */
 export const mayThere = (place: PersonPlace | null | undefined, right: CoworkRight): boolean => !!place && place.rights.includes(right)
 
+/** Whether they may have an editor of their own there (SHW-6): it changes files, and it has a terminal. */
+export const mayUseEditor = (place: PersonPlace | null | undefined): boolean => mayThere(place, 'cowork.files.change') && mayThere(place, 'cowork.terminal')
+
 /** Whether they may do anything there but look: open its panels, wake it and put it to sleep. */
 export const worksThere = (place: { role: WorkspaceAccessLevel } | null | undefined): boolean => !!place && place.role !== 'viewer'
 

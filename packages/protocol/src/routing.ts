@@ -1222,6 +1222,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.previews.START,
   RPC_CHANNELS.previews.COMMENT,
   RPC_CHANNELS.previews.LINK,
+  // webEditor — SHW-6: a person's editor in the browser, on the cloud runner, for platform-api's web-editor service
+  RPC_CHANNELS.webEditor.OPEN,
+  RPC_CHANNELS.webEditor.STATE,
+  RPC_CHANNELS.webEditor.CLOSE,
 
   // chatMoves — CLI-5: a chat that comes from a person's computer, on the cloud runner, for platform-api's chat-moves service
   RPC_CHANNELS.chatMoves.PREPARE,

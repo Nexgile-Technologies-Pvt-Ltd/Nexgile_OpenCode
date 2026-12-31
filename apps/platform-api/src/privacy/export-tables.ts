@@ -995,6 +995,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // address-refusals.json and ways-back.json (CTL-4's part, modules/address-lists/privacy.ts): when the person came from an address that is not in a list, and the way back of an Owner
     org_address_refusals: ['org_id', 'refused', 'caller', 'app', 'address', 'user_agent', 'times', 'first_at', 'last_at'],
     org_address_ways_back: ['org_id', 'sent_at', 'used_at', 'let_in_until'],
+    // editor-settings.json (SHW-6's part, modules/web-editor/privacy.ts): what the person has in the editor of the workspaces, opened
+    web_editor_profiles: ['org_id', 'user_id', 'updated_at', 'profile_encrypted'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],

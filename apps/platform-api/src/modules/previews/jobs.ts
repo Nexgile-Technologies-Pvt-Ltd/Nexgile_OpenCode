@@ -5,12 +5,13 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { RunnerEventSink } from '../runners/event-sinks.ts'
 import { type LinkDeps, PREVIEWS_LINKS_JOB, tellDueLinks } from './links.ts'
 import { endPreview, endPreviewsOfChat } from './service.ts'
-import { deleteOldPreviews, overduePreviews } from './store.ts'
+import { endEditor } from '../web-editor/editor.ts'
+import { deleteOldPreviews, lostEditors, orgsWithEditors, overduePreviews } from './store.ts'
 
 export const PREVIEWS_SWEEP_JOB = 'previews.sweep'
 export const PREVIEWS_SWEEP_EVERY_SECONDS = 300
 
-type JobDeps = LinkDeps & Pick<AppDeps, 'auditSink'>
+type JobDeps = LinkDeps & Pick<AppDeps, 'auditSink' | 'keys'>
 
 /** The addresses do not wait for it: the door asks for the time and the workspace itself. This writes down that they ended, and deletes what is old. */
 export async function sweepPreviews(deps: JobDeps): Promise<{ ended: number; previews: number; passes: number }> {
@@ -19,10 +20,26 @@ export async function sweepPreviews(deps: JobDeps): Promise<{ ended: number; pre
   for (const { orgId, id, reason } of await deps.db.system('previews.sweep', (tx) => overduePreviews(tx, at), { name: 'previews.sweep_overdue' })) {
     if (await deps.db.withOrg(orgId, (tx) => endPreview(deps.auditSink, tx, id, at, reason, { actor: { type: 'system', id: PREVIEWS_SWEEP_JOB } }), { name: 'previews.sweep_end' })) ended += 1
   }
+  ended += await endLostEditors(deps, at)
   await tellDueLinks(deps)
   const deleted = await deps.db.system('previews.sweep', (tx) => deleteOldPreviews(tx, at), { name: 'previews.sweep_delete' })
   if (ended + deleted.previews + deleted.passes > 0) deps.logger.info('Preview addresses were cleaned up', { event: 'previews_swept', ended, previews: deleted.previews, passes: deleted.passes })
   return { ended, ...deleted }
+}
+
+/** Somebody left the workspace, or lost a right that an editor needs (SHW-6). A window of theirs is closed by the door within seconds; this ends the rest. */
+async function endLostEditors(deps: JobDeps, at: Date): Promise<number> {
+  let ended = 0
+  for (const orgId of await deps.db.system('previews.sweep', orgsWithEditors, { name: 'previews.sweep_editors' })) {
+    const gone = await deps.db.withOrg(orgId, async (tx) => {
+      const lost = await lostEditors(tx)
+      for (const { id } of lost) await endPreview(deps.auditSink, tx, id, at, 'creator_left', { actor: { type: 'system', id: PREVIEWS_SWEEP_JOB } })
+      return lost
+    }, { name: 'previews.sweep_lost_editors' })
+    ended += gone.length
+    for (const { workspaceId, userId } of gone) if (userId) await endEditor(deps, { orgId, workspaceId, userId })
+  }
+  return ended
 }
 
 export function registerPreviewJobs(registry: JobRegistry, deps: () => JobDeps): void {

@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1032 channels.
+1035 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 808 | 0 |
+| Served by runner | 811 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 159 | |
@@ -1431,6 +1431,18 @@ Works in the cloud:
 | `previews:start` | Served by runner | platform services only | SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api's previews service (runner only). |
 | `previews:comment` | Served by runner | platform services only | SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api's previews service (runner only). |
 | `previews:link` | Served by runner | platform services only | SHW-2: puts the address of a shared app into the text of its thread's pull request and into its report, or takes it out, from platform-api's previews service (runner only). |
+
+### webEditor
+
+3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `webEditor:open` | Served by runner | platform services only | SHW-6: starts the editor in the browser of one person, or opens a file in the one that runs, from platform-api's web-editor service (runner token). |
+| `webEditor:state` | Served by runner | platform services only | SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api's web-editor service (runner token). |
+| `webEditor:close` | Served by runner | platform services only | SHW-6: ends the editor of one person, from platform-api's web-editor service (runner token). |
 
 ### chatMoves
 

@@ -40,7 +40,7 @@ export const BUILT_IN_HOSTS: readonly string[] = [...new Set([...BUILT_IN_START_
 
 export interface NetworkPreset {
   id: 'google' | 'microsoft' | 'slack' | 'java' | 'dotnet' | 'go' | 'rust' | 'php' | 'ruby' | 'conda' | 'browsers'
-    | 'docker-hub' | 'ghcr' | 'mcr' | 'debian'
+    | 'docker-hub' | 'ghcr' | 'mcr' | 'debian' | 'editor'
   labelKey: string
   hosts: readonly string[]
 }
@@ -93,6 +93,9 @@ export const CONTAINER_PRESETS: readonly NetworkPreset[] = [
   { id: 'mcr', labelKey: 'web.settings.network.presetMcr', hosts: ['mcr.microsoft.com', '*.data.mcr.microsoft.com'] },
   { id: 'debian', labelKey: 'web.settings.network.presetDebian', hosts: ['deb.debian.org'] },
 ]
+
+/** Where VS Code in the browser takes its extensions from (SHW-6): Open VSX, and the place that it sends a download on to. */
+export const EDITOR_PRESET: NetworkPreset = { id: 'editor', labelKey: 'web.settings.network.presetEditor', hosts: ['open-vsx.org', 'openvsx.eclipsecontent.org'] }
 
 export type HostFault = 'scheme' | 'port' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'
 

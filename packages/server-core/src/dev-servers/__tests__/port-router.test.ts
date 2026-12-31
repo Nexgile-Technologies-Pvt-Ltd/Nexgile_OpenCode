@@ -427,6 +427,21 @@ describe.skipIf(!posixSockets)('connectThroughInbound (RUN-13: the debugger reac
 
 // The bridge runs only inside bubblewrap's sandbox (a limited network on Linux), with a POSIX shell for its command
 // (/bin/sh here): Windows never starts it
+describe('ports that are not for the workspace', () => {
+  it('are neither listed nor reached, also when somebody names their owner (SHW-6)', async () => {
+    const own = await fakeBridge('editor', { kind: 'serve', ports: [8765, 3000] })
+    const listed = await fakeBridge('listed', { kind: 'says', answer: 'PORTS 3000 8765\n' })
+    const entry = (path: string): InboundSocket => ({ owner: 'editor:1', terminalId: 't', socket: path, startedAt: 1, except: [8765] })
+    const router = createPortRouter(source([entry(own.path)]))
+    expect((await router.attempt(8765, { onlyOwner: 'editor:1' })).result).toBe('no_listener')
+    expect(own.asked).toEqual([])
+    const { stream } = await router.attempt(3000)
+    expect(stream).toBeDefined()
+    stream!.destroy()
+    expect((await createPortRouter(source([entry(listed.path)])).ports()).map(({ port }) => port)).toEqual([3000])
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('createPortRouter with the real bridge script (Bun)', () => {
   const children: ChildProcess[] = []
   afterAll(() => {

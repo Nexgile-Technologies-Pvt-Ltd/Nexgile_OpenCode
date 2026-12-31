@@ -107,6 +107,8 @@ export interface WorkspaceAppPageProps {
   previews?: AppHost['previews']
   /** CLI-6: its chats go on at the person's computer. */
   computer?: AppHost['computer']
+  /** SHW-6: the editor in the browser. */
+  webEditor?: AppHost['webEditor']
   /** CTL-7: signing in to its sources with an account of one's own. */
   sourceSignIns?: AppHost['sourceSignIns']
   /** WIS-4: the databases that its chats ask. */
@@ -115,7 +117,7 @@ export interface WorkspaceAppPageProps {
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, computer, sourceSignIns, databases, cowork, connectingFallback }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, computer, webEditor, sourceSignIns, databases, cowork, connectingFallback }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   // What this page reads its words from: under a personal space's route it asks for the personal wording
   const wording = usePageWording()
@@ -136,8 +138,8 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
     return () => observer.disconnect()
   }, [])
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, computer, sourceSignIns, databases, wording })
-  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, computer, sourceSignIns, databases, wording }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, computer, webEditor, sourceSignIns, databases, wording })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, computer, webEditor, sourceSignIns, databases, wording }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -210,6 +212,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
         threadMachines: props.current.threadMachines,
         previews: props.current.previews,
         computer: props.current.computer,
+        webEditor: props.current.webEditor,
         sourceSignIns: props.current.sourceSignIns,
         databases: props.current.databases,
         // Cowork and the connected workspace already have the shell's bell.

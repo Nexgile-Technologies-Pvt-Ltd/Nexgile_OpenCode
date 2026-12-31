@@ -774,6 +774,9 @@
   "person_source_tries": {
     "optional": true
   },
+  "web_editor_profiles": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },

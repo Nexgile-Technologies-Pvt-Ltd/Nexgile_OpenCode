@@ -46,6 +46,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { FakeEditorStore } from './fake-editor-store.ts'
 import { MadeUpServers } from './fake-oauth-mcp/servers.ts'
 import { TicketDesk } from './fake-oauth-mcp/tickets.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -362,6 +363,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
   }
 
   const servers = new MadeUpServers(options.now)
+  const editorStore = new FakeEditorStore()
   const desk = new TicketDesk(options.now, () => browserUrl || null)
   const server: Server = createServer(async (req, res) => {
     const host = req.headers.host ?? '127.0.0.1'
@@ -371,6 +373,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
     try {
       if (await servers.answer(req, res, url)) return
       if (await desk.answer(req, res, url)) return
+      if (await editorStore.answer(req, res, url, () => readBody(req))) return
       if (url.pathname === '/mcp') return await mcp(req, res)
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return api(req, res, url)
       if (url.pathname.startsWith('/_dev/')) return await dev(req, res, url)

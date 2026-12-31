@@ -30,7 +30,8 @@ export function FabNewChat({ onClick, className }: FabNewChatProps) {
       onClick={onClick}
       aria-label={t("menu.newChat")}
       className={cn(
-        "fixed right-4 z-30 size-14 rounded-full",
+        // Left of what the host shows beside the app (TitleBar's hostRight)
+        "fixed right-[calc(1rem+var(--host-right-inset,0px))] z-30 size-14 rounded-full",
         // The one primary treatment (spec D5): solid accent with its solved label color, floating elevation
         "state-overlay motion-press bg-accent-solid text-on-accent shadow-elev-2",
         "flex items-center justify-center",

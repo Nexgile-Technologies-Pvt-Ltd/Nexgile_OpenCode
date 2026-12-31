@@ -24,6 +24,7 @@ import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { openChatInWorkbench } from '@/atoms/workbench'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import type { SessionMeta } from '@/atoms/sessions'
 import type { SessionStatus, SessionStatusId } from '@/config/session-status-config'
@@ -129,6 +130,7 @@ export function HistorySessionMenu({
           <MenuItem onClick={() => openChatInWorkbench(item.id)}>
             <span className="flex-1">{t('historyMenu.editorTab')}</span>
           </MenuItem>
+          <OpenInVsCodeItem item={MenuItem} isShort place={item.workingDirectory ? { folder: item.workingDirectory } : null} />
           {filesAreHere() && (
             <MenuItem onClick={actions.showInFinder}>
               <span className="flex-1">{getFileManagerName()}</span>

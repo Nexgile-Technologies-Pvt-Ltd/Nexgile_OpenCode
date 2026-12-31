@@ -91,6 +91,7 @@ import { BoardListToggle } from "./kanban/BoardListToggle"
 import { PanelStackContainer } from "./PanelStackContainer"
 import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/WorkbenchPane"
 import { MIN_WORKBENCH_WIDTH, WORKBENCH_TITLE_ROW_MIN_WIDTH } from "@/components/workbench/workbench-state"
+import { useSidebarRoom } from "./sidebar-room"
 import { PANEL_HEADER_CORNER_GAP } from "./PanelHeaderRow"
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench, showInsteadOfWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
@@ -108,7 +109,7 @@ import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { customizePlaces, morePlaces } from "../app-menu/sidebar-places"
 import type { MenuPlace } from "../app-menu/types"
 import { DetailEmptyState } from "./DetailEmptyState"
-import { peekAppHost, useDatabasesOffered, useFeatureOn, useHostCapabilities, useRoleAllows, withoutWorkspaceText } from "@/host"
+import { peekAppHost, useDatabasesOffered, useFeatureOn, useHostCapabilities, useHostPaneIsBeside, useRoleAllows, withoutWorkspaceText } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { useSessionActions } from "@/hooks/useSessionActions"
@@ -334,9 +335,6 @@ function AppShellContent({
   // Get hotkey labels from centralized action registry
   const newChatHotkey = useActionLabel('app.newChat').hotkey
 
-  const [isSidebarVisible, setIsSidebarVisible] = React.useState(() => {
-    return storage.get(storage.KEYS.sidebarVisible, !defaultCollapsed)
-  })
   const [sidebarWidthSetting, setSidebarWidth] = React.useState(() => {
     // The sidebar holds the session history: 288px by default (resizable 180–400)
     return storage.get(storage.KEYS.sidebarWidth, 288)
@@ -353,6 +351,20 @@ function AppShellContent({
   // then still widens by 120px, or its minimum would be its maximum and it could not be resized)
   const maxSidebarWidth = Math.max(400, minSidebarWidth + 120)
   const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), maxSidebarWidth)
+  // Auto-compact mode: shell width below mobile threshold hides sidebar/navigator
+  // and switches to single-panel mode. Works in both webui (narrow viewport) and
+  // desktop (narrow window or small screen).
+  const shellRef = useRef<HTMLDivElement>(null)
+  const shellWidth = useContainerWidth(shellRef, '[data-file-preview]')
+  const MOBILE_THRESHOLD = 768
+  const isAutoCompact = shellWidth > 0 && shellWidth < MOBILE_THRESHOLD
+  const workbenchOpen = useAtomValue(workbenchOpenAtom)
+  // SHW-6: with the host's editor beside the app, the sidebar becomes its rail before the chat gets narrower than it can be
+  const isBesideHostPane = useHostPaneIsBeside()
+  const { isVisible: isSidebarVisible, kept: keptSidebarVisible, setVisible: setIsSidebarVisible } = useSidebarRoom(
+    () => storage.get(storage.KEYS.sidebarVisible, !defaultCollapsed),
+    { isBeside: isBesideHostPane, isTight: shellWidth > 0 && shellWidth < sidebarWidth + PANEL_MIN_WIDTH + (workbenchOpen ? MIN_WORKBENCH_WIDTH : 0) + 3 * PANEL_GAP },
+  )
   const displayedSidebarWidth = isSidebarVisible ? sidebarWidth : Math.max(56, TITLE_BAR_STOPLIGHT_INSET)
   // Desktop title bar: width of the top-right window actions (+ Windows caption buttons) that the
   // header of the panel at the window's right edge insets past (TitleBarActions reports it)
@@ -387,14 +399,6 @@ function AppShellContent({
   const [isSidebarAndNavigatorHidden, setIsSidebarAndNavigatorHidden] = React.useState(() => {
     return isFocusedMode || storage.get(storage.KEYS.focusModeEnabled, false)
   })
-
-  // Auto-compact mode: shell width below mobile threshold hides sidebar/navigator
-  // and switches to single-panel mode. Works in both webui (narrow viewport) and
-  // desktop (narrow window or small screen).
-  const shellRef = useRef<HTMLDivElement>(null)
-  const shellWidth = useContainerWidth(shellRef, '[data-file-preview]')
-  const MOBILE_THRESHOLD = 768
-  const isAutoCompact = shellWidth > 0 && shellWidth < MOBILE_THRESHOLD
 
   const effectiveSidebarAndNavigatorHidden = isSidebarAndNavigatorHidden || isAutoCompact
 
@@ -508,7 +512,6 @@ function AppShellContent({
   // the globe opens the focused session's browser pane
   const browserDockSessions = useAtomValue(browserDockSessionsAtom)
   const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
-  const workbenchOpen = useAtomValue(workbenchOpenAtom)
   const sourceControlDockSessions = useAtomValue(sourceControlDockSessionsAtom)
   const toggleSourceControlDock = useSetAtom(toggleSourceControlDockAtom)
   const openSessionFolders = useSetAtom(sessionFoldersDialogAtom)
@@ -1198,7 +1201,7 @@ function AppShellContent({
       return
     }
     setIsSidebarVisible(v => !v)
-  }, [isSidebarAndNavigatorHidden])
+  }, [isSidebarAndNavigatorHidden, setIsSidebarVisible])
 
   const handleToggleSidebarFromPointer = useCallback(() => {
     setAnimateShellLayout(true)
@@ -1961,8 +1964,8 @@ function AppShellContent({
 
   // Persist sidebar visibility to localStorage
   React.useEffect(() => {
-    storage.set(storage.KEYS.sidebarVisible, isSidebarVisible)
-  }, [isSidebarVisible])
+    storage.set(storage.KEYS.sidebarVisible, keptSidebarVisible)
+  }, [keptSidebarVisible])
 
   // Persist focus mode state to localStorage
   React.useEffect(() => {
