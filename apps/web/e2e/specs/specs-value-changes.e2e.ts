@@ -248,19 +248,22 @@ test('what an agent said, what stays, and what somebody may not open; at every w
     })
     const code = { ...c.places[0]!, id: '00000000-0000-7000-8000-00000000c0de', foundOn: 'code', means: 'same', name: 'octo-org/invoices', path: 'src/rules/limits.ts', line: 12, documentId: null, page: null, sentence: 'const APPROVAL_LIMIT = 5000', at: 23, written: '5000', way: null }
     const file = { ...code, id: '00000000-0000-7000-8000-00000000f11e', foundOn: 'file', name: LONG, path: null, line: null, objectId: '00000000-0000-7000-8000-00000000f000', field: '00000000-0000-7000-8000-00000000f001', sentence: `Up to 5,000 euros one approval is enough. ${LONG}`, at: 6, written: '5,000', stays: 'file' }
-    return { ...judged, hidden: 1, places: [...judged.places, file as ValueChangePlace, code as ValueChangePlace] }
+    // it never had the old value: it was above the limit and is below it now
+    const example = { ...judged.places.find((p) => p.name === 'Approve an invoice' && p.foundOn === 'page')!, id: '00000000-0000-7000-8000-00000000e8a0', ref: '1.7', sentence: 'A clerk corrects 4,000 euros to 6,000 euros: two people approve.', at: 32, written: '6,000 euros', nowText: '12,000 euros', isExample: true, why: '6,000 euros need one approval now' }
+    return { ...judged, hidden: 1, places: [...judged.places, example, file as ValueChangePlace, code as ValueChangePlace] }
   }
   await answered(page, said)
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page, s, s.url('requirements', `?value=${id}`))
-  await untilFound(page, 9)
+  await untilFound(page, 10)
 
   await test.step('ticked is what means the same, and nothing else; each says why', async () => {
-    await expect(ticked(page)).toHaveCount(6)
-    await expect(act(page, 'change')).toHaveText('Change all 6')
-    await expect(valuePanel(page)).toContainText('In 7 it means the same. Look at the ones that are not ticked.')
+    await expect(ticked(page)).toHaveCount(7)
+    await expect(act(page, 'change')).toHaveText('Change all 7')
+    await expect(valuePanel(page)).toContainText('The old value stands in 9 other places. In 7 it means the same. 1 example was chosen for the old value. Look at the ones that are not ticked.')
     await expect(placeCalled(page, 'Import')).toContainText('Another thing: rows in one file')
     await expect(placeCalled(page, 'Import').locator('input')).not.toBeChecked()
+    await expect(placeCalled(page, 'Approve an invoice, 1.7')).toContainText('A clerk corrects 4,000 euros to 6,000 euros: two people approve.Becomes 12,000 eurosThis example no longer fits: 6,000 euros need one approval now')
     await expect(placeCalled(page, 'Suppliers')).toContainText('Not clear: it could be the number of invoices')
     await expect(placeCalled(page, 'Limits, Signatures')).toContainText(en('specs.valueChange.stays.signed'))
     await expect(placeCalled(page, 'Limits, Signatures').locator('input')).toHaveCount(0)
@@ -291,7 +294,7 @@ test('what an agent said, what stays, and what somebody may not open; at every w
     await expect(box).toBeFocused()
     await expect(box).toHaveAccessibleDescription(/Up to 5,000 euros one approval is enough\./)
     await page.keyboard.press('Space')
-    await expect(ticked(page)).toHaveCount(5)
+    await expect(ticked(page)).toHaveCount(6)
     await page.keyboard.press('Tab')
     await expect(placeCalled(page, 'introduction').getByRole('link', { name: 'Look Approve an invoice, introduction' })).toBeFocused()
     await expect(placeCalled(page, 'Import').getByRole('checkbox')).toHaveAccessibleDescription(/rows in one file/)
@@ -304,7 +307,7 @@ test('what an agent said, what stays, and what somebody may not open; at every w
       await phone.setViewportSize({ width, height: 780 })
       await open(phone, s, s.url('requirements', `?value=${id}`))
       await showTab(phone, 'value')
-      await untilFound(phone, 9)
+      await untilFound(phone, 10)
       expect(await sideways(phone), String(width)).toEqual([])
       expect(await missedByThumb(phone, '[data-value-change]'), String(width)).toEqual([])
       await expectNoSeriousViolations(phone, { include: '[data-value-change]' })

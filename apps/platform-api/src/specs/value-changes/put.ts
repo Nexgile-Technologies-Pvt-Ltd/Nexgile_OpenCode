@@ -31,7 +31,7 @@ import { addComment, updateWorkItem } from '../work-items/service.ts'
 import { placeInLive, suggestPlace, writeInText, writePlacesIn, type PlacesWritten } from './document.ts'
 import type { ValueChangesEnv } from './env.ts'
 import { said } from './events.ts'
-import { isBeingRead, isForPeople, isOpen, isWritable, nowOf, readChange, readPlaces, statusOf, writeChange, writePlaces, type ChangeRow, type PlaceRow, type SavedPart } from './store.ts'
+import { isBeingRead, isExample, isForPeople, isOpen, isWritable, nowOf, readChange, readPlaces, statusOf, writeChange, writePlaces, type ChangeRow, type PlaceRow, type SavedPart } from './store.ts'
 import { queueWork } from './work.ts'
 
 export const VALUE_CHANGES_PUT_JOB = 'specs.value_changes.put'
@@ -422,7 +422,7 @@ async function flag(env: ValueChangesEnv, w: Writing, p: PlaceRow, reason: Value
   const actor = actorOf(w)
   if (!isFlaggable(p)) return reason ? isLeft(p, w, reason) : { ...p, state: 'left', wanted: null, reason: null }
   const flagged = (flagId: string): PlaceRow => ({ ...p, state: 'flagged', wanted: null, reason, flagId })
-  const body = `This still says ${quoted(p.written)}. ${decidedWords(w.change)}`
+  const body = `${isExample(p, w.change.facts) ? `This example of ${quoted(p.written)} was chosen for the value before.` : `This still says ${quoted(p.written)}.`} ${decidedWords(w.change)}`
   try {
     if (p.foundOn === 'test' || p.foundOn === 'item') return flagged(await commentOn(env, w, p, body))
     const documentId = p.documentId!
