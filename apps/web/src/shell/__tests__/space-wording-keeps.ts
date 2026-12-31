@@ -42,7 +42,9 @@ export type KeepReason = keyof typeof KEEP_REASONS
 
 export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The shared app, on the desktop only: the licence account's page, VS Code extensions, opening a cloud workspace,
-  // the app's updates, and a computer's managed settings
+  // where a chat goes on in the cloud (the name of a space of the person), the app's updates, and a computer's managed settings
+  'chat.toCloud.newPlace': 'desktop',
+  'chat.toCloud.place': 'desktop',
   'settings.about.updateChannelManaged': 'desktop',
   'settings.about.updatesOff': 'desktop',
   'settings.about.updatesOffDesc': 'desktop',

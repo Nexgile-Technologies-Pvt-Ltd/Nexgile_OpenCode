@@ -1,12 +1,15 @@
 /**
  * One side of a move as a program of its own, with the real SessionManager and its own settings folder, so that a test can
- * kill it. `bun move-program.ts make|pack|take|look <settings of the program as JSON>`; the last line it prints is the answer.
+ * kill it. `bun move-program.ts make|pack|send|take|look <settings of the program as JSON>`; the last line it prints is the
+ * answer. `send` is the desktop app's engine against a cloud that runs (`apps/web/e2e/chat-moves.e2e.ts`); its access token is
+ * in `CHAT_MOVE_TOKEN`, so that no list of programs shows it.
  */
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StoredMessage } from '@nexgile/core/types'
 import { storedToMessage } from '@nexgile/core/types'
 import type { KeyDecision } from '@nexgile/shared/chat-moves/types'
+import type { MoveTarget } from '@nexgile/shared/chat-moves/to-cloud'
 import { generateSessionId } from '@nexgile/shared/sessions'
 import { getWorkspaces } from '@nexgile/shared/config'
 import { createWorkspaceAtPath } from '@nexgile/shared/workspaces'
@@ -14,6 +17,7 @@ import { SessionManager } from '../../sessions/SessionManager'
 import { gitSays } from '../git-call'
 import { packMove, lookAtMove } from '../send'
 import { dropMove, takeChat, takenChat, type TakeHost } from '../take'
+import { ChatsToCloud } from '../to-cloud'
 
 interface Settings {
   base: string
@@ -25,6 +29,7 @@ interface Settings {
   move?: string
   messages?: StoredMessage[]
   sources?: string[]
+  cloud?: { address: string; target: MoveTarget; keys: KeyDecision }
 }
 
 const [, , mode, json] = process.argv
@@ -61,6 +66,35 @@ const host = (): TakeHost => ({
   },
 })
 
+/** Looks, asks where it can go, sends, and waits until the chat is there or does not get there. */
+async function send(sessionId: string, { address, target, keys }: NonNullable<Settings['cloud']>): Promise<unknown> {
+  const engine = new ChatsToCloud({
+    folder: join(settings.base, 'chat-moves'),
+    account: { address: () => address, token: async () => process.env.CHAT_MOVE_TOKEN!, organisations: async () => [{ id: target.orgId, slug: target.orgSlug, name: target.organisation }] },
+    chats: {
+      chatToMove: (id, workspaceId) => manager.chatToMove(id, workspaceId),
+      foldersOfChat: (id, workspaceId) => manager.foldersOfChat(id, workspaceId),
+      markChatMoved: (id, moveId, mark) => manager.markChatMoved(id, moveId, mark),
+    },
+    changed: () => {},
+    log: { info: line => console.error(line), warn: line => console.error(line) },
+  })
+  const look = await engine.look(workspace.id, sessionId)
+  if ('problem' in look) return { look }
+  const targets = await engine.targets(workspace.id, sessionId)
+  const began = Date.now()
+  const { id } = await engine.send({ workspaceId: workspace.id, sessionId, target, answers: Object.fromEntries(look.keys.map(key => [key.id, keys])) })
+  for (;;) {
+    const move = (await engine.overview()).moves.find(one => one.id === id)!
+    if (move.step !== 'done' && move.step !== 'failed') {
+      await Bun.sleep(50)
+      continue
+    }
+    await engine.close()
+    return { look, targets, move, ms: Date.now() - began, marks: manager.sessions.get(sessionId)!.moves }
+  }
+}
+
 async function run(): Promise<unknown> {
   if (mode === 'make') {
     const session = await manager.createSession(workspace.id, { name: 'Why is the total wrong?', workingDirectory: settings.folder })
@@ -83,6 +117,7 @@ async function run(): Promise<unknown> {
     })
     return { bytes, folders: pack.folders.length }
   }
+  if (mode === 'send') return send(settings.chatId!, settings.cloud!)
   if (mode === 'drop') return { dropped: await dropMove(host(), settings.move!) }
   // The parent waits for this line and kills from here on
   console.log('ready')
