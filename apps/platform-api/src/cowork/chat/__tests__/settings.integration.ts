@@ -13,6 +13,9 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(() => W?.close())
 
+const TOKEN = () => (W.fake.fields as () => { token: string })()
+/** The form with the login of the program that is there, or with something wrong in it. */
+const form = (fields: Record<string, string> = TOKEN(), more: Record<string, unknown> = {}) => ({ kind: 'made_up', way: 'token', programId: W.programId, fields, ...more })
 const wrong = (a: { status: number; body: any }) => [a.status, a.body.error?.code]
 const audits = async () => [...(await W.T.w.t.admin`select action, actor_id as by, target_id as target, details from audit_events where org_id = ${W.T.A} and action like 'cowork_chat.%' order by occurred_at, id`)] as Array<{ action: string; by: string; target: string; details: Record<string, unknown> }>
 const list = async (who = W.T.P.admin) => ChatProgramList.parse((await W.api(who, 'GET', '/chat-programs')).body)
@@ -22,10 +25,13 @@ describe('a program', () => {
     const admin = await list()
     expect(admin).toMatchObject({ mayChange: true, items: [{ id: W.programId, title: 'Made-up chat', name: 'acme-dev', botName: 'Finance agents', state: 'works', word: null, rooms: 0, linked: 0, version: 1 }], mine: [] })
     expect(admin.items[0]!.address).toEndWith(`/api/v1/webhooks/chat/${W.programId}`)
-    expect(admin.kinds).toEqual([{ kind: 'made_up', title: 'Made-up chat', guide: 'chat-programs.md', fields: [{ name: 'token', label: "The bot's token", hint: null, isSecret: true }] }])
+    expect(admin.kinds.find(({ kind }) => kind === 'made_up')).toEqual({
+      kind: 'made_up', title: 'Made-up chat', guide: 'chat-programs.md', ways: [{ way: 'token', fields: [{ name: 'token', label: "The bot's token", hint: null, isSecret: true }], rights: [], hasFile: false, asksThere: false }],
+    })
+    expect(admin.items[0]).toMatchObject({ way: 'token', missing: [], appPage: null })
     const viewer = await list(W.T.P.viewer)
     expect(viewer).toMatchObject({ mayChange: false, items: [{ id: W.programId, address: null }] })
-    expect(viewer.kinds[0]!.fields).toEqual([])
+    expect(viewer.kinds.map(({ ways }) => ways)).toEqual(viewer.kinds.map(() => []))
   })
 
   test('an organisation connects 20, and the 20th still gets a new login', async () => {
@@ -33,11 +39,13 @@ describe('a program', () => {
     const sql = W.T.w.t.admin
     const others = async (n: number) => void (await sql`insert into cowork_chat_programs (id, org_id, kind, outside_id, name, created_at, updated_at) select gen_random_uuid(), ${W.T.A}, 'filler', 'f' || i, 'filler', now(), now() from generate_series(1, ${n}) i`)
     await others(19)
-    expect((await W.api(admin, 'POST', '/chat-programs', { kind: 'made_up', fields: W.fake.fields })).body.item).toMatchObject({ id: W.programId, state: 'works' })
+    expect((await W.api(admin, 'POST', '/chat-programs', form())).body.item).toMatchObject({ id: W.programId, state: 'works' })
     await sql`delete from cowork_chat_programs where kind = 'filler'`
     await others(20)
     await sql`update cowork_chat_programs set outside_id = outside_id || '-old' where id = ${W.programId}`
-    const full = await W.api(admin, 'POST', '/chat-programs', { kind: 'made_up', fields: W.fake.fields })
+    const { programId } = (await W.api(admin, 'POST', '/chat-programs/prepare', { kind: 'made_up', way: 'token' })).body
+    expect(programId).not.toBe(W.programId)
+    const full = await W.api(admin, 'POST', '/chat-programs', form(TOKEN(), { programId }))
     expect([...wrong(full), full.body.error.details]).toEqual([402, 'quota_exceeded', { limitKey: 'cowork_chat.programs', limit: 20 }])
     await sql`update cowork_chat_programs set outside_id = replace(outside_id, '-old', ''), version = 1 where id = ${W.programId}`
     await sql`delete from cowork_chat_programs where kind = 'filler'`
@@ -51,7 +59,8 @@ describe('a program', () => {
     await W.hear(W.fake.added(room))
     const { id: roomId } = await W.room(room)
     const calls: Array<[string, string, unknown?]> = [
-      ['POST', '/chat-programs', { kind: 'made_up', fields: W.fake.fields }],
+      ['POST', '/chat-programs', form()],
+      ['POST', '/chat-programs/prepare', { kind: 'made_up', way: 'token' }],
       ['PATCH', `/chat-programs/${W.programId}`, { paused: true, version: 1 }],
       ['POST', `/chat-programs/${W.programId}/check`],
       ['GET', `/chat-programs/${W.programId}/problems`],
@@ -78,10 +87,14 @@ describe('a program', () => {
     const { id } = await W.room({ id: 'C-rights', name: 'rights' })
     const room = `/chat-rooms/${id}`
     const bodies: Array<[string, string, unknown, string]> = [
-      ['POST', '/chat-programs', { kind: 'fax', fields: {} }, 'body.kind'],
-      ['POST', '/chat-programs', { kind: 'made_up', fields: {} }, 'body.fields.token'],
-      ['POST', '/chat-programs', { kind: 'made_up', fields: { token: '  ' } }, 'body.fields.token'],
-      ['POST', '/chat-programs', { kind: 'made_up', fields: { token: 'x'.repeat(8_001) } }, 'body.fields.token'],
+      ['POST', '/chat-programs', form({}, { kind: 'fax' }), 'body.kind'],
+      ['POST', '/chat-programs', form({}, { way: 'pigeon' }), 'body.way'],
+      ['POST', '/chat-programs', form({}, { programId: 'mine' }), 'body.programId'],
+      ['POST', '/chat-programs', { kind: 'made_up', way: 'token', fields: {} }, 'body.programId'],
+      ['POST', '/chat-programs', form({ token: 'x'.repeat(8_001) }), 'body.fields.token'],
+      ['POST', '/chat-programs', form({ password: 'x' }), 'body.fields.password'],
+      ['POST', '/chat-programs/prepare', { kind: 'fax', way: 'token' }, 'body.kind'],
+      ['POST', '/chat-programs/prepare', { kind: 'made_up', way: 'pigeon' }, 'body.way'],
       ['PATCH', room, { version: 1 }, 'body'],
       ['PATCH', room, { who: 'everybody', version: 1 }, 'body.who'],
       ['PATCH', room, { repositoryId: 'app', version: 1 }, 'body.repositoryId'],
@@ -101,14 +114,29 @@ describe('a program', () => {
     expect((await W.room({ id: 'C-rights', name: 'rights' })).version).toBe(1)
   })
 
-  test('a login that the chat program does not take is not kept; the same workspace twice is one program with the new login', async () => {
+  test('a login that the chat program does not take is not kept; what is left out stays as it was; twice at the same time is one program', async () => {
     const { admin } = W.T.P
-    const refused = await W.api(admin, 'POST', '/chat-programs', { kind: 'made_up', fields: { token: 'another' } })
+    const send = (fields: Record<string, string>, more?: Record<string, unknown>) => W.api(admin, 'POST', '/chat-programs', form(fields, more))
+    const refused = await send({ token: 'another' })
     expect(refused.body.error).toMatchObject({ code: 'conflict', message: 'Made-up chat did not take this (invalid_auth). Nothing was changed.', details: { reason: 'login', word: 'invalid_auth' } })
     W.fake.fail('away')
-    expect((await W.api(admin, 'POST', '/chat-programs', { kind: 'made_up', fields: W.fake.fields })).body.error.details.reason).toBe('away')
-    const both = await Promise.all([1, 2].map(() => W.api(admin, 'POST', '/chat-programs', { kind: 'made_up', fields: W.fake.fields })))
-    expect(both.map((a) => [a.status, a.body.item?.id ?? a.body.error])).toEqual([[200, W.programId], [200, W.programId]])
+    expect((await send(TOKEN())).body.error.details.reason).toBe('away')
+    const both = await Promise.all([1, 2].map(() => send({ token: '  ' })))
+    expect(both.map((a) => [a.status, a.body.item?.id ?? a.body.error, a.body.open])).toEqual([[200, W.programId, null], [200, W.programId, null]])
+    expect((await list()).items).toHaveLength(1)
+
+    W.T.w.clock.now += 120_000
+    // a new one has no login to keep, and its number is the same each time until somebody has connected it
+    const prepare = async (more = {}) => (await W.api(admin, 'POST', '/chat-programs/prepare', { kind: 'made_up', way: 'token', ...more })).body
+    const { programId, ...rest } = await prepare()
+    expect(rest).toEqual({ address: expect.stringMatching(new RegExp(`/api/v1/webhooks/chat/${programId}$`)), file: null, link: null })
+    expect((await prepare()).programId).toBe(programId)
+    expect((await prepare({ programId: W.programId })).programId).toBe(W.programId)
+    expect(wrong(await send({}, { programId }))).toEqual([400, 'validation_failed'])
+    // the workspace is connected already: a second program for it would answer everything twice
+    expect((await send(TOKEN(), { programId })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'other_workspace' } })
+    // a number that nobody has given
+    expect((await send(TOKEN(), { programId: Bun.randomUUIDv7() })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'changed_meanwhile' } })
     expect((await list()).items).toHaveLength(1)
   })
 
@@ -199,7 +227,7 @@ describe('channels and people', () => {
     await W.hear(W.fake.write({ by: { id: 'U-new', name: W.who.dana.name }, in: W.fake.own({ id: 'U-new', name: 'x' }), text: 'Hello' }))
     const people = ChatPeopleList.parse((await W.api(admin, 'GET', `/chat-people?q=${encodeURIComponent('Dana D')}`)).body)
     // the same name twice: the number tells them apart
-    expect(people.items.map((p) => [p.person?.userId ?? null, p.accounts.map((a) => [a.outsideId, a.state])])).toEqual([[dana.userId, [['U-dana', 'linked']]], [null, [['U-new', 'asked']]]])
+    expect(people.items.map((p) => [p.person?.userId ?? null, p.accounts.map((a) => [a.outsideId, a.state])])).toEqual([[dana.userId, [[W.who.dana.id, 'linked']]], [null, [['U-new', 'asked']]]])
   })
 
   test('1,000 channels and 1,000 accounts: each page is there within a second, in order, each once', async () => {
@@ -249,6 +277,6 @@ test('removed: everything of it goes, the thread goes on, and the audit log says
   const all = await audits()
   expect(all.at(-1)).toMatchObject({ action: 'cowork_chat.program_removed', by: admin.userId, target: W.programId, details: { kind: 'made_up' } })
   // no login, no name and no word of anybody
-  expect(JSON.stringify(all)).not.toMatch(new RegExp(`${W.fake.fields.token}|merger|Dana|Repair`))
+  expect(JSON.stringify(all)).not.toMatch(new RegExp(`${TOKEN().token}|merger|Dana|Repair`))
   expect(W.errors).toEqual([])
 })

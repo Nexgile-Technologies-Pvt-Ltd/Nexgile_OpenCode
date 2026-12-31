@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import { chatWorld, hours, type Account, type ChatFake, type ChatWorld, type Room, type Shown, type Spot } from './chat-world.ts'
 
-export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: () => number) => F): void {
+export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>): void {
   let W: ChatWorld<F>
   let who: ChatWorld['who']
   let n = 0
@@ -23,10 +23,9 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
   })
 
   // ── what the tests say ──────────────────────────────────────────────────────────
-  const room = (isClosed = false): Room => ({ id: `C${tag}${++n}`, name: `shop-${n}`, ...(isClosed ? { isClosed } : {}) })
   /** A thread of a new channel, which has the repository `app` for its own unless `repository` says otherwise. */
   async function spot(o: { repository?: string | null; shows?: { reports?: boolean; code?: boolean; cost?: boolean }; who?: string; people?: string[]; isClosed?: boolean } = {}): Promise<{ at: Spot; in: Room; id: string }> {
-    const where = room(o.isClosed)
+    const where = await W.newRoom(`shop-${tag}-${++n}`, o.isClosed === true)
     await W.hear(W.fake.added(where))
     const { id, version } = await W.room(where)
     const { repository = W.T.repos.app.id, isClosed: _, ...rest } = o
@@ -325,16 +324,24 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       expect(second.id).not.toBe(asked.id)
       await says(who.dana, at, 'None there', { aside: true })
       expect(thread.told.at(-1)).toContain('None there')
-      expect(shown(at).find((one) => one.id === second.id)!.text).toContain('It was answered.')
+      expect(shown(at).find((one) => one.id === second.id)!.text).toContain('Answered in Cowork.')
 
       await W.says(W.T.report('blocked', 'x', { text: 'Really?', suggestions: ['Yes'] }))
       const third = last(at)
       await W.says({ running: true, lastReport: undefined })
       await W.later(12_000)
-      expect(shown(at).find((one) => one.id === third.id)!.text).toContain('It was answered.')
+      expect(shown(at).find((one) => one.id === third.id)!.text).toContain('Answered in Cowork.')
       const told = thread.told.length
       await W.hear(W.fake.press(who.dana, at, third, 'Yes'))
       expect(thread.told).toHaveLength(told)
+
+      // whoever stops the thread has not answered it
+      await W.says(W.T.report('blocked', 'x', { text: 'Sure?', suggestions: ['Yes'] }))
+      const fourth = last(at)
+      await says(who.dana, at, 'stop')
+      const closed = shown(at).find((one) => one.id === fourth.id)!
+      expect(closed.text).toContain('Nobody needs to answer any more: the thread has ended.')
+      expect(labels(closed)).toEqual(['Open in Cowork'])
     })
 
     test('an approval: only where code is shown, whole, by whoever may approve in the app, and never by a word', async () => {
@@ -407,7 +414,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       expect(labels(now)).toContain('Approve once')
       W.answersApproval.with = 'over'
       await press(who.dana, at, now, 'Approve once')
-      expect(shown(at).find((one) => one.id === asked.id)!.text).toContain('It was answered.')
+      expect(shown(at).find((one) => one.id === asked.id)!.text).toContain('Answered in Cowork.')
       expect(W.approvals).toEqual([])
     })
   })
@@ -444,7 +451,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       const first = shown(at)[0]!
       await press(who.ravi, at, first, 'Stop')
       expect((await W.T.row(thread.outside.id)).state).toBe('working')
-      const raw = W.fake.press(who.dana, at, first, 'Stop')
+      const raw = await W.fake.press(who.dana, at, first, 'Stop')
       await W.hear(raw)
       await W.hear(raw)
       expect((await W.T.row(thread.outside.id)).state).toBe('stopped')
@@ -480,14 +487,14 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
     test('an event that comes three times, also at the same time, does its thing once', async () => {
       const { at } = await spot()
       const before = W.T.at.size
-      const raw = W.fake.write({ by: who.dana, in: at, text: TASK })
+      const raw = await W.fake.write({ by: who.dana, in: at, text: TASK })
       const answers = await Promise.all([W.post(raw), W.post(raw), W.post(raw)])
       expect(answers.map((a) => a.status)).toEqual([200, 200, 200])
       await W.settle(5_000, { workers: 4 })
       await W.hear(raw)
       expect(W.T.at.size).toBe(before + 1)
       expect(shown(at)).toHaveLength(1)
-      const more = W.fake.write({ by: who.dana, in: at, text: 'More' })
+      const more = await W.fake.write({ by: who.dana, in: at, text: 'More' })
       await W.hear(more)
       await W.hear(more)
       expect(W.last().told).toHaveLength(2)
@@ -497,8 +504,8 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       const { at } = await spot()
       const now = W.T.w.clock.now
       const before = W.T.at.size
-      const first = W.fake.write({ by: who.dana, in: at, text: 'The first', at: new Date(now - 3_000) })
-      const second = W.fake.write({ by: who.dana, in: at, text: 'The second', at: new Date(now - 2_000) })
+      const first = await W.fake.write({ by: who.dana, in: at, text: 'The first', at: new Date(now - 3_000) })
+      const second = await W.fake.write({ by: who.dana, in: at, text: 'The second', at: new Date(now - 2_000) })
       await W.post(second)
       await W.post(first)
       await W.settle()
@@ -510,8 +517,8 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       const { at } = await spot()
       await says(who.dana, at, TASK)
       const thread = W.last()
-      const late = W.fake.write({ by: who.dana, in: at, text: 'And this' })
-      const oldStop = W.fake.write({ by: who.dana, in: at, text: 'stop' })
+      const late = await W.fake.write({ by: who.dana, in: at, text: 'And this' })
+      const oldStop = await W.fake.write({ by: who.dana, in: at, text: 'stop' })
       await W.later(1_000)
       await says(who.dana, at, 'stop')
       await W.hear(late)
@@ -527,7 +534,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
     test('ten minutes late it is still done; after an hour it is not, and that is said', async () => {
       const { at } = await spot()
       const before = W.T.at.size
-      const raw = W.fake.write({ by: who.dana, in: at, text: TASK, at: new Date(W.T.w.clock.now - 10 * 60_000) })
+      const raw = await W.fake.write({ by: who.dana, in: at, text: TASK, at: new Date(W.T.w.clock.now - 10 * 60_000) })
       await W.hear(raw)
       expect(W.T.at.size).toBe(before + 1)
       const other = await spot()
@@ -538,7 +545,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
 
     test('a message that is changed or deleted before it was read counts as it is now; after that, a change is not passed on', async () => {
       const { at } = await spot()
-      const raw = W.fake.write({ by: who.dana, in: at, text: 'Delete the shop', key: `${tag}-edited` })
+      const raw = await W.fake.write({ by: who.dana, in: at, text: 'Delete the shop', key: `${tag}-edited` })
       await W.post(W.fake.edit({ by: who.dana, in: at, key: `${tag}-edited`, text: 'Delete the old shop' }))
       await W.post(raw)
       // it is an aside of a place that nobody knew before the message: the text of the message itself holds then, and the next change is heard
@@ -602,7 +609,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
   test('a proof that is wrong or old starts nothing', async () => {
     const { at } = await spot()
     const events = await W.events()
-    const raw = W.fake.write({ by: who.dana, in: at, text: TASK })
+    const raw = await W.fake.write({ by: who.dana, in: at, text: TASK })
     expect((await W.post(W.fake.forged(raw))).status).toBe(401)
     W.T.w.clock.now += 6 * 60_000
     expect((await W.post(raw)).status).toBe(401)

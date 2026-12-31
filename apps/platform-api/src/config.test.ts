@@ -1706,6 +1706,15 @@ describe('private Git hosts (PLT-06)', () => {
       }
     }
   })
+
+  test('the made-up sources (CTL-7) and chat programs (DOR-5) are for development and tests: refused in staging and production, and only an http address', () => {
+    for (const [name, field, address] of [['SOURCES_FAKE_URL', 'sourcesFakeUrl', 'http://127.0.0.1:4130'], ['CHAT_PROGRAMS_FAKE_URL', 'chatProgramsFakeUrl', 'http://127.0.0.1:4145']] as const) {
+      expect(['development', 'test'].map((env) => loadConfig({ NEXGILE_ENV: env, [name]: ` ${address} ` })[field])).toEqual([address, address])
+      expect([loadConfig({}), loadConfig({ [name]: ' ' })].map((one) => one[field])).toEqual([null, null])
+      for (const env of ['staging', 'production']) expect(problems({ NEXGILE_ENV: env, [name]: address }).join('\n')).toContain(`${name}: refused in ${env}`)
+      for (const bad of ['https://127.0.0.1:4145', 'http://a:b@127.0.0.1:4145', `${address}/path`, 'nonsense']) expect(problems({ [name]: bad }).join('\n')).toContain(`${name}: must be an http address without a path, such as ${address}`)
+    }
+  })
 })
 
 describe('NEXGILE_CLOUD (PLT-19)', () => {

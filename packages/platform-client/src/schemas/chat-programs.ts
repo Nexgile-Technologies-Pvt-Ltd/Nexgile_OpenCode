@@ -2,7 +2,9 @@
  * Threads of Cowork that people start and follow from a chat program (DOR-4, docs/cloud/chat-programs.md). Behind `cloud.chat_programs`.
  *
  * GET    /api/v1/orgs/:orgId/chat-programs                      chatPrograms.list        org.read (what is connected, and the person's own links)
+ * POST   /api/v1/orgs/:orgId/chat-programs/prepare              chatPrograms.prepare     knowledge.connect (the file of the app, and its address here)
  * POST   /api/v1/orgs/:orgId/chat-programs                      chatPrograms.connect     knowledge.connect
+ * GET    /api/v1/chat-programs/installed                        chatPrograms.installed   whoever began, back from the page of the chat program
  * PATCH  /api/v1/orgs/:orgId/chat-programs/:programId           chatPrograms.update      knowledge.connect (pause, or go on)
  * POST   /api/v1/orgs/:orgId/chat-programs/:programId/check     chatPrograms.check       knowledge.connect (asks the program again)
  * GET    /api/v1/orgs/:orgId/chat-programs/:programId/problems  chatPrograms.problems    knowledge.connect
@@ -50,6 +52,10 @@ const Repository = z.strictObject({ id: Id, fullName: z.string().max(300) })
 /** A word of the chat program for what went wrong, such as `channel_not_found`. */
 const Word = z.string().max(200)
 
+/** A right that the app asks for, by its name in the chat program, and what needs it. */
+export const ChatProgramRight = z.strictObject({ name: z.string().max(100), why: z.string().max(500) })
+export type ChatProgramRight = z.infer<typeof ChatProgramRight>
+
 export const ChatProgram = z.strictObject({
   id: Id,
   kind: z.string().max(30),
@@ -66,8 +72,14 @@ export const ChatProgram = z.strictObject({
   /** Where the bot is now, and how many people are linked. */
   rooms: z.number().int().min(0),
   linked: z.number().int().min(0),
+  /** Which way of its kind (`kinds[].ways`) connects it. */
+  way: z.string().max(30),
   /** Where the chat program sends its events. */
   address: z.string().max(2_000).nullable(),
+  /** The rights that the app lacks there, by their names in the chat program, and what does not work without each. Only for those who may change it. */
+  missing: z.array(ChatProgramRight).max(50),
+  /** The page of the app in the chat program, where somebody gives it a right. */
+  appPage: z.string().max(2_000).nullable(),
   connectedBy: Person.nullable(),
   createdAt: Timestamp,
   version: Version,
@@ -78,10 +90,23 @@ export type ChatProgram = z.infer<typeof ChatProgram>
 export const ChatProgramField = z.strictObject({ name: z.string().max(60), label: Name, hint: z.string().max(500).nullable(), isSecret: z.boolean() })
 export type ChatProgramField = z.infer<typeof ChatProgramField>
 
+/** One way to connect a kind of program. The name and the text are the platform's: the app has words of its own for the ways that it knows. */
+export const ChatProgramWay = z.strictObject({
+  way: z.string().max(30),
+  fields: z.array(ChatProgramField).max(20),
+  /** What the app may do there. */
+  rights: z.array(ChatProgramRight).max(50),
+  /** There is a file from which the app is made (`chatPrograms.prepare`). */
+  hasFile: z.boolean(),
+  /** After the form, a page of the chat program asks whether the app may come in. */
+  asksThere: z.boolean(),
+})
+export type ChatProgramWay = z.infer<typeof ChatProgramWay>
+
 export const ChatProgramList = z.strictObject({
   items: z.array(ChatProgram).max(CHAT_PROGRAM_LIMITS.programs),
-  /** The kinds that can be connected here. */
-  kinds: z.array(z.strictObject({ kind: z.string().max(30), title: Name, guide: z.string().max(200).nullable(), fields: z.array(ChatProgramField).max(20) })).max(20),
+  /** The kinds that can be connected here. Their ways are only for those who may connect one. */
+  kinds: z.array(z.strictObject({ kind: z.string().max(30), title: Name, guide: z.string().max(200).nullable(), ways: z.array(ChatProgramWay).max(5) })).max(20),
   /** The person's own accounts. */
   mine: z.array(z.strictObject({ accountId: Id, programId: Id, name: Name, linkedAt: Timestamp })).max(CHAT_PROGRAM_LIMITS.programs),
   mayChange: z.boolean(),
@@ -97,6 +122,8 @@ export const ChatRoom = z.strictObject({
   /** False: the bot was taken out, or the channel is gone. */
   isThere: z.boolean(),
   isArchived: z.boolean(),
+  /** Another company reads it too: nothing but the state of a thread and its link is shown there, whatever is chosen. */
+  isShared: z.boolean(),
   /** Where threads work that start there; null: the bot asks each time. */
   repository: Repository.nullable(),
   who: z.enum(CHAT_ROOM_WHO),
@@ -144,8 +171,37 @@ export const ChatProblem = z.strictObject({
 })
 export type ChatProblem = z.infer<typeof ChatProblem>
 
-export const ConnectChatProgramBody = z.strictObject({ kind: z.string().min(1).max(30), fields: z.record(z.string().min(1).max(60), z.string().max(8_000)).refine((all) => Object.keys(all).length <= 20, { message: 'has too many fields' }) })
+const Way = { kind: z.string().min(1).max(30), way: z.string().min(1).max(30) }
+export const PrepareChatProgramBody = z.strictObject({ ...Way, /** A program that is connected already and gets another login. Left out: a new one. */ programId: Id.optional() })
+export type PrepareChatProgramBody = z.input<typeof PrepareChatProgramBody>
+/** What somebody takes to the chat program to make the app there. */
+export const PreparedChatProgram = z.strictObject({
+  /** The number that the program has here once it is connected. The same each time, until one is connected with it. */
+  programId: Id,
+  address: z.string().max(2_000),
+  file: z.strictObject({ name: z.string().max(200), type: z.string().max(100), text: z.string().max(100_000) }).nullable(),
+  /** The page of the chat program that makes an app of the file. */
+  link: z.string().max(20_000).nullable(),
+})
+export type PreparedChatProgram = z.infer<typeof PreparedChatProgram>
+export const ConnectChatProgramBody = z.strictObject({
+  ...Way,
+  /** From `chatPrograms.prepare`, or that of the program that gets another login. */
+  programId: Id,
+  /** For a program that is connected, what is left out stays as it was. */
+  fields: z.record(z.string().min(1).max(60), z.string().max(8_000)).refine((all) => Object.keys(all).length <= 20, { message: 'has too many fields' }),
+})
 export type ConnectChatProgramBody = z.input<typeof ConnectChatProgramBody>
+/** `open`: the page of the chat program that asks whether the app may come in. The browser goes there, and comes back to the page Chat programs. */
+export const ConnectedChatProgram = z.strictObject({ item: ChatProgram.nullable(), open: z.string().max(4_000).nullable() })
+export type ConnectedChatProgram = z.infer<typeof ConnectedChatProgram>
+/** What the page of the chat program brings back. Nothing of it is said again in an answer or a log. */
+export const InstalledQuery = z.object({ code: z.string().max(4_000).optional(), state: z.string().max(300).optional(), error: z.string().max(300).optional() })
+export type InstalledQuery = z.infer<typeof InstalledQuery>
+/** What the page Chat programs says of it, `?connected=<result>`: it works; the person said no there; it took too long, or was used before; somebody else had begun it, or may not do it any more; the chat program said something else (`&word=`). */
+export const CHAT_INSTALL_RESULTS = ['ok', 'denied', 'expired', 'not_yours', 'refused'] as const
+export type ChatInstallResult = (typeof CHAT_INSTALL_RESULTS)[number]
+export const CHAT_INSTALLED_PATH = '/api/v1/chat-programs/installed'
 export const UpdateChatProgramBody = z.strictObject({ paused: z.boolean(), version: Version })
 export type UpdateChatProgramBody = z.input<typeof UpdateChatProgramBody>
 export const UpdateChatRoomBody = z
@@ -184,7 +240,10 @@ const session = { auth: 'session', scope: 'org' } as const
 
 export const CHAT_PROGRAM_ROUTES = {
   'chatPrograms.list': defineRoute({ id: 'chatPrograms.list', method: 'GET', path: `${PATH}/chat-programs`, params: Org, response: ChatProgramList, ...session }),
-  'chatPrograms.connect': defineRoute({ id: 'chatPrograms.connect', method: 'POST', path: `${PATH}/chat-programs`, params: Org, body: ConnectChatProgramBody, response: z.strictObject({ item: ChatProgram }), ...session }),
+  'chatPrograms.connect': defineRoute({ id: 'chatPrograms.connect', method: 'POST', path: `${PATH}/chat-programs`, params: Org, body: ConnectChatProgramBody, response: ConnectedChatProgram, ...session }),
+  'chatPrograms.prepare': defineRoute({ id: 'chatPrograms.prepare', method: 'POST', path: `${PATH}/chat-programs/prepare`, params: Org, body: PrepareChatProgramBody, response: PreparedChatProgram, ...session }),
+  // without a session the answer is a redirect too, to the sign-in
+  'chatPrograms.installed': defineRoute({ id: 'chatPrograms.installed', method: 'GET', path: CHAT_INSTALLED_PATH, query: InstalledQuery, response: { kind: 'redirect' }, status: 303, auth: 'session', scope: 'user' }),
   'chatPrograms.update': defineRoute({ id: 'chatPrograms.update', method: 'PATCH', path: `${PATH}/chat-programs/:programId`, params: One, body: UpdateChatProgramBody, response: z.strictObject({ item: ChatProgram }), ...session }),
   'chatPrograms.check': defineRoute({ id: 'chatPrograms.check', method: 'POST', path: `${PATH}/chat-programs/:programId/check`, params: One, response: z.strictObject({ item: ChatProgram }), ...session }),
   'chatPrograms.problems': defineRoute({ id: 'chatPrograms.problems', method: 'GET', path: `${PATH}/chat-programs/:programId/problems`, params: One, response: z.strictObject({ items: z.array(ChatProblem).max(CHAT_PROGRAM_LIMITS.problems) }), ...session }),

@@ -676,6 +676,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'person_source_sign_ins.user_id',
     'cowork_chat_accounts.claimed_by',
     'cowork_chat_accounts.user_id',
+    'cowork_chat_installs.user_id',
     'person_source_tries.user_id',
     'org_address_refusals.user_id',
     'org_address_ways_back.user_id',

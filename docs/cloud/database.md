@@ -2573,6 +2573,10 @@ The base tables:
   own editor. It adds one table on the tenant convention, `web_editor_profiles`: the settings files and the extensions that a person has in the editor of every workspace of the
   organisation, encrypted with the organisation's key; the row goes with their membership. Expand only: a column with a default and a new table; the code of before makes and reads
   rows of the kind `app` alone.
+- `0732_cowork_chat_apps.sql` (DOR-5, [Slack](slack.md)) adds what the first chat program needs: `cowork_chat_programs.missing_rights` and `checked_at`, the rights that its
+  app lacks there and when that was asked; `cowork_chat_rooms.is_shared`, whether another company reads the channel; `cowork_chat_conversations.app_seen`, the last message
+  of the thread that was looked at for words written in the app; and one table on the tenant convention, with `guest_limit`: `cowork_chat_installs`, an app that is on its
+  way in, for ten minutes, once, and only for whoever began it. Expand only: a new table, and columns that may be empty or have a usual value.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

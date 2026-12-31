@@ -4517,17 +4517,16 @@ async function aChatProgram(ctx: TwoOrgContext): Promise<{ id: string; roomId: s
   const k = ++n
   const made = { workspace: `A secret chat workspace ${k}`, outside: `TASECRET${k}`, room: `a-secret-channel-${k}`, account: `UASECRET${k}`, name: `A secret colleague ${k}` }
   const at = new Date(ctx.world.clock.now)
-  const [roomId, accountId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-  const id = await ctx.world.t.db.withOrg(
+  const [id, roomId, accountId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await ctx.world.t.db.withOrg(
     A(ctx),
     async (tx) => {
-      const { id } = await saveProgram(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), {
-        kind: 'made_up', outsideId: made.outside, name: made.workspace, botName: 'Nexgile', settings: {}, credential: { token: `a-secret-chat-token-${k}` }, by: ctx.members.A.owner.userId, at,
+      await saveProgram(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), {
+        id, kind: 'made_up', outsideId: made.outside, name: made.workspace, botName: 'Nexgile', settings: {}, credential: { token: `a-secret-chat-token-${k}` }, by: ctx.members.A.owner.userId, at,
       })
       await tx.named('test.chat.room')`insert into cowork_chat_rooms (id, org_id, program_id, outside_id, name, created_at, updated_at) values (${roomId}, ${tx.orgId}, ${id}, ${`C${k}`}, ${made.room}, ${at}, ${at})`
       await tx.named('test.chat.account')`
         insert into cowork_chat_accounts (id, org_id, program_id, outside_id, name, user_id, linked_at, created_at, updated_at) values (${accountId}, ${tx.orgId}, ${id}, ${made.account}, ${made.name}, ${ctx.members.A.owner.userId}, ${at}, ${at}, ${at})`
-      return id
     },
     { userId: ctx.members.A.owner.userId },
   )
@@ -9492,7 +9491,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // DOR-4: threads from chat programs
   'chatPrograms.list': chatProgramFixture(),
   // no chat program can be connected in this suite: another organisation's answer is the same with and without one
-  'chatPrograms.connect': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { kind: 'made_up', fields: { token: 'x' } } }, ids: [] }) },
+  'chatPrograms.connect': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { kind: 'made_up', way: 'token', programId: '01a2273d-97a2-7000-9e62-918f72541c90', fields: { token: 'x' } } }, ids: [] }) },
+  'chatPrograms.prepare': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { kind: 'made_up', way: 'token' } }, ids: [] }) },
+  'chatPrograms.installed': { exempt: "where the page of a chat program sends the person back to: it names no organisation, and does something only with the state that this person's own installation has, which holds for ten minutes and once (cowork/chat/__tests__/slack-installs.integration.ts)" },
   'chatPrograms.update': chatProgramFixture((c) => ({ params: { programId: c.id }, body: { paused: true, version: 1 } })),
   'chatPrograms.check': chatProgramFixture((c) => ({ params: { programId: c.id } })),
   'chatPrograms.problems': chatProgramFixture((c) => ({ params: { programId: c.id } })),

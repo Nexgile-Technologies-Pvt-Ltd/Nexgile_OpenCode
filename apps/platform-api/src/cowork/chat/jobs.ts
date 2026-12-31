@@ -5,8 +5,10 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import { onThreadChange } from '../threads/service.ts'
 import { hearPlace } from './desk.ts'
 import { chatProgramsOn, type ChatEnv } from './env.ts'
-import { chatFetch } from './network.ts'
-import { enqueueHear, enqueueSend, HEAR_JOB, SEND_JOB, SWEEP_JOB, TIDY_JOB } from './queue.ts'
+import { checkNow, checksDue } from './health.ts'
+import { holdLines } from './lines.ts'
+import { chatFetch, chatSocket } from './network.ts'
+import { CHECK_JOB, enqueueHear, enqueueSend, HEAR_JOB, SEND_JOB, SWEEP_JOB, TIDY_JOB } from './queue.ts'
 import { sendPlace } from './say.ts'
 import { chatThreadListener } from './threads.ts'
 
@@ -16,6 +18,7 @@ const envs = new WeakMap<AppDeps, ChatEnv>()
 export function chatEnvOf(deps: AppDeps): ChatEnv {
   const before = envs.get(deps)
   if (before) return before
+  const at = deps.config.chatProgramsFakeUrl?.replace(/\/+$/, '')
   const env: ChatEnv = {
     db: deps.db,
     audit: deps.auditSink,
@@ -24,7 +27,7 @@ export function chatEnvOf(deps: AppDeps): ChatEnv {
     publicUrl: deps.config.publicUrl,
     enabled: (orgId) => chatProgramsOn(deps, orgId),
     kinds: new Map(deps.chatProgramKinds.map((kind) => [kind.kind, kind])),
-    kindDeps: { fetch: chatFetch(deps.knowledgeConnections.fetchRules), now: () => new Date(deps.now()) },
+    kindDeps: { fetch: chatFetch(deps.knowledgeConnections.fetchRules, at), socket: chatSocket, now: () => new Date(deps.now()), ...(at === undefined ? {} : { at }) },
     encryptForOrg: (tx, context, plaintext) => deps.keys.encryptForOrg(tx, context, plaintext),
     decryptForOrg: (tx, context, encrypted) => deps.keys.decryptForOrg(tx, context, encrypted),
     runnerCalls: deps.runnerCalls,
@@ -37,6 +40,9 @@ export function chatEnvOf(deps: AppDeps): ChatEnv {
 
 /** The messages in a chat follow the thread that belongs to their conversation. Answers how to end that. */
 export const watchChatThreads = (deps: AppDeps): (() => void) => onThreadChange('cowork_chat', chatThreadListener(chatEnvOf(deps)))
+
+/** The lines to chat programs that cannot reach us, in a process with background jobs. Answers how to end them. */
+export const holdChatLines = (deps: AppDeps): (() => Promise<void>) => holdLines(chatEnvOf(deps)).stop
 
 const DAY_MS = 86_400_000
 /** A chat program may send the same event again until then, and its button may be pressed. */
@@ -87,6 +93,8 @@ export async function tidyChats(db: Db, now: number): Promise<{ words: number; e
   // the message of a thread that still works, and that of a pull request that is still open, are younger than their last change
   const messages = await batches('cowork_chat.forget_messages', (tx) => tx.named('cowork_chat.forget_messages')`
     delete from cowork_chat_messages where id in (select id from cowork_chat_messages where greatest(created_at, sent_at) < ${new Date(now - KEPT_MS)} and due_at is null limit ${BATCH}) returning id`)
+  await batches('cowork_chat.forget_installs', (tx) => tx.named('cowork_chat.forget_installs')`
+    delete from cowork_chat_installs where id in (select id from cowork_chat_installs where expires_at <= ${new Date(now)} limit ${BATCH}) returning id`)
   return { words, events, messages }
 }
 
@@ -110,8 +118,16 @@ export function registerCoworkChatJobs(registry: JobRegistry, env: ChatEnv): voi
     maxAttempts: 1,
     schedule: { everySeconds: 60 },
     async handler(_payload, ctx) {
+      await checksDue(ctx.db, ctx.now().getTime(), env.enabled)
       const n = await sweepChats(ctx.db, ctx.now().getTime(), env.enabled)
       if (n > 0) ctx.log.info('Chats that a stopped process left behind go on', { event: 'cowork_chat.swept', places: n })
+    },
+  })
+  registry.register(CHECK_JOB, {
+    samplePayload: { programId: sample.programId },
+    maxAttempts: 1,
+    async handler(payload, ctx) {
+      if (ctx.orgId) await checkNow(env, ctx.orgId, String(payload.programId ?? ''))
     },
   })
   registry.register(TIDY_JOB, {

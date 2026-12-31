@@ -187,7 +187,7 @@ import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
-import { chatEnvOf, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
+import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
@@ -1318,6 +1318,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTicketAgentJobs(registry, ticketAgentsEnvOf(deps))
     // DOR-4: what people write to the bot of a chat program, and what it says there
     registerCoworkChatJobs(registry, chatEnvOf(deps))
+    // DOR-5: the lines to chat programs that cannot reach us
+    const endChatLines = holdChatLines(deps)
+    deps.lifecycle.onShutdown('cowork_chat.lines', endChatLines)
     // the tickets of a whole spec: one for the spec, one for each requirement and one for each work item
     registerTrackerLevelsJobs(registry, { ...trackerSending, check: specsCheckOf(deps), scope: (orgId, userId) => scopeOn(deps.flags, orgId, userId) })
     // DSI-5: the files in Figma whose frames requirements show, asked for when they are due or their webhook says so

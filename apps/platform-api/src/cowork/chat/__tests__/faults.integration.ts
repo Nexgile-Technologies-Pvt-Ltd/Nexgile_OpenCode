@@ -178,7 +178,7 @@ test('the chat program is away for an hour: the thread works on, and then its me
   await W.later(hours(1))
   const texts = W.fake.shown(at).map((m) => m.text)
   expect(texts).toHaveLength(3)
-  expect(texts[1]).toContain('It was answered.')
+  expect(texts[1]).toContain('Answered in Cowork.')
   expect(texts[2]).toContain('Finished')
   expect((await W.api(W.T.P.admin, 'GET', '/chat-programs')).body.items[0]).toMatchObject({ state: 'works' })
 })

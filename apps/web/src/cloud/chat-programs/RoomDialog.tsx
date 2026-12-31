@@ -2,7 +2,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CHAT_PROGRAM_LIMITS, CHAT_ROOM_WHO, type ChatRoom } from '@nexgile/platform-client'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { Choice } from '../../settings/components/form-fields'
 import { LoadFailed } from '../../settings/components/LoadFailed'
 import { ProblemNotice } from '../../settings/components/ProblemNotice'
@@ -124,6 +124,7 @@ export function RoomDialog({ orgId, room, personal, onClose, onSaved }: { orgId:
           )}
           <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="mb-1.5 text-label-sm font-medium">{t('web.chatPrograms.shows.title')}</legend>
+            {details.item.isShared && <Notice tone="info">{t('web.chatPrograms.shows.sharedHint')}</Notice>}
             {SHOWS.map(({ what, label, hint }) => (
               <div key={what} className="flex items-start gap-2 text-label-sm">
                 <input type="checkbox" id={`${id}-${what}`} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" checked={now.shows[what]} disabled={busy} aria-describedby={`${id}-${what}-hint`} onChange={(event) => change({ shows: { ...now.shows, [what]: event.target.checked } })} data-chat-shows-switch={what} />

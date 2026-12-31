@@ -195,7 +195,9 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   organisation presses **Pause** on its card, and for one channel that they change what it shows ([Chat programs](../cloud/chat-programs.md)).
 - **Command**: `bun run admin flags set cloud.chat_programs --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.chat_programs …` for all.
 - **What people see**: the settings have no page "Chat programs". The bot is silent in every chat: what is written to it is not
-  kept, its buttons do nothing, and nobody is told so there. The chat program itself hears 404 and may show the bot as broken.
+  kept, its buttons do nothing, and nobody is told so there. The chat program itself hears 404 and may show the bot as broken; an app in
+  Slack that gets more than 1,000 events an hour is switched off there after an hour of such answers, and then "Event Subscriptions" has
+  to be switched on again on its page. A line that the platform opened itself is closed within 15 seconds, and opened again when the switch is back on.
 - **What keeps working**: threads that began in a chat go on in the app, with their questions, their report and their pull request. To
   stop those too, stop them in the app, or use `cloud.tasks.start`.
 - **Back on**: `bun run admin flags set cloud.chat_programs --enabled true --allow-org <slug> …`; programs, channels and linked accounts

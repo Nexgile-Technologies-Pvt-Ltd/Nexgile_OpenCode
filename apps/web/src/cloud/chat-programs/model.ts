@@ -2,7 +2,7 @@
  * The words and rules of the page Chat programs (DOR-4, docs/cloud/chat-programs.md), without React: how a program stands, what holds in a channel, whose account
  * is whose, and the sentence of a refused change. The server decides every request.
  */
-import type { ChatAccount, ChatPerson, ChatProblem, ChatProgram, ChatRoom, UpdateChatRoomBody } from '@nexgile/platform-client'
+import { CHAT_INSTALL_RESULTS, type ChatAccount, type ChatInstallResult, type ChatPerson, type ChatProblem, type ChatProgram, type ChatRoom, type UpdateChatRoomBody } from '@nexgile/platform-client'
 import { settingsProblem, type SettingsProblem } from '../../settings/settings-errors'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 
@@ -27,7 +27,15 @@ const STATES: Readonly<Record<ChatProgram['state'], { said: Said; note: string |
 }
 export const programState = ({ state }: Pick<ChatProgram, 'state'>): Said => STATES[state].said
 /** What is wrong, and what to do. Null: nothing. */
-export const programNote = ({ state }: Pick<ChatProgram, 'state'>): string | null => STATES[state].note
+export function programNote({ state, word, missing }: Pick<ChatProgram, 'state' | 'word' | 'missing'>): string | null {
+  if (state === 'login' && word !== null && SOCKET_OFF.has(word)) return 'web.chatPrograms.word.socketOff'
+  if (state === 'login' && word !== null && REMOVED.has(word)) return 'web.chatPrograms.note.gone'
+  return state === 'missing' && missing.length > 0 ? 'web.chatPrograms.note.rights' : STATES[state].note
+}
+/** Somebody took the app out there, or took its login back. */
+const REMOVED: ReadonlySet<string> = new Set(['app_uninstalled', 'token_revoked', 'tokens_revoked', 'account_inactive'])
+/** A line that the platform opens itself is not allowed any more in the settings of the app. */
+const SOCKET_OFF: ReadonlySet<string> = new Set(['link_disabled', 'forbidden_team'])
 
 /** "Slack · acme"; the same name twice is said once. */
 export const programName = ({ title, name }: Pick<ChatProgram, 'title' | 'name'>): string => (name && name !== title ? `${title} · ${name}` : title)
@@ -44,8 +52,8 @@ export const problemKeyOf = ({ code }: Pick<ChatProblem, 'code'>): string => (Ob
 // ── channels ──────────────────────────────────────────────────────────
 
 /** "Reports, no code, no cost": what is not shown is said too, because that is what somebody looks for. */
-export const showsText = ({ reports, code, cost }: ChatRoom['shows'], t: Translate, list: (items: string[]) => string): string =>
-  list([
+export const showsText = ({ shows: { reports, code, cost }, isShared }: Pick<ChatRoom, 'shows' | 'isShared'>, t: Translate, list: (items: string[]) => string): string =>
+  isShared ? t('web.chatPrograms.shows.onlyState') : list([
     t(reports ? 'web.chatPrograms.shows.reports' : 'web.chatPrograms.shows.noReports'),
     t(code ? 'web.chatPrograms.shows.withCode' : 'web.chatPrograms.shows.noCode'),
     t(cost ? 'web.chatPrograms.shows.withCost' : 'web.chatPrograms.shows.noCost'),
@@ -111,11 +119,21 @@ export interface ChatProblemSaid extends SettingsProblem {
   /** Somebody else changed it, and it is read again. */
   stale?: true
 }
+/** What a chat program or the platform says in one word, and what the person does about it. */
+const WORDS: Readonly<Record<string, string>> = {
+  other_workspace: 'web.chatPrograms.word.otherWorkspace', changed_meanwhile: 'web.chatPrograms.word.changedMeanwhile', whole_company: 'web.chatPrograms.word.wholeCompany', token_rotation: 'web.chatPrograms.word.tokenRotation',
+  no_bot_token: 'web.chatPrograms.word.noBotToken', no_app_token: 'web.chatPrograms.word.noAppToken', link_disabled: 'web.chatPrograms.word.socketOff', forbidden_team: 'web.chatPrograms.word.socketOff',
+  bad_client_secret: 'web.chatPrograms.word.badSecret', invalid_client_id: 'web.chatPrograms.word.badSecret', too_many: 'web.chatPrograms.refused.tooMany',
+}
+const wordKey = (word: string): string | null => (Object.hasOwn(WORDS, word) ? WORDS[word]! : null)
+
 export function chatProblem(error: unknown, title = ''): ChatProblemSaid {
   const code = codeOf(error)
   const reason = reasonOf(error) ?? ''
   const word = detailString(error, 'word') ?? ''
   if (code === 'conflict' && reason === 'version_conflict') return { key: 'web.chatPrograms.refused.changed', stale: true }
+  const known = code === 'conflict' ? wordKey(word) ?? wordKey(reason) : null
+  if (known) return { key: known, values: { title, word } }
   if (code === 'conflict' && word) {
     if (reason === 'missing') return { key: 'web.chatPrograms.refused.missing', values: { title, word } }
     if (reason === 'away' || reason === 'busy') return { key: 'web.chatPrograms.refused.away', values: { title, word } }
@@ -123,6 +141,38 @@ export function chatProblem(error: unknown, title = ''): ChatProblemSaid {
   }
   if (code === 'quota_exceeded' && detailString(error, 'limitKey') === 'cowork_chat.programs') return { key: 'web.chatPrograms.refused.tooMany', values: { most: detailNumber(error, 'limit') ?? 20 } }
   return settingsProblem(error)
+}
+
+// ── ways to connect ──────────────────────────────────────────────────────────
+
+const WAYS: Readonly<Record<string, { label: string; hint: string }>> = {
+  address: { label: 'web.chatPrograms.way.address', hint: 'web.chatPrograms.way.addressHint' },
+  line: { label: 'web.chatPrograms.way.line', hint: 'web.chatPrograms.way.lineHint' },
+}
+/** A way that this page does not know yet is called as the platform calls it. */
+export const wayLabel = ({ way }: { way: string }, title: string, t: Translate): string => (Object.hasOwn(WAYS, way) ? t(WAYS[way]!.label, { title }) : way)
+export const wayHint = ({ way }: { way: string }): string | null => (Object.hasOwn(WAYS, way) ? WAYS[way]!.hint : null)
+
+// ── back from the page of a chat program ──────────────────────────────────────────────────────────
+
+const RESULTS: Readonly<Record<ChatInstallResult, string>> = {
+  ok: 'web.chatPrograms.installed.ok', denied: 'web.chatPrograms.installed.denied', expired: 'web.chatPrograms.installed.expired', not_yours: 'web.chatPrograms.installed.notYours', refused: 'web.chatPrograms.installed.refused',
+}
+/** What `?connected=…&word=…` says; null: nobody comes back. A word that nobody knows is shown only when it looks like one of a program. */
+export function installedSaid(search: string): { isGood: boolean; key: string; values: Record<string, string | number> } | null {
+  const query = new URLSearchParams(search)
+  const result = CHAT_INSTALL_RESULTS.find((one) => one === query.get('connected'))
+  if (!result) return null
+  const word = /^[a-z][a-z0-9_]{0,59}$/.exec(query.get('word') ?? '')?.[0] ?? ''
+  const key = result === 'refused' ? wordKey(word) ?? (word ? RESULTS.refused : 'web.chatPrograms.installed.refusedPlain') : RESULTS[result]
+  return { isGood: result === 'ok', key, values: { word, most: 20 } }
+}
+/** The address without it, so that a reload does not say it again. */
+export function withoutInstalled(href: string): string {
+  const url = new URL(href)
+  url.searchParams.delete('connected')
+  url.searchParams.delete('word')
+  return `${url.pathname}${url.search}${url.hash}`
 }
 
 /** What stands behind `#` in the address that the bot sent. */

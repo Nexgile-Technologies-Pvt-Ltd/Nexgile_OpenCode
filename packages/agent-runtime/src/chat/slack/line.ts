@@ -25,6 +25,8 @@ type Hears = Parameters<NonNullable<Channel['listen']>>[0]
 export class SlackLine {
   /** Why no line stands now. */
   problem: ChannelProblem | null = null
+  /** Somebody holds the line in this process. */
+  isHeld = false
   private known: string | null = null
   private waking = new AbortController()
   private outcome = Promise.withResolvers<void>()
@@ -48,6 +50,7 @@ export class SlackLine {
   /** Works until `signal` is aborted. It never throws. */
   async listen(hears: Hears, signal: AbortSignal): Promise<void> {
     const lines = new Set<Promise<void>>()
+    this.isHeld = true
     for (let failed = 0; !signal.aborted; ) {
       const line = await this.begin(hears, signal).catch((error: unknown) => (error instanceof ChannelProblem ? error : new ChannelProblem('away', 'no_connection')))
       if (line instanceof ChannelProblem) {
@@ -69,6 +72,7 @@ export class SlackLine {
       }
     }
     await Promise.all(lines)
+    this.isHeld = false
     this.problem = null
   }
 

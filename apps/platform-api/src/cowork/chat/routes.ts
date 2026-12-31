@@ -13,7 +13,8 @@ import { actorOf, READS } from '../../specs/http.ts'
 import { claimLink, lookAtLink } from './accounts.ts'
 import type { ChatEnv } from './env.ts'
 import { hearProgram } from './hear.ts'
-import { chatPeople, chatPrograms, chatRoom, chatRooms, checkProgram, connectProgram, programProblems, removeProgram, type Run, unlink, updateProgram, updateRoom } from './settings.ts'
+import { connectProgram, finishInstall, prepareProgram } from './installs.ts'
+import { chatPeople, chatPrograms, chatRoom, chatRooms, checkProgram, programProblems, removeProgram, type Run, unlink, updateProgram, updateRoom } from './settings.ts'
 
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** The chat program is asked for these. */
@@ -37,6 +38,8 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
     if (!done.allowed) throw deniedError(done.decision)
     return done.value
   }
+  /** Of whoever comes back from the page of a chat program: no organisation stands in that address, and the state that it carries says which one it was. */
+  const comesBack = (ctx: RequestContext) => (orgId: string) => ({ caller: callerOf(ctx, orgId), run: runOf(ctx, orgId) })
   const read = { authz: { action: 'org.read', orgFrom: 'params.orgId' }, rateLimit: READS, audit: null } as const
   const manage = { action: 'knowledge.connect', orgFrom: 'params.orgId' } as const
   return {
@@ -51,7 +54,29 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
       authz: { ...manage, transaction: 'authz-only' }, rateLimit: ASKS, audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         on(params.orgId)
-        return { item: await connectProgram(env, callerOf(ctx, params.orgId), body, runOf(ctx, params.orgId)) }
+        return connectProgram(env, callerOf(ctx, params.orgId), body, runOf(ctx, params.orgId))
+      },
+    },
+    'chatPrograms.prepare': {
+      authz: manage, rateLimit: CHANGES, audit: { none: 'only makes a file out of our address: nothing is written down' },
+      handle: (ctx, { params, body }) => {
+        on(params.orgId)
+        return prepareProgram(orgScope(ctx).tx, env, body)
+      },
+    },
+    'chatPrograms.installed': {
+      // whose sign-in it was, and whether they may do it still, is looked at in cowork/chat/installs.ts with the state that comes back
+      authz: async () => 'allow' as const,
+      signedOut: { handler: 'the chat program sends the person back here; without a session they get to the sign-in, not a 401' },
+      rateLimit: CHANGES, audit: { none: OWN_ROWS },
+      async handle(ctx, { query }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        ctx.responseHeaders.set('Referrer-Policy', 'no-referrer')
+        if (ctx.principal.kind !== 'user') return { location: '/' }
+        const { result, orgSlug, word, programId } = await finishInstall(env, ctx.principal.userId, query, comesBack(ctx))
+        ctx.log.info('Somebody came back from the page of a chat program', { event: 'cowork_chat.installed', result, ...(word ? { reason: word } : {}), ...(programId ? { program_id: programId } : {}) })
+        const page = orgSlug === null ? '/' : `/o/${encodeURIComponent(orgSlug)}/settings/chat-programs`
+        return { location: `${page}?${new URLSearchParams({ connected: result, ...(word ? { word } : {}) })}` }
       },
     },
     'chatPrograms.update': {

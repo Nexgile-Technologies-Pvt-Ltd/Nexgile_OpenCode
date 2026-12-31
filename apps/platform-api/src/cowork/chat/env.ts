@@ -32,6 +32,9 @@ export interface ChatEnv {
 
 export const chatProgramsOn = ({ flags }: Pick<AppDeps, 'flags'>, orgId: string): boolean => [CHAT_PROGRAMS_FLAG, START_OUTSIDE_FLAG].every((key) => flags.isEnabled(key as typeof CHAT_PROGRAMS_FLAG, { orgId }))
 
+/** Where a chat program sends what happens there. */
+export const addressOfProgram = (env: Pick<ChatEnv, 'publicUrl'>, id: string): string => `${env.publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/chat/${id}`
+
 /** A bot keeps names and its own number for some minutes, so there is one for each program as long as its login stays the same. */
 const MOST_OPEN = 500
 const open = new WeakMap<ChatEnv, Map<string, { mark: string; channel: Channel }>>()

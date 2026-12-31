@@ -2,9 +2,9 @@
  * `/o/<slug>/settings/chat-programs` (DOR-4, docs/cloud/chat-programs.md): the chat programs from which people start and follow threads, the channels in which the bot
  * is and what holds there, and whose account is whose. Owners and Admins change it; every member sees the programs, the open channels and their own account.
  */
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Hash, Lock, MessagesSquare, Plus, UserRound, Users } from 'lucide-react'
+import { ExternalLink, Hash, Lock, MessagesSquare, Plus, UserRound, Users } from 'lucide-react'
 import type { ChatAccount, ChatPeopleList, ChatPerson, ChatProgram, ChatProgramList, ChatRoom, ChatRoomList } from '@nexgile/platform-client'
 import { formatDate, formatNumber, formatRelative, listFormat } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -25,8 +25,8 @@ import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useStep } from '../use-step'
-import { ConnectDialog } from './ConnectDialog'
-import { accountSaid, chatProblem, lastMessageOf, nameOf, problemKeyOf, programName, programNote, programShort, programState, roomNote, rowOf, showsText, whoText, type Said, type Tone } from './model'
+import { ConnectDialog, OUTSIDE, Rights } from './ConnectDialog'
+import { accountSaid, chatProblem, installedSaid, lastMessageOf, nameOf, problemKeyOf, programName, programNote, programShort, programState, roomNote, rowOf, showsText, whoText, withoutInstalled, type Said, type Tone } from './model'
 import { RoomDialog } from './RoomDialog'
 
 const REREAD_MS = 30_000
@@ -64,6 +64,15 @@ function Programs() {
   // the channels and people of a program come and go with it
   const [round, setRound] = useState(0)
   const [told, setTold] = useState('')
+  // back from the page of a chat program: said once, and not again by a reload
+  const [installed, setInstalled] = useState(() => installedSaid(window.location.search))
+  useEffect(() => {
+    if (installedSaid(window.location.search)) window.history.replaceState(window.history.state, '', withoutInstalled(window.location.href))
+  }, [])
+  const connect = (again: ChatProgram | null) => {
+    setInstalled(null)
+    setConnecting({ again })
+  }
   const all = state.status === 'ready' ? state.data : null
   const programs = all?.items ?? []
   const mayConnect = all !== null && all.mayChange && all.kinds.length > 0
@@ -74,9 +83,10 @@ function Programs() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.chatPrograms.title')}>{t('web.chatPrograms.about')}</SettingsPageHeading>
-        {mayConnect && <PrimaryButton className="min-h-9 gap-2 max-sm:min-h-11 max-sm:w-full" aria-haspopup="dialog" onClick={() => setConnecting({ again: null })} data-chat-connect=""><Plus aria-hidden="true" className="size-4" />{t('web.chatPrograms.connect.title')}</PrimaryButton>}
+        {mayConnect && <PrimaryButton className="min-h-9 gap-2 max-sm:min-h-11 max-sm:w-full" aria-haspopup="dialog" onClick={() => connect(null)} data-chat-connect=""><Plus aria-hidden="true" className="size-4" />{t('web.chatPrograms.connect.title')}</PrimaryButton>}
       </div>
       <span role="status" className="sr-only" data-chat-told="">{told}</span>
+      {installed && <div data-chat-installed={installed.isGood ? 'ok' : 'no'}><Notice tone={installed.isGood ? 'info' : 'error'}>{t(installed.key, installed.values)}</Notice></div>}
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} />}
       {all && programs.length === 0 && (
@@ -88,7 +98,7 @@ function Programs() {
             {programs.map((program) => (
               <li key={program.id} className="flex min-w-0">
                 <ProgramCard
-                  program={program} mayChange={all.mayChange} hasKind={all.kinds.some((one) => one.kind === program.kind)} onChanged={changed} onStale={refresh} onTold={setTold} onLogin={() => setConnecting({ again: program })}
+                  program={program} mayChange={all.mayChange} hasKind={all.kinds.some((one) => one.kind === program.kind)} onChanged={changed} onStale={refresh} onTold={setTold} onLogin={() => connect(program)}
                   onLooked={() => setRound((n) => n + 1)}
                   onRemoved={() => {
                     set({ ...all, items: all.items.filter((one) => one.id !== program.id), mine: all.mine.filter((one) => one.programId !== program.id) })
@@ -133,6 +143,9 @@ function ProgramCard({ program, mayChange, hasKind, onChanged, onStale, onTold, 
   const name = programName(program)
   const note = programNote(program)
   const isPaused = program.state === 'paused'
+  // what helps then is the login alone, so it stands out
+  const isOut = program.state === 'login'
+  const Login = isOut ? PrimaryButton : SecondaryButton
   const { busy, error, run } = useStep()
   const [isAsking, setAsking] = useState(false)
   const [shows, setShows] = useState<'address' | 'problems' | null>(null)
@@ -157,7 +170,9 @@ function ProgramCard({ program, mayChange, hasKind, onChanged, onStale, onTold, 
         </div>
         <Pill said={programState(program)} name="program" />
       </div>
-      {note && <p className="text-label-sm wrap-anywhere" data-chat-note="">{t(note, { title: program.title })}{program.word && <> <code className="font-mono text-caption">{program.word}</code></>}</p>}
+      {note && <p className="text-label-sm wrap-anywhere" data-chat-note="">{t(note, { title: program.title, count: program.missing.length })}{program.word && program.missing.length === 0 && <> <code className="font-mono text-caption">{program.word}</code></>}</p>}
+      {program.missing.length > 0 && <Rights rights={program.missing} name="missing" />}
+      {program.appPage && program.state !== 'works' && program.state !== 'paused' && <p className="text-label-sm"><a href={program.appPage} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 max-sm:min-h-11 ${OUTSIDE}`} data-chat-app-page=""><ExternalLink aria-hidden="true" className="size-4 shrink-0" />{t('web.chatPrograms.do.appPage', { title: program.title })}</a></p>}
       <p className="text-label-sm text-secondary wrap-anywhere">
         {[
           program.botName && t('web.chatPrograms.bot', { name: shortName(program.botName) }),
@@ -171,7 +186,7 @@ function ProgramCard({ program, mayChange, hasKind, onChanged, onStale, onTold, 
           <div className="mt-auto flex min-w-0 flex-wrap gap-2">
             <SecondaryButton className={SMALL} disabled={busy} aria-label={t('web.chatPrograms.do.checkOf', { name })} onClick={() => step(async () => { const { item } = await platform.call('chatPrograms.check', { params }); onLooked(); return item }, 'web.chatPrograms.told.checked')} data-chat-check="">{t(busy ? 'web.chatPrograms.do.busy' : 'web.chatPrograms.do.check')}</SecondaryButton>
             <SecondaryButton className={SMALL} disabled={busy} aria-label={t(isPaused ? 'web.chatPrograms.do.goOnOf' : 'web.chatPrograms.do.pauseOf', { name })} onClick={() => step(async () => (await platform.call('chatPrograms.update', { params, body: { paused: !isPaused, version: program.version } })).item, isPaused ? 'web.chatPrograms.told.goesOn' : 'web.chatPrograms.told.paused')} data-chat-pause={String(!isPaused)}>{t(isPaused ? 'web.chatPrograms.do.goOn' : 'web.chatPrograms.do.pause')}</SecondaryButton>
-            {hasKind && <SecondaryButton className={SMALL} disabled={busy} aria-haspopup="dialog" aria-label={t('web.chatPrograms.do.loginOf', { name })} onClick={onLogin} data-chat-login="">{t('web.chatPrograms.do.login')}</SecondaryButton>}
+            {hasKind && <Login className={SMALL} disabled={busy} aria-haspopup="dialog" aria-label={t(isOut ? 'web.chatPrograms.do.againOf' : 'web.chatPrograms.do.loginOf', { name })} onClick={onLogin} data-chat-login="">{t(isOut ? 'web.chatPrograms.do.again' : 'web.chatPrograms.do.login')}</Login>}
             {program.address && <SecondaryButton className={SMALL} aria-expanded={shows === 'address'} aria-label={t('web.chatPrograms.do.addressOf', { name })} onClick={() => setShows(shows === 'address' ? null : 'address')} data-chat-address="">{t('web.chatPrograms.do.address')}</SecondaryButton>}
             <SecondaryButton className={SMALL} aria-expanded={shows === 'problems'} aria-label={t('web.chatPrograms.do.problemsOf', { name })} onClick={() => setShows(shows === 'problems' ? null : 'problems')} data-chat-problems="">{t('web.chatPrograms.do.problems')}</SecondaryButton>
             <SecondaryButton className={`${SMALL} !text-destructive`} disabled={busy} aria-haspopup="dialog" aria-label={t('web.chatPrograms.do.removeOf', { name })} onClick={() => setAsking(true)} data-chat-remove="">{t('web.chatPrograms.do.remove')}</SecondaryButton>
@@ -241,6 +256,7 @@ function Rooms({ orgId, personal, programs, mayChange, onTold }: { orgId: string
                 <bdi className="min-w-0 wrap-anywhere">{row.name ?? t('web.chatPrograms.room.noName')}</bdi>
               </span>
               {programs.length > 1 && program && <span className="text-secondary wrap-anywhere">{programShort(program, programs)}</span>}
+              {row.isShared && <span className="text-secondary" data-chat-shared="">{t('web.chatPrograms.room.shared')}</span>}
               {note && <span className="text-secondary" data-chat-room-note="">{t(note)}</span>}
             </div>
           )
@@ -248,7 +264,7 @@ function Rooms({ orgId, personal, programs, mayChange, onTold }: { orgId: string
       },
       { key: 'repository', header: t('web.chatPrograms.column.repository'), className: 'wrap-anywhere lg:min-w-32', cell: (row) => <><Label>{t('web.chatPrograms.column.repository')}</Label>{row.repository ? <bdi>{row.repository.fullName}</bdi> : t('web.chatPrograms.room.asks')}</> },
       ...(personal ? [] : [{ key: 'who', header: t('web.chatPrograms.column.who'), className: 'wrap-anywhere lg:min-w-28', cell: (row: ChatRoom) => <><Label>{t('web.chatPrograms.column.who')}</Label><bdi data-chat-who={row.who}>{whoText(row, t)}</bdi></> }]),
-      { key: 'shows', header: t('web.chatPrograms.column.shows'), cell: (row) => <><Label>{t('web.chatPrograms.column.shows')}</Label><span data-chat-shows="">{showsText(row.shows, t, words)}</span></> },
+      { key: 'shows', header: t('web.chatPrograms.column.shows'), cell: (row) => <><Label>{t('web.chatPrograms.column.shows')}</Label><span data-chat-shows="">{showsText(row, t, words)}</span></> },
       ...(mayChange ? [{
         key: 'change',
         header: <span className="sr-only">{t('web.chatPrograms.change')}</span>,

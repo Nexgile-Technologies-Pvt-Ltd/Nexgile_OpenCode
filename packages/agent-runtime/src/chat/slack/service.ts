@@ -32,7 +32,15 @@ export const METHODS = {
   /** With the token of the app, and not that of the bot. */
   'apps.connections.open': null,
 } as const
-export type SlackMethod = keyof typeof METHODS
+/** Those that only a bot calls which works in the threads of channels (Cowork, DOR-5). A test compares them with the rights of that app. */
+export const WORK_METHODS = {
+  /** In a private channel: `groups:read`. */
+  'conversations.info': 'channels:read',
+  'users.conversations': 'channels:read',
+  'chat.getPermalink': null,
+  'auth.revoke': null,
+} as const
+export type SlackMethod = keyof typeof METHODS | keyof typeof WORK_METHODS
 
 export interface SlackLogin {
   /** `xoxb-…`. Null: nobody has given one yet. */
@@ -58,6 +66,9 @@ export const MEANS: Readonly<Record<string, ChannelProblemCode>> = {
 }
 
 export class SlackService {
+  /** What the app may do, as Slack said it with its last answer. */
+  rights: readonly string[] | null = null
+
   constructor(
     private readonly login: SlackLogin,
     private readonly deps: SlackDeps,
@@ -74,12 +85,14 @@ export class SlackService {
     const body = new URLSearchParams(Object.entries(values).flatMap(([name, value]): Array<[string, string]> => (value === undefined ? [] : [[name, typeof value === 'object' ? JSON.stringify(value) : String(value)]])))
     const answer = await askFor(this.deps.fetch, `${addressOf('slack.com', this.deps.at)}/api/${method}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, body, redirect: 'error', signal: AbortSignal.timeout(WITHIN_MS) })
     const said = await answerIn(answer)
+    const rights = answer.headers.get('x-oauth-scopes')
+    if (rights !== null && !isOfApp) this.rights = rights.split(/[ ,]+/).filter((right) => right !== '')
     if (answer.ok && said.ok === true) return said
     const word = wordIn(said.error) || `http_${answer.status}`
     const wait = retryAfterOf(answer.headers, this.deps.now())
     if (answer.status === 429) throw new ChannelProblem('busy', 'ratelimited', wait ?? 2 * SECOND)
     if (answer.status >= 500) throw new ChannelProblem('away', word, wait)
-    throw new ChannelProblem(Object.hasOwn(MEANS, word) ? MEANS[word]! : 'refused', word, wait)
+    throw new ChannelProblem(Object.hasOwn(MEANS, word) ? MEANS[word]! : 'refused', word, wait, word === 'missing_scope' ? wordIn(said.needed) || null : null)
   }
 
   /** The bytes of a file that somebody has sent, at most so many and one more. */
