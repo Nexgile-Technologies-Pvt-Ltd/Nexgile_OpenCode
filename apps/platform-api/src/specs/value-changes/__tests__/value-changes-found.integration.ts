@@ -320,7 +320,7 @@ describe('what is one change, and what is none', () => {
     await x.page(s, 'product', 'Limits', '# Limits\n\nOver 5,000 euros two people look at it.\n')
     const file = (name: string, text: string, more: Partial<Parameters<typeof addKnowledgeFile>[1]> = {}) =>
       addKnowledgeFile(x.w.t.admin, { orgId: x.A, projectId: s.projectId, name, createdBy: x.P.owner.userId, chunks: [{ path: ['Approval'], text }], ...more })
-    const brief = await file('brief.md', 'Up to 5,000 euros one approval is enough. A second person approves the rest.')
+    const brief = await file('brief.md', '- Up to 5,000 euros one approval is enough.\n- A second person approves the rest.')
     // the same line is in two passages that follow each other: named once
     const rows = await file('limits.xlsx', '', { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', chunks: [{ path: ['Limits'], text: '| Accountant | up to 5000 euros |' }, { path: ['Limits'], text: '| Accountant | up to 5000 euros |' }] })
     await file('import.md', 'An import has at most 5,000 euros of fees in its head.')
@@ -345,6 +345,8 @@ describe('what is one change, and what is none', () => {
       ['limits.xlsx', 'Limits', '5000 euros', 'same', 'file', null, false],
     ])
     expect(files.map((p) => p.objectId)).toContain(rows)
+    // the signs of a list and of a table say how a line is shown, and nothing else
+    expect([files[0]!.sentence, files[3]!.sentence]).toEqual(['Up to 5,000 euros one approval is enough.', 'Accountant | up to 5000 euros'])
     // the numbers of the list are about what somebody can change
     expect([c.counts.places, c.hidden]).toEqual([1, 0])
     // no name of a file that not everybody may open reaches an agent

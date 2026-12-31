@@ -354,6 +354,8 @@ async function placesInTheRest(tx: OrgTx, projectId: string, { facts, may, find,
   return out
 }
 
+/** What only says how a line of a file is shown: a sign of a list or a heading, and the edges of a row of a table. */
+const LINE_SIGNS = /^[ \t]*(?:[-*+•][ \t]+|#{1,6}[ \t]+|\|[ \t]*)|[ \t]*\|[ \t]*$/gm
 /**
  * What people wrote before it was decided otherwise: the brief, a handbook, a table. Only what counts now and everybody of the project may open: a
  * private file is nobody's business here. What was said in a meeting is no rule of the product, so transcripts and recordings are left out.
@@ -375,7 +377,7 @@ async function placesInFiles(tx: OrgTx, projectId: string, { may, find }: Search
   for (const [n, r] of rows.entries()) {
     if (n % 25 === 24) await breathe()
     if (closed.has(r.fileId)) continue
-    const found = find(linesOf(r.text), { language: valueLanguageOf(r.text.slice(0, 5000)) })
+    const found = find(linesOf(r.text.replace(LINE_SIGNS, '')), { language: valueLanguageOf(r.text.slice(0, 5000)) })
     for (const h of found) {
       // a value just beside the old one belongs to a test; and two passages of a file repeat a piece of each other
       const key = JSON.stringify([r.fileId, h.sentence, h.at])

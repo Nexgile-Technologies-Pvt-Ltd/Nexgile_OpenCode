@@ -68,6 +68,19 @@ describe('checkedFits', () => {
     for (const quote of ['Paid orders stay as they are.', '', null, 3]) expect(fitsOf([{ rule: 'R1', fits: [{ wish: 'T1', fit: 99, quote }] }]).get('r1')![0]).toMatchObject({ fit: 79, quote: null, words: ['cancel', 'paid'] });
   });
 
+  it('gives no reason for the name of what was built alone, unless it says what the rule says', () => {
+    const change = (title: string, words: string[], over: Partial<AskedWish> = {}): AskedFits => ({ rules: [{ ...ASKED.rules[0]!, candidates: [candidate('c', { words })] }], wishes: [wish('c', title, title, { kind: 'change', ...over })] });
+    const fit = (asked: AskedFits) => fitsOf([{ rule: 'R1', fits: [{ wish: 'T1', fit: 96, quote: asked.wishes[0]!.title }] }], asked).get('r1')![0]!.fit;
+    expect(fit(change('A basket', ['basket']))).toBe(79);
+    expect(fit(change('Place an order', ['order', 'place'], { text: ' Place an order\n' }))).toBe(79);
+    expect(fit(change('Accounts', [], { text: '' }))).toBe(79);
+    expect(fit(change('At most 20 pieces', ['20']))).toBe(96);
+    expect(fit(change('A paid order is not cancelled', ['paid', 'order', 'cancel']))).toBe(96);
+    // it says more than its name, or somebody asked for it in a ticket
+    expect(fit(change('Place an order', ['order'], { text: 'An order that is paid stays, because accounting had no way to give money back.' }))).toBe(96);
+    expect(fit(change('Vouchers', ['voucher'], { kind: 'ticket' }))).toBe(96);
+  });
+
   it('gives no reason on the opinion of the agent alone', () => {
     const alone = { ...ASKED, rules: [{ ...ASKED.rules[0]!, candidates: [candidate('SHP-77', { lines: false, words: ['paid'] })] }] };
     expect(fitsOf([{ rule: 'R1', fits: [{ wish: 'T1', fit: 95, quote: QUOTE }] }], alone).get('r1')![0]!.fit).toBe(79);

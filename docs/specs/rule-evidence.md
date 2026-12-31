@@ -398,6 +398,8 @@ quotes the sentence that says so.
 - The number says how well two texts fit. It does not say that the rule is right, that somebody still wants it, or how sure the rule itself is
   ([read, concluded or confirmed](#read-concluded-or-confirmed)).
 - The server gives at most 79 where the quoted sentence does not stand in the ticket, or where nothing else speaks for it, whatever the agent answered.
+- Merged work often says no more than what was built: "A basket". That shows when the rule came and not why it is so, and it is no reason that fits, even when it
+  wrote the lines: at most 79. "Up to 20 pieces of one product instead of 10" says what the rule says, and may have more.
 - A ticket that was closed as "will not do", or a request that was rejected, is never the reason. It has a line at the rule all the same: somebody asked for this or
   for its opposite, and it was decided against.
 - What is behind the number stands beside it: **the same words**, **the same lines** (its work wrote them) and **the same time**.
