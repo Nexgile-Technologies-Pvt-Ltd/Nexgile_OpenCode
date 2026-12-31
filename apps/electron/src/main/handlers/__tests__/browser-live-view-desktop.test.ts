@@ -48,8 +48,8 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('the desktop and the live view channels (RUN-14)', () => {
-  it('names six channels, the screen\'s twelve and the containers\' six, all local-only', () => {
-    expect(new Set(LIVE_VIEW_CHANNELS).size).toBe(24)
+  it('names six channels, the screen\'s twelve and the containers\' seven, all local-only', () => {
+    expect(new Set(LIVE_VIEW_CHANNELS).size).toBe(25)
     for (const channel of LIVE_VIEW_CHANNELS) expect(LOCAL_ONLY_CHANNELS.has(channel)).toBe(true)
   })
 

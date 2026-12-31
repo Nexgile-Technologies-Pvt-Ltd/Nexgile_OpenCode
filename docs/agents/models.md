@@ -159,6 +159,10 @@ The sign-in is the one of the connection. The account needs the role "Vertex AI 
 The program knows eleven makers of models by name: where each one is asked, how its models want to be asked, what they cost and read, and what its answers mean when something is wrong. So a connection is a name and a key:
 
 ```yaml
+areas:
+  finance:
+    features: [models]
+
 models:
   connections:
     gemini:
@@ -173,6 +177,9 @@ models:
       maker: nvidia-nim
       address: http://nim.internal.example.com:8000/v1   # a server of your own
       key: none
+  areas:
+    finance:
+      main: { connection: gemini, model: gemini-3.8-flash }
 ```
 
 `maker` gives the address and the `api`. Write an `address` beside it for another place of the same maker, or for a server of your own. When the address is one that the program knows, it says who the maker is, and `maker` can be left out: another name beside it is a mistake, and the settings are refused. So a connection that was there before gets the same without a change.
