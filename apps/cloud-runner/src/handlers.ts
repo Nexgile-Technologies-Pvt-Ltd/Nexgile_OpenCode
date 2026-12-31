@@ -41,6 +41,7 @@ import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } fr
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 import { registerTestAccountsFileHandler } from './test-accounts-file.ts'
 import { registerMachineHandlers, type VolumeHold } from './volume-hold.ts'
+import { registerPreviewHandlers, type RunnerPreviews } from './previews.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
 import { registerEnvironmentBuildHandlers, type EnvironmentBuilds } from './environment/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
@@ -108,6 +109,8 @@ export interface RunnerHandlerOptions {
    * platform) `oauth:start` refuses every start, since only platform-api's hosted callback can finish one.
    */
   recordSignIn?: ((body: SourceSignInRecordRequest) => Promise<void>) | null
+  /** SHW-1: the apps behind preview addresses. */
+  previews?: Pick<RunnerPreviews, 'describe'> | null
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
   sourceOAuthCallbackUrl?: () => string | null
 }
@@ -180,6 +183,8 @@ export function registerRunnerHandlers(
   registerTestAccountsFileHandler(guarded, options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {})
   // MCH-1: machine:hold and machine:release (platform-api's thread-machines service only)
   registerMachineHandlers(guarded, options.volumeHold ?? null)
+  // SHW-1: previews:describe (platform-api's previews service only)
+  registerPreviewHandlers(guarded, options.previews ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

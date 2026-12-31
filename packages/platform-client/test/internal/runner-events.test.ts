@@ -29,6 +29,7 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'thread.reminder': { dueAt: '2026-11-30T08:00:00.000Z' },
   'thread.resume_limit': { resumes: 3, limit: 3 },
   'session.turn_finished': { model: 'deepseek-chat', toolCalls: 2, durationMs: 4_200 },
+  'session.deleted': {},
   'task.finished': { taskId: 'task_01', outcome: 'succeeded', durationMs: 60_000 },
   'usage.ai_tokens': { model: 'deepseek-chat', connectionKind: 'byok', inputTokens: 1200, outputTokens: 300, cacheReadTokens: 800, cacheCreationTokens: 0, costUsd: 0.0012 },
   'runner.warning': { code: 'disk_low' },

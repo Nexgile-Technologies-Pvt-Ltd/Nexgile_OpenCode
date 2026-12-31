@@ -6,7 +6,7 @@
  * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`); RUN-11 added `llm_connection.saved` and
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
- * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`.
+ * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -302,6 +302,9 @@ export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSe
   at: iso,
 })
 
+/** SHW-1: a chat was deleted whose app has or had a preview address (`sessionId` of the event): its previews end with it. */
+export const SessionDeletedData = z.strictObject({})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -315,6 +318,7 @@ export const RUNNER_EVENT_TYPES = {
   'thread.reminder': ThreadReminderData,
   'thread.resume_limit': ThreadResumeLimitData,
   'session.turn_finished': SessionTurnFinishedData,
+  'session.deleted': SessionDeletedData,
   'task.finished': TaskFinishedData,
   'usage.ai_tokens': UsageAiTokensData,
   'runner.warning': RunnerWarningData,

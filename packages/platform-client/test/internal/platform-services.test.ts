@@ -36,7 +36,7 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff, DOR-1\'s cowork-doors and SAG-03\'s skills', () => {
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff, DOR-1\'s cowork-doors and SAG-03\'s skills and SHW-1\'s previews', () => {
     expect(PLATFORM_SERVICES).toEqual({
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
@@ -77,6 +77,7 @@ describe('PLATFORM_SERVICES', () => {
       'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
       skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
       'thread-machines': { channels: ['machine:hold', 'machine:release'], pushes: [] },
+      previews: { channels: ['previews:describe'], pushes: [] },
     })
   })
 

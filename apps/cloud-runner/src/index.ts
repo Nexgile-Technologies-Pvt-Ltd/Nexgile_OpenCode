@@ -57,6 +57,7 @@ import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDr
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
+import { createRunnerPreviews, previewTokenVerifier, PREVIEW_CHATS_FILE } from './previews.ts'
 import { logEvent, onLogEvent, registerSecretValue, runnerLogger, type RunnerLogEvent } from './log.ts'
 import { incrementCounter, setGauge } from './runner-metrics.ts'
 import { captureConsole, debugFromEnv, engineLoggerFor } from './telemetry/logger.ts'
@@ -1173,6 +1174,26 @@ if (metrics) {
   exportEditorMetrics(metrics, editorServices)
 }
 
+// SHW-1: visitors' requests to the workspace's apps, which platform-api's previews door sends to the RPC port
+const previews = createRunnerPreviews({
+  verify: verifier.jwks && verifierCfg.tokenIssuer
+    ? previewTokenVerifier({ jwks: verifier.jwks, issuer: verifierCfg.tokenIssuer, workspaceId: cfg.workspaceId, runnerId: cfg.runnerId })
+    : null,
+  ready: () => isReadyForUpgrades() && !runnerState.draining,
+  ports: portRouter,
+  chatExists: id => browserSessions?.sessions.has(id) ?? false,
+  chatTitle: id => browserSessions?.sessions.get(id)?.name,
+  threadOfChat: id => threadsBackground.threadAndChat({ sessionId: id }),
+  chatOfThread: id => threadsBackground.threadAndChat({ threadId: id })?.sessionId,
+  commandOf: owner => terminals.devServerCommand(owner),
+  used: () => activity.touch('person_active'),
+  chatsFile: join(cfg.configDir, PREVIEW_CHATS_FILE),
+  emit: (events) => {
+    enqueueRunnerEvents(events)
+    eventsFlusher?.kick()
+  },
+})
+
 let refusedUpgrades = 0
 const verifyUpgrade = (req: IncomingMessage): boolean => {
   // RUN-08: a drain refuses new connections (HTTP 403) until the stop
@@ -1257,6 +1278,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   tls,
   authenticateToken: verifier.verify,
   verifyUpgrade,
+  // SHW-1: a plain request on this port is a visitor's to an app; anything else is answered as before (426)
+  httpHandler: (req, res) => {
+    if (previews.request(req, res)) return
+    res.writeHead(426, { 'Content-Type': 'text/plain', 'Content-Length': '16', Connection: 'close' })
+    res.end('Upgrade Required')
+  },
+  takeUpgrade: (req, socket, head) => previews.upgrade(req, socket, head),
   maxClients: cfg.maxClients,
   authorizeRequest: (ctx, channel) => {
     guard.authorizeRequest(ctx, channel)
@@ -1432,6 +1460,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     codeReleases: github?.releases ?? null,
     // DBR-3.2: codeHistory:lines, what "Why?" beside a rule asks
     codeHistory,
+    previews,
     webReader,
     volumeHold,
     environmentBuilds,
@@ -1469,7 +1498,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       if (channel === SESSION_EVENT_CHANNEL) {
         const event = args[0] as { type: string; sessionId?: string }
         usage.meter.onSessionEvent(event)
-        if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
+        if (event?.type === 'session_deleted' && event.sessionId) {
+          terminals.closeSession(event.sessionId)
+          previews.chatDeleted(event.sessionId)
+        }
         reportConnectionError(event)
       }
       sink(channel, target, ...args)

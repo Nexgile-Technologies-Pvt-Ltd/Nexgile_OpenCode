@@ -992,6 +992,14 @@ export const RPC_CHANNELS = {
     // ({ id }) → MachineReleaseAnswer
     RELEASE: 'machine:release',
   },
+  /**
+   * SHW-1: which app of the workspace answers on a port, and whose it is, before platform-api makes a preview address for
+   * it; answered only by a cloud runner and called only by platform-api's previews service.
+   */
+  previews: {
+    // (PreviewDescribeArgs) → PreviewDescribeResult (platform-client/internal preview-calls.ts)
+    DESCRIBE: 'previews:describe',
+  },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
     READ_TEXT_FILE: 'workbench:readTextFile',

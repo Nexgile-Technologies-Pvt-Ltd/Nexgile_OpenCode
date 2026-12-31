@@ -118,6 +118,11 @@ export const PLATFORM_SERVICES = {
    * it is and ends it. The runner answers these for that kind of workspace only. Nothing is pushed back.
    */
   environments: { channels: ['workspaces:get', 'environmentBuild:start', 'environmentBuild:status', 'environmentBuild:stop'], pushes: [] },
+  /**
+   * Preview addresses (SHW-1): platform-api asks which app answers on a port, and whose it is, before it makes an address
+   * for it. It only reads. What a visitor then asks of the app goes over HTTP with a token of its own (preview-calls.ts).
+   */
+  previews: { channels: ['previews:describe'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

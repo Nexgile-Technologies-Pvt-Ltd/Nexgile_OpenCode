@@ -59,6 +59,7 @@ import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent, type LogLevel, type RunnerLogEvent } from './log.ts'
 import type { MetricsRegistry } from './telemetry/metrics.ts'
+import { redactText } from './telemetry/redact.ts'
 
 /** OPS-16's key that switches the terminal and dev servers off for a workspace (RUN-08's heartbeat). */
 export const TERMINAL_FEATURE = 'cloud.terminal'
@@ -136,6 +137,8 @@ export interface RunnerTerminals {
   runningDevServers(): number
   /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
   inboundSockets(): InboundSocket[]
+  /** SHW-1: the command of the newest dev server of an owner, without the secrets in it; null when none was started. */
+  devServerCommand(owner: string): string | null
   /** A deleted session's shell and dev servers end with it. */
   closeSession(sessionId: string): void
   /** Stops every running terminal when the kill switch is on; returns how many it stopped. */
@@ -532,6 +535,11 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
         if (shell) shells.push({ owner: shell.sessionId, terminalId, socket, startedAt: shell.startedAt })
       }
       return [...devHost.inboundSockets(), ...shells]
+    },
+    devServerCommand(owner) {
+      const tasks = manager.list(owner).filter(t => t.kind === 'task' && t.command)
+      const newest = tasks.sort((a, b) => Number(b.running) - Number(a.running) || b.startedAt - a.startedAt)[0]
+      return newest?.command ? redactText(newest.command) : null
     },
     closeSession(sessionId) {
       for (const [terminalId, entry] of tracked) if (entry.sessionId === sessionId && entry.running) ending.set(terminalId, 'closed')

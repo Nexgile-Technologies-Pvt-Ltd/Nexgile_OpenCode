@@ -200,6 +200,18 @@ export function threadTitle(workspaceId: string, projectSlug: string, threadId: 
 }
 
 /**
+ * SHW-1: the thread a chat belongs to, or the chat of a thread, among every project of the workspace; undefined for a
+ * chat of its own, or a thread whose chat is not there.
+ */
+export function threadAndChat(which: { sessionId: string } | { threadId: string }): { threadId: string; sessionId: string } | undefined {
+  for (const project of threadsProjects()) {
+    const thread = threadsIndexOf(project).threads.find(t => !t.movedToFolderAt && ('sessionId' in which ? t.sessionId === which.sessionId : t.id === which.threadId))
+    if (thread?.sessionId) return { threadId: thread.id, sessionId: thread.sessionId }
+  }
+  return undefined
+}
+
+/**
  * Why a thread needs the person, for its `thread.needs_you` event (PLT-15's `reason`): an ask to approve is
  * `permission`, a report's question is `question`, anything else (a folder request, its budget, a failed setup) is
  * `other`; undefined when the thread or its workspace is not found.

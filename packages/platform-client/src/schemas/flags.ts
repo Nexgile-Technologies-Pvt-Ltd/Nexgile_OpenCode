@@ -38,6 +38,7 @@ export const FLAG_KEYS = [
   'cloud.own_machines',
   // CTL-1: budgets in money for a person and for the organisation
   'cloud.person_budgets',
+  'cloud.previews',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',

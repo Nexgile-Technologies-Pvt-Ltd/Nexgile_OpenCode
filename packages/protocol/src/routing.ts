@@ -1164,6 +1164,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // machine — MCH-1: the workspace stands still while its volume is copied; on the cloud runner, for platform-api
   RPC_CHANNELS.machine.HOLD,
   RPC_CHANNELS.machine.RELEASE,
+  // previews — SHW-1: which app answers on a port, on the cloud runner, for platform-api's previews service
+  RPC_CHANNELS.previews.DESCRIBE,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

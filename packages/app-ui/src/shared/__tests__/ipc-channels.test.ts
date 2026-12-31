@@ -556,6 +556,7 @@ const EXPECTED_CHANNELS: string[] = [
   'prWatch:unsubscribe',
   'preferences:read',
   'preferences:write',
+  'previews:describe',
   'privacy:getCrashReporting',
   'privacy:getCredentialStorage',
   'privacy:setCrashReporting',

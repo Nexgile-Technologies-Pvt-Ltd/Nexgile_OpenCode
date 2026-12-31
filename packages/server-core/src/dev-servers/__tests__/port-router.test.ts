@@ -330,6 +330,28 @@ describe.skipIf(!posixSockets)('createPortRouter', () => {
     expect(await broken.answers(3000)).toBe(false)
     expect(await createPortRouter(source([])).listening(3000)).toBe(false)
   })
+
+  it('SHW-1: attempt says whose dev server answered, and why there is no stream; connect stays as it was', async () => {
+    const mine = await fakeBridge('mine', { kind: 'serve', ports: [3000] })
+    const other = await fakeBridge('other', { kind: 'serve', ports: [3000, 4000] })
+    const full = await fakeBridge('full-2', { kind: 'close' })
+    const silent = await fakeBridge('silent-2', { kind: 'silent' })
+    const entry = (owner: string, socket: string, startedAt: number): InboundSocket => ({ owner, terminalId: `${owner}:task:1`, socket, startedAt })
+    const router = createPortRouter(source([entry('chat-a', mine.path, 1), entry('chat-b', other.path, 2)]), { attemptMs: 200 })
+
+    const found = await router.attempt(3000, { onlyOwner: 'chat-a' })
+    expect([found.result, found.owner]).toEqual(['ok', 'chat-a'])
+    found.stream!.write('hi')
+    expect(await read(found.stream!, 'hi')).toBe('mine:hi')
+    found.stream!.destroy()
+
+    // Another chat's app on the same port never answers for it, and the port of nobody is nobody's
+    expect(await router.attempt(4000, { onlyOwner: 'chat-a' })).toEqual({ result: 'no_listener' })
+    for (const port of [0, 65536, 1.5, Number.NaN]) expect(await router.attempt(port)).toEqual({ result: 'no_listener' })
+    expect(await createPortRouter(source([entry('s', full.path, 1)])).attempt(3000)).toEqual({ result: 'limit' })
+    expect(await createPortRouter(source([entry('s', silent.path, 1)]), { attemptMs: 200 }).attempt(3000)).toEqual({ result: 'timeout' })
+    expect(await router.connect(4000, { onlyOwner: 'chat-a' })).toBeNull()
+  })
 })
 
 describe.skipIf(!posixSockets)('connectThroughInbound (RUN-13: the debugger reaches one program\'s inspector)', () => {

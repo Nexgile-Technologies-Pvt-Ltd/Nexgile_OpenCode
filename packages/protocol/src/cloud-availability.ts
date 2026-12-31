@@ -853,6 +853,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // machine (2): The workspace stands still while its volume is copied for a thread (MCH-1), for platform-api only.
   'machine:hold': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api\'s thread-machines service (runner only).' },
   'machine:release': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: lets the programs of the workspace go on, from platform-api\'s thread-machines service (runner only).' },
+  // previews (1): The app a preview address leads to (SHW-1), for platform-api only.
+  'previews:describe': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api\'s previews service (runner only).' },
 
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },

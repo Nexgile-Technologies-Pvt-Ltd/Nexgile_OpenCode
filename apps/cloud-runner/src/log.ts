@@ -189,6 +189,8 @@ export type RunnerLogEvent =
   // never a path, a header or a request
   | 'port_router.connect'
   | 'port_router.refused'
+  // Preview addresses (previews.ts, SHW-1): preview ids, ports, results, statuses and times, never a path or a header
+  | 'preview.call'
   | 'pty_host.started'
   | 'pty_host.exited'
   | 'pty_host.error'

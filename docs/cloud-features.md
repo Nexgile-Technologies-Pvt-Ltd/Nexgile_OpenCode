@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-976 channels.
+977 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 766 | 0 |
+| Served by runner | 767 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -1403,6 +1403,16 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `machine:hold` | Served by runner | platform services only | MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api's thread-machines service (runner only). |
 | `machine:release` | Served by runner | platform services only | MCH-1: lets the programs of the workspace go on, from platform-api's thread-machines service (runner only). |
+
+### previews
+
+1 channels: 1 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `previews:describe` | Served by runner | platform services only | SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api's previews service (runner only). |
 
 ### workbench
 

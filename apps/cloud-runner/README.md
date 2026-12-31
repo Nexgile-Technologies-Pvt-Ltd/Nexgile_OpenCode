@@ -2013,6 +2013,34 @@ in the Browser panel; infra/runner/README.md), RUN-09's break-out check 27
 inbound socket, and check 37 (`37-terminal-server.sh`) that a terminal's server is reached by the workspace's browser
 only: not by the runner, the gateway, another workspace or the host, and not after the shell's `exit`.
 
+## Visitors of an app (SHW-1)
+
+An app of the workspace can have an address outside of it ([docs/cloud/previews.md](../../docs/cloud/previews.md)). platform-api lets
+the visitor in and brings the request to the runner's RPC port (`4310`), where `src/previews.ts` takes it. No other port is opened.
+
+1. **Which requests.** A plain HTTP request or an upgrade below `/preview`; without a valid token in `X-Nexgile-Preview-Token` it is refused. Every
+   other plain request on this port gets `426` as before, and every other upgrade is a client's own connection (`WsRpcServer.takeUpgrade`).
+2. **Who may ask.** The header is a token of its own kind (`typ`), signed with the platform's keys (PLT-09) for this workspace and this runner. It
+   names one preview, one port and whose app it is. No client's token and no service's token opens an app, and this one opens nothing else.
+3. **What is reached.** The port in the sandbox of that app's own chat, thread or project, through the port router of "Dev servers and the browser",
+   with `onlyOwner`. So the runner's own ports and another chat's app on the same port are out of reach, whatever number the token names.
+4. **What the app sees.** `Host: localhost:<port>` and what the visitor's browser sent, less what platform-api left out. A WebSocket's handshake goes
+   to the app as it came, then its bytes both ways.
+5. **Limits.** Of the 64 streams of a sandbox's bridge, 24 are for plain requests (up to 512 more wait at most 20 seconds) and 36 for WebSockets and
+   event streams (more are refused). Four stay free for the agent's browser.
+6. **The end.** While `cloud.previews` is off for the organisation (the heartbeat says so), everything is refused. When the chat of an app is deleted, its app
+   is not reached any more, and `session.deleted` tells platform-api, which ends the address. Which chats have one is kept in `preview-chats.json` in the
+   configuration folder, so that this also holds after a restart.
+7. **Awake.** platform-api keeps a workspace awake while somebody really uses the app; a page that is only left open does not.
+
+`previews:describe` (platform-api's service `previews` only) says which app listens on a port: its chat, its title and the command that started it.
+
+Logs: `preview.call`. Metric: `runner_preview_calls_total{kind,result}`.
+
+**Tests.** `src/__tests__/previews.test.ts` (the token, the headers, the limits, WebSockets, the end),
+`packages/shared/src/sandbox/__tests__/http-relay.test.ts`, `packages/server-core/src/transport/__tests__/take-upgrade.test.ts`, and with platform-api
+`apps/platform-api/test/previews.integration.ts`.
+
 ## Language servers and debugger (RUN-13)
 
 The editor's diagnostics (the Problems view and `#problems` in prompts) and Run and Debug come from the runner: the
@@ -2256,6 +2284,9 @@ RUN-17 adds `port_router.connect` (debug: `port`, `result`, `ms`, `asked` for ea
 `port_router.refused` (`port`, `reason`: `no_listener` at info, `origin` at warn; `sessionId` when the chat's browser
 asked; once a minute for the same three), never a path, a header or a request ("Dev servers and the browser").
 
+SHW-1 adds `preview.call` (debug: `kind`, `result`, `ms`, the preview's id, the port and the status of each request of a visitor; error when
+something in the runner failed), never a path, a header or a body ("Visitors of an app").
+
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
 WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` and
@@ -2338,6 +2369,7 @@ adds its metrics there and here.
 | `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
 | `runner_dev_servers_started_total`, `runner_pty_host_restarts_total` | counters | `result` (`started`, `reused`, `refused`, `error`) | RUN-07 (`dev_server.start`, `pty_host.started`) |
 | `runner_port_router_connects_total`, `runner_port_router_connect_seconds` | counter, histogram | `result` (`ok`, `no_listener`, `timeout`, `limit`, `origin`) | RUN-17 (`port_router.connect`, logged at debug level for each attempt of the browser's port router and each refusal for another origin, which is not timed) |
+| `runner_preview_calls_total` | counter | `kind` (`http`, `socket`), `result` (`app`, `cut`, `refused`, `off`, `no_listener`, `thread_ended`, `busy`, `no_answer`, `error`) | SHW-1 (`preview.call`, logged at debug level for each request of a visitor) |
 | `runner_provider_setup_total` | counter | `provider` (the provider row's id), `result` | RUN-11 (`provider.setup`) |
 | `runner_signin_total` | counter | `kind` (`claude`, `chatgpt`, `copilot`), `result` | RUN-11 (`provider.signin`) |
 | `runner_provider_endpoint_refused_total` | counter | `reason` (`invalid`, `not_https`, `local_address`, `private_address`, `direct_host`, `not_allowed`) | RUN-11 (`provider.endpoint_refused`) |
