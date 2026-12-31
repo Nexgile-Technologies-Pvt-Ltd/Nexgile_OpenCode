@@ -2,7 +2,7 @@
  * The page on which somebody adds a maker of models (BLD-1, #2200): what they have typed, what the rules of the organisation say about it, and which model is asked
  * first. Who the makers are stands in `packages/agent-spec/src/model-makers`.
  */
-import { type AddressId, type Can, type DataPlace, forbiddenOf, makerAt, type MakerId, type MakerOfRules, makerOf, whoGets } from '@nexgile/agent-spec/model-makers'
+import { type AddressId, type DataPlace, forbiddenOf, makerAt, type MakerId, type MakerOfRules, makerOf, whoGets } from '@nexgile/agent-spec/model-makers'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { ModelOfCatalogue } from '../catalogue.ts'
@@ -87,12 +87,6 @@ export function forbiddenAt(rules: Rules, draft: Pick<Draft, 'kind' | 'maker' | 
 /** Not one of its addresses is allowed. Then its card says so. */
 export const isForbidden = (rules: Rules, maker: MakerId): boolean =>
   makerOf(maker).addresses.every(({ address }) => forbiddenAt(rules, { ...draftFor(maker, { ...begin(maker), address: address ?? '' }) }, maker) !== null)
-
-/** What a maker can do with nearly every model, those with the same answer together: `Tools, text in pieces: yes`. */
-export function groupsOf({ tools, pictures, pieces }: { tools: Can; pictures: Can; pieces: Can }): Array<{ what: Array<'tools' | 'pictures' | 'pieces'>; can: Can }> {
-  const all = { tools, pictures, pieces }
-  return [...Map.groupBy(['tools', 'pictures', 'pieces'] as const, (one) => all[one])].map(([can, what]) => ({ what, can }))
-}
 
 const hasEnded = ({ ends }: Pick<ModelOfMaker, 'ends'>, today: string): boolean => ends !== null && ends < today
 /** Which model answers for all of them: one that this Runtime knows, that calls tools, and that costs the least. Null: there is none that may be asked. */

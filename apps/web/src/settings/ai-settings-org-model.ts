@@ -23,13 +23,14 @@ import {
   orgConnectionProviderTypes,
   orgConnectionTakesModelDetails,
 } from '@nexgile/shared/config/org-ai-connections'
-import { API_KEY_PRESETS } from '@nexgile/shared/config/provider-presets'
+import { API_KEY_PRESETS, ORG_PRESETS } from '@nexgile/shared/config/provider-presets'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { PI_PREFERRED_DEFAULTS } from '@nexgile/shared/config/preferred-models'
 import { toPiProviderId } from '@nexgile/shared/config/pi-provider-ids'
 import { codeOf, detailString, reasonOf, statusOf } from '../shell/errors'
 import { keepEdits, mergeLists } from './keep-edits'
 import { typedNumber } from '../format'
+import { COHERE_MODELS } from './makers'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -76,15 +77,17 @@ function knownModelsOf(presetId: string): readonly string[] {
   if (catalog) return catalog.models.kind === 'static' ? catalog.models.models.map(model => model.id) : []
   // Azure's are the customer's own deployment names
   if (presetId === 'azure-openai-responses') return []
+  if (presetId === 'cohere') return COHERE_MODELS
   return (PI_PREFERRED_DEFAULTS[toPiProviderId(presetId)] ?? []).slice(0, MOST_PREFERRED)
 }
 
 /**
  * The setup screen's API-key presets (`API_KEY_PRESETS`, in its order), the ones an organisation can share first; the
  * others keep the reason the form shows when one is picked (a sign-in is not an API-key preset, so it is not listed).
+ * `offers`: with the makers that only `studio.gaps.mdl` offers. A connection that has one is named and checked either way.
  */
-export function orgPresetOptions(): OrgPresetOption[] {
-  const options = API_KEY_PRESETS.map((preset): OrgPresetOption => ({
+export function orgPresetOptions({ offers = true }: { offers?: boolean } = {}): OrgPresetOption[] {
+  const options = (offers ? ORG_PRESETS : API_KEY_PRESETS).map((preset): OrgPresetOption => ({
     id: preset.key,
     label: preset.label,
     url: preset.url,

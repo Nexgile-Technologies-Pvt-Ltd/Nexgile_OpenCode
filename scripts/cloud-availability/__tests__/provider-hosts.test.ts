@@ -6,7 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { allowListAnswer, parseAllowEntry, PROVIDER_HOSTS, readEgressRules, type AllowEntry } from '../../../apps/cloud-runner/src/egress-allow-list.ts'
 import { PROVIDER_CATALOG, VERTEX_REGIONS, vertexHost } from '../../../packages/shared/src/config/provider-catalog.ts'
-import { API_KEY_PRESETS, GOOGLE_PRESETS, OPENAI_PRESETS, PI_PRESETS } from '../../../packages/shared/src/config/provider-presets.ts'
+import { GOOGLE_PRESETS, OPENAI_PRESETS, ORG_PRESETS, PI_PRESETS } from '../../../packages/shared/src/config/provider-presets.ts'
 import { BEDROCK_REGIONS, EXTRA_PROVIDER_HOSTS, PROVIDER_HOSTS_FILE, providerHosts, publicHostOf, renderProviderHostsFile } from '../provider-hosts.ts'
 
 const fileHosts = (): string[] => (JSON.parse(readFileSync(PROVIDER_HOSTS_FILE, 'utf8')) as { hosts: string[] }).hosts
@@ -19,7 +19,7 @@ describe('provider-hosts.json', () => {
   })
 
   it('lists the host of every preset and catalog provider with a public address', () => {
-    const urls = [...API_KEY_PRESETS, ...OPENAI_PRESETS, ...PI_PRESETS, ...GOOGLE_PRESETS].map(p => p.url).concat(PROVIDER_CATALOG.map(p => p.defaultBaseUrl ?? ''))
+    const urls = [...ORG_PRESETS, ...OPENAI_PRESETS, ...PI_PRESETS, ...GOOGLE_PRESETS].map(p => p.url).concat(PROVIDER_CATALOG.map(p => p.defaultBaseUrl ?? ''))
     const hosts = urls.map(publicHostOf).filter((host): host is string => host !== null)
     expect(hosts.length).toBeGreaterThan(25)
     for (const host of hosts) expect(allowed(host)).toBe(true)

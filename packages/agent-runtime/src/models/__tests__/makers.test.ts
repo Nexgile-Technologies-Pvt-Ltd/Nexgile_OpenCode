@@ -234,6 +234,14 @@ describe('what is different from maker to maker', () => {
     }
   })
 
+  test('nobody asks a model for more tokens than it can write: the list knows it, and what somebody has written beside it counts first', async () => {
+    const most = () => makers.seen.at(-1)!.body.max_tokens ?? makers.seen.at(-1)!.body.max_completion_tokens
+    answered(await clientOf('cohere', 'command-r-plus-08-2024').call(request({ maxOutputTokens: 4_096 })))
+    expect(most()).toBe(4_000)
+    answered(await clientOf('groq', 'qwen/qwen3.8-27b', { role: { maxOutputTokens: 16_384 } }).call(request({ maxOutputTokens: 20_000 })))
+    expect(most()).toBe(16_384)
+  })
+
   test('an answer of more tokens than the model can write is said in words that somebody can use', async () => {
     const answer = failed(await clientOf('groq', 'qwen/qwen3.8-27b', { role: { maxOutputTokens: 20_000 } }).call(request({ maxOutputTokens: 20_000 })))
     expect(answer).toMatchObject({ code: 'bad_request', message: 'The model "qwen/qwen3.8-27b" of the connection "groq" writes 16384 tokens at most, and it is asked for more: write "maxOutputTokens: 16384" beside it.' })

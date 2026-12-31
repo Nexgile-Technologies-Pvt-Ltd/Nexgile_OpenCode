@@ -4,11 +4,11 @@
  * (`orgConnectionPresetProblem`), so there is always an answer that is not a guess.
  */
 import type { OrgTx } from '@nexgile/db'
-import { API_KEY_PRESETS, GOOGLE_PRESETS, OPENAI_PRESETS, PI_PRESETS } from '@nexgile/shared/config/provider-presets'
+import { GOOGLE_PRESETS, OPENAI_PRESETS, ORG_PRESETS, PI_PRESETS } from '@nexgile/shared/config/provider-presets'
 import { egressHostsOf } from '../runners/env.ts'
 import { chatModelsOf, type ChatAddress } from './cowork-models.ts'
 
-const PRESET_URL = new Map([...API_KEY_PRESETS, ...OPENAI_PRESETS, ...PI_PRESETS, ...GOOGLE_PRESETS].map((preset) => [preset.key as string, preset.url]))
+const PRESET_URL = new Map([...ORG_PRESETS, ...OPENAI_PRESETS, ...PI_PRESETS, ...GOOGLE_PRESETS].map((preset) => [preset.key as string, preset.url]))
 
 /** As the list of allowed hosts has them: `host`, or `host:port`. */
 export function modelHostsOf(connection: ChatAddress): string[] {
