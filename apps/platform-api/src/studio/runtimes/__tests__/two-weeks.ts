@@ -194,6 +194,8 @@ export let s: TwoWeeks
 
 /** The wall of the area shows this on a day of the story. */
 export const momentIn = (day: number, clock: string): number => momentOf(s.first + (day - 1) * DAY + Number(clock.slice(0, 2)) * 60 * MINUTE + Number(clock.slice(3)) * MINUTE)
+/** A day of the story as the calendar of the area has it. */
+export const dateOf = (day: number): string => new Date(s.first + (day - 1) * DAY).toISOString().slice(0, 10)
 export async function to(day: number, clock: string): Promise<void> {
   const by = momentIn(day, clock) - world.w.clock.now
   if (by < 0) throw new Error(`It is later than ${clock} on day ${day} already`)
@@ -365,7 +367,8 @@ export async function night(day: number, { away = 0, studio = true, atSeven }: N
   const agents = s.runs.has(day) ? ['helper', 'clerk'] : []
   await until(`the letters of day ${day} are judged`, async () => {
     const days = await Promise.all(agents.map((agent) => ask(s.olga, 'GET', `/quality/days?package=${PACKAGE}&agent=${agent}&days=1`)))
-    return days.every(({ days: [last] }) => last !== undefined && last.judged >= Math.floor(s.runs.get(day)!.length / 2))
+    // before the judges begin with this day, the newest one that they know is the day before it
+    return days.every(({ days: [last] }) => last?.day === dateOf(day) && last.judged >= Math.floor(s.runs.get(day)!.length / 2))
   }, 60_000)
   const before = (await starts()).length
   if (away > 0) await world.business.pause()
