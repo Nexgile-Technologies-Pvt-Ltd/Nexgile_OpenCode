@@ -25,14 +25,21 @@ export interface Walker {
 export interface Ground {
   office: Office
   who: Walker
-  /** The door that is tried, for the sets of rules that count for one door. */
-  place: { kind: 'door' | 'workspace' | 'task' | 'automation'; id: string; workspaceId?: string }
+  /** What their role is called, where several people of one company have different ones. */
+  roleName?: string
+  /** Where a set of rules counts: the doors that are tried, a workspace or a task in it. */
+  places: ReadonlyArray<{ kind: 'door' | 'workspace' | 'task' | 'automation'; id: string; workspaceId?: string }>
+  /** What work reaches under the set of rules whatever it says else, and what besides as long as it is loose: hosts. */
+  needs?: readonly string[]
+  reaches?: readonly string[]
   /** A range that has the office in it, and nobody else of the walk. */
   officeRange: string
   /** Somebody used models for so much money. */
   spend(userId: string, usd: number): Promise<void>
   /** The person takes an invitation again, and has their place in the workspace again. */
   comesBack(): Promise<void>
+  /** The source of the workspace that asks for the account of each person (its short name there), and the person at its page: signs in, or not. */
+  source?: { slug: string; signsIn(): Promise<void> }
 }
 
 export interface RuleSetter {
@@ -42,7 +49,7 @@ export interface RuleSetter {
 
 /** What a person needs to work: every right that a door of Cowork asks for. */
 export const WORKS = [
-  'cowork.threads.start', 'cowork.comment', 'cowork.approve', 'cowork.merge', 'cowork.files.change', 'cowork.terminal', 'cowork.browser.use', 'cowork.sources.use', 'workspaces.create', 'specs.work', 'findings.work',
+  'cowork.threads.start', 'cowork.comment', 'cowork.approve', 'cowork.merge', 'cowork.files.change', 'cowork.terminal', 'cowork.browser.use', 'cowork.sources.use', 'cowork.settings', 'workspaces.create', 'specs.work', 'findings.work',
 ] as const
 /** What is left to somebody who only looks on. */
 export const LOOKS_ON = ['cowork.comment'] as const
@@ -73,8 +80,8 @@ const config = (office: Office) => ({
 
 const ROLE = { works: 'Works with the agent', looks: 'Looks on' }
 /** The person is a viewer, and what they may do besides comes from two roles of the company's own. */
-async function rightsOf({ office, who }: Ground, way: Way, works: readonly string[]): Promise<void> {
-  const roles = [[ROLE.works, works], [ROLE.looks, LOOKS_ON]] as const
+async function rightsOf({ office, who, roleName = ROLE.works }: Ground, way: Way, works: readonly string[]): Promise<void> {
+  const roles = [[roleName, works], [ROLE.looks, LOOKS_ON]] as const
   if (way === 'settings') {
     const api = config(office)
     for (const [name, rights] of roles) {
@@ -119,18 +126,48 @@ async function budget(on: Ground, way: Way, amountUsd: number): Promise<void> {
 
 // ── sets of rules ──────────────────────────────────────────────────────────
 
-const SET = 'One thread a day'
-async function oneADay({ office, place }: Ground, way: Way, most: number): Promise<void> {
-  const rules = { threadsADay: most }
+const SET = 'Strict'
+/** Tight: work reaches only what it cannot do without, and nobody shares an app. */
+async function strict({ office, places, needs = [], reaches = [] }: Ground, way: Way, isTight: boolean): Promise<void> {
+  const rules = { network: { packages: true, hosts: [...needs, ...(isTight ? [] : reaches)] }, sharing: isTight ? 'nobody' : 'org' }
   if (way === 'settings') {
     const api = config(office)
     const setId = await api.set('rule-sets', ({ value }) => value.name === SET, { name: SET, rules })
-    if (!(await api.all('rule-places')).some(({ value }) => value.setId === setId && value.placeId === place.id)) await office.call('POST', '/config/rule-places', { value: { setId, place: place.kind, placeId: place.id, ...(place.workspaceId ? { workspaceId: place.workspaceId } : {}) }, managedByCode: true })
+    const there = (await api.all('rule-places')).filter(({ value }) => value.setId === setId).map(({ value }) => value.placeId)
+    for (const { kind, id, workspaceId } of places) if (!there.includes(id)) await office.call('POST', '/config/rule-places', { value: { setId, place: kind, placeId: id, ...(workspaceId ? { workspaceId } : {}) }, managedByCode: true })
     return
   }
   const there = (await office.call('GET', '/rule-sets')).items.find((one: any) => one.name === SET)
   const set = there ? await office.call('PATCH', `/rule-sets/${there.id}`, { expectedVersion: there.version, rules }) : await office.call('POST', '/rule-sets', { name: SET, description: '', rules })
-  await office.call('POST', `/rule-sets/${set.id}/places`, { to: [place] })
+  await office.call('POST', `/rule-sets/${set.id}/places`, { to: places })
+}
+
+// ── what goes to a model, and to a system with the account of a person ─────
+
+/** Made up: the name of something that nobody writes to a model. */
+export const FORBIDDEN_WORDS = 'Project Kestrel'
+const MESSAGE = 'Kestrel'
+async function forbiddenWords({ office }: Ground, way: Way, on: boolean): Promise<void> {
+  const value = { name: MESSAGE, what: { kind: 'words', words: [FORBIDDEN_WORDS] }, then: 'refuse', on, setId: null }
+  if (way === 'settings') return void (await config(office).set('message-rules', (one) => one.value.name === MESSAGE, value))
+  const there = (await office.call('GET', '/message-rules')).items.find((one: any) => one.name === MESSAGE)
+  if (there) await office.call('PATCH', `/message-rules/${there.id}`, { expectedVersion: there.version, on })
+  else await office.call('POST', '/message-rules', value)
+}
+
+/** The source asks for the account of each person, also where nobody waits; tight: theirs was taken away, and they did not sign in again. */
+async function ownAccount({ office, who, source }: Ground, way: Way, signedIn: boolean): Promise<void> {
+  if (!source) throw new Error('The rule about sources needs a source.')
+  const at = `/workspaces/${who.workspaceId}/person-sources/${source.slug}`
+  const known = (await office.call('GET', at)).source?.source
+  const value = { mode: 'own', unattended: true }
+  // the first choice is made on the page of the source: until then the API for settings knows of none
+  if (way === 'settings' && known) await config(office).set('person-sources', ({ id }) => id === known.id, value)
+  else await office.call('PUT', at, { ...value, version: known?.version ?? null })
+  if (signedIn) return source.signsIn()
+  await office.call('DELETE', `/person-sources/${(await office.call('GET', at)).source.source.id}/people/${who.userId}`).catch((error: Error) => {
+    if (!/ 404 /.test(error.message)) throw error
+  })
 }
 
 // ── a place, the membership, the sign-in ───────────────────────────────────
@@ -158,7 +195,10 @@ export const RULES_SET: Partial<Record<RuleId, RuleSetter>> = {
   budget: { tighten: (on, way) => budget(on, way, 10), loosen: (on, way) => budget(on, way, 10_000) },
   place: { tighten: (on, way) => placeIn(on, way, false), loosen: (on, way) => placeIn(on, way, true) },
   'sign-in': { tighten: (on) => signIn(on, true), loosen: (on) => signIn(on, false) },
-  set: { tighten: (on, way) => oneADay(on, way, 1), loosen: (on, way) => oneADay(on, way, 1_000) },
+  merge: { tighten: (on, way) => rightsOf(on, way, WORKS.filter((right) => right !== 'cowork.merge')), loosen: (on, way) => rightsOf(on, way, WORKS) },
+  set: { tighten: (on, way) => strict(on, way, true), loosen: (on, way) => strict(on, way, false) },
+  message: { tighten: (on, way) => forbiddenWords(on, way, true), loosen: (on, way) => forbiddenWords(on, way, false) },
+  source: { tighten: (on, way) => ownAccount(on, way, false), loosen: (on, way) => ownAccount(on, way, true) },
   // the last one: with the person go their roles, their budget and their place
   left: { tighten: leaves, loosen: (on) => on.comesBack() },
 }

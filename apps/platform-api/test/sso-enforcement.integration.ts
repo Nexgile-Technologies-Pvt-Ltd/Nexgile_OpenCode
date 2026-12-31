@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { SsoProvider } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
+import { dbAuthorizer } from '../src/authz/authorize.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { createGateway, type Gateway } from '../src/modules/gateway/index.ts'
 import type { DomainTxtResolver } from '../src/modules/sso/dns.ts'
@@ -437,7 +438,7 @@ describe('the gateway upgrade (acceptance criterion 4)', () => {
   beforeAll(async () => {
     o = await acme()
     expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: true })).status).toBe(200)
-    const gw = w.app({ config: { port: 0, internalPort: 0 }, deps: { lifecycle: new Lifecycle(), sso: { dns, metrics: ssoMetrics, providers: new Map() } } })
+    const gw = w.app({ config: { port: 0, internalPort: 0 }, deps: { lifecycle: new Lifecycle(), authorizer: dbAuthorizer(w.t.db), sso: { dns, metrics: ssoMetrics, providers: new Map() } } })
     gateway = createGateway(gw.deps, { instanceId: 'sso-enforcement', timers: false })
     const webSockets = new WebSocketRouteRegistry()
     webSockets.register(gateway.route)
@@ -467,5 +468,30 @@ describe('the gateway upgrade (acceptance criterion 4)', () => {
     expect(denied.map((d) => d.details.reason)).toEqual(['sso_required'])
     // no such workspace: the contractor is past enforcement and gets what any member gets
     expect((await upgrade(o.contractor)).body.error.code).not.toBe('sso_required')
+  })
+
+  test('a line that is open when the organisation turns its own sign-in on ends for whoever signed in elsewhere, and for nobody else (LST-3)', async () => {
+    const at = new Date(w.clock.now)
+    const workspaceId = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, provider)
+      values (${workspaceId}, ${o.org.id}, 'Shop', ${o.owner.userId}, 'interactive', 'running', 'running', 'fake')`
+    const people = { member: o.member, contractor: o.contractor, owner: o.owner }
+    for (const [name, { userId }] of Object.entries(people)) await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${o.org.id}, ${userId}, ${name === 'owner' ? 'owner' : 'editor'}, ${o.owner.userId}, ${at})`
+    expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: false })).status).toBe(200)
+    const lines = {} as Record<keyof typeof people, RawWs>
+    for (const name of Object.keys(people) as Array<keyof typeof people>) {
+      const line = await RawWs.open(`ws://127.0.0.1:${servers.public.port}/api/v1/orgs/${o.org.id}/workspaces/${workspaceId}/rpc`, { headers: { Origin: new URL(BASE).origin, Cookie: people[name].cookie } })
+      if (isRefused(line)) throw new Error(`${name}: ${line.status} ${line.body}`)
+      lines[name] = line
+    }
+    // a change that asks nobody for another sign-in ends nothing
+    expect((await app.call(o.owner, 'PATCH', settings(o), { jitEnabled: true })).status).toBe(200)
+    expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: true })).status).toBe(200)
+    expect(await lines.member.waitClose(5_000)).toMatchObject({ code: 4106, reason: 'sso_required' })
+    // both were looked at with the same change: an answer over each line shows that it is still there
+    await Bun.sleep(200)
+    expect([lines.contractor.closed, lines.owner.closed]).toEqual([null, null])
+    for (const line of Object.values(lines)) line.destroy()
   })
 })

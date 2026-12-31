@@ -6,13 +6,14 @@
  * one who asked for a cloud run in it. What runs in a workspace can so not act for a colleague who has a place in it and is away.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PULL_REQUEST_HOSTS, type PullRequestHost } from '@nexgile/platform-client'
+import { mayThere, PULL_REQUEST_HOSTS, type PullRequestHost } from '@nexgile/platform-client'
 import type { PersonGitNeed, RunnerPersonGit, RunnerPersonGitServer } from '@nexgile/platform-client/internal'
 import type { PlatformConfig } from '../../../config.ts'
 import { worksHere } from '../../../cowork/access.ts'
 import { relayedServerUrl } from '../../../relay/workspace-git.ts'
 import { runnersApiBase } from '../../../specs/code-imports/token.ts'
 import { inWorkspace } from '../../../specs/code-imports/workspaces.ts'
+import { placeFor } from '../../runners/access.ts'
 import { gitHostOf } from '../../runners/deliveries.ts'
 import { GIT_ACCOUNTS_PATH } from '../github/identity-link.ts'
 import type { PersonGit } from './service.ts'
@@ -110,8 +111,15 @@ export async function repositoryToRead(people: PersonGit, tx: OrgTx, { orgId, wo
 /** GitHub makes an access that only reads, so its repositories are fetched there. */
 const readsHere = ({ provider, isRelayed }: Pick<PersonRepository, 'provider' | 'isRelayed'>): boolean => provider !== 'github' && !isRelayed
 
-/** One repository for the person, or why they do nothing there: it is not in the workspace, or they are not. */
+/** Whether the person may merge in this workspace: a push to the main branch is a merge (docs/cloud/roles.md). */
+export const mayMergeHere = async (tx: OrgTx, { workspaceId, userId }: Worker): Promise<boolean> => mayThere(await placeFor(tx, workspaceId, userId), 'cowork.merge')
+
+/** The branches that count as the main one: the runner's rule for what an agent does (`mergesChange`). */
+export const isMainBranch = ({ defaultBranch }: Pick<PersonRepository, 'defaultBranch'>, branch: string): boolean => branch === 'main' || branch === 'master' || branch === defaultBranch
+
+/** One repository for the person, or why they do nothing there: it is not in the workspace, or they are not, or may do no work there. */
 export async function repositoryFor(people: PersonGit, tx: OrgTx, who: Worker, repositoryId: string, now: number): Promise<PersonRepository | null> {
+  if (!(await placeFor(tx, who.workspaceId, who.userId))?.rights.length) return null
   if ((await people.choiceOf(tx, who.userId)).identity !== 'person' || !(await worksHere(tx, who.workspaceId, who.userId, new Date(now)))) return null
   const [repository] = await repositoriesHere(tx, people.gitHubUrl(), who.workspaceId, repositoryId)
   return repository && !repository.isRelayed ? repository : null

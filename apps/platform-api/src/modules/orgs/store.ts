@@ -49,6 +49,16 @@ import { personalSlug, reservationCutoff, slugsBeside } from './slug.ts'
  */
 export const MEMBERSHIP_CHANGED_CHANNEL = 'membership_changed'
 
+/** Whose membership of which organisation a `membership_changed` notification is about; without a person it is everybody's. */
+export function parseMembershipChange(payload: string): { orgId: string; userId: string | null } | null {
+  try {
+    const said = JSON.parse(payload) as { org_id?: unknown; user_id?: unknown } | null
+    return typeof said?.org_id === 'string' ? { orgId: said.org_id, userId: typeof said.user_id === 'string' ? said.user_id : null } : null
+  } catch {
+    return null
+  }
+}
+
 /** The `membership_changed` notification, sent on commit. */
 export async function notifyMembershipChanged(tx: OrgTx, userId: string | null): Promise<void> {
   await tx.named('orgs.membership_notify')`select pg_notify(${MEMBERSHIP_CHANGED_CHANNEL}, ${JSON.stringify({ org_id: tx.orgId, user_id: userId })})`

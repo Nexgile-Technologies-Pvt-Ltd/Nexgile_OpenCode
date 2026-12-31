@@ -110,7 +110,10 @@ What somebody may do in a workspace has two halves: their **place** there (whose
   a workspace". Its Docker and system packages need this right too, and any place where somebody works.
 - "Edit automatically" and "Skip all approvals" let an agent go on without a person's answer. Only somebody with "Approve" can choose them.
 - "Use the terminal" is a wide right: a command runs with the access of the workspace, so whoever has it can push and merge at the Git server too. What nobody
-  should be able to do there belongs into the rules of the repository.
+  should be able to do there belongs into the rules of the repository. Where [commits have to stand in the name of the person](../security/person-git-tokens.md),
+  a push from the terminal is theirs: without "Merge" nothing goes to the main branch, and without a place to work in the workspace nothing goes anywhere.
+- **A scheduled task works for whoever the workspace belongs to.** It does not begin while they may not start threads there, and the history of the task says so for
+  each time that was left out. It begins again by itself once they may.
 
 [What the cloud offers](../cloud-features.md) names the rights of every call. The gateway checks each one before it goes to the workspace, and the workspace
 checks it again: its access token names the rights in its signed header (`nexgile_rights`) for somebody who does not have all of them. The page of the workspace

@@ -884,6 +884,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       metrics,
       now: deps.now,
       flags: deps.flags,
+      ssoEnforcementOff: config.sso.enforcementOff,
       ...(config.roles.has('api') ? { webSockets } : {}),
     })
     collab = started

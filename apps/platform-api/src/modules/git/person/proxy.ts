@@ -10,6 +10,7 @@
  *   their account. While a long push runs that is read every 15 seconds, and the push ends when one of them does.
  * - **The person's rights and no more**: the server decides what they may push to. A person can often pass by the rules of a branch
  *   where our bot cannot, so nothing is pushed to a branch whose rules could not stop them (`guardOf`).
+ * - **Nobody without the right "Merge"** pushes to the main branch, from the terminal either (docs/cloud/roles.md).
  * - **Never in another name**: a no is a no, with words that say what to do. Nothing here falls back to the bot. Only the files of
  *   Git LFS go up with the organisation's own access (large-files.ts); whoever may not push there is refused before.
  * - **Fetches** have the organisation's own access, as the runner's had: the workspace reads its repositories, whoever works there.
@@ -24,12 +25,12 @@ import { gitRefusal, withLastWord } from '../../../relay/git-wire.ts'
 import { rulesOf } from '../connections.ts'
 import { readAccess } from './access.ts'
 import { askServer, ownAccess, type Asking, type Job } from './at-server.ts'
-import { guardOf, workAt } from './guard.ts'
+import { branchesOf, guardOf, workAt } from './guard.ts'
 import { gitUrlOf, MAX_COMMAND_BYTES, personAuthorization, readCommands, refusalOf, type PushCommand } from './host-git.ts'
 import { HostAway } from './hosts.ts'
 import { askAboutFiles, LFS_BODY_BYTES, LFS_TYPE, operationOf, passFile } from './large-files.ts'
 import { accountNeeded, hostName, PersonRefusal } from './words.ts'
-import { PERSON_PUSH_PATH, repositoryFor, repositoryToRead, type PersonRepository, type Worker } from './workspace.ts'
+import { isMainBranch, mayMergeHere, PERSON_PUSH_PATH, repositoryFor, repositoryToRead, type PersonRepository, type Worker } from './workspace.ts'
 
 export const PERSON_PUSH_ROUTE_ID = 'git.person.push'
 /** Runners of many workspaces may share an address. */
@@ -168,6 +169,19 @@ function watch(deps: AppDeps, who: Worker, repository: PersonRepository, account
   return () => clearInterval(timer)
 }
 
+/** Whoever has no right to merge tried it: the log of the organisation says so. */
+async function mayNotMerge({ deps, who, repository }: PushJob, branch: string, refs: number): Promise<PersonRefusal> {
+  await deps.db.withOrg(
+    who.orgId,
+    (tx) => deps.auditSink.record({
+      action: 'git.person_push', orgId: tx.orgId, actor: { type: 'user', id: who.userId }, target: { type: 'repository', id: repository.id }, outcome: 'denied',
+      details: { provider: repository.provider, workspace_id: who.workspaceId, refs, reason: 'right_missing' },
+    }, tx),
+    { userId: who.userId, name: 'git.person.push_audit' },
+  )
+  return new PersonRefusal(403, `Your roles in the organisation do not have the right "Merge", so nothing is pushed to ${branch} from here. Push to a branch of its own, and somebody with this right merges it.`)
+}
+
 async function push(job: PushJob, controller: AbortController, body: ReadableStream<Uint8Array> | null): Promise<Response> {
   const { deps, who, repository } = job
   const reader = (body ?? new Blob([]).stream()).getReader() as unknown as Pick<ReadableStreamDefaultReader<Uint8Array>, 'read' | 'cancel'>
@@ -179,6 +193,8 @@ async function push(job: PushJob, controller: AbortController, body: ReadableStr
     await look(job)
     return new Response(null, { status: 200, headers: { 'content-type': `application/x-${RECEIVE}-result`, 'cache-control': 'no-store' } })
   }
+  const main = branchesOf(begun.commands).find((branch) => isMainBranch(repository, branch))
+  if (main && !(await deps.db.withOrg(who.orgId, (tx) => mayMergeHere(tx, who), { userId: who.userId, name: 'git.person.may_merge' }))) throw await mayNotMerge(job, main, begun.commands.length)
   const { at, token, accountId, login } = await look(job)
   const guarded = await guardOf(workAt(repository.provider, deps.git, rulesOf(deps.gitTokens)), { repository, token, login, signal: job.signal }, begun.commands)
   if (guarded) throw new PersonRefusal(403, guarded)

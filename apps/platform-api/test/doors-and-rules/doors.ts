@@ -97,7 +97,7 @@ export async function ground(door: OpenDoor): Promise<Ground> {
   return {
     office: await officeOf(door),
     who: { userId: who.userId, workspaceId },
-    place: { kind: 'workspace', id: workspaceId },
+    places: [{ kind: 'workspace', id: workspaceId }],
     officeRange: '198.51.100.0/24',
     spend: (userId, usd) =>
       w.t.db.withOrg(orgId, async (tx) => {
