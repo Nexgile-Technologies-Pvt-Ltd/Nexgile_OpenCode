@@ -234,11 +234,11 @@ class Template(Part):
 
 
 # what the ending of its name can be
-_ENDINGS = (".docx", ".xlsx", ".pptx")
+_ENDINGS = (".docx", ".xlsx", ".pptx", ".html", ".xml")
 
 
 def template(name: str, file: bytes | Path) -> Template:
-    """A file of Word, Excel or PowerPoint with places such as ``{{order}}`` in it: ``template("claim.docx", Path("claim.docx"))``.
+    """A file of Word, Excel, PowerPoint, HTML or XML with places such as ``{{order}}`` in it: ``template("claim.docx", Path("claim.docx"))``.
 
     A step ``w.write_file`` fills the places. The ``name`` has the ending of the file, and the ``file`` is one beside the code, or its bytes. It
     comes in to the last byte.
@@ -247,7 +247,7 @@ def template(name: str, file: bytes | Path) -> Template:
     ending = next((one for one in _ENDINGS if isinstance(name, str) and name.endswith(one)), None)
     if ending is None:
         raise WrongPackage(
-            f'{name!r} cannot be a template. Its name ends with ".docx", ".xlsx" or ".pptx", as its file does: "claim.docx".'
+            f'{name!r} cannot be a template. Its name ends with ".docx", ".xlsx", ".pptx", ".html" or ".xml", as its file does: "claim.docx".'
         )
     checked_id(name.removesuffix(ending), "a template")
     if not isinstance(file, bytes | Path):

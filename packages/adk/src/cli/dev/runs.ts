@@ -369,6 +369,8 @@ export class Runs {
       case 'file.written':
         if (event.drawn) return `a model made the picture ${event.name}, version ${event.version} (${event.drawn.width} × ${event.drawn.height} dots, ${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)`
         return event.isNew === true ? `wrote the file ${event.name}, version ${event.version} (${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)` : `the file ${event.name} is as it was, version ${event.version}`
+      case 'file.not_written':
+        return `did not write the file ${event.name}: ${event.misfits === 1 ? 'one value does' : `${event.misfits} values do`} not fit its shape`
       case 'sheet.made':
         return `${event.basedOn === null ? 'put' : 'changed'} ${event.kind === 'code' ? 'code' : `a ${event.kind}`} beside the chat (sheet ${event.sheet}, version ${event.version})`
       case 'action.asked':

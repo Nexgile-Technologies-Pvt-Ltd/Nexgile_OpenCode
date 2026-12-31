@@ -31,6 +31,7 @@ from nexgile_adk import (
     all_rows,
     approval,
     ask_tables,
+    blocks,
     build,
     business_object,
     calculate,
@@ -1143,15 +1144,21 @@ def test_a_file_that_cannot_be_written_is_said_with_how_it_is_right() -> None:
 
         return says(lambda: steps_of(describe))
 
-    assert wrong() == 'The step "letter" writes a file in one way: `template`, `content` or `rows`. None is there.'
+    assert wrong() == 'The step "letter" writes a file in one way: `template`, `content`, `blocks`, `rows` or `value`. None is there.'
     assert wrong(content="a", rows="${input.id}") == (
-        'The step "letter" writes a file in one way: `template`, `content` or `rows`. Here are `content` and `rows`.'
+        'The step "letter" writes a file in one way: `template`, `content`, `blocks`, `rows` or `value`. Here are `content` and `rows`.'
     )
+    assert wrong(value="${input.id}").startswith(
+        'The step "letter" writes a value for another program, so `shape` says what that one expects'
+    )
+    assert wrong(blocks=[{"heading": "Order"}]).startswith('The blocks of the step "letter" come from the module `blocks`')
+    assert "The figures of a block stand by their names" in says(partial(blocks.figures, cast(dict[str, str], ["Price"])))
+    assert says(partial(blocks.table, "lines", "part")).startswith('`columns` of the table "lines" are the fields in their order')
     assert wrong(rows="${input.id}", columns="part").startswith(
         '`columns` of the step "letter" are the fields in their order: {"part": "Part number"}'
     )
     for name in ("claim.doc", "claim", "claim.DOCX", 5):
-        assert 'Its name ends with ".docx", ".xlsx" or ".pptx"' in says(partial(template, cast(str, name), b"PK"))
+        assert 'Its name ends with ".docx", ".xlsx", ".pptx", ".html" or ".xml"' in says(partial(template, cast(str, name), b"PK"))
     assert "cannot be the id of a template" in says(partial(template, "../claim.docx", b"PK"))
     assert 'The template "claim.docx" is a file: Path("claim.docx")' in says(partial(template, "claim.docx", cast(bytes, "claim.docx")))
 

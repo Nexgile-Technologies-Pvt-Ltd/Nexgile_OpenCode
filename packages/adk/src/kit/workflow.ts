@@ -23,7 +23,7 @@ import { BROWSER_FIELDS, COMPUTER_FIELDS, computerFields, type ComputerWork, typ
 import { WORKBENCH_CHECKS_FIELDS, WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_REPOSITORY_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchSpec, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
 import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
-import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
+import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileOfData, type FileWithPlaces, type WrittenFile } from './written-files.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'openTo', 'budget', 'onFailure', 'safeAgain', 'decidesAbout'] as const
 export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input', 'tryAgain'] as const
@@ -390,15 +390,22 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   script<SI extends Shape, SO extends FieldSpec>(id: string, script: Ref<ScriptEntry<SI, SO>>, ...rest: {} extends With<SI> ? [input?: With<SI>, options?: ScriptOptions<I>] : [input: With<SI>, options?: ScriptOptions<I>]): Step<ExprOf<SO>>
   /**
-   * Writes a list as a table: a file of Excel, or CSV. Each entry is one row.
+   * Writes a value as JSON for another program, in the shape that it expects. A value that does not fit is not written, and the message names each place.
+   *
+   * @example
+   * w.writeFile('data', { name: 'Refund', value: { id: facts.output.invoiceId, amount: facts.output.amount }, shape: { id: 'text', amount: 'decimal' } })
+   */
+  writeFile(id: string, what: FileOfData & WritingOptions<I>): Step<WrittenFile>
+  /**
+   * Writes a list as a table: a file of Excel, CSV, or a page of HTML. Each entry is one row.
    *
    * @example
    * w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })
    */
   writeFile<Item extends FieldSpec>(id: string, what: FileFromRows<Item> & WritingOptions<I>): Step<WrittenFile>
   /**
-   * Writes a file of Word, Excel or PowerPoint, a PDF, or a text: from a template of the package, or from Markdown. A program fills in the
-   * values, and no model does. A file that is written again under the same name in the same case is its next version.
+   * Writes a file of Word, Excel or PowerPoint, a page of HTML, a file of XML, a PDF, or a text: from a template of the package, from Markdown, or from
+   * blocks such as headings, figures, tables and pictures. A program fills in the values, and no model does. A file that is written again under the same name in the same case is its next version.
    *
    * @example
    * const letter = w.writeFile('letter', { name: `Refund ${facts.output.invoiceId}`, template: refundLetter, with: { invoice: facts.output.invoiceId, amount: facts.output.amount }, as: 'pdf', language: 'en' })

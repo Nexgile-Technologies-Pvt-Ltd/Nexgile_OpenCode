@@ -442,7 +442,7 @@ A workflow [writes files from its data](written-files.md) with a step: a letter 
 
 An action rests on the files as it rests on what the run has read. So the page of an approval has a list **The files it began with**, and a stand-in sees it once they are asked. The decision keeps the name and the SHA-256 of each. When an approver must not see a file, let the workflow start another one for the part that they decide about, and leave the file out of its input: a run that another one has started shows only the files that its own input names. An input of more than 64 KB names none.
 
-The record of the run has `file.made` for each file of an agent, `file.written` for each one of a step and each [picture that a model has made](pictures.md), and `file.given` for each one that somebody gave, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
+The record of the run has `file.made` for each file of an agent, `file.written` for each one of a step and each [picture that a model has made](pictures.md), `file.not_written` for each [draft of JSON that did not fit](written-files.md#json), and `file.given` for each one that somebody gave, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
 
 ## Where the bytes lie, and how long
 
