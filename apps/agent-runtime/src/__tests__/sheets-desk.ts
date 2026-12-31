@@ -6,8 +6,8 @@ import type { Program } from '../program.ts'
 import { HelpdeskWorld, type Says } from './helpdesk.ts'
 import { soldIn2026, turnoverIn } from './turnover-world.ts'
 
-/** Each test has its own: the limit of a day holds for all who talk with the agent of an area. */
-export const SHEET_AREAS = ['sheet-one', 'sheet-two', 'sheet-three', 'sheet-four', 'sheet-five', 'sheet-six', 'sheet-seven', 'sheet-eight', 'sheet-nine', 'sheet-ten']
+/** Each test has its own: the limit of a day holds for all who talk with the agent of an area. In the last one the chat programs are there too. */
+export const SHEET_AREAS = ['sheet-one', 'sheet-two', 'sheet-three', 'sheet-four', 'sheet-five', 'sheet-six', 'sheet-seven', 'sheet-eight', 'sheet-nine', 'sheet-ten', 'sheet-chat']
 
 export interface SheetsAsked {
   area: string

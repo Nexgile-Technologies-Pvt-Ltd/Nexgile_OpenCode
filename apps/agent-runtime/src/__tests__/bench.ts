@@ -10,6 +10,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
+import type { Talks } from '@nexgile/agent-runtime/channels'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { COMPARED_TEXTS, HARMFUL } from '@nexgile/agent-runtime/company-checks'
 import { designFile, GREEN, RED } from '@nexgile/agent-runtime/mail-designs/testing'
@@ -36,6 +37,7 @@ import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord 
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
+import { talksIn } from '../conversations-part.ts'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
 import { algoliaKey, DEV_ALGOLIA } from '../../../../infra/dev/fake-apps/algolia.ts'
@@ -215,9 +217,21 @@ const programAt = async (url: string | URL | Request, init?: RequestInit): Promi
 }
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
+/** In a chat program made-up agents answer. Where charts stand beside a conversation (`sheets-desk.ts`), the agent itself does. */
+const talksOf = (area: string): Talks => {
+  const { settings, conversations, files } = program!.runtime
+  return SHEET_AREAS.includes(area) ? talksIn(settings, conversations, files) : channels.talks
+}
+const talksThere: Talks = {
+  agents: (area, person) => talksOf(area).agents(area, person),
+  say: (said) => talksOf(said.areaId).say(said),
+  turn: (area, at) => talksOf(area).turn(area, at),
+  stop: (area, asked) => talksOf(area).stop(area, asked),
+  file: (area, person, ref) => talksOf(area).file(area, person, ref),
+}
 // and those in which a page sets up a chat program (#1990, #1991): one as it is drawn, one for each test, one where the settings file does it, and one where no page may. The buttons are pressed in the first
 const BOT_AREAS: Record<string, string> = {
-  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '', lightship: '', seawall: '', pontoon: '', towpath: '',
+  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '', 'sheet-chat': '', lightship: '', seawall: '', pontoon: '', towpath: '',
   jetty: `    channels: { teams: { appId: ${DEV_ENTRA.bot.clientId}, tenant: ${DEV_ENTRA.tenantId}, name: Agents of the jetty, agents: [refunds.agent], secret: { env: TEAMS_BOT } } }\n`,
 }
 const NO_PAGE_SETS_UP = 'isthmus'
@@ -826,7 +840,7 @@ for (const areas of [BOOKING_AREAS, WITH_DESK]) areas.push(...CODE_AREAS)
 for (const areas of [BOOKING_AREAS, WITH_DESK, WITH_RUNS]) areas.push('snug')
 // and those where the agent puts something beside the conversation (#2176)
 const sheets = new SheetsDesk()
-BOOKING_AREAS.push(...SHEET_AREAS)
+BOOKING_AREAS.push(...SHEET_AREAS.filter((id) => !Object.hasOwn(BOT_AREAS, id)))
 // and those where the agent is asked about tables (#2007)
 const figures = await FiguresDesk.open()
 const askedRuns = await AskedRunsDesk.open()
@@ -884,7 +898,7 @@ const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${[...TRY_AREAS, ...SEARCH_AREAS, CHECK_AREAS[0], CHECKED_KINDS_AREAS[0], FOR_ALL_PARTS].includes(id) ? '    forTests: true\n' : ''}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...PLACE_AREAS, ...CLOCK_CALL_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, ...SECRET_AREAS, ...ABOUT_READERS, ...CHOICE_AREAS, FACT_AREA, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${secretsIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${links.settings(id)}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${LISTED_AREAS.includes(id) ? openInvoices.ledger(id) : WITH_DESK.includes(id) ? desk.world.origin : SHEET_AREAS.includes(id) ? sheets.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) || NIGHT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}${LISTED_AREAS.includes(id) ? '' : '/ledgerly'}', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${accounts.connections(id)}${wholeChecks.connections(id)}${wholeProofs.connections(id)}${partsOffers.systems(id)}${suppliers.systems(id)}${deliveries?.systems(id) ?? ''}${repairs?.systems(id) ?? ''}${cited.connections(id)}${publicAgents.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${placesBench.connections(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${stockIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${links.connections(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${[...new Set(partsIn(id))].join(', ')}]\n`}${[...TRY_AREAS, ...SEARCH_AREAS, CHECK_AREAS[0], CHECKED_KINDS_AREAS[0], FOR_ALL_PARTS].includes(id) ? '    forTests: true\n' : ''}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...PLACE_AREAS, ...CLOCK_CALL_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, ...SECRET_AREAS, ...ABOUT_READERS, ...CHOICE_AREAS, FACT_AREA, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${secretsIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${links.settings(id)}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${LISTED_AREAS.includes(id) ? openInvoices.ledger(id) : WITH_DESK.includes(id) ? desk.world.origin : SHEET_AREAS.includes(id) ? sheets.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) || NIGHT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}${LISTED_AREAS.includes(id) ? '' : '/ledgerly'}', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${accounts.connections(id)}${wholeChecks.connections(id)}${wholeProofs.connections(id)}${partsOffers.systems(id)}${suppliers.systems(id)}${deliveries?.systems(id) ?? ''}${repairs?.systems(id) ?? ''}${cited.connections(id)}${publicAgents.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${placesBench.connections(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${stockIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${links.connections(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -1073,7 +1087,7 @@ const start = async (consoleFolder = CONSOLE_FOLDER) => {
   for (const one of settings.areas) if (pageReaders.has(one.id) || one.id === SCAN_AREA) one.files = { ...one.files, pictures: { ...one.files.pictures, readerFolder: pageReaders.has(one.id) ? one.id : null } }
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...placesBench.env, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...accounts.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...links.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', STOCK_KEY: STOCK_SECRET, MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch), readsHere, readingTests }, settings)
+  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...placesBench.env, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...accounts.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...links.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', STOCK_KEY: STOCK_SECRET, MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels: { ...channels, talks: talksThere }, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch), readsHere, readingTests }, settings)
   for (const area of everyPart) turnIn(program, area)
 }
 await start()
