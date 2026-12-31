@@ -1,4 +1,4 @@
-/** Hands mails to Postbox, who bring them. What Postbox does not take waits and is tried again. */
+/** Hands mails to Mailcourier, who bring them. What Mailcourier does not take waits and is tried again. */
 import settings from '../../config/mail.json' with { type: 'json' }
 
 export async function send(fetch, mail, queue) {

@@ -119,6 +119,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.security.scanners.add.snykWrong': 'thirdParty',
   'web.security.scanners.refused.snyk': 'thirdParty',
   'web.security.settings.acceptNeedsAdmin': 'team',
+  'web.incidents.setUp.onlyAdmins': 'team',
+  'web.incidents.problem.notAllowed': 'team',
+  'specs.automations.org.alerts.adminsOnly': 'team',
   'web.setupStep.asked': 'team',
   // WIS-4: whoever has a personal space connects the databases there, and nobody else could ask them, so it has no card for people
   'web.data.list.noneAsker': 'team',

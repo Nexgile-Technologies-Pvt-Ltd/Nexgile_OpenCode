@@ -20,7 +20,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { COWORK_THREAD_STATES } from './cowork-threads.ts'
 import { ALARM_TOOLS } from './specs-feedback-alarms.ts'
 
@@ -148,7 +148,7 @@ export const IncidentAgent = z.strictObject({
 export const IncidentAgents = z.strictObject({ items: z.array(IncidentAgent).max(L.agents), mayManage: z.boolean() })
 
 const settings = {
-  name: z.string().trim().min(1).max(L.name).regex(oneLine, 'must be one line'),
+  name: z.string().trim().min(1).max(L.name).regex(oneLine, 'must be one line').refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   projectIds: z.array(Id).min(1).max(L.projects),
   tools: z.array(z.enum(ALARM_TOOLS)).max(ALARM_TOOLS.length),
   severities: words(L.words),

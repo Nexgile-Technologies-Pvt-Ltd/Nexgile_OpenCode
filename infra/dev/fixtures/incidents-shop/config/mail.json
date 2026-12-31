@@ -1,1 +1,1 @@
-{ "address": "https://api.postbox.example/v1/mails", "triesAfterMinutes": 5 }
+{ "address": "https://api.mailcourier.example/v1/mails", "triesAfterMinutes": 5 }

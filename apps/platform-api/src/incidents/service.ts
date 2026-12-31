@@ -122,7 +122,7 @@ async function hold(tx: OrgTx, name: string, id: string | null): Promise<void> {
   if (there!.sameName) throw refused('name_taken', 'There is one with this name already.')
 }
 const detailsOf = (wanted: Wanted, workspaceId: string) => ({
-  calledAs: wanted.name, isOn: wanted.isOn, projectIds: wanted.projectIds, repositoryIds: wanted.repositoryIds, workspaceId, sources: wanted.sources, readCommands: wanted.readCommands, secretNames: wanted.secrets, reportsTo: wanted.tell.to,
+  calledAs: wanted.name, isOn: wanted.isOn, projectIds: wanted.projectIds, repositoryIds: wanted.repositoryIds, workspaceId, sources: wanted.sources, readCommands: wanted.readCommands, mayRead: wanted.secrets, reportsTo: wanted.tell.to,
   mayRepair: wanted.mayRepair, budgetUsd: wanted.budgetUsd, perDay: wanted.perDay,
 })
 

@@ -327,11 +327,11 @@ const Count = z.number().int().min(0).max(1_000_000_000)
 /** AUT-6: what an agent for alarms may do: names and numbers, never the address of a webhook or what is in a secret. */
 const IncidentAgentDetails = z.strictObject({
   calledAs: z.string().max(80), isOn: z.boolean(), projectIds: z.array(Uuid).max(20), repositoryIds: z.array(Uuid).max(5), workspaceId: Uuid, sources: z.array(z.string().max(100)).max(20), readCommands: z.array(z.string().max(200)).max(5),
-  secretNames: z.array(z.string().max(100)).max(20), reportsTo: z.enum(['nobody', 'webhook', 'channel']), mayRepair: z.boolean(), budgetUsd: z.number().min(0), perDay: Count,
+  mayRead: z.array(z.string().max(100)).max(20), reportsTo: z.enum(['nobody', 'webhook', 'channel']), mayRepair: z.boolean(), budgetUsd: z.number().min(0), perDay: Count,
 })
 const INCIDENT_AGENT_SAMPLE = {
   calledAs: 'Look into alerts', isOn: true, projectIds: ['01a2273d-97a2-7000-9e62-918f72541d23'], repositoryIds: ['01a2273d-97a2-7000-9e62-918f72541c95'], workspaceId: '01a2273d-97a2-7000-9e62-918f72541d29', sources: ['grafana'],
-  readCommands: ['kubectl logs'], secretNames: ['LOGS_READ_KEY'], reportsTo: 'webhook', mayRepair: false, budgetUsd: 3, perDay: 20,
+  readCommands: ['kubectl logs'], mayRead: ['LOGS_READ_KEY'], reportsTo: 'webhook', mayRepair: false, budgetUsd: 3, perDay: 20,
 }
 const SecuritySettings = { acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), repairsAtOnce: Count } as const
 /** PRQ-9: how many of each a rule names, never which. */

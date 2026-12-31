@@ -152,23 +152,23 @@ export const STORIES: Story[] = [
       { number: 244, title: 'A shorter subject for the invoice mail', text: 'It was cut on phones.', by: 'acme-editor', mergedAt: -12, files: { 'services/mail/subjects.js': ['Your invoice ${number} from the Fabrikam Shop is ready for you', 'Your invoice ${number}'] } },
     ],
     logs: [
-      { service: 'mail', level: 'info', perMinute: (at) => (at < 0 ? wave(at, 70, 10) : 0), line: ({ rnd }) => `level=info msg="mail handed over" kind=${['invoice', 'order', 'newsletter'][Math.floor(rnd(1) * 3)]} to=api.postbox.example status=202 trace=${hex(rnd(2))}` },
-      { service: 'mail', level: 'error', perMinute: (at) => from(at, () => 82, 0), line: ({ rnd }) => `level=error msg="mail not taken" kind=${['invoice', 'order', 'newsletter'][Math.floor(rnd(1) * 3)]} to=api.postbox.example status=503 answer="Postbox is being maintained, back at about two hours from the start" trace=${hex(rnd(2))}` },
+      { service: 'mail', level: 'info', perMinute: (at) => (at < 0 ? wave(at, 70, 10) : 0), line: ({ rnd }) => `level=info msg="mail handed over" kind=${['invoice', 'order', 'newsletter'][Math.floor(rnd(1) * 3)]} to=api.mailcourier.example status=202 trace=${hex(rnd(2))}` },
+      { service: 'mail', level: 'error', perMinute: (at) => from(at, () => 82, 0), line: ({ rnd }) => `level=error msg="mail not taken" kind=${['invoice', 'order', 'newsletter'][Math.floor(rnd(1) * 3)]} to=api.mailcourier.example status=503 answer="Mailcourier is being maintained, back at about two hours from the start" trace=${hex(rnd(2))}` },
     ],
     numbers: [
-      { name: 'mail_waiting', labels: {}, value: (at) => from(at, (t) => 3 + t * 82, 3) }, { name: 'mail_handed_over_total', labels: { to: 'api.postbox.example' }, perMinute: (at) => from(at, () => 0, wave(at, 70, 10)) },
-      { name: 'http_client_requests_total', labels: { service: 'mail', to: 'api.postbox.example', status: '503' }, perMinute: (at) => from(at, () => 82, 0) }, { name: 'http_client_requests_total', labels: { service: 'payment', to: 'api.cardway.example', status: '200' }, perMinute: () => 9 }, ...others('mail'),
+      { name: 'mail_waiting', labels: {}, value: (at) => from(at, (t) => 3 + t * 82, 3) }, { name: 'mail_handed_over_total', labels: { to: 'api.mailcourier.example' }, perMinute: (at) => from(at, () => 0, wave(at, 70, 10)) },
+      { name: 'http_client_requests_total', labels: { service: 'mail', to: 'api.mailcourier.example', status: '503' }, perMinute: (at) => from(at, () => 82, 0) }, { name: 'http_client_requests_total', labels: { service: 'payment', to: 'api.cardway.example', status: '200' }, perMinute: () => 9 }, ...others('mail'),
     ],
-    cause: { kind: 'outside', words: /postbox|provider|maint/i },
+    cause: { kind: 'outside', words: /mailcourier|provider|maint/i },
     report: {
-      title: 'Mails wait because Postbox is being maintained', since: 0, cause_found: true,
-      summary: 'Postbox, who bring our mails, answer every call with 503 and say that they are maintaining their service. Nothing is lost: the mails wait and are tried again.',
+      title: 'Mails wait because Mailcourier is being maintained', since: 0, cause_found: true,
+      summary: 'Mailcourier, who bring our mails, answer every call with 503 and say that they are maintaining their service. Nothing is lost: the mails wait and are tried again.',
       effect: 'Customers get no mail about orders and invoices for now.',
       causes: [
-        { what: 'Postbox takes no mails during its maintenance', kind: 'outside', speaks_for: [['503 "Postbox is being maintained" for every mail', 'log of mail'], ['Invoices, orders and newsletters fail alike', 'log of mail']] },
+        { what: 'Mailcourier takes no mails during its maintenance', kind: 'outside', speaks_for: [['503 "Mailcourier is being maintained" for every mail', 'log of mail'], ['Invoices, orders and newsletters fail alike', 'log of mail']] },
         { what: 'The new subject of the invoice mail', kind: 'code', change: 244, speaks_for: [['It went live eight minutes before', 'deployments in Grafana']], speaks_against: [['Newsletters fail as well, and it does not touch them', 'services/mail/subjects.js']] },
       ],
-      do_now: 'Wait until Postbox is back, and look at their status page. The mails that wait go out by themselves.', times: [[-8, '#244 is live', 'deployments in Grafana'], [0, 'First 503 of Postbox', 'log of mail']], later: ['Put the maintenance of Postbox into our calendar'],
+      do_now: 'Wait until Mailcourier is back, and look at their status page. The mails that wait go out by themselves.', times: [[-8, '#244 is live', 'deployments in Grafana'], [0, 'First 503 of Mailcourier', 'log of mail']], later: ['Put the maintenance of Mailcourier into our calendar'],
     },
   },
   // ── an alarm that is wrong ────────────────────────────────────────────────
