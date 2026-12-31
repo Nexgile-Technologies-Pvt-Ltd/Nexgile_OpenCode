@@ -93,7 +93,7 @@ const cut = (text: string): string => {
 }
 
 interface Known {
-  /** The open points that the pages rest on, by id. */
+  /** The open points that the pages rest on and that nobody decided yet, by id. */
   points: ReadonlyMap<string, { title: string; kind: 'contradiction' | 'assumption' }>
   /** The names of files, as far as they are still there. */
   files: ReadonlyMap<string, string>
@@ -132,7 +132,7 @@ function flagsOf(page: Proposed, rests: { sources: readonly SourceOfText[]; lost
 async function pointsOf(tx: OrgTx, ids: readonly string[]): Promise<Known['points']> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('specs.pages_to_take.points')<{ id: string; title: string; kind: 'contradiction' | 'assumption' }>`
-    select id, title, kind from open_points where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+    select id, title, kind from open_points where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and state in ('open', 'proposed')`
   return new Map(rows.map((r) => [r.id, r]))
 }
 

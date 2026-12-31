@@ -298,6 +298,53 @@ describe('from the proposal to the page', () => {
   })
 })
 
+describe('decided before the page was there (WHL-4)', () => {
+  const decided = (over: Record<string, unknown>) => ({ as: 'keep', text: '1 minute, as the code does', why: 'The shop team said so.', by: s.people.admin.userId, at: new Date(s.w.clock.now).toISOString(), line: '1 minute', wrote: null, was: { quote: '1 minute', answers: [], recommended: null }, ...over })
+  /** A page whose one flag somebody decided while it waited, and then created and accepted. */
+  async function created(projectId: string, fileId: string, title: string, settled: Record<string, unknown>) {
+    s.w.clock.now += 3_601_000
+    const turn = await s.turn(projectId)
+    expect(code(await s.propose(turn, title, pageOf(cancelRule), [flagOf(fileId)]))).toBeNull()
+    await s.w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags,0,settled}', ${JSON.stringify(decided(settled))}::text::jsonb) where id = ${turn.messageId}`
+    const { documentId, suggestionIds, applied } = await s.create(turn)
+    await s.accept(suggestionIds)
+    return { documentId, applied, thread: flagged(await s.threads(documentId))[0]! }
+  }
+
+  test('its comment is closed, with who decided it and why, and can be opened again', async () => {
+    const { projectId, fileId } = await shop()
+    const { documentId, applied, thread } = await created(projectId, fileId, 'Cancel an order', {})
+    expect(applied.flags).toMatchObject({ made: 1, known: 0 })
+    expect(thread).toMatchObject({ status: 'resolved', flag: { kept: true } })
+    const [question, answer, ...more] = thread.comments
+    expect(more).toEqual([])
+    expect(question!.body).toBe('How long may a customer cancel?')
+    expect(answer).toMatchObject({ body: '1 minute, as the code does\n\nThe shop team said so.', authorUserId: s.people.admin.userId })
+    expect(await s.markdown(documentId)).toContain('within 1 minute.')
+    expect((await s.deep.call(s.people.editor, 'POST', `${s.org()}/comment-threads/${thread.id}/reopen`, {})).status).toBe(200)
+    expect(flagged(await s.threads(documentId))[0]).toMatchObject({ status: 'open', flag: { kept: false } })
+  })
+
+  test('own words that the text does not say yet: the flag is open with them; other words that are in it, and nothing to decide: closed', async () => {
+    const { projectId, fileId } = await shop()
+    const words = await created(projectId, fileId, 'Cancel, in words', { as: 'words', text: 'Until it is packed', why: null })
+    expect(words.thread).toMatchObject({ status: 'open', flag: { kept: false } })
+    expect(words.thread.comments.map((c) => c.body)).toEqual(['How long may a customer cancel?', 'Until it is packed'])
+    const written = await created(projectId, fileId, 'Cancel, written', { as: 'written', text: '15 minutes', why: null })
+    expect(written.thread).toMatchObject({ status: 'resolved', flag: { kept: false } })
+    const nothing = await created(projectId, fileId, 'Cancel, nothing', { as: 'nothing', text: null, why: null })
+    expect(nothing.thread).toMatchObject({ status: 'resolved', resolvedBy: s.people.admin.userId, flag: { kept: false } })
+    expect(nothing.thread.comments).toHaveLength(1)
+  })
+
+  test('somebody who is not in the organisation any more is not its author', async () => {
+    const { projectId, fileId } = await shop()
+    const { thread } = await created(projectId, fileId, 'Cancel, long ago', { by: Bun.randomUUIDv7() })
+    expect(thread.status).toBe('resolved')
+    expect(thread.comments[1]).toMatchObject({ authorUserId: s.people.editor.userId })
+  })
+})
+
 describe('deciding', () => {
   test('the other side: the text changes, the flag is settled, the reason stands with it; taking it back opens it again', async () => {
     const { projectId, fileId } = await shop()

@@ -21,7 +21,7 @@ import { TREE_CARD } from './ProductTreeCards'
 import { aboutOf, elsewhereHref, linesOf, othersOf, SHOWN_AT_FIRST, SHOWN_MORE } from './run-report'
 
 /** What is decided somewhere else, and the way there. */
-type Elsewhere = Exclude<RecoveryReportLine['does'], 'decide'>
+type Elsewhere = Exclude<RecoveryReportLine['does'], 'decide' | 'waiting'>
 export const ELSEWHERE: Record<Elsewhere, { says: string; to: string }> = {
   flag: { says: 'specs.recovery.report.elsewhere.flag', to: 'specs.recovery.report.act.toFlag' },
   rules: { says: 'specs.recovery.report.elsewhere.rules', to: 'specs.recovery.report.act.toRules' },
@@ -90,7 +90,7 @@ export function LineButton({ line, report, place, asking, onAsk }: Omit<LinesPro
   const may = (what: RecoveryReport['allowed'][number]) => report.allowed.includes(what)
   const of = (action: string) => t('specs.recovery.report.actionOf', { action, title: line.title.slice(0, 120) })
   const open = (words: string, does: string) => <SecondaryButton className={ROW_BUTTON} onClick={() => openSheet(lineSheet(line.id))} aria-label={of(words)} data-report-does={does}>{words}</SecondaryButton>
-  if (line.does !== 'decide' && line.state !== 'decided') {
+  if (line.does !== 'decide' && line.does !== 'waiting' && line.state !== 'decided') {
     // a flag has its answers at its sentence, one press away
     const words = t(line.does === 'flag' ? (may('decide') ? 'specs.recovery.report.act.decide' : 'specs.recovery.report.act.open') : ELSEWHERE[line.does].to)
     return <ShellLink href={elsewhereHref(line, place, report.runId)} className={`${SECONDARY_BUTTON_CLASS} ${ROW_BUTTON}`} aria-label={of(words)} data-report-does={line.does}>{words}</ShellLink>

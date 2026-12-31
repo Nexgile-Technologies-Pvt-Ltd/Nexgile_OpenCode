@@ -30,7 +30,7 @@ import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { answerModelJson } from '../agent-jobs/answer-model.ts'
 import type { KeptSource } from '../several-answers/store.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
-import { countFlags, type WithFlags } from '../flags/stored.ts'
+import { countFlags, isOpenFlag, type WithFlags } from '../flags/stored.ts'
 import { shownLists, type StoredList } from '../taken/lists.ts'
 import type { DraftedFrom } from './drafted-from.ts'
 import type { WithUndo } from './take-back.ts'
@@ -519,7 +519,8 @@ export function shownProposals(proposals: readonly AgentChatProposal[]): AgentCh
     if (p.kind !== 'document') return p
     // SOU-2: what a flag says of another place is for who may open that place (`specs.flags.proposed`): here is how many there are
     const { sources: _sources, flags, ...rest } = p as typeof p & { sources?: unknown } & WithFlags
-    const shown = flags && flags.length > 0 ? { ...rest, flagCounts: countFlags(flags) } : rest
+    const open = (flags ?? []).filter(isOpenFlag)
+    const shown = open.length > 0 ? { ...rest, flagCounts: countFlags(open) } : rest
     // PGE-7: what a summary was made from is kept for Create
     return shown.onePage ? { ...shown, onePage: { of: shown.onePage.of, words: shown.onePage.words, sources: shown.onePage.sources } } : shown
   })

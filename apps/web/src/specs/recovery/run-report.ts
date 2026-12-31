@@ -209,10 +209,13 @@ export function aboutOf(lines: readonly RecoveryReportLine[]): string[] {
   return [...times].sort(([, a], [, b]) => b - a).slice(0, 3).map(([name]) => name)
 }
 
+/** Whether a line is decided in the report: nowhere else, or in the text of a page that nobody accepted yet. */
+export const isDecidedHere = (line: Pick<RecoveryReportLine, 'does'>): boolean => line.does === 'decide' || line.does === 'waiting'
+
 /** The next line that waits for a decision, in the order of the page; the first one again after the last. */
 export function nextOpen(report: RecoveryReport, id: string): RecoveryReportLine | null {
   const own = lineOf(report, id)?.sameAs ?? id
-  const waits = (l: RecoveryReportLine) => l.id !== own && l.state === 'open' && l.does === 'decide'
+  const waits = (l: RecoveryReportLine) => l.id !== own && l.state === 'open' && isDecidedHere(l)
   const inOrder = (['differs', 'nobody'] as const).flatMap((g) => standing(report.lines).filter((l) => l.group === g))
   const from = Math.max(0, inOrder.findIndex((l) => l.id === own))
   return inOrder.slice(from).find(waits) ?? inOrder.find(waits) ?? null
@@ -227,20 +230,30 @@ export interface Answer {
   /** What it means in the words of who says it; null: it says it all itself. */
   says: string | null
   isRecommended?: boolean
+  /** The page says it with the decision: no agent has to write anything. */
+  isInPage?: boolean
 }
 
 const K = 'specs.recovery.report'
 /** What holds when nobody has to write it: the document's words, the code's, or an answer of the agent; then words of one's own, and nothing to decide. */
 export function answersOf(line: RecoveryReportLine, t: T): Answer[] {
   const said = (...who: string[]) => line.sides.find((s) => who.includes(s.who) && s.says !== null)?.says ?? null
-  const [paper, code] = [said('file', 'ticket', 'page'), said('code')]
   const isPaper = line.kind === 'only_on_paper'
-  return [
-    ...line.options.map((o) => ({ id: `option:${o.id}`, choice: 'other' as const, optionId: o.id, label: o.label, says: null, isRecommended: o.isRecommended })),
+  // of a flag the agent offers what its page can say; without that, what each side says
+  const [paper, code] = line.does === 'waiting' ? [null, null] : [said('file', 'ticket', 'page'), said('code')]
+  const options = line.options.map((o): Answer => {
+    const says = o.text === undefined ? null : o.text.is === 'keeps' ? t(`${K}.answer.keeps`) : t(`${K}.answer.writes`, { line: o.text.line })
+    return { id: `option:${o.id}`, choice: 'other', optionId: o.id, label: o.label, says, isRecommended: o.isRecommended, ...(o.text ? { isInPage: true } : {}) }
+  })
+  const offered = [
+    ...options,
     ...(isPaper || paper !== null ? [{ id: 'paper', choice: 'paper' as const, label: t(`${K}.answer.${isPaper ? 'shouldDo' : 'paper'}`), says: isPaper ? null : paper }] : []),
     ...(isPaper || code !== null ? [{ id: 'code', choice: 'code' as const, label: t(`${K}.answer.${isPaper ? 'outOfDate' : 'code'}`), says: isPaper ? null : code }] : []),
-    { id: 'other', choice: 'other', label: t(`${K}.answer.${line.options.length + (paper === null ? 0 : 1) + (code === null ? 0 : 1) + (isPaper ? 1 : 0) > 0 ? 'other' : 'words'}`), says: null },
-    { id: 'nothing', choice: 'nothing', label: t(`${K}.answer.nothing`), says: null },
+  ]
+  return [
+    ...offered,
+    { id: 'other', choice: 'other', label: t(`${K}.answer.${offered.length > 0 ? 'other' : 'words'}`), says: null },
+    { id: 'nothing', choice: 'nothing', label: t(`${K}.answer.nothing`), says: null, isInPage: true },
   ]
 }
 
@@ -274,7 +287,7 @@ export function moved(open: readonly RecoveryReportLine[], line: RecoveryReportL
 }
 
 /** Those that can be asked, each with whom: who may know it, or whom the person chose. */
-export const askable = (lines: readonly RecoveryReportLine[]): RecoveryReportLine[] => standing(lines).filter((l) => l.group === 'nobody' && l.state === 'open' && l.does === 'decide')
+export const askable = (lines: readonly RecoveryReportLine[]): RecoveryReportLine[] => standing(lines).filter((l) => l.group === 'nobody' && l.state === 'open' && isDecidedHere(l))
 
 // ---- words ----
 

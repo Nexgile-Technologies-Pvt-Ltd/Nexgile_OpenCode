@@ -39,6 +39,7 @@ import { lineSeen } from './report-decide.ts'
 import { hasLines, reportLines, reportRefused, sideText, type ReportLine } from './report.ts'
 import type { WeighEnv } from './report-weigh.ts'
 import { modelByStep } from './step-models.ts'
+import { markWritten } from './report-waiting.ts'
 import { waitingPage, withChanges, writeWaiting, type Wrote } from './waiting-page.ts'
 import { readRun, type RunRow } from './store.ts'
 
@@ -186,7 +187,11 @@ export function reportChangeKind(envOf: () => WeighEnv): AgentJobKind {
       )
       // taken back, or decided otherwise, while the agent worked: nothing it wrote holds
       if (now.length < lines.length) return { error: 'canceled', status: 'canceled' }
-      if (changes.length === 0) return { suggestionCount: 0, skippedCount: 0 }
+      if (changes.length === 0) {
+        // the page says it already
+        if (page.waits) await env.db.withOrg(orgId, (tx) => markWritten(tx, projectId, page.id, flagsOn(now, page.id)), { userId: requestedBy, name: 'specs.recovery.report_change_there' })
+        return { suggestionCount: 0, skippedCount: 0 }
+      }
       if (page.waits) return writeInto(env, job, page, changes.map((c) => ({ before: sections[c.section]!.text, after: c.text })), now)
       const { markdown, kind } = page
       const written = applyPlaceChanges(markdown, changes.map((c) => ({ place: sections[c.section]!, text: c.text })))
@@ -213,7 +218,8 @@ async function writeInto(env: AgentJobsEnv, job: { id: string; orgId: string; pr
       if (now.documentId || now.card.applied) return { error: 'target_gone', detail: 'taken_over' }
       const { markdown, made } = withChanges(now.markdown, changes)
       const point = pointOf(decided)
-      if (made.length > 0 && !(await writeWaiting(tx, now, markdown, point ? { add: (a) => ({ anchor: a.id, anchorText: a.text, point: openPointKey(point.number) }) } : {}))) return { error: 'turn_failed', detail: 'page_too_long' }
+      if (made.length > 0 && !(await writeWaiting(tx, now, markdown, point ? { add: (a) => ({ anchor: a.id, anchorText: a.text, point: openPointKey(point.number), decided: true }) } : {}))) return { error: 'turn_failed', detail: 'page_too_long' }
+      if (made.length === changes.length) await markWritten(tx, job.projectId, now.id, flagsOn(decided, now.id))
       await tx.named('specs.recovery.report_change_wrote')`update agent_jobs set result = result || ${{ wrote: made }}::jsonb where org_id = ${tx.orgId} and id = ${job.id}`
       return { suggestionCount: 0, skippedCount: changes.length - made.length }
     },
@@ -243,6 +249,9 @@ async function putBack(env: AgentJobsEnv, orgId: string, jobId: string): Promise
     { name: 'specs.recovery.report_change_put_back' },
   )
 }
+
+/** The flags of a page that waits which these lines are about. */
+const flagsOn = (lines: readonly ReportLine[], pageId: string): number[] => lines.flatMap((l) => l.waits?.at.flatMap((a) => (a.pageId === pageId ? [a.n] : [])) ?? [])
 
 /** The one open point of these decisions, as far as it is decided there. */
 function pointOf(lines: readonly ReportLine[]): OpenPointRow | null {

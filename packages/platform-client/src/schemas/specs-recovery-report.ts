@@ -137,7 +137,17 @@ export const RecoveryReportLine = z.strictObject({
   /** The part of the product that it was found in. */
   about: z.string().nullable(),
   /** The answers that the agent offers, the one it recommends first. */
-  options: z.array(z.strictObject({ id: z.string().max(100), label: z.string(), isRecommended: z.boolean() })).max(L.options),
+  options: z
+    .array(
+      z.strictObject({
+        id: z.string().max(100),
+        label: z.string(),
+        isRecommended: z.boolean(),
+        /** Of a line that is `waiting`: `keeps`, the text stays; `writes`, the sentence is `line` as soon as somebody decides so. Without it nobody wrote the words yet. */
+        text: z.discriminatedUnion('is', [z.strictObject({ is: z.literal('keeps') }), z.strictObject({ is: z.literal('writes'), line: z.string().max(L.sideChars) })]).optional(),
+      }),
+    )
+    .max(L.options),
   /** What it costs when it is wrong, and why; `weighedBy` null: guessed by rules, and nobody said why. */
   costs: z.array(z.enum(RECOVERY_REPORT_COSTS)).max(RECOVERY_REPORT_COSTS.length),
   reason: z.string().max(L.reasonChars).nullable(),
@@ -164,8 +174,11 @@ export const RecoveryReportLine = z.strictObject({
     .nullable(),
   /** The open point that it became. */
   point: z.number().int().min(1).nullable(),
-  /** `decide`: it is decided here. Else where it is: at its sentence (`flag`), in the run's rules, or the features. */
-  does: z.enum(['decide', 'flag', 'rules', 'features']),
+  /**
+   * `decide`: it is decided here. `waiting`: here too, and the answer goes into the text of a page that nobody took over yet, at the sentence that it is
+   * about. Else where it is: at its sentence (`flag`), in the run's rules, or the features.
+   */
+  does: z.enum(['decide', 'waiting', 'flag', 'rules', 'features']),
   /** The comment in which a flag is decided, on the page of the line. Null for one on a page that nobody took over yet, and for every other line. */
   threadId: Id.nullable(),
   /** Who may know it: whoever owns the code, or brought the file. */

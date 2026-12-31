@@ -99,6 +99,45 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await one.locator('[data-report-change-open]').count()).toBe(0)
   }), 60_000)
 
+  test('a flag of a page that nobody accepted yet: one press on an answer, and the page says it at once, without the agent (WHL-4)', () => open('', async (page) => {
+    const waits = { title: RETURNS.title, kind: 'feature' as const, documentId: null, name: 'send-something-back', isGone: false, proposal: { messageId: RETURNS.pageId, proposalId: 'p1' } }
+    await set(page, CHARGED, {
+      does: 'waiting', page: waits, pages: [RETURNS],
+      options: [{ id: '1', label: '14 days, as the handbook says', isRecommended: true, text: { is: 'writes', line: 'The shop keeps it for 14 days.' } }, { id: '0', label: '30 days, as the code does', isRecommended: false, text: { is: 'keeps' } }],
+    })
+    await look(page)
+    await row(page, CHARGED).locator('[data-report-does]').click()
+    const one = sheet(page, CHARGED)
+    await one.getByText('Nobody took it over yet, so your answer goes into its text at once.').waitFor()
+    await one.getByText('The page says then: The shop keeps it for 14 days.').waitFor()
+    await one.locator('[data-report-answer="option:0"]').check()
+    // nothing is left for the agent to write
+    expect(await one.locator('[data-report-with-page]').count()).toBe(0)
+    await one.locator('[data-report-answer="option:1"]').check()
+    expect(await one.locator('[data-report-with-page]').count()).toBe(0)
+    await one.locator('[data-report-save]').click()
+    await one.locator('[data-report-decision]').waitFor()
+    expect(await bodies(page, 'decide')).toEqual([{ line: CHARGED, seen: expect.any(String), choice: 'other', optionId: '1' }])
+    expect(await bodies(page, 'change')).toEqual([])
+    // taken back, and in the person's own words: those are written by the agent
+    await one.locator('[data-report-back]').click()
+    await one.locator('[data-report-answer="other"]').check()
+    await one.locator('[data-report-text]').fill('Until it is packed')
+    expect(await one.locator('[data-report-with-page]').isChecked()).toBe(true)
+    await one.locator('[data-report-save]').click()
+    await one.getByText('The agent writes this into the page.').waitFor()
+    expect(await bodies(page, 'change')).toEqual([{ line: CHARGED, seen: expect.any(String), pageId: RETURNS.pageId }])
+  }), 60_000)
+
+  test('a reader sees the flag of such a page, and that it waits', () => open('?as=viewer', async (page) => {
+    await set(page, CHARGED, { does: 'waiting', page: { title: RETURNS.title, kind: 'feature', documentId: null, name: 'send-something-back', isGone: false, proposal: null }, options: [{ id: '0', label: '30 days', isRecommended: false, text: { is: 'keeps' } }] })
+    await look(page)
+    await row(page, CHARGED).locator('[data-report-does]').click()
+    await sheet(page, CHARGED).getByText(RETURNS.title).first().waitFor()
+    expect(await sheet(page, CHARGED).locator('[data-report-answer]').count()).toBe(0)
+    expect(await sheet(page, CHARGED).getByText('goes into its text at once').count()).toBe(0)
+  }), 60_000)
+
   test('two decisions of one page wait for each other', () => open(`?sheet=line:${CHARGED}`, async (page) => {
     await sheet(page, CHARGED).locator('[data-report-answer="code"]').check()
     // it names no page of its own, so nobody has the agent write on one unless they say so

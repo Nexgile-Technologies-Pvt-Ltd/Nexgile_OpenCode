@@ -149,7 +149,7 @@ import { checkMove } from '../../knowledge/tree/place.ts'
 import { isFolderOfItself } from '../../specs/agent-chat/planned-specs.ts'
 import { readLiveDocument } from '../../specs/collab/index.ts'
 import { raiseFlags } from '../../specs/flags/raise.ts'
-import { flagsOfProposal, type ProposalFlag, type WithFlags } from '../../specs/flags/stored.ts'
+import { allFlagsOf, type ProposalFlag, type WithFlags } from '../../specs/flags/stored.ts'
 import { rulesWithoutSource } from '../../specs/requirement-sources.ts'
 import { featureTemplateOf } from '../../specs/templates.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
@@ -476,7 +476,7 @@ async function askedDocument(
     if (kind === 'note') return {}
     // TIM-1: those of the pieces before stay, where their line does
     const places = sourceAnchorsOf(markdown, kind)
-    const before = so.joined && so.page ? flagsOfProposal(so.page.proposal as AgentChatProposal).filter((f) => places.some((p) => p.id === f.anchor && p.text === f.anchorText)) : []
+    const before = so.joined && so.page ? allFlagsOf(so.page.proposal as AgentChatProposal).filter((f) => places.some((p) => p.id === f.anchor && p.text === f.anchorText)) : []
     if (!flagged) return before.length > 0 ? { flags: before } : {}
     if (before.length + flags.length > FLAG_LIMITS.perPage) throw new McpToolFailure('invalid_input', `flags: the page has ${before.length} already and may have ${FLAG_LIMITS.perPage}. Give the ones that matter most.`)
     const checked = await flagged.check(tx, { projectId: place.projectId, markdown, kind, renumbered: ruleIds.renumbered })
@@ -534,7 +534,8 @@ async function askedDocument(
       }
       return {}
     }
-    const words = await checkedNamedSources(tx, ctx, place.projectId, named)
+    // WHL-4: a run is told what people decided at an open point, also where that corrects what was assumed there
+    const words = await checkedNamedSources(tx, ctx, place.projectId, place.turn.recovery ? named.map((s) => (s.point === undefined ? s : { ...s, decided: true })) : named)
     const now = (id: string) => changedRuleId(id, ruleIds.renumbered)
     const anchors = [...named.map((s) => now(s.anchor)), ...pieces.map((e) => now(e.rule)), ...concluded.map((c) => now(c.rule))]
     const found = anchors.map((anchor) => resolveSourceAnchor(anchor, places))
@@ -553,7 +554,7 @@ async function askedDocument(
       await sourcesNamedInRun(tx, ctx, place.projectId, words.map((checked, i) => ({ checked, comment: named[i]!.comment ?? null, withCode: withCode.has(told[i]!) })), new Date(deps.app.now()))
     }
     const sources: ProposalSource[] = [
-      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.taken !== undefined ? { taken: { chatId: place.turn.chatId, line: s.taken } } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
+      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point, ...(words[i]!.kind === 'statement' ? { decided: true as const } : {}) } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.taken !== undefined ? { taken: { chatId: place.turn.chatId, line: s.taken } } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
       ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]

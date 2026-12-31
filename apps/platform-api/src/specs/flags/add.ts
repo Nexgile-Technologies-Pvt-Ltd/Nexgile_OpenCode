@@ -8,7 +8,7 @@ import { wordOverlap, wordsOf } from '@nexgile/spec-model'
 import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
 import { lookAtFlagsLater } from './queue.ts'
-import { flagsOfProposal, type ProposalFlag, type WithFlags } from './stored.ts'
+import { allFlagsOf, type ProposalFlag, type WithFlags } from './stored.ts'
 import { keyOf } from './threads.ts'
 
 /** How alike two texts are that say the same. */
@@ -26,7 +26,7 @@ const moreWaiting = (applied: AgentChatApplied, n: number): AgentChatApplied => 
 
 /** What became of the flags that the proposal had `before`: those that it got while they were made wait for the job. */
 export function withLater(applied: AgentChatApplied, before: AgentChatProposal, now: AgentChatProposal): AgentChatApplied {
-  const later = flagsOfProposal(now).length - flagsOfProposal(before).length
+  const later = allFlagsOf(now).length - allFlagsOf(before).length
   return later > 0 ? moreWaiting(applied, later) : applied
 }
 

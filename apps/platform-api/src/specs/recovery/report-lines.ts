@@ -1,7 +1,8 @@
 /**
  * WHL-5: what a person has to decide after a long run, gathered from where it stands (docs/specs/recovery-runs.md#the-report). Read only:
  *
- * - `flag:<thread>`, `flag:<page>.<n>`: a difference at a sentence of a page (report-flags.ts, docs/specs/comments.md#flags), decided there;
+ * - `flag:<thread>`, `flag:<page>.<n>`: a difference at a sentence of a page (report-flags.ts, docs/specs/comments.md#flags), decided there, or here
+ *   while nobody took the page over (report-waiting.ts);
  * - `promise:<id>`: what people wrote and no code does (`recovery_promises`);
  * - `question:<message>:<question>`: what an area could not find out and asked in its chat;
  * - `rule:<id>`: a rule that no agent could make agree with its code (`rule_verdicts`);
@@ -29,6 +30,7 @@ import { ticketAddress } from '../../trackers/client.ts'
 import { trackersOf } from '../../trackers/store.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { fitText } from '../fit-text.ts'
+import type { SettledFlag } from '../flags/stored.ts'
 import { pointRows, pointsFor, type OpenPointRow } from '../open-points/store.ts'
 import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import { listVerdicts, type VerdictRow } from '../rule-verdicts/store.ts'
@@ -36,6 +38,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import type { ReportPage } from './report-pages.ts'
 import { quoteKeyOf, readPromises, type PromisePlace, type PromiseRow } from './source-store.ts'
 import { flagsOfRun, isAbout, saysTheSame, sideOfFlag, type FlagLine } from './report-flags.ts'
+import type { FlagAt } from './report-waiting.ts'
 import { readAreas, type AreaRow, type RunRow } from './store.ts'
 import { readFeatures } from './tree-store.ts'
 import { readMerges } from './work-store.ts'
@@ -71,6 +74,8 @@ export interface RunLine {
   point: OpenPointRow | null
   /** Pages that a decision is about: they get the open point. */
   documents: string[]
+  /** Of a flag of a page that waits (`does` is `waiting`): where it stands, and what became of its text. */
+  waits?: { at: FlagAt[]; question: string | null; as: SettledFlag['as'] | null } | undefined
 }
 
 export interface RunLines {
@@ -110,6 +115,14 @@ interface Found {
 
 // ---- where they are from ----
 
+/** An answer of a flag of a page that waits, with what its sentence says then. */
+const optionOf = ({ n, title, keeps, line, isRecommended }: FlagLine['answers'][number]): RunLine['options'][number] => ({
+  id: String(n),
+  label: title,
+  isRecommended,
+  ...(keeps ? { text: { is: 'keeps' } } : line === null ? {} : { text: { is: 'writes', line: says(line) } }),
+})
+
 /** The flags of the pages. What the page says stands beside what the other place says. */
 function flagLine(f: FlagLine): Unread {
   const other = sideOfFlag(f)
@@ -125,10 +138,11 @@ function flagLine(f: FlagLine): Unread {
     threadId: f.threadId,
     areaId: f.page.areaId,
     about: null,
-    options: [],
-    does: 'flag',
+    options: f.waits.length === 0 ? [] : f.answers.map(optionOf).sort((a, b) => Number(b.isRecommended) - Number(a.isRecommended)).slice(0, L.options),
+    does: f.waits.length === 0 ? 'flag' : 'waiting',
+    ...(f.waits.length === 0 ? {} : { waits: { at: f.waits, question: f.question, as: f.settled?.as ?? null } }),
     asked: f.asked,
-    settled: f.settled && { choice: null, text: f.settled.text === null ? null : cut(f.settled.text, 2_000), why: f.settled.why === null ? null : cut(f.settled.why, 2_000), by: f.settled.by, at: f.settled.at, where: 'page' },
+    settled: f.settled && { choice: null, text: f.settled.text === null ? null : cut(f.settled.text, 2_000), why: f.settled.why === null ? null : cut(f.settled.why, 2_000), by: f.settled.by, at: f.settled.at, where: f.waits.length === 0 ? 'page' : 'here' },
     documents: f.pages.flatMap((p) => p.documentId ?? []),
   }
 }

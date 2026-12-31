@@ -5,12 +5,12 @@
  *   list of open points and in the report, and is one thing in all three. What is decided at the open point stands here too.
  * - Everybody of the project reads an open point. A line from a file that not everybody may open becomes none: its decision is kept at the
  *   line, for whoever sees the line, and nobody can be asked about it here.
- * - A person says what holds. Nothing here changes a page: the agent suggests that on its own request (report-change.ts), and what it suggested
- *   because of a decision goes with that decision.
+ * - A person says what holds. Nothing here changes a page that somebody took over: the agent suggests that on its own request (report-change.ts), and
+ *   what it suggested because of a decision goes with that decision. The answer to a flag of a page that waits goes into its text at once (report-waiting.ts).
  * - Who decides something that somebody else changed since is told so (409 `version_conflict`), with the line as it is now.
  */
 import type { OrgTx } from '@nexgile/db'
-import { OPEN_POINT_LIMITS, RECOVERY_REPORT_LIMITS, type AskReportLinesBody, type DecideOpenPointBody, type DecideReportLineBody, type OrderReportLineBody } from '@nexgile/platform-client'
+import { OPEN_POINT_LIMITS, RECOVERY_REPORT_LIMITS, openPointKey, type AskReportLinesBody, type DecideOpenPointBody, type DecideReportLineBody, type OrderReportLineBody } from '@nexgile/platform-client'
 import { scoreBetween, spread } from '@nexgile/spec-model/run-report-order'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
@@ -23,6 +23,7 @@ import { cut, isWaiting } from './report-lines.ts'
 import { lockReport, writeReportLine, writeScores } from './report-store.ts'
 import { apart, standing } from './report-same.ts'
 import { groupOf, hasLines, oneLineJson, reportLines, reportRefused, seenOf, sideText, stateOf, type ReportLine } from './report.ts'
+import { reopenFlags, settleFlags, type Decided } from './report-waiting.ts'
 import { RECOVERY_REPORT_ATTEMPTS, RECOVERY_REPORT_JOB, said } from './service.ts'
 import { readRun, type RunRow } from './store.ts'
 import { enqueueWith } from './work-store.ts'
@@ -120,7 +121,7 @@ export async function decideLine(tx: OrgTx, env: OpenPointsEnv, ctx: SpecsContex
   const { who, lines } = await open(tx, env, ctx, actor, projectId, runId)
   const { run } = who
   const line = await lineSeen(tx, lines, body.line, body.seen)
-  if (line.does !== 'decide') throw reportRefused('report_line_elsewhere', 'This is decided where it stands, not in the report.', { does: line.does })
+  if (!isHere(line)) throw reportRefused('report_line_elsewhere', 'This is decided where it stands, not in the report.', { does: line.does })
   const now = new Date(ctx.now())
   if (body.choice === 'open') {
     await takeBack(who, line, now)
@@ -132,7 +133,10 @@ export async function decideLine(tx: OrgTx, env: OpenPointsEnv, ctx: SpecsContex
   const why = body.why ? await enforceText(tx, body.why, RECOVERY_REPORT_LIMITS.whyChars) : null
   await withdrawLater(who, line, now)
   const own = { choice: body.choice, decision, why, decidedBy: actor.userId, decidedIn: run.id, decidedAt: now, askedAt: null, changeJobId: null }
-  const hasPoint = line.point !== null || (openPointsOn(env, tx.orgId, actor.userId) && (await isOpenToAll(who, line)))
+  // an answer that keeps a sentence of a page that waits needs no open point: nothing rests on it, and it stays with the flag
+  const isKept = line.does === 'waiting' && (body.choice === 'nothing' || line.options.some((o) => o.id === body.optionId && o.text?.is === 'keeps'))
+  const hasPoint = line.point !== null || (!isKept && openPointsOn(env, tx.orgId, actor.userId) && (await isOpenToAll(who, line)))
+  let source: number | null = null
   if (!hasPoint) {
     if (decision === null && body.choice !== 'nothing') throw invalid('body.text', 'say what holds: nobody wrote it down')
     await writeReportLine(tx, projectId, line, line.row, own, now)
@@ -146,9 +150,24 @@ export async function decideLine(tx: OrgTx, env: OpenPointsEnv, ctx: SpecsContex
     }
     await decidePoint(tx, env, reader, actor, projectId, point.number, outcomeOf(line, point, body, decision, why ?? DECIDED))
     await writeReportLine(tx, projectId, line, line.row, { ...own, pointId: point.id }, now)
+    source = decision === null ? null : point.number
   }
+  if (line.waits) await intoPages(who, line, body, { text: decision, why, by: actor.userId, at: now.toISOString() }, source)
   await said(tx, ctx, actor, run, 'report_decided')
   return run
+}
+
+/** Whether the decision is made in the report: it is the only place for it, or the page that it is about waits to be taken over. */
+const isHere = (line: Pick<ReportLine, 'does'>): boolean => line.does === 'decide' || line.does === 'waiting'
+
+/** The answer to a flag goes into the pages that wait, with the decision as what the sentence rests on from now on. */
+async function intoPages({ tx, run }: Who, line: ReportLine, body: DecideReportLineBody, d: Pick<Decided, 'text' | 'why' | 'by' | 'at'>, point: number | null): Promise<void> {
+  const { at: flags, question, as } = line.waits!
+  if (as !== null) await reopenFlags(tx, run.projectId, flags)
+  const n = body.optionId === undefined ? null : Number(body.optionId)
+  const isSettled = await settleFlags(tx, run.projectId, flags, question, { ...d, n, isNothing: body.choice === 'nothing' }, point === null ? {} : { add: (a) => ({ anchor: a.id, anchorText: a.text, point: openPointKey(point), decided: true }) })
+  // somebody took the page over in this moment, or the agent wrote it again
+  if (!isSettled) throw await changed(tx, line)
 }
 
 /** What the agent suggested on a page because of the decision of before, and nobody accepted, goes once this is stored (report-change.ts). */
@@ -172,6 +191,8 @@ async function takeBack(who: Who, line: ReportLine, now: Date): Promise<void> {
     if (open.ownerId !== actor.userId) await updatePoint(tx, env, reader, actor, run.projectId, point.number, { ownerId: actor.userId, dueOn: null, updatedAt: at(open) })
   }
   await withdrawLater(who, line, now)
+  // what the agent wrote there goes with its job
+  if (line.waits?.as) await reopenFlags(tx, run.projectId, line.waits.at, line.point ? { drop: (s) => 'point' in s && s.point === openPointKey(line.point!.number) } : {})
   await writeReportLine(tx, run.projectId, line, line.row, { choice: null, decision: null, why: null, decidedBy: null, decidedIn: null, decidedAt: null, askedAt: null, changeJobId: null, ...(point ? { pointId: point.id } : {}) }, now)
 }
 
@@ -183,7 +204,7 @@ export async function askLines(tx: OrgTx, env: OpenPointsEnv, ctx: SpecsContext,
   const reader = { userId: actor.userId }
   for (const [i, ask] of asks.entries()) {
     const line = await lineSeen(tx, lines, ask.line, ask.seen)
-    if (line.does !== 'decide') throw reportRefused('report_line_elsewhere', 'This is decided where it stands, not in the report.', { does: line.does })
+    if (!isHere(line)) throw reportRefused('report_line_elsewhere', 'This is decided where it stands, not in the report.', { does: line.does })
     if (stateOf(line) === 'decided') throw invalid(`body.asks.${i}.line`, 'is decided already')
     if (line.point === null && !(await isOpenToAll(who, line))) throw reportRefused('report_line_closed', 'Not everybody of the project may open the document that says this, so nobody can be asked about it here.', { line: line.id })
     const to = { ownerId: ask.personId, dueOn }

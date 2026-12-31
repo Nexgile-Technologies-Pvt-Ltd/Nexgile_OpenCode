@@ -357,6 +357,22 @@ describe('the pages of an answer', () => {
     expect(thread!.other).toMatchObject({ readable: true, type: 'file', name: 'handbook.md' })
   })
 
+  test('WHL-4: a sentence that a person decided on the page keeps their words, and another one is corrected', async () => {
+    const [closed, open] = [says('normal_way', 'be closed on Sundays'), says('normal_way', 'be open on Sundays')]
+    const p = await newProject('The shop is closed on Sundays.')
+    play({
+      findings: (page) => [{ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'be open on Sundays', other: page.sources[0]!.key, other_words: 'The shop is closed on Sundays', why: 'The handbook says closed.' }],
+      fill: (gap) => (gap.finding ? { do: 'change', where: 'R1.1', text: closed, from: 'S1', words: 'The shop is closed on Sundays' } : undefined),
+    })
+    const page = (id: string, flags: unknown[]) => card(id, pageOf(requirement(1, `Hours ${id}`, [open, FULL[1]!, FULL[2]!])), { flags } as never)
+    const flag = { kind: 'contradicts', anchor: '1.1', anchorText: open, says: 'It is closed.', wrote: null, other: null, question: 'Is it open?', answers: [], recommended: null, quote: null }
+    const settled = { as: 'keep', text: 'Open on Sundays', why: null, by: P.eddie.userId, at: new Date(w.clock.now).toISOString(), line: open, wrote: null, was: { quote: null, answers: [], recommended: null } }
+    const a = await answered(p.id, [page('p1', [{ ...flag, settled }]), page('p2', [flag]), page('p3', [{ ...flag, settled: { ...settled, as: 'nothing', text: null } }])])
+    await settle()
+    const { cards } = await chatOf(a)
+    expect(cards.map((c) => casedRequirementsOf(c.markdown, 'requirements')[0]!.criteria[0]!.text)).toEqual([open, closed, closed])
+  })
+
   test('two pages are one check; a page without requirements has none, and an answer without such pages says nothing', async () => {
     const p = await newProject()
     const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', FULL))), card('p3', '# Notes\n\nSome words.', { documentType: 'note', name: 'notes.md', specType: null, flow: null })])

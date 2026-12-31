@@ -17,6 +17,7 @@ import { ApiError } from '../../http/errors.ts'
 import { sourcesOfPieces } from '../agent-chat/page-pieces.ts'
 import { firstDocumentKind, type DocumentProposal, type ProposalSource } from '../agent-chat/proposals.ts'
 import { notifyAnswer, readMessage } from '../agent-chat/store.ts'
+import { heldPlaces } from '../flags/stored.ts'
 import type { readLiveDocument } from '../collab/service.ts'
 import { checkSourceTarget, SourceRefused, textWithAccepted, type CheckedSource as PlacedSource } from '../requirement-sources.ts'
 import { blocksWriter, createWrittenSuggestion, offerWriter, type SuggestionActor, type SuggestionWriter, type SuggestionsEnv } from '../suggestions.ts'
@@ -142,7 +143,10 @@ async function writeCard(env: PagesEnv, w: Writing, edits: readonly RequirementE
       if (!message || !card || !kind || card.applied) return 0
       const titles = new Map(casedRequirementsOf(card.markdown, kind).map((r) => [r.anchor, r.title]))
       const fits = edits.filter((e) => titles.get(e.requirement.anchor) === e.requirement.title)
-      const markdown = withCriteria(card.markdown, kind, fits.map((e) => ({ requirement: e.requirement.anchor, add: e.add.map((a) => a.text), change: e.change })), w.language)
+      // WHL-4: what a person decided at a flag of the page is theirs
+      const held = heldPlaces(card.flags)
+      const change = (e: RequirementEdit) => new Map([...e.change].filter(([anchor]) => !held.has(anchor)))
+      const markdown = withCriteria(card.markdown, kind, fits.map((e) => ({ requirement: e.requirement.anchor, add: e.add.map((a) => a.text), change: change(e) })), w.language)
       if (markdown === card.markdown || markdown.length > AGENT_CHAT_LIMITS.pageMarkdownChars) return 0
       const before = card.sources ?? []
       const moved = followRememberedAnchors(before.map((s) => ({ anchor: s.anchor, text: s.anchorText, gone: false })), sourceAnchorsOf(card.markdown, kind), sourceAnchorsOf(markdown, kind))

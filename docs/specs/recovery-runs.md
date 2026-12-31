@@ -310,6 +310,24 @@ over](ask-the-agent.md#take-over-what-the-agent-wrote).
 - Until then a draft is nowhere else: not in the lists of features and designs, the search, the counts, an export, the code coverage or what another agent reads.
 - When the agent of a branch got words of a file of Knowledge that you may not open, you see the titles of its pages and not their words.
 
+### Decide before you accept a page
+
+A flag of a page that nobody took over yet is decided where you read it: at **What waits for you** while the run works, and in [the report](#the-report). Whoever may
+edit the project decides, not only the person who takes the page over. The code is `recovery/report-waiting.ts`.
+
+- **Each answer says what the page says then**, or that it keeps its words. One press, and the text of the page has it: there is no suggestion to accept, no agent
+  writes anything, and the page has one flag less. A page without a flag can be accepted with all the others that have none.
+- **In your own words** (**Something else**) the flag stays until the page says it. The agent writes it into the page when you leave the tick there, one page at a time.
+- **There is nothing to decide** settles the flag, and the text stays as it is.
+- **On several pages:** where the same words of the same source are flagged on more pages, each gets its own words for the same answer. A page without such an answer
+  keeps its flag, and the line waits for that page alone.
+- **What a person decided is theirs.** The check of the rules and the check of the depth do not write over that sentence. A decision that changes the text is the
+  source of the sentence, beside those that it had, and one that keeps it adds none.
+- **When the page is taken over** the flag becomes a comment that is closed, with who decided it and why, so the same flag does not come back
+  ([flags](comments.md#flags)). Own words that are not in the text yet become an open one that has them.
+- **Take back** puts the words of before there again, unless somebody changed them since: then their words stay, the flag waits, and no answer is offered for it.
+- Somebody else was quicker, or took the page over in this moment: you are told (409), and nothing is written over.
+
 ## Which model does what
 
 With `specs.full_depth` a person says how strong the models of a run are, beside what it may cost: when it is planned, when its tree is approved,
@@ -794,7 +812,7 @@ that wrote none of their pages is not there (`report-part.ts`).
 
 | What | From |
 | --- | --- |
-| **Contradicts**, **Differs**, **Missing**, **Unclear**, **Written twice** | [a flag](comments.md#flags) at a sentence of a page of the run: one that waits with the page, or a comment on the page that is there, whoever raised it |
+| **Contradicts**, **Differs**, **Missing**, **Unclear**, **Written twice** | [a flag](comments.md#flags) at a sentence of a page of the run: one that waits with the page ([decided here](#decide-before-you-accept-a-page)), or a comment on the page that is there, whoever raised it |
 | **Contradicts**, **Differs** | a difference that the tree names; **Contradicts** also a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
 | **Only on paper** | a promise of a document or a ticket that no area found in the code |
 | **Written twice** | two features that the agent would put together |
@@ -841,8 +859,9 @@ own sources and pages; in the answer of the API each of them follows it with its
 - **Take back**: the line waits again.
 
 Everybody of a project reads its open points. So a line from a file that not everybody may open becomes none: its decision is kept at the line, for those who
-see the line, and nobody can be asked about it here. Rules are decided at the rules, and two features are put together where features are. A flag is decided at its
-sentence (`threadId`), with the answers that it has there; whoever was mentioned under it and has not written yet is who was asked.
+see the line, and nobody can be asked about it here. Rules are decided at the rules, and two features are put together where features are. A flag of a page that
+somebody took over is decided at its sentence (`threadId`), with the answers that it has there; whoever was mentioned under it and has not written yet is who was
+asked. One of a page that waits is [decided in the line](#decide-before-you-accept-a-page) (`does: waiting`).
 
 What was said of a line is kept for the project and not for the run (`recovery_report_lines`, by a digest of what the line is about). So the report of the next run
 says what is **new since the last one**, and what was decided stays decided.

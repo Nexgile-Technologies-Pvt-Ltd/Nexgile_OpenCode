@@ -200,7 +200,7 @@ export const oneLineJson = async (tx: OrgTx, line: ReportLine): Promise<Recovery
 /** Who may know the answer to a line: whoever keeps or brought the file that it is from, or whoever owns the code it was found in. */
 async function whoKnows(db: Db, tx: OrgTx, run: RunRow, lines: readonly ReportLine[], areas: readonly AreaRow[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  const open = lines.filter((l) => l.does === 'decide' && !l.decided)
+  const open = lines.filter((l) => (l.does === 'decide' || l.does === 'waiting') && !l.decided)
   if (open.length === 0) return out
   const byFile = await peopleOfFiles(tx, open.flatMap((l) => (l.id.startsWith('promise:') ? l.files : [])))
   const wanted = new Set(open.flatMap((l) => l.areaId ?? []))

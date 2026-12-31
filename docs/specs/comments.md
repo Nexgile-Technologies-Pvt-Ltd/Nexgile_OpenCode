@@ -322,7 +322,8 @@ nobody says what has to be said. The page says what holds for now, and the flag 
 written for now and why, a question, and two or three answers of which one can be recommended. This is there while the switch `specs.full_depth` is on.
 
 - **Before the page is there** its flags wait with the proposal. The card in the chat has their number by kind and, under **What needs a decision**, each
-  with its place and its question. The answer names only the most important ones.
+  with its place and its question. The answer names only the most important ones. Those of a long run can be
+  [decided before the page is there](recovery-runs.md#decide-before-you-accept-a-page): such a flag becomes a comment that is closed, with who decided it and why.
 - **Create** makes each one a comment at its words, once. When the program ends in the middle, those that are missing are made later, and the card says
   how many still wait. A line that a person changed before keeps its flag; when the words are gone, it stands at the whole document.
 - **In the text** a flag has a row under its line: its kind, what the other place says, and **Decide**, which opens the answers. On a page with more

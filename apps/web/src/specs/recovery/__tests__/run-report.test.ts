@@ -100,6 +100,23 @@ describe('the answers to a line', () => {
   test('to a promise without code are to build it or to correct the document', () => {
     expect(answersOf(by(/invoice/), t).map((a) => `${a.choice}: ${a.label}`)).toEqual(['paper: The product should do this', 'code: The document is out of date', 'other: Something else', 'nothing: There is nothing to decide'])
   })
+  test('to a flag of a page that nobody accepted yet are those of the agent, each with what the page says then (WHL-4)', () => {
+    const flag = line({
+      n: 30, kind: 'contradicts', title: 'For how long is a basket kept?', paper: '14 days', does: 'waiting', page: pageAt(RETURNS.title, 'send-something-back'), pages: [RETURNS],
+      options: [{ id: '1', label: '14 days, as the handbook says', isRecommended: true, text: { is: 'writes', line: 'The shop keeps it for 14 days.' } }, { id: '0', label: '30 days, as the code does', isRecommended: false, text: { is: 'keeps' } }],
+    })
+    expect(answersOf(flag, t).map((a) => [a.id, a.label, a.says, a.isInPage ?? false])).toEqual([
+      ['option:1', '14 days, as the handbook says', 'The page says then: The shop keeps it for 14 days.', true],
+      ['option:0', '30 days, as the code does', 'The page keeps its words.', true],
+      ['other', 'Something else', null, false],
+      ['nothing', 'There is nothing to decide', null, true],
+    ])
+    // what the handbook says is no answer of its own there: nobody knows which words of the page would change
+    expect(answersOf({ ...flag, options: [] }, t).map((a) => a.label)).toEqual(['In my words', 'There is nothing to decide'])
+    // it waits like the others: for whoever goes through them, and for somebody who may know
+    expect(nextOpen(report({ lines: [flag] }), 'none')?.id).toBe(flag.id)
+    expect(askable([{ ...flag, group: 'nobody' }])).toHaveLength(1)
+  })
   test('to a question are those of the agent, the one it recommends marked', () => {
     expect(answersOf(by(/Who sets/), t).map((a) => [a.id, a.choice, a.isRecommended ?? false])).toEqual([['option:a', 'other', true], ['option:b', 'other', false], ['other', 'other', false], ['nothing', 'nothing', false]])
     expect(answersOf(by(/gift card/), t)[0]).toMatchObject({ id: 'other', label: 'In my words' })

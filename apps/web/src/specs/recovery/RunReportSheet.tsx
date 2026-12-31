@@ -21,7 +21,7 @@ import { openPointPath } from '../paths'
 import { useProjectMembers } from '../project-people'
 import type { RecoveryProblem } from './model'
 import { usePersonName } from './parts'
-import { answersOf, elsewhereHref, lineOf, linesOf, moved, nextOpen, othersOf, pageHref, pageId, pageOfLine, reportProblem, sideHref, type Answer, type RunReportStore } from './run-report'
+import { answersOf, elsewhereHref, isDecidedHere, lineOf, linesOf, moved, nextOpen, othersOf, pageHref, pageId, pageOfLine, reportProblem, sideHref, type Answer, type RunReportStore } from './run-report'
 import { ChangeState, ELSEWHERE, LineChip, lineSheet, useCostWords, useStateWords, type LinePlace } from './RunReportLines'
 
 const L = RECOVERY_REPORT_LIMITS
@@ -74,10 +74,11 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
   const may = (what: RecoveryReport['allowed'][number]) => report.allowed.includes(what)
   const { page, now, about } = line
   const link = pageHref(line, place, report.runId)
-  const isHere = line.does === 'decide'
   const why = costWords(line)
   const main = line.sameAs === null ? null : lineOf(report, line.sameAs)
   const others = othersOf(report.lines, line)
+  // the sentence of a page that waits gets an answer of its own, also where another line asks the same
+  const canDecide = isDecidedHere(line) && (main === null || line.does === 'waiting')
   return (
     <div className="flex min-w-0 flex-col gap-6 p-5 text-label-sm" data-report-sheet={line.id}>
       <header className="flex min-w-0 flex-col gap-1.5">
@@ -85,7 +86,7 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
         {page && (
           <p className="text-foreground/70 wrap-anywhere" data-report-page="">
             {link === null ? t(`${K}.pageGone`, { page: page.title }) : <ShellLink href={link} className={SPECS_LINK}>{t(`${K}.onPage`, { page: page.title })}</ShellLink>}
-            {!page.isGone && page.documentId === null && ` ${t(`${K}.pageWaits`)}`}
+            {!page.isGone && page.documentId === null && `. ${t(line.does === 'waiting' && line.state !== 'decided' && may('decide') ? `${K}.pageTakes` : `${K}.pageWaits`)}`}
           </p>
         )}
         {!page && about && <p className="text-foreground/70 wrap-anywhere">{t(`${K}.foundIn`, { part: about })}</p>}
@@ -111,16 +112,16 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
       )}
       {now && <p className="wrap-anywhere" data-report-now=""><span className="font-medium">{t(`${K}.forNow`)}</span> <bdi>{now}</bdi></p>}
       {line.state !== 'open' && <Said {...{ line, report, place, store, isQueued, notChanged, onSaid }} />}
-      {line.does !== 'decide' && line.state !== 'decided' && (
+      {line.does !== 'decide' && line.does !== 'waiting' && line.state !== 'decided' && (
         <p className="wrap-anywhere" data-report-elsewhere={line.does}>
           {t(ELSEWHERE[line.does].says)}{' '}
           <ShellLink href={elsewhereHref(line, place, report.runId)} className={SPECS_LINK}>{t(ELSEWHERE[line.does].to)}</ShellLink>
         </p>
       )}
       {main && <AsksTheSame {...{ line, main, store, onSaid }} mayOrder={may('order')} />}
-      {!main && isHere && line.state !== 'decided' && may('decide') && <Decide {...{ line, report, store, onSaid }} />}
+      {canDecide && line.state !== 'decided' && may('decide') && <Decide {...{ line, report, store, onSaid }} />}
       {others.length > 0 && <Others lines={others} />}
-      {!main && isHere && line.state !== 'decided' && may('ask') && <Ask {...{ line, org, projectId, client, store, onSaid }} />}
+      {canDecide && line.state !== 'decided' && may('ask') && <Ask {...{ line, org, projectId, client, store, onSaid }} />}
       {!may('decide') && line.state !== 'decided' && <p className="text-foreground/70" data-report-reader="">{t(`${K}.reader`)}</p>}
       {!main && line.state === 'open' && (may('order') ? <Place {...{ line, report, store, why }} /> : why && <Section title={t(`${K}.place.title`)}><p className="wrap-anywhere"><bdi>{why}</bdi></p></Section>)}
     </div>
@@ -177,7 +178,7 @@ function Said({ line, report, place, store, isQueued, notChanged, onSaid }: Pick
     if (isFocusLost()) heading.current?.focus({ preventScroll: true })
   }, [])
   // what a line that asks the same settled is taken back there
-  const mayTakeBack = report.allowed.includes('decide') && line.does === 'decide' && line.sameAs === null && d?.where !== 'chat'
+  const mayTakeBack = report.allowed.includes('decide') && isDecidedHere(line) && (line.sameAs === null || line.does === 'waiting') && d?.where !== 'chat'
   const back = () =>
     void send.send(async () => {
       await store.decide({ line: line.id, seen: line.seen, choice: 'open' }, createIdempotencyKey())
@@ -260,7 +261,7 @@ function Decide({ line, report, store, onSaid }: { line: RecoveryReportLine; rep
       if (key.current?.of !== of) key.current = { of, key: createIdempotencyKey() }
       const next = nextOpen(report, line.id)
       await store.decide(body, key.current.key)
-      if (withPage && target && a.choice !== 'nothing') store.change(line.id, target)
+      if (withPage && target && !a.isInPage) store.change(line.id, target)
       onSaid(t(`${K}.said.decided`, { title: line.title }))
       if (goesOn && next) passTo(lineSheet(next.id))
     })
@@ -295,7 +296,7 @@ function Decide({ line, report, store, onSaid }: { line: RecoveryReportLine; rep
         <label htmlFor={`${id}-why`} className="font-medium">{t(`${K}.decide.why`)}</label>
         <textarea id={`${id}-why`} dir="auto" rows={2} className={SPECS_AREA} value={why} maxLength={L.whyChars} disabled={send.busy} onChange={(e) => setWhy(e.target.value)} data-report-why-field="" />
       </div>
-      {target && chosen !== 'nothing' && (
+      {target && !answer?.isInPage && (
         <div className="flex min-w-0 flex-col gap-2">
           <label className="flex min-w-0 items-start gap-2.5 pointer-coarse:min-h-11">
             <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-accent-solid" checked={withPage} disabled={send.busy} onChange={(e) => setWithPage(e.target.checked)} data-report-with-page="" />

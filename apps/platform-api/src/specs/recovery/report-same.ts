@@ -16,7 +16,7 @@ export const stateOf = (line: Pick<ReportLine, 'decided' | 'asked'>): RecoveryRe
 
 const RANK = { open: 0, asked: 1, decided: 2 } as const
 /** Where a decision changes the text at once, first. */
-const DOES = { flag: 0, rules: 1, features: 2, decide: 3 } as const
+const DOES = { flag: 0, waiting: 0, rules: 1, features: 2, decide: 3 } as const
 
 type Together = Omit<ReportLine, 'main' | 'others' | 'isDerived'>
 

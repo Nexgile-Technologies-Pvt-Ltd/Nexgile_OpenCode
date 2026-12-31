@@ -1,7 +1,7 @@
 /**
  * SOU-2: the flags on the pages of a long run as lines of its report (docs/specs/recovery-runs.md#its-lines): those that wait with a page that
- * nobody took over yet, and the comments with a flag on the ones that are there, whoever raised them. They are decided at their sentence, and
- * the report says at once how.
+ * nobody took over yet, and the comments with a flag on the ones that are there, whoever raised them. The first are decided in the report
+ * (report-waiting.ts), the others at their sentence, and the report says at once how.
  *
  * - The same words of another place, flagged on several pages, are one difference, as they are where a flag is decided (`alsoOn`). Two
  *   flags on one page are two.
@@ -11,10 +11,11 @@ import type { OrgTx } from '@nexgile/db'
 import type { CommentPlace, FindingKind, RecoveryReportSide } from '@nexgile/platform-client'
 import { wordsOf } from '@nexgile/spec-model'
 import { placesOf, type StoredPlace } from '../comment-kinds.ts'
-import type { ProposalFlag } from '../flags/stored.ts'
+import type { ProposalFlag, SettledFlag } from '../flags/stored.ts'
 import { keyOf, type StoredFlag } from '../flags/threads.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { ReportPage } from './report-pages.ts'
+import { lineWith, type FlagAt } from './report-waiting.ts'
 import { sameQuote } from './source-store.ts'
 
 /** A difference, with every page it stands on. */
@@ -40,6 +41,9 @@ export interface FlagLine {
   pages: ReportPage[]
   asked: { id: string; at: Date } | null
   settled: Settled | null
+  /** Of a page that waits: its flags of this line, the first one with its answers. */
+  waits: FlagAt[]
+  answers: FlagAnswer[]
 }
 interface Settled {
   /** The sentence as it is since, or the one that stays; null: somebody closed the flag without a decision about the text. */
@@ -47,6 +51,16 @@ interface Settled {
   why: string | null
   by: string | null
   at: string | null
+  /** What was done with the text of a page that waits. */
+  as?: SettledFlag['as']
+}
+/** An answer of a flag, with what the sentence says then. `n`: its place in the flag. `line` null: the text stays, or nobody can put its words there at once. */
+export interface FlagAnswer {
+  n: number
+  title: string
+  keeps: boolean
+  line: string | null
+  isRecommended: boolean
 }
 
 interface FlagRow {
@@ -62,9 +76,11 @@ interface FlagRow {
   files: string[]
   asked: FlagLine['asked']
   settled: Settled | null
+  waits: FlagAt | null
+  answers: FlagAnswer[]
 }
 
-type Waiting = Pick<ProposalFlag, 'kind' | 'question' | 'says' | 'wrote' | 'quote' | 'anchorText' | 'other' | 'rests'>
+type Waiting = Pick<ProposalFlag, 'kind' | 'question' | 'says' | 'wrote' | 'quote' | 'anchorText' | 'other' | 'rests' | 'answers' | 'recommended' | 'settled'>
 
 const filesOf = (other: StoredPlace | null) => (other?.type === 'file' ? [other.fileId] : [])
 
@@ -77,11 +93,32 @@ async function proposed(tx: OrgTx, pages: readonly ReportPage[]): Promise<FlagRo
       cross join lateral jsonb_array_elements(case when jsonb_typeof(m.proposals) = 'array' then m.proposals else '[]'::jsonb end) x
     where d.org_id = ${tx.orgId} and d.id = any(${uuidArray([...waiting.keys()])}::uuid[]) and x ->> 'id' = d.proposal_id and jsonb_typeof(x -> 'flags') = 'array'`
   return rows.flatMap(({ id, flags }) =>
-    flags.map(({ kind, question, says, wrote, quote, anchorText, other, rests }, n) => ({ id: `${id}.${n}`, page: waiting.get(id)!, threadId: null, kind, question: question || null, says, wrote, line: quote ?? anchorText, other, files: [...filesOf(other), ...(rests ?? [])], asked: null, settled: null })),
+    flags.map(({ kind, question, says, wrote, quote, anchorText, other, rests, settled, ...f }, n) => ({
+      id: `${id}.${n}`,
+      page: waiting.get(id)!,
+      threadId: null,
+      kind,
+      question: question || null,
+      says,
+      wrote,
+      // what it was about: its sentence says something else once it is decided
+      line: settled?.line ?? quote ?? anchorText,
+      other,
+      files: [...filesOf(other), ...(rests ?? [])],
+      asked: null,
+      // their own words are a decision, and the page says it once the agent wrote it there
+      settled: settled ? { text: settled.text, why: settled.why, by: settled.by, at: settled.at, as: settled.as } : null,
+      waits: { pageId: id, n },
+      answers: answersOf({ quote, anchorText, ...f, ...settled?.was }),
+    })),
   )
 }
 
-type ThreadRow = Omit<FlagRow, 'id' | 'page' | 'files' | 'asked' | 'settled' | 'says' | 'wrote'> & {
+/** The answers that can be given about the page itself; one about the other place is given at the sentence, once the page is there. */
+const answersOf = (flag: Pick<ProposalFlag, 'answers' | 'recommended' | 'quote' | 'anchorText'>): FlagAnswer[] =>
+  flag.answers.flatMap((a, n) => (a.side === 'here' ? [{ n, title: a.title, keeps: a.change === 'keep', line: a.change === 'keep' ? null : lineWith(flag, a), isRecommended: flag.recommended === n }] : []))
+
+type ThreadRow = Omit<FlagRow, 'id' | 'page' | 'files' | 'asked' | 'settled' | 'says' | 'wrote' | 'waits' | 'answers'> & {
   threadId: string
   documentId: string
   flag: StoredFlag
@@ -121,8 +158,12 @@ async function threads(tx: OrgTx, pages: readonly ReportPage[]): Promise<FlagRow
     says: flag.says ?? '',
     wrote: flag.wrote,
     files: filesOf(t.other),
+    // decided before somebody took the page over: what it was about then
+    line: flag.decided?.line ?? t.line,
     asked: askedId && askedAt ? { id: askedId, at: askedAt } : null,
-    settled: isOpen ? null : { text: kept ? t.line : now, why, by, at: at?.toISOString() ?? null },
+    settled: isOpen ? null : flag.decided ? { text: flag.decided.text, why: flag.decided.why, by, at: flag.decided.at } : { text: kept ? t.line : now, why, by, at: at?.toISOString() ?? null },
+    waits: null,
+    answers: [],
   }))
 }
 
@@ -146,7 +187,13 @@ export async function flagsOfRun(tx: OrgTx, projectId: string, userId: string, p
   }
   const flags: FlagLine[] = []
   let closed = 0
-  for (const [key, all] of groups) {
+  // decided on the pages that wait, and still open on others whose answers are other ones: that is a line of its own
+  const parts = [...groups].flatMap(([key, all]): Array<[string[], FlagRow[]]> => {
+    const done = all.filter((f) => f.waits !== null && f.settled !== null)
+    const rest = all.filter((f) => !done.includes(f))
+    return done.length > 0 && rest.some((f) => f.settled === null) ? [[[key], done], [[key, 'rest'], rest]] : [[[key], all]]
+  })
+  for (const [same, all] of parts) {
     const first = all.find((f) => f.settled === null) ?? all[0]!
     const other = first.other ? (places.get(first.id) ?? null) : null
     if (first.other && !other?.readable) {
@@ -156,7 +203,9 @@ export async function flagsOfRun(tx: OrgTx, projectId: string, userId: string, p
     const { page, threadId, kind, question, says, wrote, line, settled } = first
     // the one that was asked about it can be asked on any of the pages
     const asked = settled ? null : (all.find((f) => f.settled === null && f.asked)?.asked ?? null)
-    flags.push({ id: first.id, same: [key], kind, question, says, wrote, line, other, from: fromOf(first.other), files: first.files, page, threadId, pages: all.map((f) => f.page), asked, settled })
+    // of a page that waits: those that a decision about the first one settles too, and of a decided one those that it settled
+    const waits = first.waits === null ? [] : [first, ...all.filter((f) => f !== first && (f.settled === null) === (settled === null))].flatMap((f) => f.waits ?? [])
+    flags.push({ id: first.id, same, kind, question, says, wrote, line, other, from: fromOf(first.other), files: first.files, page, threadId, pages: all.map((f) => f.page), asked, settled, waits, answers: first.answers })
   }
   return { flags, closed }
 }

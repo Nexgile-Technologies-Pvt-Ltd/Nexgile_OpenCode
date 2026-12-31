@@ -96,7 +96,7 @@ import { withLater } from '../flags/add.ts'
 import { lookAtFlagsLater } from '../flags/queue.ts'
 import { raiseFlags } from '../flags/raise.ts'
 import { lookAtNewDesign } from '../flags/settled.ts'
-import { flagsOfProposal, flagsOn } from '../flags/stored.ts'
+import { allFlagsOf, flagsOn } from '../flags/stored.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
 import { carryTo, withRestricted } from '../restricted/carry.ts'
@@ -1820,7 +1820,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             await auditApplied(env, tx, input, chat, proposal, 1, text.leftOut.length, applied)
             await input.together?.made(tx, { proposal: proposal as DocumentProposal, created })
             // SOU-2: looked at again once Create had the time for it, so that a flag is not lost with the program that was making it
-            if (flagsOfProposal(proposal).length > 0) await lookAtFlagsLater(tx, { messageId: message.id, proposalId: proposal.id }, now)
+            if (allFlagsOf(proposal).length > 0) await lookAtFlagsLater(tx, { messageId: message.id, proposalId: proposal.id }, now)
             return { kind: 'page', message: row, proposal: proposal as DocumentProposal, made: { orgId: tx.orgId, projectId: chat.projectId, specId: created.specId, documentId: created.id, kind: text.kind, revision: 1 } }
           }
           const applied: AgentChatApplied = { at, created, suggestionIds: [], skipped: 0 }

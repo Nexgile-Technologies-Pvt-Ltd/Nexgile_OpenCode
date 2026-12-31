@@ -15,6 +15,7 @@ import {
   RECOVERY_REPORT_KINDS,
   RECOVERY_REPORT_LIMITS,
   SPECS_OPEN_POINT_ROUTES,
+  SPECS_PAGES_TO_TAKE_ROUTES,
   SPECS_RECOVERY_REPORT_ROUTES,
   SPECS_RECOVERY_ROUTES,
   type AgentChatQuestion,
@@ -42,6 +43,7 @@ import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { registerAgentJobKind } from '../agent-jobs/service.ts'
 import { MAKE_JOB } from '../doc-files/files.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from '../doc-files/routes.ts'
+import type { ProposalFlag } from '../flags/stored.ts'
 import { placeMarkOf } from '../flags/threads.ts'
 import { useFullDepthSwitch } from '../full-depth.ts'
 import { createProjectDoc } from '../project-docs.ts'
@@ -52,6 +54,7 @@ import { TREE_LIMITS } from '../recovery/tree-service.ts'
 import { writeTree } from '../recovery/tree-store.ts'
 import { weighEnv, weighReport, weighReportKind, WEIGH_REPORT_KIND } from '../recovery/report-weigh.ts'
 import { RECOVERY_REPORT_JOB } from '../recovery/service.ts'
+import { checkNamedPoint } from '../requirement-sources.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
@@ -129,7 +132,7 @@ beforeEach(async () => {
 
 // ---- helpers ----
 
-const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_OPEN_POINT_ROUTES }
+const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_OPEN_POINT_ROUTES }
 type Ids = { projectId: string; runId: string }
 async function call(who: Person | null, name: keyof typeof ROUTES, params: Partial<Ids> & { projectId: string; orgId?: string; number?: string }, body?: unknown, via: WorldApp = on): Promise<Answer> {
   const r = ROUTES[name]
@@ -178,6 +181,10 @@ interface Flagged {
   /** Words of the handbook, or of another file; null: they rest on none. */
   quote: string | null
   file?: string
+  /** Of a page that waits: the words of its line that it is about, and what can be answered. */
+  about?: string
+  answers?: ProposalFlag['answers']
+  recommended?: number
 }
 interface Promised {
   says: string
@@ -248,14 +255,20 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
   const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   const pages = left.pages ?? []
   const otherOf = (f: Flagged) => (f.quote === null ? null : { type: 'file' as const, fileId: f.file ?? handbook, quote: f.quote })
+  const nameOf = (p: Page) => p.title.toLowerCase().replace(/\W+/g, '-')
   const proposals = pages.map((p, i) => ({
     id: `p${i}`,
     kind: 'document',
     documentType: p.kind ?? 'feature',
     title: p.title,
+    name: nameOf(p),
+    specType: null,
+    flow: null,
+    scope: null,
+    summary: 'What it does.',
     applied: null,
     markdown: p.markdown,
-    ...(p.flags && !p.taken ? { flags: p.flags.map((f) => ({ anchor: sourceAnchorsOf(p.markdown, 'feature').find((a) => a.text.includes(f.line))?.id ?? '', anchorText: f.line, quote: null, kind: f.kind ?? 'differs', says: f.says, wrote: f.wrote, question: f.question ?? '', answers: [], recommended: null, other: otherOf(f) })) } : {}),
+    ...(p.flags && !p.taken ? { flags: p.flags.map((f) => ({ anchor: sourceAnchorsOf(p.markdown, 'feature').find((a) => a.text.includes(f.line))?.id ?? '', anchorText: f.line, quote: f.about ?? null, kind: f.kind ?? 'differs', says: f.says, wrote: f.wrote, question: f.question ?? '', answers: f.answers ?? [], recommended: f.recommended ?? null, other: otherOf(f) })) } : {}),
   }))
   const ended = new Date(at.getTime() + (left.minutes ?? 52) * 60_000)
   const sql = w.t.admin
@@ -263,7 +276,7 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
   await sql`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, proposals, questions, created_at, finished_at) values (${messageId}, ${A}, ${chatId}, 'agent', 'Written.', 'done', ${proposals}::jsonb, ${left.questions ?? null}::jsonb, ${at}, ${ended})`
   await sql`insert into recovery_jobs (id, org_id, project_id, run_id, kind, area_id, chat_id, message_id, max_cost_usd, state, lease_until, started_at, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${made.projectId}, ${made.runId}, 'area', ${made.areaId}, ${chatId}, ${messageId}, 5, 'done', ${ended}, ${at}, ${ended})`
   for (const [i, p] of pages.entries()) {
-    const name = p.title.toLowerCase().replace(/\W+/g, '-')
+    const name = nameOf(p)
     await sql`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id, document_id, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${made.runId}, ${made.areaId}, ${p.kind ?? 'feature'}, ${name}, ${p.title}, ${p.title.toLowerCase()}, ${messageId}, ${`p${i}`}, ${made.documents[p.title] ?? null}, ${new Date(at.getTime() + i)})`
   }
   for (const p of pages.filter((x) => x.taken)) {
@@ -452,8 +465,8 @@ describe('the flags of its pages (SOU-2)', () => {
       state: 'open',
       pages: [],
     })
-    // one that waits with its page is decided once somebody took that over
-    expect(named(report, 'Who pays it back')).toMatchObject({ does: 'flag', threadId: null, page: { title: 'Refunds', documentId: null } })
+    // one that waits with its page is decided here, and its page says so at once
+    expect(named(report, 'Who pays it back')).toMatchObject({ does: 'waiting', threadId: null, page: { title: 'Refunds', documentId: null } })
     expect(named(report, ASKS.says).sides).toEqual([expect.objectContaining({ who: 'agent', says: ASKS.says }), expect.objectContaining({ who: 'page' })])
   })
 
@@ -504,6 +517,168 @@ describe('the flags of its pages (SOU-2)', () => {
     expect(seen.text).not.toContain('salaries')
     expect(seen.text).not.toContain('earn')
     expect(seen.text).not.toContain(DAYS.says)
+  })
+})
+
+describe('a flag of a page that nobody took over yet (WHL-4)', () => {
+  const LINE = 'WHEN a shopper adds a product THEN the shop SHALL keep it for 30 days'
+  const SOLD_OUT = 'IF the product is sold out THEN the shop SHALL say so'
+  const say = (title: string, change: ProposalFlag['answers'][number]['change'], text = '', side: 'here' | 'there' = 'here') => ({ title, pro: '', con: '', side, change, text })
+  const KEEPS: Flagged = {
+    question: 'For how long does the shop keep a basket?',
+    says: 'The handbook gives 14 days.',
+    wrote: '30 days, as the code has it.',
+    line: LINE,
+    quote: 'A basket is kept for 14 days.',
+    about: '30 days',
+    answers: [say('30 days, as the code does', 'keep'), say('14 days, as the handbook says', 'replace', '14 days'), say('Change the handbook', 'replace', '30 days', 'there')],
+    recommended: 1,
+  }
+  const TELLS: Flagged = { kind: 'missing', question: 'Whom does the shop tell?', says: 'Nobody says whom.', wrote: 'Nothing.', line: SOLD_OUT, quote: null, about: 'say so', answers: [say('The shopper', 'insert', 'to the shopper'), say('Nobody', 'delete')] }
+  const BASKET: Page = { title: 'Basket', markdown: `## Overview\n\nKeeps things.\n\n${CRITERIA}`, flags: [KEEPS, TELLS] }
+  type Draft = { pageId: string; markdown: string; flags: ProposalFlag[]; sources?: Array<{ anchorText: string; point?: string }> }
+  const draftOf = async (ids: Made, title = 'Basket'): Promise<Draft> => {
+    const [row] = (await w.t.admin`select x as card, d.id::text as id from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id, jsonb_array_elements(m.proposals) x where d.run_id = ${ids.runId} and d.title = ${title} and x ->> 'id' = d.proposal_id`) as [{ card: Omit<Draft, 'pageId'>; id: string }]
+    return { pageId: row.id, ...row.card }
+  }
+  const answer = (ids: Made, question: string, optionId: string, more: Partial<DecideReportLineBody> = {}, who = P.editor) => decide(ids, question, { choice: 'other', optionId, ...more }, who)
+  const flagsOnPage = async (ids: Made, title = 'Basket') => ok<{ items: Array<{ title: string; flags: number }> }>(await call(P.editor, 'specs.pagesToTake.ofRun', ids)).items.find((p) => p.title === title)!.flags
+
+  test('its answers stand in the report with what the page says then, the recommended one first; one about another place is none', async () => {
+    const ids = await aRun({ pages: [BASKET], state: 'running' })
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({
+      does: 'waiting',
+      state: 'open',
+      page: { title: 'Basket', documentId: null },
+      options: [
+        { id: '1', label: '14 days, as the handbook says', isRecommended: true, text: { is: 'writes', line: LINE.replace('30', '14') } },
+        { id: '0', label: '30 days, as the code does', isRecommended: false, text: { is: 'keeps' } },
+      ],
+    })
+    expect(named(await get(ids), TELLS.question!).options.map((o) => o.text)).toEqual([{ is: 'writes', line: `${SOLD_OUT} to the shopper` }, { is: 'writes', line: 'IF the product is sold out THEN the shop SHALL' }])
+  })
+
+  test('one press writes it into the page with the decision as its source, and the flag is in no number any more; taking it back brings both back', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const before = await draftOf(ids)
+    expect(await flagsOnPage(ids)).toBe(2)
+    ok(await answer(ids, KEEPS.question!, '1', { why: 'Kim said so' }))
+    const line = named(await get(ids), KEEPS.question!)
+    expect(line).toMatchObject({ state: 'decided', decision: { text: '14 days, as the handbook says', why: 'Kim said so', by: { id: P.editor.userId }, where: 'here' }, change: { state: 'done', isWritten: true, suggested: 1, waiting: 0, error: null }, pages: [] })
+    const now = await draftOf(ids)
+    expect(now.markdown).toBe(before.markdown.replace(LINE, LINE.replace('30', '14')))
+    expect(now.sources).toEqual([expect.objectContaining({ point: `OP-${line.point}`, anchorText: LINE.replace('30', '14') })])
+    expect(await flagsOnPage(ids)).toBe(1)
+    // the other flag of the page is as it was
+    expect(now.flags[1]).toEqual(before.flags[1]!)
+    ok(await decide(ids, KEEPS.question!, { choice: 'open' }))
+    const back = await draftOf(ids)
+    expect([back.markdown, back.flags, back.sources]).toEqual([before.markdown, before.flags, undefined])
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'open', change: null, options: [{ id: '1' }, { id: '0' }] })
+  })
+
+  test('taken over, the page has the decision as the source of its sentence, and its flag is a comment that is closed, with who decided it', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    ok(await answer(ids, KEEPS.question!, '1', { why: 'Kim said so' }, P.second))
+    const { point } = named(await get(ids), KEEPS.question!)
+    const [at] = (await w.t.admin`select m.chat_id::text as chat, d.message_id::text as message, d.proposal_id as proposal from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.run_id = ${ids.runId}`) as [{ chat: string; message: string; proposal: string }]
+    const { proposal } = ok<{ proposal: { applied: { created: { id: string }; flags: object } } }>(await on.call(P.editor, 'POST', `/api/v1/orgs/${A}/agent-chats/${at.chat}/messages/${at.message}/apply`, { proposalId: at.proposal }))
+    expect(proposal.applied.flags).toMatchObject({ made: 2, waiting: 0 })
+    const documentId = proposal.applied.created.id
+    const sources = (await w.t.admin`select r.label, r.kind, r.quote from requirement_sources r where r.document_id = ${documentId} and r.removed_at is null`) as Array<{ label: string; kind: string; quote: string }>
+    expect(sources).toEqual([{ label: `OP-${point}`, kind: 'statement', quote: '14 days, as the handbook says' }])
+    const flags = (await w.t.admin`select t.status, t.resolved_by::text as by, (select array_agg(c.body order by c.created_at, c.id) from spec_comments c where c.thread_id = t.id) as said from spec_comment_threads t where t.document_id = ${documentId} and t.flag is not null order by t.status desc`) as Array<{ status: string; by: string | null; said: string[] }>
+    expect(flags).toEqual([{ status: 'resolved', by: P.second.userId, said: [KEEPS.question!, '14 days, as the handbook says\n\nKim said so'] }, { status: 'open', by: null, said: [TELLS.question!] }])
+    // the report has it as before, at the page that is there now
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', decision: { text: '14 days, as the handbook says', why: 'Kim said so', by: { id: P.second.userId } }, page: { documentId } })
+    // what was assumed there was wrong: a text that goes on with it has no source, and one that says what was decided has
+    await w.t.admin`update open_points set state = 'wrong' where org_id = ${A} and project_id = ${ids.projectId} and number = ${point}`
+    await inOrg(async (tx) => {
+      await expect(checkNamedPoint(tx, ids.projectId, `OP-${point}`)).rejects.toThrow()
+      expect(await checkNamedPoint(tx, ids.projectId, `OP-${point}`, true)).toMatchObject({ kind: 'statement', quote: '14 days, as the handbook says' })
+    })
+  })
+
+  test('an answer that keeps the text changes nothing and makes no open point; one that adds or takes away does that and no more', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const { markdown } = await draftOf(ids)
+    ok(await answer(ids, KEEPS.question!, '0'))
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', decision: { text: '30 days, as the code does' }, point: null, change: null, pages: [] })
+    expect((await draftOf(ids)).markdown).toBe(markdown)
+    ok(await answer(ids, TELLS.question!, '0'))
+    expect((await draftOf(ids)).markdown).toBe(markdown.replace(SOLD_OUT, `${SOLD_OUT} to the shopper`))
+    // decided anew: from the words of before, not from those of the first decision
+    ok(await decide(ids, TELLS.question!, { choice: 'open' }))
+    ok(await answer(ids, TELLS.question!, '1'))
+    expect((await draftOf(ids)).markdown).toBe(markdown.replace(SOLD_OUT, 'IF the product is sold out THEN the shop SHALL'))
+    expect(await flagsOnPage(ids)).toBe(0)
+  })
+
+  test('there is nothing to decide: the flag goes and the text stays; an answer that is none is refused', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const { markdown } = await draftOf(ids)
+    for (const bad of ['7', 'x', '2']) expect((await answer(ids, KEEPS.question!, bad)).status).toBe(400)
+    ok(await decide(ids, KEEPS.question!, { choice: 'nothing' }))
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', decision: { choice: 'nothing', text: null }, pages: [] })
+    expect([(await draftOf(ids)).markdown, await flagsOnPage(ids)]).toEqual([markdown, 1])
+  })
+
+  test('own words are written by the agent, and the page keeps its flag until they are in', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    ok(await decide(ids, KEEPS.question!, { choice: 'other', text: 'A basket is kept until the shopper empties it' }))
+    const line = named(await get(ids), KEEPS.question!)
+    const { pageId } = await draftOf(ids)
+    expect(line).toMatchObject({ state: 'decided', change: null, pages: [{ title: 'Basket', documentId: null, pageId }] })
+    expect(await flagsOnPage(ids)).toBe(2)
+    agent.script = (prompt) => {
+      const sections = [...prompt.matchAll(/\[section (\d+)\]\n([\s\S]*?)\n\[end of section \1\]/g)].filter(([, , text]) => text!.includes('for 30 days'))
+      return `\`\`\`page-changes\n${JSON.stringify({ sections: sections.map(([, no, text]) => ({ section: Number(no), text: text!.replace('for 30 days', 'until the shopper empties it') })) })}\n\`\`\``
+    }
+    ok(await call(P.editor, 'specs.recovery.report.change', ids, { line: line.id, seen: line.seen, pageId }), 202)
+    await agent.settle()
+    expect((await draftOf(ids)).markdown).toContain('SHALL keep it until the shopper empties it')
+    expect(await flagsOnPage(ids)).toBe(1)
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', change: { state: 'done', isWritten: true, suggested: 1 }, pages: [] })
+  })
+
+  test('the same words of the same source on several pages are one decision: each gets its own words, and one without such an answer waits', async () => {
+    const other = (title: string, answers: ProposalFlag['answers']): Page => ({ title, markdown: BASKET.markdown, flags: [{ ...KEEPS, answers }] })
+    const ids = await aRun({ pages: [BASKET, other('Cart', [say('14 days, as the handbook says', 'replace', 'two weeks')]), other('Desk', [say('Ask the lawyers first', 'insert', 'or longer')])] })
+    ok(await answer(ids, KEEPS.question!, '1'))
+    expect((await draftOf(ids, 'Cart')).markdown).toContain('SHALL keep it for two weeks')
+    expect((await draftOf(ids, 'Desk')).markdown).toBe(BASKET.markdown)
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'open', page: { title: 'Desk' } })
+  })
+
+  test('two people at once, a page that somebody took over in this moment, a text that is another one by now: told, and nothing is overwritten', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const line = named(await get(ids), KEEPS.question!)
+    const body = { line: line.id, seen: line.seen, choice: 'other' as const }
+    ok(await call(P.second, 'specs.recovery.report.decide', ids, { ...body, optionId: '1' }))
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.decide', ids, { ...body, optionId: '0' }))[0]).toBe(409)
+    expect((await draftOf(ids)).markdown).toContain('SHALL keep it for 14 days')
+    // somebody wrote on the line since: their words stay, and the flag waits again
+    await w.t.admin`update spec_agent_chat_messages m set proposals = jsonb_set(m.proposals, '{0,markdown}', to_jsonb(replace(m.proposals #>> '{0,markdown}', 'SHALL keep it for 14 days', 'SHALL keep it for ever'))) from recovery_documents d where d.message_id = m.id and d.run_id = ${ids.runId}`
+    ok(await decide(ids, KEEPS.question!, { choice: 'open' }))
+    expect((await draftOf(ids)).markdown).toContain('SHALL keep it for ever')
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'open', options: [] })
+    const { id } = await inOrg((tx) => createProjectDoc(tx, sctx, by(P.editor), ids.projectId, { kind: 'feature', name: 'basket', title: 'Basket', markdown: 'Mine.' } as never))
+    const tells = named(await get(ids), TELLS.question!)
+    await w.t.admin`update recovery_documents set document_id = ${id} where run_id = ${ids.runId} and title = 'Basket'`
+    expect((await call(P.editor, 'specs.recovery.report.decide', ids, { line: tells.id, seen: tells.seen, choice: 'other', optionId: '0' })).status).toBe(409)
+  })
+
+  test('who may only read decides nothing; somebody can be asked, and what they say goes into the page on request', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const line = named(await get(ids, P.viewer), KEEPS.question!)
+    expect((await call(P.viewer, 'specs.recovery.report.decide', ids, { line: line.id, seen: line.seen, choice: 'other', optionId: '1' })).status).toBe(403)
+    ok(await call(P.editor, 'specs.recovery.report.ask', ids, { asks: [{ line: line.id, seen: line.seen, personId: P.second.userId }] }))
+    const asked = named(await get(ids), KEEPS.question!)
+    expect(asked).toMatchObject({ state: 'asked', asked: { person: { id: P.second.userId } } })
+    // the person who was asked presses an answer: it is in the page at once
+    ok(await answer(ids, KEEPS.question!, '1', {}, P.second))
+    expect((await draftOf(ids)).markdown).toContain('SHALL keep it for 14 days')
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', decision: { by: { id: P.second.userId } }, point: asked.point })
   })
 })
 
