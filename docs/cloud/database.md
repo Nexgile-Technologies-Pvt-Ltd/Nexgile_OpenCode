@@ -2885,8 +2885,10 @@ server has none, and fail in CI if they would be.
 - Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
   kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
   jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs
-  without an organisation (the platform's own) take their turn like one. When nobody else waits, one organisation gets
-  every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
+  without an organisation (the platform's own) take their turn like one. A job of some milliseconds is over before the
+  next claim could see it running, so each worker also tells its claims which jobs it ran in the last 10 to 20 seconds:
+  among organisations (and then kinds) with equally many running, the one with the fewest of those is next. When nobody
+  else waits, one organisation gets every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
   claim reads every due job, without a lock, and keeps the first few: about 2 ms with a short queue, 15 ms with 15,000
   due jobs, 50 ms with 60,000.
 - A handler that throws is retried after `min(2^attempts × 10 s, 1 h)`. After `max_attempts` (default 8) the job is

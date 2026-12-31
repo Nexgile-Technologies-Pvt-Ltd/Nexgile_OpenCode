@@ -6,7 +6,7 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { fakeDb } from '../../../test/helpers/fake-db.ts'
 import { JobRegistry, RetryJobAt } from '../registry.ts'
-import { DISK_FULL_AGAIN_MS, startWorker } from '../worker.ts'
+import { createRanJobs, DISK_FULL_AGAIN_MS, RAN_MS, startWorker } from '../worker.ts'
 
 describe('worker', () => {
   test('logs worker_started, registers its shutdown hook, and stops once', async () => {
@@ -163,6 +163,40 @@ describe('worker', () => {
     await w.stop()
     expect(done()).toBe(3)
     expect(claims).toBeLessThan(10)
+  })
+
+  test('each claim hears what ran here in the last seconds, by organisation and kind, also what failed', async () => {
+    const registry = new JobRegistry()
+    registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+    registry.register('bad.job', { handler: () => Promise.reject(new Error('no')), samplePayload: {} })
+    const job = (id: string, kind: string, orgId: string | null) => ({ id, kind, orgId, payload: {}, attempt: 1, maxAttempts: 8 })
+    const given = [[job('1', 'quick.job', 'a'), job('2', 'quick.job', 'a')], [job('3', 'bad.job', 'a'), job('4', 'quick.job', null)]]
+    const heard: unknown[] = []
+    const queue: JobQueue = { ...memoryQueue(0, 1).queue, claim: async (_worker, _kinds, _limit, _lock, ran) => (heard.push(ran), given.shift() ?? []), fail: async () => null }
+    const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5, concurrency: 2, lockSeconds: 5 }, registry })
+    for (let i = 0; i < 200 && heard.length < 6; i++) await Bun.sleep(5)
+    await w.stop()
+    expect(heard[0]).toEqual([])
+    expect(new Set(heard.at(-1) as unknown[])).toEqual(new Set([
+      { orgId: 'a', kind: 'quick.job', jobs: 2 },
+      { orgId: 'a', kind: 'bad.job', jobs: 1 },
+      { orgId: null, kind: 'quick.job', jobs: 1 },
+    ]))
+  })
+
+  test('what ran counts for ten to twenty seconds, however long the worker had nothing to do after it', () => {
+    let at = 0
+    const ran = createRanJobs(() => at)
+    ran.add({ orgId: 'a', kind: 'quick.job' })
+    at = RAN_MS - 1
+    ran.add({ orgId: 'a', kind: 'quick.job' })
+    at = RAN_MS
+    ran.add({ orgId: 'b', kind: 'quick.job' })
+    expect(ran.all()).toEqual([{ orgId: 'a', kind: 'quick.job', jobs: 2 }, { orgId: 'b', kind: 'quick.job', jobs: 1 }])
+    at = 2 * RAN_MS
+    expect(ran.all()).toEqual([{ orgId: 'b', kind: 'quick.job', jobs: 1 }])
+    at = 5 * RAN_MS
+    expect(ran.all()).toEqual([])
   })
 
   test('a job that somebody waits for is claimed when the database says so, not at the next look', async () => {

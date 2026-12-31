@@ -13,7 +13,7 @@
  * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
  * `jobs_queue_depth{kind}` (sampled every 30 s).
  */
-import { createJobQueue, isDbUnavailable, JOBS_SOON_CHANNEL, scheduleKey, type ClaimedJob, type Db, type JobQueue } from '@nexgile/db'
+import { createJobQueue, isDbUnavailable, JOBS_SOON_CHANNEL, scheduleKey, type ClaimedJob, type Db, type JobQueue, type JobsRan } from '@nexgile/db'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { JobsConfig } from '../config.ts'
@@ -27,6 +27,32 @@ export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 export const MAX_POLL_BACKOFF_MS = 30_000
 /** How soon the worker looks again after a job has finished: its place is free, and more may be waiting. */
 export const SOON_MS = 50
+
+/** So long at least, and at most twice as long, a job that has ended counts for the turn of its organisation (jobs.ts of @nexgile/db). */
+export const RAN_MS = 10_000
+
+/** What a worker has just run. Quick jobs are over before a claim can see them running, so it tells the claim of them. */
+export function createRanJobs(now: () => number = Date.now) {
+  let [lately, earlier] = [new Map<string, JobsRan>(), new Map<string, JobsRan>()]
+  let since = now()
+  const turn = () => {
+    const past = now() - since
+    if (past < RAN_MS) return
+    ;[lately, earlier] = [new Map(), past < 2 * RAN_MS ? lately : new Map()]
+    since = now()
+  }
+  return {
+    add({ orgId, kind }: Pick<ClaimedJob, 'orgId' | 'kind'>): void {
+      turn()
+      const key = `${orgId ?? ''} ${kind}`
+      lately.set(key, { orgId, kind, jobs: (lately.get(key)?.jobs ?? 0) + 1 })
+    },
+    all(): JobsRan[] {
+      turn()
+      return [...earlier.values(), ...lately.values()]
+    },
+  }
+}
 
 /** So long a job waits that found no room on the disk of the database. */
 export const DISK_FULL_AGAIN_MS = 60_000
@@ -92,6 +118,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   }
 
   const running = new Map<string, Promise<void>>()
+  const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
   const taken = new Map<JobPlaces, number>()
   let stopping = false
@@ -141,7 +168,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         let free = Math.min(places, concurrency - running.size)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
-          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds)
+          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
           for (const job of jobs) startJob(job)
           if (jobs.length < ask) return
           free -= ask
@@ -226,6 +253,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       } finally {
         clearInterval(heartbeat)
         running.delete(job.id)
+        ran.add(job)
         if (places) taken.set(places, (taken.get(places) ?? 1) - 1)
         // A free slot: look for more work soon instead of waiting for the next poll.
         if (ticking) freed = true
