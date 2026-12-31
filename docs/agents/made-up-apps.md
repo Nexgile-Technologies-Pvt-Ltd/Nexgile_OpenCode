@@ -67,12 +67,21 @@ An order holds for the next `times` calls or messages that match its `service`, 
 
 Tests that run side by side must not see each other. `POST /_dev/worlds` makes all services once more below an address of its own, `http://127.0.0.1:4154/_worlds/<id>`, with their own messages, faults, log, time and `/_dev`. `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
 
-A world can begin with something else than the services start with, where a service says that it can (Todoist and the [agent of another company](#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) do):
+A world can begin with something else than the services start with. Todoist, the [agent of another company](#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) and the systems for customers have a form of their own for it:
 
 ```sh
 curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
   -d '{"start":{"todoist":{"tasks":[{"id":"t-1","person":"mia","title":"Call the supplier","due":"2027-03-31"}]}}}'
 ```
+
+Every other service begins with what people did there before. `did` holds its commands in turn, each with the fields that the tables below name:
+
+```sh
+curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
+  -d '{"start":{"microsoft":{"did":[{"command":"mail","to":"mia","from":"otto","subject":"Our prices","text":"See the file."}]}}}'
+```
+
+In a [test of a package](tests.md) the same stands below the name of the connection: `start: { office: { did: [{ command: mail, to: mia, … }] } }`.
 
 For `a2a` it is `{"card": …, "shipments": […], "next": […]}`, each as the command of that name takes it.
 
