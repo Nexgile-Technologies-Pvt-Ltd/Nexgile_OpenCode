@@ -346,6 +346,26 @@ export function refsOf(markdown: string, kind: string): (line: number) => string
 
 // ── what changed ────────────────────────────────────────────────────────────
 
+/** Between two answers ("3 or 4") and between the ends of a range, where both count what stands behind the second one. */
+const BETWEEN = /^\s*(?:or|oder|ou|vs\.?|and|to|und|bis|et|à|[-–—/])\s*$/iu;
+
+/**
+ * Whether a sentence has the new value beside the old one: "Should a member hold at most 3 or 4 tools?", "between 5,000 and 10,000 euros",
+ * "has 3 open loans and gets a fourth, 4 open loans in all". With the new one in place of the old it would say one thing twice, so the rest of
+ * the sentence changes too, and a person has to read it.
+ */
+export function namesBoth(sentence: string, was: Pick<WrittenValue, 'amount' | 'unit'>, now: Pick<WrittenValue, 'amount' | 'unit'>): boolean {
+  const values = valuesOf(sentence);
+  const of = (one: Pick<WrittenValue, 'amount' | 'unit'>) => values.filter((v) => v.amount === one.amount && (v.unit === one.unit || (v.unit === '' && v.counted.length === 0)));
+  return of(was).some((old) =>
+    of(now).some((other) => {
+      if (was.unit !== '' || shares(old.counted, other.counted)) return true;
+      const [first, second] = old.from < other.from ? [old, other] : [other, old];
+      return BETWEEN.test(sentence.slice(first.to, second.from));
+    }),
+  );
+}
+
 export interface ValueSwap {
   was: WrittenValue;
   /** Null when no value took its place. */
@@ -358,11 +378,15 @@ export function swappedValues(was: string, now: string): ValueSwap[] {
   const values = (text: string) => valuesOf(text).filter((v) => !(v.form.as === 'words' && v.amount === v.times && v.unit !== '' && /^(?:ein|un)/i.test(v.written)));
   const [before, after] = [values(was), values(now)];
   const left = [...after];
-  const gone = before.filter((v) => {
-    const i = left.findIndex((a) => valueKey(a) === valueKey(v));
-    if (i !== -1) left.splice(i, 1);
-    return i === -1;
-  });
+  let gone = before;
+  // "4 open loans" and "4 tools" in one sentence: the one that stays is the one that still counts the same
+  for (const stays of [(a: WrittenValue, b: WrittenValue) => a.counted.join(' ') === b.counted.join(' '), (a: WrittenValue, b: WrittenValue) => shares(a.counted, b.counted), () => true]) {
+    gone = gone.filter((v) => {
+      const i = left.findIndex((a) => valueKey(a) === valueKey(v) && stays(v, a));
+      if (i !== -1) left.splice(i, 1);
+      return i === -1;
+    });
+  }
   const pairs: ValueSwap[] = [];
   const kindOf = (v: WrittenValue) => (isMoney(v.unit) ? 'money' : v.unit === 'workdays' || v.unit === 'months' ? 's' : v.unit === 'day' ? 'date' : v.unit);
   for (const same of [(a: WrittenValue, b: WrittenValue) => a.unit === b.unit && (a.unit !== '' || a.counted.length === 0 || shares(a.counted, b.counted)), (a: WrittenValue, b: WrittenValue) => kindOf(a) === kindOf(b)]) {
@@ -374,8 +398,11 @@ export function swappedValues(was: string, now: string): ValueSwap[] {
   }
   for (const v of gone) if (!pairs.some((p) => p.was === v)) pairs.push({ was: v, now: null });
   pairs.sort((a, b) => a.was.from - b.was.from);
+  // "has 4 open loans … not more than 4 tools": one number under two names, and both are looked for
+  const countedWith = (v: WrittenValue): string[] => [...new Set([...v.counted, ...before.filter((b) => valueKey(b) === valueKey(v)).flatMap((b) => b.counted)])];
   // "4,999.99" follows "5,000": it is the edge of the same limit
-  return pairs.filter((p) => !pairs.some((of) => of !== p && of.now && p.now && (p.was.unit === of.was.unit || p.was.unit === '') && (p.now.unit === of.now.unit || p.now.unit === '') && Math.abs(of.was.amount) >= 100 && isEdge(p.was.amount - of.was.amount, of.was) && Number((p.was.amount - of.was.amount).toPrecision(9)) === Number((p.now.amount - of.now.amount).toPrecision(9))));
+  return pairs.filter((p) => !pairs.some((of) => of !== p && of.now && p.now && (p.was.unit === of.was.unit || p.was.unit === '') && (p.now.unit === of.now.unit || p.now.unit === '') && Math.abs(of.was.amount) >= 100 && isEdge(p.was.amount - of.was.amount, of.was) && Number((p.was.amount - of.was.amount).toPrecision(9)) === Number((p.now.amount - of.now.amount).toPrecision(9))))
+    .map((p) => (p.was.unit === '' ? { ...p, was: { ...p.was, counted: countedWith(p.was) } } : p));
 }
 /** Of two values one step apart the round one is the limit. */
 const isEdge = (by: number, of: WrittenValue): boolean => by !== 0 && edgeOf(of, true).includes(Math.abs(Number(by.toPrecision(9)))) && roundness(of.amount) > roundness(of.amount + by);

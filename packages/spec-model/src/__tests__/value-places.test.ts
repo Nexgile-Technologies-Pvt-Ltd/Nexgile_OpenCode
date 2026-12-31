@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { changedPieces, isBeside, piecesWith, placesOfValue, placeSays, refsOf, sentenceAt, swappedValues, textPieces, valueLanguageOf, type ValuePlace } from '../value-places.ts'
+import { changedPieces, isBeside, namesBoth, piecesWith, placesOfValue, placeSays, refsOf, sentenceAt, swappedValues, textPieces, valueLanguageOf, type ValuePlace } from '../value-places.ts'
 import { valuesIn } from '../written-values.ts'
 
 const first = (text: string) => valuesIn(text)[0]!
@@ -190,6 +190,28 @@ describe('what changed', () => {
     ['', '5 days', []],
   ])('%s, and now %s', (was, now, expected) => expect(pairs(was, now)).toEqual(expected as Array<[string, string]>))
 
+  test('one number under two names in a sentence: the one that changed is told by what it counts, and both names are looked for', () => {
+    const [swap, ...more] = swappedValues('Who has 4 open loans is refused with "Nobody can have more than 4 tools at once."', 'Who has 3 open loans is refused with "Nobody can have more than 4 tools at once."')
+    expect([more, swap!.was.from, swap!.now!.from]).toEqual([[], 8, 8])
+    const said = textPieces('Who has 3 open loans is refused with "Nobody can have more than 4 tools at once."\n\nWith the third one a member has 4 open loans.\n\nThe shed has 4 doors.')
+    expect(placesOfValue(said, swap!.was).map((p) => `${p.written} ${p.piece.text.slice(p.to, p.to + 6).trim()} ${p.fit}`)).toEqual(['4 tools same', '4 open same'])
+  })
+  test.each([
+    ['Should a member hold at most 3 or 4 tools at once?', true],
+    ['A member holds 3/4 tools.', true],
+    ['Between 3 and 4 tools are lent.', true],
+    ['WHEN the member has 3 open loans THE SYSTEM SHALL lend the tool, which makes 4 open loans.', true],
+    ['Nobody can have more than 4 tools at once.', false],
+    ['After 3 days a member with 4 tools is asked.', false],
+    ['3 volunteers lend 4 tools.', false],
+  ])('a sentence with the new value beside the old one is for a person: %s', (sentence, expected) => {
+    const [{ was, now }] = swappedValues('at most 4 tools', 'at most 3 tools') as [ReturnType<typeof swappedValues>[number]]
+    expect(namesBoth(sentence, was, now!)).toBe(expected)
+  })
+  test('the same of amounts, in one form or another', () => {
+    const [{ was, now }] = swappedValues('above 5,000 euros', 'above 10,000 euros') as [ReturnType<typeof swappedValues>[number]]
+    expect(['Is the limit 5,000 or 10,000 euros?', 'from €5,000 to €10,000', 'above 5,000 euros, or EUR 10k with two signatures', 'above 5,000 euros', '10,000 rows for 5,000 euros'].map((text) => namesBoth(text, was, now!))).toEqual([true, true, true, false, false])
+  })
   test('the pieces of a page that are other ones now, each with what it was', () => {
     const now = PAGE.replace('**5,000** euros', '**10,000** euros').replace('| 5000 |', '| 10000 |').replace('- 003.1 A person has 14 days.\n', '').replace('> A note', '- A new rule is here.\n\n> A note')
     const changed = changedPieces(textPieces(PAGE), textPieces(now))

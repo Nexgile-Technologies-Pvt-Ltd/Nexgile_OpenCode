@@ -66,7 +66,8 @@ opens by itself only when the side panel is open: nothing moves the lines while 
 one stands above it. As long as something waits, the bar above the page says
 **a value changed**, for everybody who may suggest or comment; press it to open the list.
 
-What means the same is ticked. What an agent was not sure of is not, and says why. **Look** opens the page of a place, marks the words, and keeps the list
+What means the same is ticked. What an agent was not sure of is not, and says why. A sentence that has the new value beside
+the old one ("at most 3 or 4 tools?") is not ticked either: it would say one thing twice, so read it. **Look** opens the page of a place, marks the words, and keeps the list
 beside it; the browser's Back leads to where you were. For a week after everything was changed the tab stays, so that you can take it back. Later its
 line under [**What happened**](versions.md) opens the page with the same list.
 
