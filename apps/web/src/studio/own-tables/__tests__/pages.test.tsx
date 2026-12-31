@@ -1,4 +1,4 @@
-/** The dialog "Add CSV or Excel" and its card (DAT-6) as HTML, part by part. In the browser: apps/web/e2e/studio/own-tables.e2e.ts. */
+/** The dialog "Add CSV, Excel or JSON" and its card (DAT-6) as HTML, part by part. In the browser: apps/web/e2e/studio/own-tables.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -63,6 +63,14 @@ describe('a sheet of a file', () => {
     expect(page).toMatch(/<select[^>]*data-number-point[^>]*>.*<option value="\." selected="">1\.234<\/option><option value=",">1234<\/option>/)
     expect(page).not.toContain('The file does not say')
   })
+  test('that belongs to another one names it, also when that one is left out', () => {
+    const sheet = seen('no,sku\n1,a\n')
+    const page = show(sheet, { isOnly: false, name: 'returns, lines', belongs: { to: 'returns', by: 'no', isTaken: true } })
+    expect(page).toContain('returns, lines</span>')
+    expect(page).toContain('data-sheet-belongs="true">Each row belongs to one of &quot;returns&quot;, by &quot;no&quot;. So a question can go over both.')
+    expect(show(sheet, { belongs: { to: 'returns', by: 'no', isTaken: false } })).toContain('Add that table too')
+    expect(show(sheet)).not.toContain('data-sheet-belongs')
+  })
   test('without a table says why, and one of several can be left out', () => {
     const page = show(seen('a,b\n1,2\n2,2\n1,2,3\n'), { isOnly: false })
     expect(page).toContain('data-sheet-is="broken_line"')
@@ -76,10 +84,12 @@ test('each reason and each note is a whole sentence', () => {
   const problems: TableProblem[] = [
     { code: 'empty' }, { code: 'too_many_rows', most: 200_000 }, { code: 'too_many_columns', most: 200 }, { code: 'broken_line', line: 88_021, cells: 4, columns: 3 }, { code: 'long_text', line: 5, letter: 'A', most: 4000 },
     { code: 'not_calculated', line: 2, letter: 'B' }, { code: 'odd', cells, count: 7 },
+    { code: 'broken_json', line: 1200, column: 8 }, { code: 'too_deep', line: 3, most: 60 }, { code: 'no_list' }, { code: 'odd', cells: [{ line: 4, letter: null, heading: 'customer.no', shown: 'x', others: 'whole' }], count: 1 },
   ]
   const notes: TableNote[] = [
     { code: 'odd', cells, count: 2 }, { code: 'guessed_point', heading: 'Amount', written: '1,234', read: '1234' }, { code: 'guessed_order', heading: 'Day', written: '03/04/2026', read: '2026-04-03' }, { code: 'errors', count: 1, line: 4, letter: 'D', error: '#DIV/0!' },
     { code: 'errors', count: 12, line: 4, letter: 'D', error: '#N/A' }, { code: 'mixed_units', heading: 'Price', units: ['EUR', 'USD'] }, { code: 'no_headings' }, { code: 'total_left_out', line: 9, text: 'Total' }, { code: 'words_left_out', from: 4, to: 4 }, { code: 'words_left_out', from: 4, to: 9 },
+    { code: 'long_left_out', headings: ['page'], most: 4000 }, { code: 'long_left_out', headings: ['page', 'body', 'html'], most: 4000 },
   ]
   const reasons: WhyNoTableFile[] = ['kind', 'too_large', 'empty', 'gone', 'password', 'too_much', 'damaged']
   const said = [...problems.map((one) => problemWords(t, one)), ...notes.map((one) => noteWords(t, one)), ...reasons.map((why) => whyWords(t, { name: 'a.csv', why }))]
@@ -88,6 +98,9 @@ test('each reason and each note is a whole sentence', () => {
   expect(new Set(said).size).toBe(said.length)
   expect(said[3]).toContain('Line 88,021 has 4 values')
   expect(said[6]).toBe('The other values of the column are whole numbers, and this is not one: "soon" in line 1,200, column B (Pieces), "x" in line 3, column C, and 5 others.')
+  expect(said[7]).toBe('Line 1,200 is no complete JSON: character 8 of it does not fit. Repair it, and add the file again.')
+  expect(said[10]).toBe('The other values of the column are whole numbers, and this is not one: "x" in line 4, "customer.no".')
+  expect(said).toContain('"page", "body", and "html" hold texts of more than 4,000 characters, and were left out.')
 })
 
 test('a number is shown with each of the two signs before its decimals', () => {
@@ -95,7 +108,7 @@ test('a number is shown with each of the two signs before its decimals', () => {
 })
 
 test('only a file with tables is read, and none that is empty or too large', () => {
-  expect([['a.XLSX', 5], ['a.csv', 5], ['a.xls', 5], ['a.pdf', 5], ['a.csv', 0], ['a.csv', 21 * 1024 * 1024]].map(([name, size]) => whyNoTableFile({ name: name as string, size: size as number }))).toEqual([null, null, 'kind', 'kind', 'empty', 'too_large'])
+  expect([['a.XLSX', 5], ['a.csv', 5], ['a.xls', 5], ['a.pdf', 5], ['a.csv', 0], ['a.csv', 21 * 1024 * 1024], ['a.JSON', 5], ['a.jsonl', 5], ['a.ndjson', 5], ['a.json', 100_000_000]].map(([name, size]) => whyNoTableFile({ name: name as string, size: size as number }))).toEqual([null, null, 'kind', 'kind', 'empty', 'too_large', null, null, null, 'too_large'])
 })
 
 describe('beside a conversation', () => {
@@ -105,7 +118,7 @@ describe('beside a conversation', () => {
     const page = card()
     expect(page).toContain('data-file-of-tables="Targets 2026.xlsx"')
     expect(page).toMatch(/1 sheet, \d+ rows, columns read/)
-    expect(page).toContain('Add CSV or Excel')
+    expect(page).toContain('Add CSV, Excel or JSON')
     expect(card({ mayAdd: false })).not.toContain('data-open-add-tables')
   })
   test('a project without one says what it is good for', () => {

@@ -4,7 +4,7 @@ import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { FilesWorker, type WorkerLike } from '../code/files-worker'
 import { THE_FILE, type HowMeant, type SeenColumn, type SeenSheet, type SheetToWrite, type TableFileAnswer, type TableFileQuestion, type WhyNoTables } from './table-file'
 
-export const TABLE_KINDS = ['.xlsx', '.xlsm', '.csv', '.tsv', '.txt'] as const
+export const TABLE_KINDS = ['.xlsx', '.xlsm', '.csv', '.tsv', '.txt', '.json', '.jsonl', '.ndjson'] as const
 export const MOST_TABLE_BYTES = 20 * 1024 * 1024
 /** 200,000 rows take a few seconds, also on a slow computer. What takes longer unpacks far more than it is. */
 const LIMIT_MS = 60_000

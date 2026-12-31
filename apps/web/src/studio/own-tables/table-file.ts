@@ -5,8 +5,9 @@
  */
 import { isShortCode, looksPersonal, mayHoldAnything, rightInFile, saysWho } from '@nexgile/agent-ontology/columns'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import { tableIn, writeTable, type DayOrder, type FoundColumn, type FoundTable, type Point, type TableNote, type TableProblem, type TableRead } from '@nexgile/agent-spec/own-tables'
+import { isJsonName, linkUp, readJsonTable, tableIn, tablesOfJson, writeTable, type DayOrder, type FoundColumn, type FoundTable, type JsonRead, type JsonTable, type Point, type TableNote, type TableProblem, type TableRead, type TableReading } from '@nexgile/agent-spec/own-tables'
 import { PACKAGE_LIMITS, type ColumnType } from '@nexgile/agent-spec/schema'
+import { decodeText } from '@nexgile/file-readers/encoding'
 import { eachRowOfText, eachRowOfWorkbook, TooManyTexts, type SheetRow } from '@nexgile/file-readers/table-rows'
 import { openWorkbook } from '@nexgile/file-readers/xlsx-workbook'
 
@@ -57,7 +58,10 @@ export interface SeenTable {
   keyProblem: { code: 'same' | 'empty'; lines: number[] } | null
   rows: Array<Array<string | null>>
 }
-export type SeenSheet = { at: number; sheet: string | null } & ({ ok: true; table: SeenTable } | { ok: false; problem: TableProblem })
+/** Each row of this list belongs to one of the list around it: `column` has the value here that `of` has there. Both are names of columns. */
+export interface Within { at: number; column: string; of: string }
+/** `sheet`: of JSON the place of its list in the file, `orders.lines`. Null: it is the file itself. */
+export type SeenSheet = { at: number; sheet: string | null; within?: Within; isExtra?: true } & ({ ok: true; table: SeenTable } | { ok: false; problem: TableProblem })
 export type WhyNoTables = 'password' | 'too_much' | 'damaged'
 export type TableFileAnswer =
   /** `more`: further sheets, which nobody has looked at. */
@@ -73,6 +77,14 @@ const isWorkbook = (name: string): boolean => /\.xls[xm]$/i.test(name)
 /** With a password, a workbook stands in a file of another kind. */
 const isLocked = (bytes: Uint8Array): boolean => bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0
 
+/** The lists of a file of JSON. It is read once, whatever somebody says about its columns. */
+const lists = new WeakMap<Uint8Array, JsonRead>()
+function listsOf(bytes: Uint8Array, name: string): JsonRead {
+  const known = lists.get(bytes) ?? tablesOfJson(decodeText(bytes).text, name)
+  lists.set(bytes, known)
+  return known
+}
+
 /** What was read last of each sheet: a person changes one of twelve, and the others stay as they are. */
 const read = new WeakMap<Uint8Array, Map<number, { by: string; table: TableRead }>>()
 
@@ -82,6 +94,12 @@ function sheetOf(bytes: Uint8Array, name: string, at: number, zone: string, { ty
   const by = JSON.stringify([zone, types, point, order, oddAsText])
   const before = known.get(at)
   if (before?.by === by) return before.table
+  const reading: TableReading = { zone, whenOdd: oddAsText ? 'text' : 'refuse', ...(types && { types }), ...(point && { point }), ...(order && { order }) }
+  const keep = (table: TableRead): TableRead => { known.set(at, { by, table }); return table }
+  if (isJsonName(name)) {
+    const all = listsOf(bytes, name)
+    return keep(all.ok ? readJsonTable(all.tables[at - 1]!, reading) : { ok: false, problem: all.problem })
+  }
   let separator: string | null = null
   let each = (take: (row: SheetRow) => void): void => eachRowOfWorkbook(bytes, at, take)
   if (!isWorkbook(name)) {
@@ -90,9 +108,14 @@ function sheetOf(bytes: Uint8Array, name: string, at: number, zone: string, { ty
     separator = eachRowOfText(bytes, (row) => rows.push(row))
     each = (take) => { for (const row of rows) take(row) }
   }
-  const table = tableIn(each, { zone, separator, whenOdd: oddAsText ? 'text' : 'refuse', ...(types && { types }), ...(point && { point }), ...(order && { order }) })
-  known.set(at, { by, table })
-  return table
+  return keep(tableIn(each, { ...reading, separator }))
+}
+
+/** Of JSON: which row of another table each row belongs to. */
+function withinOf(table: JsonTable, own: TableRead, readOf: (at: number) => TableRead): Within | null {
+  const above = table.within && own.ok ? readOf(table.within.table + 1) : null
+  const columns = above?.ok && own.ok ? linkUp(table, own.table, above.table) : null
+  return columns && { at: table.within!.table + 1, ...columns }
 }
 
 /** Where these columns do not tell the rows apart. */
@@ -160,12 +183,23 @@ export function answerTableFile(files: PackageFiles, question: TableFileQuestion
   const { name, zone } = question
   try {
     if (question.do === 'look') {
-      const all = isWorkbook(name) ? openWorkbook(bytes).sheets.filter(({ hidden }) => !hidden).map((one) => one.name) : [null]
+      const json = isJsonName(name) ? listsOf(bytes, name) : null
+      const tables = json?.ok ? json.tables : []
+      const all = json ? (json.ok ? tables.map(({ path }) => path) : [null]) : isWorkbook(name) ? openWorkbook(bytes).sheets.filter(({ hidden }) => !hidden).map((one) => one.name) : [null]
+      const readOf = (at: number): TableRead => sheetOf(bytes, name, at, zone, question.how[at] ?? {})
       const sheets = all.slice(0, MOST_SHEETS).map((sheet, index): SeenSheet => {
         const how = question.how[index + 1] ?? {}
-        const found = sheetOf(bytes, name, index + 1, zone, how)
-        return { at: index + 1, sheet, ...(found.ok ? { ok: true, table: seen(found.table, `${sheet ?? ''} ${name.replace(/\.\w+$/, '')}`, how.key) } : found) }
+        const found = readOf(index + 1)
+        const table = tables[index]
+        const within = table ? withinOf(table, found, readOf) : null
+        // what stands beside the lists of a file, such as the day of the export, is a row that hardly anybody means
+        return { at: index + 1, sheet, ...(within && { within }), ...(table?.isSingle && tables.length > 1 && { isExtra: true }), ...(found.ok ? { ok: true, table: seen(found.table, `${sheet ?? ''} ${name.replace(/\.\w+$/, '')}`, how.key) } : found) }
       })
+      // the rows of another list name their row in this one by it, so it is what tells these rows apart
+      for (const { within } of sheets) {
+        const above = within && sheets[within.at - 1]
+        if (above?.ok && !question.how[above.at]?.key) above.table.key = [within!.of]
+      }
       return { do: 'look', sheets, more: all.length - sheets.length }
     }
     return {

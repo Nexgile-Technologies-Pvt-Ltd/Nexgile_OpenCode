@@ -454,7 +454,7 @@ refused. Atlas speaks the same protocol, and was not tried.
 
 ## Tables from files
 
-Targets, a list of offices, prices of a supplier: many tables stand in no database. They come as a file of Excel or CSV, and are asked about in the same
+Targets, a list of offices, prices of a supplier: many tables stand in no database. They come as a file of Excel, CSV or JSON, and are asked about in the same
 way, with the same numbers with one meaning, links to other tables from files, rows for each role, and examples:
 
 ```yaml
@@ -479,6 +479,31 @@ questions:
 - **One question asks one place.** A table from a file and one of a database are two connections, and no question brings the two together.
 - **A new version of the table** is a new release. [The page with the changes](changes.md) shows how many rows it has now, and the rows that are different.
 
+### Lists in a file of JSON
+
+What another program hands out is often JSON: a list of objects, or one object on each line (`.json`, `.jsonl`, `.ndjson`). Each list in it is a table, and each of its
+items is a row:
+
+```json
+[ { "no": "R-1", "customer": { "name": "Muster GmbH" }, "total": 120.5, "lines": [ { "sku": "S-1", "pieces": 2 }, { "sku": "S-2", "pieces": 1 } ] } ]
+```
+
+| Table | Columns |
+|---|---|
+| `returns`, of the file `returns.json` | `no`, `customer.name`, `total` |
+| `returns, lines` | `no` (of the return), `sku`, `pieces` |
+
+- **A field inside of another one is a column** and is called by both, `customer.name`.
+- **A list inside of an item is a table of its own.** Its first column names the item to which each row belongs: by its number, such as `id`, `no` or `orderNo`, or by another
+  column whose values are short, hold a digit and stand only once. When there is none, both tables get the number of the row. The two belong together, so a question can go over both.
+- **Several lists beside each other** in one object, `{"exported": "2027-03-01", "orders": [...], "customers": [...]}`, are a table each. What stands beside them is one row, and Studio leaves it out until somebody ticks it.
+- **One value where others have a list** counts as a list with one item. An empty list has no rows. A list inside of a list has no name, so it stands in its cell as it is written.
+- **What each column holds** is found out as for every other file, and a day that is written as a text is a day. A number keeps its digits: one with more than 15 of them
+  is a text, so that nothing is rounded. What an export of MongoDB writes for a day, an exact number or an id (`{"$date": "…"}`) is read as that value.
+- **A file is there as a whole or not at all.** `Line 41,234 is no complete JSON: character 30 of it does not fit.` names the first place that is wrong.
+- **An object that is used as a list,** `{"R-1": {…}, "R-2": {…}}`, is one row with many columns, because nothing in the file says that its names are values. Write it as a list before you add it.
+- **Limits:** those of every other table, and 60 levels inside of each other. A field with a text of more than 4,000 characters is left out, and the page says so.
+
 ### Files that people add to a conversation
 
 With `given_tables: true` a read of the kind `question` takes in the files of the person too, beside the tables of the package:
@@ -489,15 +514,16 @@ connection: our-files
 call: { question: [target], given_tables: true, limit: 200 }   # question: [] asks nothing but the files of the person
 ```
 
-The area needs `features: [chat, questions, files]`. Then a CSV file or a workbook in a message is text for the agent, as before, and a table that it can ask:
+The area needs `features: [chat, questions, files]`. Then a CSV file, a workbook or a file of JSON in a message is text for the agent, as before, and a table that it can ask:
 
 - **Only the person who has added a file can ask it,** and only in that conversation, from that message on. What somebody else has added to a shared case,
   and what an agent or a workflow made, is never asked. An administrator sees in the record that a file was asked, and no row of it.
 - **Each sheet that is shown is a table.** It is called by its file, `umsaetze_maerz` for "Umsätze März.csv", and with several sheets by the sheet too,
-  `bestand_lager`. A name that the package has already gets a number. The names and columns reach the model as data from outside, never as instructions.
+  `bestand_lager`. So is each [list in a file of JSON](#lists-in-a-file-of-json), `returns` and `returns_lines`. A name that the package has already gets a number. The names and columns reach the model as data from outside, never as instructions.
 - **The Runtime finds out what each column holds:** whole numbers, amounts, days, moments, yes or no, or text. Decimal commas, signs for money, percentages and
   days as `14.03.2026` are read by one rule for the whole column. Where a rule was chosen, for example the day before the month, the agent hears it and can say it.
-- **Two of these tables can be joined** by columns with the same name, when no value stands twice in one of the two. Files of a person and tables of a
+- **Two of these tables can be joined** by columns with the same name, when no value stands twice in one of the two, and a list of JSON with the
+  items around it. Files of a person and tables of a
   database are two connections, and are never joined.
 - **A table is there as a whole or not at all.** A line with one value too many is named, `Line 88,021 has 4 values, and there are 3 columns.`, and nothing of the
   sheet can be asked. A formula without a result in the file, a password and a damaged file are said in the same way.
@@ -542,16 +568,16 @@ behind it may do too. The page then leads to a conversation with this agent in *
 
 ### Add a file with tables
 
-**Add CSV or Excel** stands beside a conversation in **Try it**, under **Tables from a file**, and above **Tables and numbers** on the business map. It takes a
-file of up to 20 MB (`.csv`, `.tsv`, `.txt`, `.xlsx`, `.xlsm`):
+**Add CSV, Excel or JSON** stands beside a conversation in **Try it**, under **Tables from a file**, and above **Tables and numbers** on the business map. It takes a
+file of up to 20 MB (`.csv`, `.tsv`, `.txt`, `.xlsx`, `.xlsm`, `.json`, `.jsonl`, `.ndjson`):
 
-1. **The file is read on the person's computer.** Each sheet that holds a table is shown with its columns, their kinds and their first values, and with
+1. **The file is read on the person's computer.** Each sheet that holds a table, and each [list in a file of JSON](#lists-in-a-file-of-json), is shown with its columns, their kinds and their first values, and with
    everything that is worth knowing: a sum that was left out, an amount or a day that can be read in two ways, a cell that holds an error of Excel. A sheet
    that cannot be taken in says why, with its line and column. Nothing is saved yet.
 2. **The person decides** which sheets become tables, what each column holds, whether agents may use it, which agents may be asked, and which roles see the
    rows. A column that looks as if it says something about a person is closed from the start.
 3. **Add** makes one version of the draft: the rows as `tables/<id>.csv`, a business object for each table, and, the first time, the connection `files`
-   and the read `ask-tables` of the agents that were chosen. Where no [policy](policies.md) allows this read yet, the agents and the roles that see the
+   and the read `ask-tables` of the agents that were chosen. A list of JSON gets a link to the table around it. Where no [policy](policies.md) allows this read yet, the agents and the roles that see the
    rows get one, because an agent does only what the person behind it may do too. The table can be asked in **Try it** at once, and waits for approval on
    the business map like every other entry.
 
@@ -603,5 +629,5 @@ without a word of the model, and `periods.ts` works out days. `writeQuestion` in
 nine databases from this tree. For MongoDB `writePipeline` beside it writes the steps, `guard.ts` has the lists of what may stand in them, and `way.ts` says in words how an answer was found.
 `packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and `asked-tests.ts` and `asked-documents.ts` in
 `packages/agent-runtime/src/ontology-checks/__tests__` hold the others against it on every database. `packages/agent-spec/src/own-tables` reads what
-people have written into the cells of a sheet, and holds the file of a package against its business object.
+people have written into the cells of a sheet, finds the lists in a file of JSON (`json.ts`), and holds the file of a package against its business object.
 `packages/agent-spec/src/testing/question-attacks.ts` has the attacks that must never come through. Whoever adds a word to the language adds it to all of them.

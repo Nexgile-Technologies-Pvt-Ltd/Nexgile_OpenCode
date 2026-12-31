@@ -27,7 +27,7 @@ export function fieldNames(headings: ReadonlyArray<string | null>): string[] {
 
 /** The id of a table by the name of its file and its sheet: `Targets 2026.xlsx` is `targets-2026`. */
 export function tableId(name: string, taken: ReadonlySet<string>): string {
-  const words = plain(name.replace(/\.(csv|tsv|txt|xlsx|xlsm)$/i, ''), '-').slice(0, PACKAGE_LIMITS.id - 8).replace(/-+$/, '') || 'table'
+  const words = plain(name.replace(/\.(csv|tsv|txt|xlsx|xlsm|json|jsonl|ndjson)$/i, ''), '-').slice(0, PACKAGE_LIMITS.id - 8).replace(/-+$/, '') || 'table'
   // `2026` and `order` are no names in a query
   const own = idProblem(words) === null && /^[a-z]/.test(words) && parseQuery(`SELECT a FROM ${words.replaceAll('-', '_')}`).ok ? words : `table-${words}`
   let id = own
