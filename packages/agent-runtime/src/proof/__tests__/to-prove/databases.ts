@@ -88,18 +88,28 @@ export const openDatabaseToProve = (system: SystemName): Promise<DatabaseToProve
 async function overPostgres(): Promise<DatabaseToProve> {
   const { default: pg } = await import('pg')
   const url = new URL(storeUrl())
+  const server = new pg.Client({ connectionString: url.href })
+  await server.connect()
+  // the server serves many tests at once, and the script of a page names the same schema each time, so each test has a database of its own
+  const own = randomBytes(4).toString('hex')
+  const [reader, password, database] = [`${READER}_${own}`, newPassword(), `nexgile_proof_${own}`]
+  await server.query(`create database ${database}`)
+  url.pathname = `/${database}`
   const admin = new pg.Client({ connectionString: url.href })
   await admin.connect()
-  // the server serves many tests at once
-  const [reader, password] = [`${READER}_${randomBytes(4).toString('hex')}`, newPassword()]
   await admin.query(`create role ${reader} login password '${password}'`)
-  const base = { system: 'postgresql', host: url.hostname, port: Number(url.port || 5432), database: url.pathname.slice(1), tls: 'off' }
+  const base = { system: 'postgresql', host: url.hostname, port: Number(url.port || 5432), database, tls: 'off' }
   return {
     with: 'program', settings: settingsOf({ ...base, user: reader, time_zone: ZONE }), password,
     // a server for tests that lets everybody in has no word for its administrator
     setup: { settings: settingsOf({ ...base, user: decodeURIComponent(url.username) }), password: decodeURIComponent(url.password) || 'none', reader, around: around('setup') },
     run: (statement) => admin.query(statement),
-    close: async () => { await admin.query(`drop role ${reader}`); await admin.end() },
+    close: async () => {
+      await admin.end()
+      await server.query(`drop database ${database} with (force)`)
+      await server.query(`drop role ${reader}`)
+      await server.end()
+    },
   }
 }
 

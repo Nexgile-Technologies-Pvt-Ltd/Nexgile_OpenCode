@@ -192,12 +192,17 @@ export class Proof {
 
   /** The newest goes first. */
   private async takeAll(): Promise<void> {
+    // an account that is not let in any more is not let in a moment later either
+    let isShutOut = false
     for (const name of this.made.toReversed()) {
       const signal = AbortSignal.any([AbortSignal.timeout(AWAY_WITHIN_MS), ...(this.options.atOnce ? [this.options.atOnce] : [])])
       let isGone = false
-      for (let attempt = 0; !isGone && !signal.aborted; attempt++) {
-        isGone = await this.plan.takeAway!(name, signal).then(() => true, () => false)
-        if (!isGone) await waited(WAITS_MS[Math.min(attempt, WAITS_MS.length - 1)]!, signal)
+      for (let attempt = 0; !isGone && !isShutOut && !signal.aborted; attempt++) {
+        isGone = await this.plan.takeAway!(name, signal).then(() => true, (error: unknown) => {
+          isShutOut = error instanceof NotNow && error.why === 'sign_in'
+          return false
+        })
+        if (!isGone && !isShutOut) await waited(WAITS_MS[Math.min(attempt, WAITS_MS.length - 1)]!, signal)
       }
       if (this.options.atOnce?.aborted) return
       if (isGone) await this.isGone(name)

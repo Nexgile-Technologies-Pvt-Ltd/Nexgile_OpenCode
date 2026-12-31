@@ -12,7 +12,7 @@ const AFTER_A_RESTORE = {
   /** An action in a business system. Each one waits until an operator has opened the area, and is looked for in its system first: on a website, and for what a command has sent, an operator looks. */
   'is looked for': words('action_attempts limit_counters limit_reservations recovery_questions asked_back computers workbenches'),
   /** It goes to somebody outside this program, and nothing of it does before the area is open. */
-  'waits until the area is open': words('webhook_calls alert_messages outside_mails connection_checks use_report_sends'),
+  'waits until the area is open': words('webhook_calls alert_messages outside_mails connection_checks connection_proofs use_report_sends'),
   /** It was answered or taken back since, and nobody can say how. */
   'has ended': words('channel_events channel_messages channel_offers sign_ins worker_calls'),
   /** An answer since then is lost, so people are asked once more, also where they read already that it is over. */

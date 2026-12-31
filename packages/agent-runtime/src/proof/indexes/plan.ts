@@ -341,6 +341,6 @@ export function indexPlan({ door, size: wanted, onlyReads = false, makes, isGone
 
   return {
     kind: 'index', system: door.system, title: door.title, steps, version: () => version, isWhole: isOwn, ...(close && { close }),
-    takeAway: (one, signal) => door.run({ timeoutMs: MADE_MS, signal, mayWrite: true }, (store, line, ends) => (store.own ?? store.ownFiles)!.drop(line, one, ends)),
+    takeAway: (one, signal) => door.run({ timeoutMs: MADE_MS, signal, mayWrite: true }, (store, line, ends) => (store.own ?? store.ownFiles)!.drop(line, one, ends)).catch((error: unknown) => { throw inWords(error) }),
   }
 }

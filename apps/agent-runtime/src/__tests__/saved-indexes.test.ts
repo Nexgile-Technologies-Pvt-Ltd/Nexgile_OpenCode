@@ -62,7 +62,8 @@ describe('an index from a page', () => {
   test('its secret is given on the page, and no test of a package uses it', () => {
     expect(said(index({}, { secret: { env: 'HOME' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(index({}, {}))).toEqual([expect.stringMatching(/^secret: is missing/)])
-    expect(said(index({}, { ...KEPT, test: true }))).toEqual([expect.stringMatching(/^test: is nothing for an index/)])
+    // one that is there for tests is only what "Check everything" may fill
+    expect(said(index({}, { ...KEPT, test: true }))).toEqual([])
     const { isNoSecret } = kind()
     expect([['secret'], ['settings', 'url'], ['settings', 'fields', 'text']].map((path) => isNoSecret!(path))).toEqual([true, false, false])
   })

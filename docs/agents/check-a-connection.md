@@ -198,6 +198,25 @@ The record of the area says who began and who stopped one, and how it ended: `co
 
 Programs use the same routes, below `/api/v1/areas/<area>/connections/<connection>/check`, in the name of an administrator. An access key cannot.
 
+## From the page of a database, an index, a model or a check of texts
+
+An administrator of the area opens the page of the connection, of the model or of the service in the Console and presses **Check everything**. The Runtime asks the same questions as the command, with the sign-in that it has, and the page shows each step as it comes. All of them, and how each kind was tried, stand on one page: **Connections**, then **Check everything** of any of them.
+
+| What | What it does without more | What somebody can allow |
+| --- | --- | --- |
+| A database or a warehouse | It signs in, reads its version, and looks that the login can only read. A login that may write is named as a mistake of the setup, and the check goes on without writing | The page shows a script that an administrator of the database runs once. It makes one schema with tables of the check. With its name, the check also reads each type, 100,000 rows, times in two zones, an answer that is too large, and rows that only one person may see. A second script takes the schema away |
+| An index | It signs in, looks for the index and its fields, and reads some parts | **"Make an index of its own"**, only in an area for tests (`forTests: true`), with a connection for tests (`test: true`) that the Runtime may write to. Whoever allows it types the address of the store. The check makes its own index, fills it with 10,000 parts and takes it away. It never writes to an index that is in use |
+| A model | It answers, calls a tool, answers in a shape, streams and reads a picture, each with a few words, and compares our count of tokens with the one of its maker | **"Also ask what costs more"**: its longest text, one that is too long, and questions until it takes no more |
+| A check of texts | Each rule has to find a made-up text, and to let through one that only sounds like it, in English and in German. The service is asked in the way that the area has set | Nothing |
+
+What the table of the section before says about a stop, a change of the settings, an end of the program, a backup and a sign-in that ends holds here too. Three things are different:
+
+- **There is no account to name.** Whoever lets the check make an index types the address of the store, as the page shows it.
+- **The report** holds steps, codes, kinds, lengths, counts and times. It never holds a value of a row, a part, a text of the company, an address or a name of a table.
+- **The record of the area** has the same three entries, with `kind` (`database`, `index`, `model` or `cloud-check`) and the name.
+
+Programs use the routes below `/api/v1/areas/<area>/checks-of-everything`, in the name of an administrator. An access key cannot.
+
 ## Try it without an account
 
 Every system has a made-up copy, so the command can be tried without a vendor:
@@ -220,7 +239,8 @@ For a bot, that page is also the chat program: write there as one of its people.
 | `packages/agent-connectors/src/proof/copies/<system>.json` | What our copy answers to each request: the fields and their types, without values. `bun run connection:copies` writes them |
 | `scripts/connection-prove/` | The command: the terminal, the ways to sign in, the journal on this disk |
 | `scripts/connection-prove/chat/` | The check of a bot: `bots.ts` has what differs between the chat programs, `chat-check.ts` drives the steps, and `copies/` holds what our copies answer and send |
-| `packages/agent-runtime/src/proof/` | The checks of databases, indexes, models and texts: `proof.ts` drives the steps, and each folder has the plan of a kind |
+| `packages/agent-runtime/src/proof/` | The checks of databases, indexes, models and texts: `proof.ts` drives the steps, and each folder has the plan of a kind. What opens a database or an index stands where those are opened: `connectors/sql/proof/` and `connectors/company-index/proof.ts` |
+| `packages/agent-runtime/src/connection-proofs/` | The same checks from the page: `proofs.ts` is what an administrator does with one, `prover.ts` works on it in the background. Its questions go through the gateway (`gateway/of-proof.ts`) |
 | `packages/agent-runtime/src/proof/tried.json` | What was tried how. `connection:prove` writes it, and `bun run connection:table` makes the table above of it |
 | `scripts/connection-prove/kinds/` | The command for these four kinds |
 | `scripts/connection-prove/__tests__/` | Every round against its copy, the real program at a terminal, and a check that ends at any request |
