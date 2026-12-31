@@ -94,7 +94,8 @@ describe('the schema walk', () => {
     }
     const tables = await tablesWithOrgId()
     expect(tables.length).toBeGreaterThan(40)
-    expect(tables.filter((table) => !covered.has(table))).toEqual([])
+    // identity_names stays on purpose (MCH-13, ADR 0053): the name of an organisation in the rules of its cloud is never given to another one, also after it is gone
+    expect(tables.filter((table) => !covered.has(table))).toEqual(['identity_names'])
     // The audit log too: its guard (below) lets the cascade through only while the organisation is being erased.
     expect(covered.has('audit_events')).toBe(true)
   })
