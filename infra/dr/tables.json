@@ -735,6 +735,18 @@
   "org_ai_settings": {
     "optional": true
   },
+  "org_address_lists": {
+    "optional": true
+  },
+  "org_address_ranges": {
+    "optional": true
+  },
+  "org_address_refusals": {
+    "optional": true
+  },
+  "org_address_ways_back": {
+    "optional": true
+  },
   "org_domains": {
     "optional": true
   },

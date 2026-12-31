@@ -50,6 +50,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'api_token.service.manage': ADMINS,
   'billing.manage': OWNER,
   'org.sso.manage': OWNER,
+  // CTL-4: from which addresses the organisation is reached
+  'org.addresses.manage': ADMINS,
   'test_data.real': OWNER,
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,

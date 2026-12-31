@@ -422,6 +422,18 @@ export const FLAGS = [
     enforcedIn: 'relay/systems/service.ts (requireOn, forRunner), relay/systems/tunnels.ts (each connection when it is opened, and every 20 seconds) and relay/systems/sockets.ts, per organisation',
   },
   {
+    key: 'cloud.ip_list',
+    description:
+      "The addresses from which an organisation is reached (CTL-4, docs/cloud/allowed-addresses.md): while on for an organisation, its Owners and Admins say under Settings, Sign-in and data from which addresses people, their tokens and the tokens of the organisation come, only watch who would be refused, and turn the list on. Off by default, because a wrong list keeps a whole company out: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for the page, no list counts, and everybody comes in from anywhere within 10 seconds, as ever; what was set stays. An organisation that turned the part off itself keeps its list: otherwise that would be the way around it.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['addressList.get', 'addressList.set', 'addressList.refusals'] },
+    enforcedIn: 'modules/address-lists/address-lists.ts (asked by authz/authorize.ts for every caller of an organisation, by the sockets and streams at least twice a minute, and by the pages of a person), per organisation',
+  },
+  {
     key: 'cloud.personal_sign_ins',
     description:
       "Sources that each person signs in to with their own account (CTL-7, docs/cloud/personal-sign-ins.md): while on for an organisation, its Owners and Admins choose for a source whether one sign-in is for all, each person has their own, or both, a person signs in once under Account, Connected apps, and the agent's calls go out as the person whose message or thread they serve. Off by default, because it changes with whose rights an agent reads and writes in other services: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of it, a call with a person's sign-in is refused, one that is under way ends within 15 seconds, and each source has the one sign-in of its workspace, as ever. What was chosen, and who is signed in, stays.",

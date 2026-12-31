@@ -59,6 +59,8 @@ const WITHOUT: Record<string, string> = {
   objects: 'stored files by address: read with the attachment or knowledge file that the guest sees',
   org_keys: 'wrapped keys, with which the platform opens what the guest may read; no route answers them',
   org_plans: 'the limits of the plan, checked with each change',
+  org_address_lists: 'whether the organisation is reached from its own addresses alone (CTL-4): each request of the guest is decided with it, and no route open to a guest answers it',
+  org_address_ranges: 'those addresses: the same',
   org_slugs: 'the addresses the organisation had, one of which they came by',
   organizations: 'its name and address, which stands above their project',
   quota_notices: 'which notice of a limit was sent',

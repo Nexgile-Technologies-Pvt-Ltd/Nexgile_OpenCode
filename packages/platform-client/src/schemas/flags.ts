@@ -72,6 +72,8 @@ export const FLAG_KEYS = [
   // WIS-4: databases and warehouses that a chat can ask
   'cloud.data_agent',
   'cloud.thread_machines',
+  // CTL-4: the addresses from which an organisation is reached
+  'cloud.ip_list',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',

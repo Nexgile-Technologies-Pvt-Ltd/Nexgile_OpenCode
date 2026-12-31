@@ -2541,16 +2541,21 @@ The base tables:
   rules (`jsonb`, only what differs from the organisation) and a version that goes up with each change. `org_rule_set_places`: where it holds: a repository, a group, a
   group of the directory, a workspace, a scheduled task of a workspace, an automation or a door; a row goes with what it stands for. `workspace_rules_held`: which
   version of the rules a workspace's runner said that it holds, since when, and which kinds it is too old to know. Expand only.
+- `0723_environment_versions.sql` (MCH-4, [environments that are built ahead](environments.md#versions)) adds to `environments` the version that new workspaces keep
+  to (`pinned_number`, `pinned_by`, `pinned_at`), held to a build of the same environment by a key, and to `environment_builds` the names and versions of the
+  packages that a good build holds. Expand only: columns that are empty in every row from before; the checks and the key are validated after they are added.
+  `0724_environment_versions_index.sql` builds the index of who chose a version.
+- `0725_address_lists.sql` (CTL-4, [sign-in only from your addresses](allowed-addresses.md)) adds four tables on the tenant convention. `org_address_lists`: whether an
+  organisation is reached from its own addresses alone, who may come from anywhere, whom to ask, and a version that goes up with each change; no row: there is no list.
+  `org_address_ranges`: the ranges, each with its name and for whom it is. Both are read whole for a guest too, whose requests are decided with them. `org_address_refusals`
+  (`guest_limit`): who was refused or would have been, one row for each caller, address and program with a count, for 30 days. `org_address_ways_back` (`guest_limit`): the
+  links with which an Owner came in who was refused, by the hash of their token. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
 
 - a table with `org_id` lacks RLS enabled and forced, the `org_isolation` policy on `app.org_id`, an index starting
   with `org_id`, `org_id not null`, or one of the four `nexgile_app` grants;
-- `0723_environment_versions.sql` (MCH-4, [environments that are built ahead](environments.md#versions)) adds to `environments` the version that new workspaces keep
-  to (`pinned_number`, `pinned_by`, `pinned_at`), held to a build of the same environment by a key, and to `environment_builds` the names and versions of the
-  packages that a good build holds. Expand only: columns that are empty in every row from before; the checks and the key are validated after they are added.
-  `0724_environment_versions_index.sql` builds the index of who chose a version.
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
 - a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
 - `organizations` loses its policy on `id`.

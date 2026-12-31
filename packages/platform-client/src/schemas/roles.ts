@@ -50,6 +50,8 @@ const ADMINS = [
   // CTL-1: say what the organisation and its people may spend
   'budget.manage',
   'api_token.service.manage',
+  // CTL-4: from which addresses the organisation is reached
+  'org.addresses.manage',
   // the company's directory over SCIM: its token has this role; a person never calls it
   'directory.sync',
   'workspace.manage',

@@ -457,6 +457,20 @@ Not a kill switch: the rollout of systems in a customer's network for the comman
 - **What keeps working**: documents, Git servers and Jira through the same relay, and everything that a workspace reaches on the public internet.
 - **Back on**: `--allow-org <slug>` again. What was opened for whom is as it was, and so is the record of who used what.
 
+### cloud.ip_list
+
+Not a kill switch: the rollout of organisations that are reached from their own addresses alone (CTL-4, [the guide](../cloud/allowed-addresses.md)), off by
+default. While it is on for an organisation, its Owners and Admins say under **Settings**, **Sign-in and data** from which addresses.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.ip_list --allow-org <slug> …`. Nothing changes until an Owner or Admin saves a list and
+  turns it on. Check first that this deployment sees the address of a caller: the page says **You are at …** with your own address, and not one of the proxy.
+- **When to take it away**: people are refused who are in the list, or none of an organisation can come in and no Owner reads their email. Check who asks as for a
+  lost account. `bun run admin flags set cloud.ip_list --deny-org <slug> …` for that organisation, or `bun run admin flags kill cloud.ip_list …` for all.
+- **What people see**: the page in the settings is gone, and everybody comes in from everywhere, within seconds. That is less than the organisation chose: tell its Owners.
+- **An organisation turned the part off itself** under **Settings**: its list goes on. Only the operator's switch, or **Off** on the page, ends it.
+- **What keeps working**: sign-in, single sign-on, everything else. The audit log keeps what was written.
+- **Back on**: `--allow-org <slug>` again. The list is as it was, and counts at once.
+
 ### cloud.personal_sign_ins
 
 Not a kill switch: the rollout of sources that each person signs in to with their own account (CTL-7, [the guide](../cloud/personal-sign-ins.md),

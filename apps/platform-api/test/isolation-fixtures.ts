@@ -14,7 +14,7 @@
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
 import type { OrgTx } from '@nexgile/db'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { treeOfDraft } from '@nexgile/spec-model/product-tree'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
@@ -6084,6 +6084,19 @@ async function aPersonSource(ctx: TwoOrgContext) {
 }
 type PersonSourceRow = Awaited<ReturnType<typeof aPersonSource>>
 /** A route of such a source: `more` is what it takes beside the organisation. */
+async function anAddressList(ctx: TwoOrgContext): Promise<string[]> {
+  const { admin } = ctx.world.t
+  const [name, ask, id, agent] = [`A secret office ${++n}`, `Ask a secret person ${n}`, crypto.randomUUID(), `A secret browser ${n}`]
+  await admin`
+    insert into org_address_lists (org_id, mode, anywhere, ask, version, since, changed_at) values (${A(ctx)}, 'watch', '{}', ${ask}, 1, now(), now())
+    on conflict (org_id) do update set ask = excluded.ask, version = 1`
+  await admin`insert into org_address_ranges (org_id, range, name, groups) values (${A(ctx)}, '192.0.2.0/24', ${name}, '{people}') on conflict (org_id, range) do update set name = excluded.name`
+  await admin`
+    insert into org_address_refusals (org_id, id, refused, caller, who, user_id, address, user_agent, times, first_at, last_at)
+    values (${A(ctx)}, ${id}, false, 'people', ${ctx.members.A.owner.userId}, ${ctx.members.A.owner.userId}, '203.0.113.77', ${agent}, 1, now(), now())`
+  return [name, ask, id, agent, '192.0.2.0/24', '203.0.113.77']
+}
+
 const personSource = (more: (s: PersonSourceRow) => { params: Record<string, string>; query?: Record<string, string>; body?: object }): IsolationFixture => ({
   setup: async (ctx) => {
     const s = await aPersonSource(ctx)
@@ -6786,6 +6799,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.sourceSignIns.list': { setup: async (ctx) => ({ input: { query: {} }, ids: (await aPersonSource(ctx)).ids, expect: 200 }) },
   'me.sourceSignIns.begin': personSource((s) => ({ params: { sourceId: s.id }, body: {} })),
   'me.sourceSignIns.end': personSource((s) => ({ params: { sourceId: s.id } })),
+  // CTL-4: the addresses that A listed, whom to ask, and who came from elsewhere. It only watches, so nobody is kept out of the other rows
+  'addressList.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: await anAddressList(ctx) }) },
+  'addressList.set': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { mode: 'off', entries: [], anywhere: [], ask: '', version: 1 } }, ids: await anAddressList(ctx) }),
+  },
+  'addressList.refusals': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: await anAddressList(ctx) }) },
+  'me.waysBack.send': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: await anAddressList(ctx) }) },
+  // a link of A's Owner, in the hands of B's
+  'me.waysBack.use': {
+    setup: async (ctx) => {
+      const ids = await anAddressList(ctx)
+      const token = randomBytes(32).toString('base64url')
+      await ctx.world.t.admin`
+        insert into org_address_ways_back (org_id, id, user_id, token_hash, sent_at, expires_at)
+        values (${A(ctx)}, ${crypto.randomUUID()}, ${ctx.members.A.owner.userId}, ${createHash('sha256').update(token).digest()}, now(), now() + interval '15 minutes')`
+      return { input: { body: { token } }, ids }
+    },
+  },
   'network.systems.list': {
     setup: async (ctx) => {
       const s = await aNetworkSystem(ctx)

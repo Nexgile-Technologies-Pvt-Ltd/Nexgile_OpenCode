@@ -42,6 +42,8 @@ registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.setti
 registerOrgSettingsPage({ id: 'ai', group: 'agents', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
 // Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
 registerOrgSettingsPage({ id: 'network', group: 'security', titleKey: 'web.settings.network.title', action: 'org.update', load: () => import('./NetworkAccessPage') })
+// CTL-4: from which addresses the organisation is reached. Owners and Admins
+registerOrgSettingsPage({ id: 'sign-in-data', group: 'security', titleKey: 'web.settings.signInData.title', order: 44, action: 'org.addresses.manage', flag: 'cloud.ip_list', load: () => import('./SignInDataPage') })
 // SHW-2: the addresses at which apps of workspaces are open to others, and how far people may share
 registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.settings.previews.title', order: 60, action: 'org.update', flag: 'cloud.previews', load: () => import('./PreviewsPage') })
 // WEB-18. API tokens: owners and admins.

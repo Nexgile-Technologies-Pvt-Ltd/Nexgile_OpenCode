@@ -282,6 +282,7 @@ import {
   STUDIO_GIVEN_REPORTS,
   PEOPLE_COLUMNS, STUDIO_BUILDERS_BY, STUDIO_USE_BY,
   USAGE_LIST_KINDS,
+  ADDRESS_LIST_MODES, CALLER_GROUPS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -908,6 +909,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ added: z.array(Host).max(200), removed: z.array(Host).max(200), count: Count }),
     description: "The organisation's egress allow list changed: the hosts added and removed.",
     sample: { added: ['api.example.com'], removed: ['*.example.org'], count: 1 },
+  },
+  // CTL-4: from which addresses the organisation is reached (docs/cloud/allowed-addresses.md)
+  'address_list.updated': {
+    targetType: ORG,
+    details: z.strictObject({ mode: z.enum(ADDRESS_LIST_MODES), mode_before: z.enum(ADDRESS_LIST_MODES), ranges: z.number().int().min(0), anywhere: z.array(z.enum(CALLER_GROUPS)).max(3), added: z.array(z.string().max(50)).max(50), removed: z.array(z.string().max(50)).max(50) }),
+    description: 'Somebody saved from which addresses the organisation is reached: whether the list is off, only watches or is on, how many ranges it has, which callers may come from anywhere, and the first 50 ranges that were added and removed.',
+    sample: { mode: 'on', mode_before: 'watch', ranges: 2, anywhere: ['service_tokens'], added: ['192.0.2.0/28'], removed: [] },
+  },
+  'address_list.way_back_sent': {
+    targetType: 'address_way_back',
+    details: z.strictObject({}),
+    description: 'An owner who came from an address that is not in the list asked for a way back in, and a link went to their own email address.',
+    sample: {},
+  },
+  'address_list.way_back_used': {
+    targetType: 'address_way_back',
+    details: z.strictObject({ until: z.iso.datetime() }),
+    description: 'The owner used the link: this one sign-in is let in from any address until then.',
+    sample: { until: '2026-12-31T10:00:00.000Z' },
   },
   'network.system_access_changed': {
     targetType: 'network_system',

@@ -11,6 +11,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
 | `activity.list` (GET /api/v1/orgs/:orgId/activity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `addressList.get` (GET /api/v1/orgs/:orgId/address-list) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-4 |
+| `addressList.refusals` (GET /api/v1/orgs/:orgId/address-list/refusals) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-4 |
+| `addressList.set` (PUT /api/v1/orgs/:orgId/address-list) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-4 |
 | `ai.agentLimits.get` (GET /api/v1/orgs/:orgId/agent-limits) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.agentLimits.put` (PUT /api/v1/orgs/:orgId/agent-limits) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.check` (POST /api/v1/orgs/:orgId/ai-connections/:connectionId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
@@ -282,6 +285,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.trials.stop` (POST /api/v1/me/trials/:trialId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `me.tryPlace.find` (GET /api/v1/me/studio/try-place) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MDL-4 |
 | `me.update` (PATCH /api/v1/me) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `me.waysBack.send` (POST /api/v1/me/ways-back) | person | 10 | 15 min | 429 `rate_limited` with `Retry-After` | CTL-4 |
+| `me.waysBack.send` (POST /api/v1/me/ways-back) | person | 30 | 1 day | 429 `rate_limited` with `Retry-After` | CTL-4 |
+| `me.waysBack.use` (POST /api/v1/me/ways-back/use) | person | 20 | 15 min | 429 `rate_limited` with `Retry-After` | CTL-4 |
 | `network.systems.list` (GET /api/v1/orgs/:orgId/network/systems) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
 | `network.systems.setAccess` (PUT /api/v1/orgs/:orgId/network/systems/:systemId/access) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
 | `network.systems.uses` (GET /api/v1/orgs/:orgId/network/systems/:systemId/uses) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
@@ -2757,6 +2763,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | The same on Cloudflare's edge (staging), where each session or token of an address counts on its own | IP address | 12,000 | 1 min | 429 from the edge | OPS-13 |
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
+| A request body of `addressList.set` | request | 512 KiB | — | 413 `payload_too_large` | CTL-4 |
 | A request body of `ai.cowork` | request | 512 KiB | — | 413 `payload_too_large` | WEB-17 |
 | A request body of `ai.dictation.put` | request | 1 KiB | — | 413 `payload_too_large` | WEB-17 |
 | A request body of `ai.dictation.transcribe` | request | 2,562,390 bytes | — | 413 `payload_too_large` | WEB-17 |

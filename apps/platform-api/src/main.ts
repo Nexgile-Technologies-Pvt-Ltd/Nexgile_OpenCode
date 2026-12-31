@@ -50,6 +50,8 @@ import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
 import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
+import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
+import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
 import { registerFlagJobs } from './flags/jobs.ts'
@@ -549,6 +551,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // CTL-4: read before the first request is answered; without a database each question reads its list itself
+  await deps.addressLists.start()
+  deps.lifecycle.onShutdown('address_lists', () => deps.addressLists.stop())
   deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
@@ -821,6 +826,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       config: config.specsCollab,
       logger,
       authenticator: deps.authenticator,
+      addresses: { lists: deps.addressLists, trustProxyHops: config.trustProxyHops },
       audit: deps.auditSink,
       metrics,
       now: deps.now,
@@ -1362,6 +1368,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startKnowledgeChunksGauge({ db, gauge: metrics.knowledgeChunks, waiting: deps.embedder ? metrics.knowledgePassagesWaiting : null, lifecycle: deps.lifecycle, logger })
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
+    registerAddressListJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
     // HND-06: unused OAuth clients and long-expired requests, codes, tokens and revoked grants go daily; a person's
@@ -1502,6 +1509,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerInnerSystemsExportPart()
     // CTL-7: where a person signed in with their own account
     registerSourceSignInsExportPart()
+    registerAddressListsExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()

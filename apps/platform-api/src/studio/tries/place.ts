@@ -48,7 +48,10 @@ export function studioTryPlaceHandlers(deps: AppDeps): Handlers<typeof STUDIO_TR
             },
             { userId, name: 'studio.try_place.find' },
           )
-          if (projectId !== null) return { orgSlug: slug, projectId }
+          if (projectId !== null) {
+            deps.addressLists.require(ctx.principal, orgId)
+            return { orgSlug: slug, projectId }
+          }
         }
         throw new ApiError('not_found')
       },

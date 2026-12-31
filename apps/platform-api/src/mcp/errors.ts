@@ -98,6 +98,8 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   // the organisation's own refusals (OPS-13 suspension, PLT-18 single sign-on)
   org_suspended: 'forbidden',
   sso_required: 'forbidden',
+  // CTL-4: from an address that the organisation did not list
+  address_refused: 'forbidden',
 }
 
 /**

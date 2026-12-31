@@ -67,6 +67,25 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from org_domains where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  org_address_lists: {
+    columns: ['org_id', 'mode', 'anywhere', 'ask', 'version', 'since', 'changed_by', 'changed_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_org_address_lists')<Row>`select org_id, mode, anywhere, ask, version, since, changed_by, changed_at from org_address_lists where org_id = ${tx.orgId}`,
+  },
+  org_address_ranges: {
+    columns: ['org_id', 'range', 'name', 'groups'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_address_ranges')<Row>`
+      select org_id, range::text as range, name, groups
+      from org_address_ranges where org_id = ${tx.orgId} and (${afterId(after, 'range')}::cidr is null or range > ${afterId(after, 'range')}::cidr)
+      order by org_address_ranges.range limit ${limit}`,
+  },
+  org_address_refusals: {
+    columns: ['id', 'org_id', 'refused', 'caller', 'who', 'user_id', 'app', 'address', 'user_agent', 'times', 'first_at', 'last_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_address_refusals')<Row>`
+      select id, org_id, refused, caller, who, user_id, app, host(address) as address, user_agent, times, first_at, last_at
+      from org_address_refusals where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   person_sources: {
     columns: ['id', 'org_id', 'kind', 'address', 'name', 'mode', 'unattended', 'version', 'set_by', 'set_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_person_sources')<Row>`
@@ -973,6 +992,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // source-sign-ins.json (CTL-7's part, modules/person-sources/privacy.ts): where the person signed in with their own account
     person_source_sign_ins: ['org_id', 'id', 'source_id', 'user_id', 'account', 'signed_in_at', 'expires_at', 'renews', 'ended_at', 'used_at'],
     person_sources: ['kind', 'name', 'address'],
+    // address-refusals.json and ways-back.json (CTL-4's part, modules/address-lists/privacy.ts): when the person came from an address that is not in a list, and the way back of an Owner
+    org_address_refusals: ['org_id', 'refused', 'caller', 'app', 'address', 'user_agent', 'times', 'first_at', 'last_at'],
+    org_address_ways_back: ['org_id', 'sent_at', 'used_at', 'let_in_until'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],

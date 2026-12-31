@@ -243,7 +243,7 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
   const serve: PreviewsWorld['serve'] = (more = {}, deps = {}, doorOptions = options.more) => {
     const log = createCapturingLogger({ env: 'test', version: 'test' })
     const metrics = createHttpMetrics()
-    const app = w.app({ config: { port: 0, internalPort: 0, ...config, ...more }, deps: { runners, metrics, logger: log.logger, authorizer: dbAuthorizer(w.t.db), lifecycle: new Lifecycle(), ...deps } })
+    const app = w.app({ config: { port: 0, internalPort: 0, ...config, ...more }, deps: { runners, metrics, logger: log.logger, authorizer: dbAuthorizer(w.t.db, { addresses: { refuses: (...asked) => app.deps.addressLists.refuses(...asked) } }), lifecycle: new Lifecycle(), ...deps } })
     const door = previewsDoor(app.deps, doorOptions)!
     const webSockets = new WebSocketRouteRegistry()
     if (door) webSockets.register(previewSocketRoute(door))

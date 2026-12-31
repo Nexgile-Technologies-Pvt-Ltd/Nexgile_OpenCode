@@ -11,7 +11,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { WebSocketRouteRegistry } from '../../server.ts'
 import { CollabService, setActiveCollabService } from './service.ts'
-import { COLLAB_SOCKET_KIND, collabSocketRoute } from './socket.ts'
+import { COLLAB_SOCKET_KIND, type CollabSocketDeps, collabSocketRoute } from './socket.ts'
 
 export interface StartCollabOptions {
   db: Db
@@ -24,6 +24,8 @@ export interface StartCollabOptions {
   now?: () => number
   /** Where the socket route is registered (main.ts: the instance's registry); absent on the worker role. */
   webSockets?: WebSocketRouteRegistry
+  /** CTL-4: the addresses from which an organisation is reached; from anywhere without them. */
+  addresses?: CollabSocketDeps['addresses']
   /** OPS-16's flags: `specs.coediting` off turns every document read-only (step 2). Always on without them. */
   flags?: Pick<FlagService, 'isEnabled'>
 }
@@ -70,7 +72,7 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
   setActiveCollabService(service)
   if (options.webSockets && !options.webSockets.byKind(COLLAB_SOCKET_KIND)) {
     options.webSockets.register(
-      collabSocketRoute({ config: options.config, db: options.db, authenticator: options.authenticator, logger: options.logger, service, ...(options.now ? { now: options.now } : {}) }),
+      collabSocketRoute({ config: options.config, db: options.db, authenticator: options.authenticator, logger: options.logger, service, ...(options.now ? { now: options.now } : {}), ...(options.addresses ? { addresses: options.addresses } : {}) }),
     )
   }
   return service

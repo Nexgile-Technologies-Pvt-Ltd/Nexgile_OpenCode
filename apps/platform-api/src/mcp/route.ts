@@ -37,6 +37,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { bearerToken } from '../http/middleware/authenticate.ts'
+import { comesFrom, whereFrom } from '../modules/address-lists/came-from.ts'
 import { cut } from '../modules/identity/store.ts'
 import { COWORK_CLIENT_ID } from '../modules/oauth/cowork-client.ts'
 import { issuerOf } from '../modules/oauth/metadata.ts'
@@ -154,7 +155,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
     if (p.kind !== 'api_token' || p.tokenKind !== 'personal') throw new ApiError('unauthenticated')
     const details = await store.tokenDetails(p)
     if (!details) throw new ApiError('unauthenticated')
-    return { principal: mcpTokenPrincipal({ ...p, tokenKind: 'personal' }, details.name), tokenClient: details.client }
+    return { principal: comesFrom(mcpTokenPrincipal({ ...p, tokenKind: 'personal' }, details.name), whereFrom(p)), tokenClient: details.client }
   }
 
   /** Steps 2 to 4 for a parsed body. */
@@ -190,7 +191,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
     }
     const principal: McpPrincipal =
       caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && !testTurn && !programTurn && caller.scopes.includes('specs:write')
-        ? { ...caller, scopes: caller.scopes.filter((s) => s !== 'specs:write') }
+        ? comesFrom({ ...caller, scopes: caller.scopes.filter((s) => s !== 'specs:write') }, whereFrom(caller))
         : caller
     const limitTurn = agentTurn ?? (testTurn ? testTurnKeyOf(testTurn) : programTurn ? programTurnKeyOf(programTurn) : studioTurn ? studioTurnKeyOf(studioTurn) : null)
     const limitKey = limitKeyOf(principal, limitTurn, cowork?.workspaceId)

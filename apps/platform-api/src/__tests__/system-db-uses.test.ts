@@ -21,6 +21,9 @@ describe('SYSTEM_DB_USES.md', () => {
     expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual([
       'abuse.detect',
       'abuse.list',
+      'address_lists',
+      'address_lists.sweep',
+      'address_lists.way_back',
       'api_tokens.dev_script',
       'api_tokens.sweep',
       'audit.anchor',

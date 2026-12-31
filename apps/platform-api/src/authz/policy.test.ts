@@ -50,6 +50,7 @@ const MATRIX: Record<Action, string> = {
   'cowork.sources.use': '✓ ✓ ✓ ·',
   'cowork.terminal': '✓ ✓ ✓ ·',
   'cowork.threads.start': '✓ ✓ ✓ ·',
+  'org.addresses.manage': '✓ ✓ · ·',
   'machine.read': '✓ ✓ · ·',
   'machine.manage': '✓ ✓ · ·',
   'environment.read': '✓ ✓ ✓ ✓',

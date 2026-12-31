@@ -25,7 +25,9 @@ import {
   SentQuestionSets,
   type QuestionInput,
 } from '@nexgile/platform-client'
+import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { TOO_OLD_MS } from '../../../modules/address-lists/address-lists.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { MemoryEmailProvider } from '../../../notifications/email/providers/memory.ts'
 import { createEmailSender } from '../../../notifications/email/sender.ts'
@@ -717,6 +719,19 @@ describe('somebody outside the organisation', () => {
     await comes(whole)
     const projects = async (who: Person) => GuestOrgs.parse(ok(await call(who, 'GET', '/api/v1/me/guest-orgs'))).items.flatMap((o) => (o.projects ?? []).map((x) => x.key))
     expect([await projects(asked), await projects(whole)]).toEqual([[], [p.key]])
+    // CTL-4: from an address that the organisation did not list, its name alone, so that they find the page which says why
+    await onlyFromOffice(w, A, 'on', [w])
+    try {
+      const from = async (ip: string) => GuestOrgs.parse(ok(await w.call(whole, 'GET', '/api/v1/me/guest-orgs', undefined, { 'x-test-ip': ip }))).items.map((o) => [o.orgId, o.projects?.map((x) => x.key)])
+      expect([await from(HOME), await from(OFFICE)]).toEqual([[[A, undefined]], [[A, [p.key]]]])
+      // a guest is refused too, also at a copy that has not heard of the lists for a while and asks the database in their name
+      const open = async (ip: string) => (await w.call(whole, 'GET', `/api/v1/orgs/${A}/spec-projects/${p.id}`, undefined, { 'x-test-ip': ip })).status
+      expect([await open(HOME), await open(OFFICE)]).toEqual([403, 200])
+      w.clock.now += TOO_OLD_MS + 1_000
+      expect([await open(HOME), await open(OFFICE)]).toEqual([403, 200])
+    } finally {
+      await onlyFromOffice(w, A, null, [w])
+    }
     for (const url of ['', '/home', '/documents', '/open-points', '/activity']) {
       const at = `/api/v1/orgs/${A}/spec-projects/${p.id}${url}`
       expect({ url, status: (await call(asked, 'GET', at)).status }).toEqual({ url, status: 404 })

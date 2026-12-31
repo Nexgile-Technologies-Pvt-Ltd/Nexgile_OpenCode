@@ -184,6 +184,7 @@ export class Filler {
       case 'uuid': return Bun.randomUUIDv7()
       case 'bytea': return new Uint8Array(32).fill(65 + variant)
       case 'inet': return '192.0.2.1'
+      case 'cidr': return `192.0.2.${variant * 4}/30`
       case 'integer': case 'bigint': case 'smallint': case 'numeric': case 'real': case 'double precision': return variant + 1
       default: return null
     }

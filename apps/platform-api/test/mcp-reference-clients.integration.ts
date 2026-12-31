@@ -46,7 +46,7 @@ const DOCUMENT_URL = 'https://client.example.test/nexgile-ref.json'
 const NOT_LISTED: readonly string[] = [...SPECS_MCP_CHAT_ONLY_TOOLS, ...SPECS_MCP_AGENT_ONLY_TOOLS]
 // the wikis of repositories (WIS-3) and what follows in other systems (NXT-1) are behind their switches
 const SWITCHED_OFF: readonly string[] = ['read_repository_wiki', 'look_what_follows']
-const TOOL_NAMES = SPECS_MCP_TOOL_MODULES.map((m) => m.name).filter((name) => !SWITCHED_OFF.includes(name))
+const TOOL_NAMES = SPECS_MCP_TOOL_MODULES.map((m) => m.name).filter((name) => !SWITCHED_OFF.includes(name) && name !== 'look_what_follows')
   .filter((name) => !NOT_LISTED.includes(name))
   .sort()
 const previousEnv = process.env.NEXGILE_ENV

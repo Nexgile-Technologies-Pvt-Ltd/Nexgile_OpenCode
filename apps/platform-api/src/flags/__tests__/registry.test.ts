@@ -47,6 +47,8 @@ describe('the registry', () => {
       // PRQ-6: it keeps the access of people to their Git servers, so it is turned on for one organisation at a time
       ['cloud.person_commits', false, '2027-06-20'],
       ['cloud.private_network', false, '2027-06-27'],
+      // CTL-4: it can keep a whole organisation out, so it is turned on for one after the other
+      ['cloud.ip_list', false, '2027-06-28'],
       // CTL-7: it changes with whose rights an agent reads and writes elsewhere, so it is turned on for one organisation at a time
       ['cloud.personal_sign_ins', false, '2027-06-28'],
       // MCH-9 (#2334): off until its steps on #2294 are done
@@ -136,6 +138,10 @@ describe('the registry', () => {
       'network.systems.list': 'cloud.private_network',
       'network.systems.setAccess': 'cloud.private_network',
       'network.systems.uses': 'cloud.private_network',
+      // CTL-4: the addresses from which an organisation is reached
+      'addressList.get': 'cloud.ip_list',
+      'addressList.set': 'cloud.ip_list',
+      'addressList.refusals': 'cloud.ip_list',
       // CTL-7: the sources that each person signs in to (their own routes ask the service, for each of their organisations)
       'personSources.choose': 'cloud.personal_sign_ins',
       'personSources.endAll': 'cloud.personal_sign_ins',
@@ -943,6 +949,9 @@ describe('the registry', () => {
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.gaps.org'))).toEqual(ofAccess)
     for (const id of ['orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'audit.overview', 'audit.overview.file', 'audit.look', 'audit.look.see', 'audit.look.unsee', 'audit.seal', 'audit.seal.prove']) expect(routes.get(id)).toEqual(['studio.gaps.org'])
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.') && !id.startsWith('studio.')).sort()).toEqual([
+      'addressList.get',
+      'addressList.refusals',
+      'addressList.set',
       'ai.cowork',
       'ai.cowork.models',
       'ai.dictation.get',

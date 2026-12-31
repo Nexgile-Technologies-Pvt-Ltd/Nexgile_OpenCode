@@ -27,6 +27,8 @@ and `break-glass.ts` records an owner's way past it. The routes' schemas are
 `packages/platform-client/src/schemas/sso.ts`. The web app's page is `apps/web/src/settings/pages/SsoPage.tsx`, with
 its rules in `sso-model.ts`.
 
+An organisation can also be reached only [from its own addresses](allowed-addresses.md), whatever way its people sign in.
+
 The [company's directory](directory.md) (SCIM) adds people, gives roles by group and takes away the access of those who leave.
 
 Setup guides: [Okta](single-sign-on-okta.md), [Microsoft Entra ID](single-sign-on-entra-id.md) and

@@ -40,6 +40,8 @@ import { createRunnerServices, type RunnerServices } from '../modules/runners/in
 import { useAreasSwitch } from '../specs/areas/reach.ts'
 import { guestVisits } from '../specs/guests/visits.ts'
 import { memberDays, type MemberDays } from '../modules/orgs/people/days.ts'
+import { ADDRESS_LISTS_FLAG, AddressLists, createAddressListMetrics } from '../modules/address-lists/address-lists.ts'
+import { withAddresses } from '../modules/address-lists/came-from.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { ThreadCopies } from '../modules/runners/threads/copies.ts'
 import { ThreadMachines } from '../modules/runners/threads/machines.ts'
@@ -169,6 +171,8 @@ export interface AppDeps {
   authorizer: Authorizer
   /** SEE-5: on which days a member was here last (docs/agents/members.md). */
   memberDays: MemberDays
+  /** CTL-4: from which addresses each organisation is reached. The authorizer asks it; whatever stays open asks it again (modules/address-lists). */
+  addressLists: AddressLists
   /**
    * Secrets and keys (PLT-09): the key provider, organisation data keys, the secrets service, runner protector keys
    * and the platform's signing keys, over `db` and `now`.
@@ -365,6 +369,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   }))
   // SEE-5: on which days a member was here last
   const days = overrides.memberDays ?? memberDays({ db, now, logger, isOn: (orgId, userId) => flags.isEnabled('studio.gaps.org', { orgId, userId }) })
+  // CTL-4: from which addresses an organisation is reached. A list counts while an organisation that turned the part off itself has one
+  const addressLists =
+    overrides.addressLists ??
+    new AddressLists({ db: ownDb, now, logger, isOn: (orgId) => flags.holds(ADDRESS_LISTS_FLAG, { orgId }), isSure: () => flags.state.loadedAt !== null, refusals: createAddressListMetrics(metrics.registry) })
   const authorizer =
     overrides.authorizer ??
     dbAuthorizer(db, {
@@ -376,10 +384,11 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       projectGuestsOn: (orgId, userId) => flags.isEnabled('specs.project_guests', { orgId, userId }),
       onGuest: guestVisits({ db, now, audit: auditSink }),
       onMember: days.see,
+      addresses: addressLists,
     })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
-  const push = overrides.push ?? createPushServices({ config, db, keys: keys.provider, authorizer, flags, logger, registry: metrics.registry, now })
+  const push = overrides.push ?? createPushServices({ config, db, keys: keys.provider, authorizer, flags, addressLists, logger, registry: metrics.registry, now })
   const notifier =
     overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created, push: push.queue })
   const rateLimitStore = scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1)
@@ -560,6 +569,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       defaultBytesMax: config.storage.defaultBytesMax,
       // PLT-11: the plan's storage.bytes.max
       quota: usage.quotas.storagePolicy(OBJECT_CLASSES),
+      mostLinkSeconds: (orgId) => addressLists.mostLinkSeconds(orgId),
       auditSink,
       now,
       log: logger,
@@ -616,7 +626,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
     // HND-04: on /mcp, personal API tokens are checked before HND-06's OAuth tokens (src/mcp/auth.ts)
-    authenticator: withMcpApiTokens(
+    // CTL-4: whoever is recognised, from where they came stands beside them
+    authenticator: withAddresses(withMcpApiTokens(
       withOAuthTokens(withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps), oauth.verifier, {
         rateLimitStore,
         now,
@@ -632,7 +643,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         metrics: createMcpMetrics(metrics.registry),
         apiTokenMetrics: apiTokenDeps.metrics,
       },
-    ),
+    ), config.trustProxyHops),
+    addressLists,
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,

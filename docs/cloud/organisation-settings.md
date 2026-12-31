@@ -17,7 +17,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | People | Members, Guests, Roles, Single sign-on |
 | Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
-| Security | Secrets, Network access, Rule sets, API tokens, Audit log |
+| Security | Sign-in and data, Secrets, Network access, Rule sets, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
 
 A group without a page that your role can see is not shown.
@@ -47,6 +47,7 @@ A group without a page that your role can see is not shown.
 | Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
 | Connections | the document systems knowledge is read from | as owner | not shown | not shown |
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
+| Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
 | Network access | the hosts workspaces may reach, and which [systems in the company's own network](inner-systems.md) (behind a switch) | as owner | not shown | not shown |
 | Previews | the apps of workspaces that are open to others, with who came; end them; who may share with whom, and for how long (behind the switch `cloud.previews`) | as owner | not shown | not shown |
@@ -298,6 +299,12 @@ agent waits for it.
 
 Owners let members sign in through the company's identity provider and, with enforcement, make it the only way in: the domains,
 the providers and what each does are in [single sign-on](single-sign-on.md).
+
+## Sign-in and data
+
+Behind the switch `cloud.ip_list`. **Only from these addresses** lets an organisation be reached only from the office or the VPN: the ranges with their names and for
+whom each is, the three states Off, Only watch and On, and who was or would have been refused. The page says from where you came, and does not save a list that
+would refuse you. How it works, what is refused and how an Owner comes back in: [allowed-addresses.md](allowed-addresses.md).
 
 ## API tokens
 
