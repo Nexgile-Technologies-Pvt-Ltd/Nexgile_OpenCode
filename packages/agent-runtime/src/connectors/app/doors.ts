@@ -55,7 +55,8 @@ export function doorsOver(out: WayOut, { areaId, connection, forPerson }: Asker,
     look: async (order) => {
       const found = await out.findWrite(callOf(order), order)
       if (found?.kind === 'found') return { kind: 'found', times: found.times, output: found.output }
-      return found?.kind === 'not_known' ? { kind: 'not_known', code: found.code } : { kind: found === null ? 'not_known' : 'not_found', code: 'no_mark' }
+      if (found?.kind === 'not_known') return { kind: 'not_known', code: found.code }
+      return found === null ? { kind: 'not_known', code: 'no_mark' } : { kind: 'not_found', ...(found.goesOn && { goesOn: true as const }) }
     },
     happened: async (order) => {
       const asked = await out.happened({ areaId, connection, app: app.id, ...order } as Parameters<WayOut['happened']>[0])

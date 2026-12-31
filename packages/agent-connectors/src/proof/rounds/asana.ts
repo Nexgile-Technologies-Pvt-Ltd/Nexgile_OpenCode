@@ -42,8 +42,8 @@ async function ofProject({ account, read, make, change, start, choices, given, p
   await part(async () => {
     await read('find-portfolios', {})
     const { value: portfolio } = pick(await choices('portfolio'), always, 'a portfolio')
-    await change('add-to-portfolio', { portfolio, project })
-    await read('read-portfolio', { portfolio }, { has: { items: (all: any[]) => all.some((one) => one.item === project) } })
+    const added = await change('add-to-portfolio', { portfolio, project })
+    await read('read-portfolio', { portfolio }, { has: { items: about(added.project, (all: any[]) => all.some((one) => one.item === project)) } })
     await change('take-out-of-portfolio', { portfolio, project })
   })
   await part(async () => {
@@ -65,7 +65,7 @@ async function ofWorkspace({ read, make, change, choices, given, pick, part, nam
     const { field } = await make('make-field', { name: name('a field'), kind: 'choice', choices: ['One', 'Two'] })
     await read('list-fields', { words: name('a field') }, { within: '1m', has: has('field', field) })
     await change('add-field-to-project', { project, field })
-    await choices('field', {}, { has: (all: any[]) => all.some((one) => one.title === name('a field')) })
+    await choices('field', {}, { has: about(field, (all: any[]) => all.some((one) => one.title === name('a field'))) })
     const { choice } = await change('add-choice-to-field', { field, name: 'Three', after: 'One' })
     await change('change-choice-of-field', { field, choice, isOffered: false })
     await change('take-field-from-project', { project, field })

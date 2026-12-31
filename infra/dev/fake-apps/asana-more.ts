@@ -316,6 +316,8 @@ export function moreRoutes(asked: Asked): Route[] {
       may(found, 'admin')
       at.projects.splice(at.projects.indexOf(found), 1)
       for (const task of [...at.tasks]) if (task.places.delete(found.gid) && task.places.size === 0) at.remove(task)
+      for (const section of at.sections.filter(({ project: of }) => of === found.gid)) at.sections.splice(at.sections.indexOf(section), 1)
+      more.updates = more.updates.filter(({ project: of }) => of !== found.gid)
       return asked.empty()
     }],
     ['POST', '/projects/{project}/duplicate', 'projects:write', ({ project }) => {

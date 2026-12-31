@@ -51,7 +51,7 @@ async function ofBoard({ account, read, make, change, start, choices, given, pic
   })
   await part(async () => {
     const { field } = await change('make-own-field', { board, name: name('a field'), kind: 'choice', choices: ['One', 'Two'] })
-    await choices('field', { board }, { has: (all: any[]) => all.some((one) => one.title === name('a field')) })
+    await choices('field', { board }, { has: about(field, (all: any[]) => all.some((one) => one.title === name('a field'))) })
     const { choice } = await change('add-choice-to-own-field', { board, field, name: 'Three' })
     await change('remove-choice-of-own-field', { board, field, choice })
     await change('delete-own-field', { board, field })
