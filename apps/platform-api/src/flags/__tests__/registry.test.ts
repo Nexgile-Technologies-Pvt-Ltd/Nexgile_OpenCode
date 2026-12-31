@@ -752,6 +752,9 @@ describe('the registry', () => {
       'specs.oldSpecs.decide': 'specs.old_specs',
       // PAS-2: taking back stays when the switch is off
       ...Object.fromEntries(['start', 'correct', 'takeOver', 'makeItems'].map((id) => [`specs.pastWork.${id}`, 'specs.full_depth'])),
+      // DGN-5: the page of a feature that nobody designed yet
+      'specs.featureDesigns.place': 'specs.full_depth',
+      'specs.featureDesigns.begin': 'specs.full_depth',
       'specs.ruleReasons.compare': 'specs.full_depth',
       'specs.ruleReasons.decide': 'specs.full_depth',
       'specs.codeSorts.create': 'specs.code_sorts',

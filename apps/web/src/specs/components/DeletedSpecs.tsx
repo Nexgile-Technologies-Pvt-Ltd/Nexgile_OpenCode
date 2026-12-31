@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RotateCcw } from 'lucide-react'
-import type { DeletedDocument, DeletedSpec } from '@nexgile/platform-client'
+import type { DeletedDocument, DeletedSpec, RestoredDocument } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { formatDate } from '../../settings/format'
 import { nameProps } from '../../shell/display'
@@ -110,10 +110,11 @@ export function DeletedSpecs({ client, orgId, projectId, refreshKey, onRestored 
     setProblem(null)
     setNotice(null)
     try {
-      let count = 0
+      let answer: Pick<RestoredDocument, 'subFeatures' | 'withDesign'> = { subFeatures: 0 }
       if (thing.of === 'spec') await client.call('specs.specs.restore', { params: { orgId, specId: thing.id } })
-      else count = (await client.call('specs.projectDocs.restore', { params: { orgId, projectId, documentId: thing.id } })).subFeatures
-      setNotice(count > 0 ? t('specs.deletedSpecs.restoredWithFeatures', { title: thing.title, count }) : t('specs.deletedSpecs.restored', { title: thing.title }))
+      else answer = await client.call('specs.projectDocs.restore', { params: { orgId, projectId, documentId: thing.id } })
+      const { subFeatures: count, withDesign } = answer
+      setNotice(`${count > 0 ? t('specs.deletedSpecs.restoredWithFeatures', { title: thing.title, count }) : t('specs.deletedSpecs.restored', { title: thing.title })}${withDesign ? ` ${t('specs.deletedSpecs.withDesign')}` : ''}`)
       onRestored()
     } catch (error) {
       const found = specsProblem(error)

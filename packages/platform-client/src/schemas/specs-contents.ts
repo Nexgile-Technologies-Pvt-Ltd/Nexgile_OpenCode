@@ -232,6 +232,8 @@ export const SpecTree = z.strictObject({
   documents: z.array(TreeDocument),
   /** Without those that the product no longer has. */
   features: z.array(TreeFeature),
+  /** DGN-5: the features without a design, each with the place of one. Absent: the switch `specs.full_depth` is off, and the designs of the features stand in one list. */
+  designPlaces: z.array(z.strictObject({ featureId: Id, name: z.string().max(64) })).optional(),
   /** DPH-7: each name stands in the tree once: the features stand at its top, and a change below the feature that it changes. */
   onePage: z.literal(true).optional(),
 })

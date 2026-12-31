@@ -566,7 +566,7 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
              count(*) filter (where kind <> 'external' and status = 'outside_repo') as outside, count(*) filter (where kind <> 'external' and status = 'unchecked') as unchecked
       from spec_document_links where org_id = d.org_id and document_id = d.id
     ) l on true
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'system_design' and d.deleted_at is null
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'system_design' and d.deleted_at is null and d.retired_at is null
       and (${scope ?? null}::text is null or coalesce(d.design_scope, 'overview') = ${scope ?? null}::text)
     order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 when 'feature' then 4 else 5 end,
              lower(g.name), d.name, d.id

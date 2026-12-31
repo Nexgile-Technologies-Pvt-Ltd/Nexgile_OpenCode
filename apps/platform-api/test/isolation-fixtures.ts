@@ -972,7 +972,7 @@ function builtinCopyFixture(make: (skill: { id: string; projectId: string }, ctx
 }
 
 /** DOC-1: a feature document of A's project that A's spec changes (their ids), with the feature's name. */
-async function aFeature(ctx: TwoOrgContext): Promise<{ id: string; specId: string; projectId: string; ids: string[] }> {
+async function aFeature(ctx: TwoOrgContext): Promise<{ id: string; name: string; specId: string; projectId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
@@ -985,7 +985,7 @@ async function aFeature(ctx: TwoOrgContext): Promise<{ id: string; specId: strin
     },
     { userId: owner },
   )
-  return { id: doc.id, specId: p.specId, projectId: p.projectId, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
+  return { id: doc.id, name: doc.name as string, specId: p.specId, projectId: p.projectId, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
 }
 
 /** SGN-7: A's `viewer` sees one feature of A's project, and what belongs to it, as a Viewer. */
@@ -1004,7 +1004,7 @@ function areaFixture(make: (a: { projectId: string; featureId: string; userId: s
   }
 }
 
-function featureFixture(make: (feature: { id: string; specId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function featureFixture(make: (feature: { id: string; name: string; specId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const f = await aFeature(ctx)
@@ -7530,6 +7530,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.featureDesigns.list': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { featureId: f.id } })),
   'specs.featureDesigns.write': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { featureIds: [f.id] } })),
+  // DGN-5: the name of the place is the one of its feature
+  'specs.featureDesigns.place': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, name: f.name } })),
+  'specs.featureDesigns.begin': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { featureId: f.id, text: 'A table for each card.' } })),
   'specs.designMap.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.designMap.marks': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { component: 'Checkout' } })),
   'specs.designMap.fromCode': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { explainSpecAgentDocumentReply, type SpecAgentDocument } from '../agent-jobs.ts';
 import { designPageTemplateLines } from '../design-pages.ts';
-import { buildFeatureDesignPrompt, designNote, parseDesignReasons, parseOpenPoints, tellsOfChange, type DesignReason, type FeatureDesignInput } from '../feature-design.ts';
+import { buildFeatureDesignPrompt, designNote, parseDesignReasons, parseOpenPoints, startParts, tellsOfChange, withFirstWords, type DesignReason, type FeatureDesignInput } from '../feature-design.ts';
 import type { PromptFlag } from '../unsettled.ts';
 
 const designOf = (markdown: string): SpecAgentDocument => ({ target: 'design', title: 'Design', markdown, approved: true });
@@ -308,5 +308,30 @@ describe('what is only about the change', () => {
 
   test('a phrase outside of a block of code counts, before and after it', () => {
     expect(tellsOfChange('We will add this:\n\n```sql\nselect 1\n```\n\nFrom now on it runs.')).toEqual(['We will add', 'From now on']);
+  });
+});
+
+describe('DGN-5: the first words of a design', () => {
+  const START = '# Saved basket\n\n_How it works inside._\n\n## Overview\n\n_What it does, in two sentences._\n\n## Parts\n\n<What it is made of>\n\n## Data\n\n- one\n- two\n';
+
+  test('they stand in the first section, in place of the line that says what belongs there', () => {
+    expect(withFirstWords(START, 'We keep it.')).toBe(START.replace('_What it does, in two sentences._', 'We keep it.'));
+    expect(withFirstWords(START, '')).toBe(START);
+  });
+  test('what a template wrote in its first section stays, after them', () => {
+    expect(withFirstWords('# A\n\n## One\n\nOur rule: be short.\n\n## Two\n', 'We keep it.')).toBe('# A\n\n## One\n\nWe keep it.\n\nOur rule: be short.\n\n## Two\n');
+    expect(withFirstWords('# A\n\n## One\n\n## Two\n', 'We keep it.')).toBe('# A\n\n## One\n\nWe keep it.\n\n## Two\n');
+    expect(withFirstWords('# A\n\n## One\n', 'We keep it.')).toBe('# A\n\n## One\n\nWe keep it.\n');
+  });
+  test('a text without sections has them at its end', () => {
+    expect(withFirstWords('# A\n\n_A line._\n', 'We keep it.')).toBe('# A\n\n_A line._\n\nWe keep it.\n');
+  });
+  test('the place says the same before there is a page: the sentence, each section and what belongs into it', () => {
+    expect(startParts(START)).toEqual({
+      intro: 'How it works inside.',
+      sections: [{ heading: 'Overview', hint: 'What it does, in two sentences.' }, { heading: 'Parts', hint: 'What it is made of' }, { heading: 'Data', hint: '' }],
+    });
+    expect(startParts('---\nscope: feature\n---\n# A\n\nPlain words.\n\nMore.\n\n## One\n\nOur rule.\n\n### Below\n\n_A hint._\n')).toEqual({ intro: 'Plain words.', sections: [{ heading: 'One', hint: 'A hint.' }] });
+    expect(startParts('')).toEqual({ intro: '', sections: [] });
   });
 });

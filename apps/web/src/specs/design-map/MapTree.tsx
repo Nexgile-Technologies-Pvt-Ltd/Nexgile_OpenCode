@@ -1,13 +1,14 @@
 /**
  * What there is of a system's design, beside its map (MAP-2): the whole system, the parts that run, the pieces that several share, the designs of the
  * features, the decisions, and what must not be touched. A part leads to its place on the map, a document to its page.
+ * DGN-5: with `byFeature`, every feature stands there as in the tree of the features, one that nobody designed yet with the place for it.
  *
  * Long lists are folded behind "Show all", so the last group stays near.
  */
 import { useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleAlert, FileText, Map as MapIcon, Scale, type LucideIcon } from 'lucide-react'
-import type { DesignMap, DesignMapBox, DesignMapDocument } from '@nexgile/platform-client'
+import { CircleAlert, FileText, Folder, Map as MapIcon, Scale, SquareDashed, type LucideIcon } from 'lucide-react'
+import type { DesignMap, DesignMapBox, DesignMapDocument, FeatureOfDesigns } from '@nexgile/platform-client'
 import { ShellLink } from '../components/parts'
 import { designDocPath, odditiesPath, specPath } from '../paths'
 import { KIND_ICONS } from './kind-icons'
@@ -56,12 +57,18 @@ export function MapTree({ at, system, current, isWhole, hrefOf, onBox }: MapTree
     const href = documentHref(at, doc)
     return href && <Leaf key={doc.id} icon={icon} words={doc.title} href={href} isCurrent={false} data={{ 'data-map-tree-document': doc.id }} />
   }
+  const featureRow = ({ featureId, title, name, level, isPlace }: FeatureOfDesigns) => (
+    <Leaf key={featureId} icon={isPlace ? SquareDashed : name === null ? Folder : FileText} words={title} href={name === null ? null : designDocPath(at.orgSlug, at.projectKey, name)} isCurrent={false} level={level}
+      {...(isPlace ? { empty: t('specs.tree.notWritten') } : {})} data={{ 'data-map-tree-feature': featureId }} />
+  )
+  // the designs of the features stand among the features; those of specs come after them
+  const features = system.byFeature ? [...system.byFeature.map(featureRow), ...system.features.filter((f) => f.document.spec !== null).map((f) => documentRow({ ...f.document, title: f.feature }, FileText))] : system.features.map((f) => documentRow({ ...f.document, title: f.feature }, FileText))
   return (
     <div className="map-tree" data-map-tree="">
       <ul><Leaf icon={MapIcon} words={t('specs.designMap.whole')} href={hrefOf(null)} isCurrent={isWhole} onGo={() => onBox(null)} data={{ 'data-map-tree-whole': '' }} /></ul>
       <Group title={t('specs.designMap.tree.runs')} rows={partsThatRun(system).map(boxRow)} id="runs" />
       <Group title={t('specs.designMap.tree.shared')} rows={sharedPieces(system).map(boxRow)} id="shared" />
-      <Group title={t('specs.designMap.tree.features')} rows={system.features.map((f) => documentRow({ ...f.document, title: f.feature }, FileText))} id="features" />
+      <Group title={t('specs.designMap.tree.features')} rows={features} id="features" />
       <Group title={t('specs.designMap.tree.others')} rows={system.others.map((doc) => documentRow(doc, FileText))} id="others" />
       <Group title={t('specs.designMap.tree.decisions')} rows={system.decisions.map((d) => documentRow(d.document, Scale))} id="decisions" last={system.marks.length > 0 && (
         <Leaf icon={CircleAlert} words={t('specs.designMap.tree.marks')} href={odditiesPath(at.orgSlug, at.projectKey)} isCurrent={false} count={system.marks.length} says={t('specs.designMap.tree.marksCount', { count: system.marks.length })} data={{ 'data-map-tree-marks': system.marks.length }} />
@@ -87,18 +94,37 @@ function Group({ title, rows, id, last }: { title: string; rows: ReactNode[]; id
   )
 }
 
-function Leaf({ icon: Icon, words, href, isCurrent, onGo, count, says, data }: { icon: LucideIcon; words: string; href: string; isCurrent: boolean; onGo?(): void; count?: number; says?: string; data: Readonly<Record<`data-${string}`, string | number>> }) {
+interface LeafProps {
+  icon: LucideIcon
+  words: string
+  /** Null: a name that only holds others together. */
+  href: string | null
+  isCurrent: boolean
+  onGo?(): void
+  count?: number
+  says?: string
+  /** How deep it stands, from 1. */
+  level?: number
+  /** What is said of a page that nobody wrote yet. */
+  empty?: string
+  data: Readonly<Record<`data-${string}`, string | number>>
+}
+
+function Leaf({ icon: Icon, words, href, isCurrent, onGo, count, says, level = 1, empty, data }: LeafProps) {
   const go = (event: MouseEvent) => {
     if (!onGo || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     // the frame closes a tree that lies over the text when a link in it was followed
     event.preventDefault()
     onGo()
   }
+  const inside = <><Icon aria-hidden="true" /><span dir="auto">{words}</span></>
+  const row = { className: 'map-tree-row', ...(level > 1 ? { style: { '--level': level - 1 } as object } : {}), 'data-empty': empty === undefined ? undefined : '' }
+  if (href === null) return <li {...row}><span {...data}>{inside}</span></li>
   return (
-    <li className="map-tree-row">
-      <ShellLink href={href} onClick={go} aria-current={isCurrent ? 'true' : undefined} {...data}>
-        <Icon aria-hidden="true" />
-        <span dir="auto">{words}</span>
+    <li {...row}>
+      <ShellLink href={href} onClick={go} aria-current={isCurrent ? 'true' : undefined} title={empty && `${words}: ${empty}`} {...data}>
+        {inside}
+        {empty && <span className="sr-only">{`, ${empty}`}</span>}
         {count !== undefined && <span className="map-tree-count" title={says}><span aria-hidden="true">{count}</span><span className="sr-only">{says}</span></span>}
       </ShellLink>
     </li>

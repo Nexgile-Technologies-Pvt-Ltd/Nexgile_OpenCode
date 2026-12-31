@@ -1,0 +1,60 @@
+/* DGN-5: the page of a design that nobody has written yet: what belongs there, in the measure of a text, and the field for the first words */
+.design-place {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+
+  & > .document-name { margin-block-end: .375rem; }
+  & h2 { margin: 1.25rem 0 .375rem; font-size: 1.25rem; font-weight: 600; }
+}
+.design-place-of {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-label);
+
+  & > a { color: var(--foreground); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+  & > a:hover { color: var(--accent-text); }
+}
+.design-place-begin {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  margin-block: 1.25rem .75rem;
+  padding: 1rem;
+  border: 1px dashed var(--border);
+  border-radius: .75rem;
+
+  & > p { margin: 0; }
+  & > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+  & button { gap: .5rem; }
+  @media (pointer: coarse) {
+    & button { min-height: 2.75rem; }
+  }
+}
+.design-place-hint { margin: .25rem 0 0; color: var(--text-secondary); font-style: italic; }
+/* what comes later is quieter while somebody writes */
+.design-place[data-design-place=writing] > .design-place-next { opacity: .75; }
+.design-first {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .375rem;
+
+  & > textarea {
+    width: 100%;
+    min-height: 5rem;
+    padding: .5rem .625rem;
+    border: 1px solid var(--border-control);
+    border-radius: .5rem;
+    background: var(--background);
+    color: var(--foreground);
+    field-sizing: content;
+    font: inherit;
+    line-height: inherit;
+    resize: none;
+  }
+  & > textarea::placeholder { color: var(--text-tertiary); font-style: italic; }
+  & > textarea:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -1px; }
+}
+.design-first-says { margin: 0; color: var(--text-secondary); font-size: var(--fs-label-sm); }

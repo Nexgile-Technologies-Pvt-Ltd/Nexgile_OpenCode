@@ -881,7 +881,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.expertQuestions.mine` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/expert-questions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
 | `specs.exports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.featureDesigns.begin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-designs/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.featureDesigns.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feature-designs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.featureDesigns.place` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feature-designs/places/:name) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.featureDesigns.write` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-designs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.featurePairs.join` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-pairs/join) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.featurePairs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feature-pairs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

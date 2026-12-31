@@ -71,7 +71,8 @@ import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-doc
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
 import { freeRulePrefix } from './rule-prefixes.ts'
 import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, insertFirstVersion, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext, type WrittenText } from './store.ts'
-import { fullDepthOn } from './full-depth.ts'
+import { freeDesignNames, isNamedAfter } from './feature-designs/names.ts'
+import { fullDepthOf, fullDepthOn } from './full-depth.ts'
 import { featureTemplateOf, projectTemplateText, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { refuseProtectedSkill } from './writing-rules.ts'
 
@@ -239,7 +240,7 @@ interface DocumentCounts {
 export async function documentCounts(tx: OrgTx, projectId: string): Promise<DocumentCounts> {
   const [counts] = await tx.named('specs.project_docs.counts')<DocumentCounts>`
     select (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null) as "projectDocs",
-           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null) as "designDocs",
+           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null and retired_at is null) as "designDocs",
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'skill' and deleted_at is null) as skills,
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null) as features,
            (${liveDocumentCount(tx, projectId)}) as documents`
@@ -706,13 +707,33 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     await documentAtPath(tx, doc.projectId, place.exportPath, documentId)
     await rebuildDocumentLinks(tx, documentId, { force: true })
   }
+  if (doc.kind === 'feature' && fullDepthOf(tx.orgId)) await renameItsDesign(tx, ctx, actor, doc, next)
   await touchProject(tx, doc.projectId, at)
   return rows[0] as ProjectDocRow
+}
+
+/** The live design of a feature. */
+async function designOf(tx: OrgTx, featureId: string): Promise<Pick<ProjectDocRow, 'id' | 'name' | 'title'> | null> {
+  const [design] = await tx.named('specs.project_docs.design_of')<Pick<ProjectDocRow, 'id' | 'name' | 'title'>>`
+    select id, name, title from spec_documents where org_id = ${tx.orgId} and design_feature_id = ${featureId} and deleted_at is null`
+  return design ?? null
+}
+
+/** DGN-5: the design of a feature is called as the feature is, until somebody gives it a name of its own. The name of a file that was exported stays. */
+async function renameItsDesign(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, was: ProjectDocRow, now: Pick<ProjectDocRow, 'name' | 'title'>): Promise<void> {
+  const design = await designOf(tx, was.id)
+  if (!design) return
+  const isNamed = now.name !== was.name && isNamedAfter(design.name, was.name) && !(await documentWasExported(tx, design.id))
+  const name = isNamed ? (await freeDesignNames(tx, was.projectId, now.name!, design.id))[0] : undefined
+  const title = now.title !== was.title && design.title === was.title ? now.title : undefined
+  if (name === undefined && title === undefined) return
+  await updateProjectDoc(tx, ctx, actor, design.id, { ...(name === undefined ? {} : { name }), ...(title === undefined ? {} : { title }) })
 }
 
 /**
  * Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days. Until then
  * `deleted-documents.ts` lists it and brings it back.
+ * DGN-5: the design of a feature goes with it, at the same moment, by which `restoreDocument` knows it again.
  * `skillOf` (SSK-1's delete route): only a skill of that project is deleted; any other document answers 404. A
  * project's writing-rules skill (SSK-2) is never deleted: 409 `skill_protected`.
  */
@@ -726,6 +747,8 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (doc.kind === 'feature') await liftChildren(tx, documentId, { remember: true })
   // SCP-1: the demands its rules answer are open again
   if (doc.kind === 'feature') await followDeletedDocuments(tx, ctx, eventActor(actor), { documentId }, true)
+  const itsDesign = doc.kind === 'feature' && fullDepthOf(tx.orgId) ? await designOf(tx, documentId) : null
+  if (itsDesign) await deleteProjectDoc(tx, { ...ctx, now: () => at.getTime() }, actor, itsDesign.id)
   const design = doc.kind === 'system_design'
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,

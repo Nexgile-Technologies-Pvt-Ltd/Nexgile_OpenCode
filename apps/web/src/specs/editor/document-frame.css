@@ -1072,8 +1072,8 @@
       &:not(:first-child) { margin-block-start: .5rem; }
       & > .tree-arrow { inset-inline: auto .25rem; }
     }
-    /* found only for what is below it */
-    &[data-on-the-way] > .tree-name { color: var(--text-tertiary); }
+    /* found only for what is below it, or not written yet */
+    &[data-on-the-way] > .tree-name, &[data-empty]:not([aria-current=page]) > .tree-name { color: var(--text-tertiary); }
     &[aria-current=location] { color: var(--foreground); font-weight: 600; }
     &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
     &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--accent-solid); outline-offset: -2px; }

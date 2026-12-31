@@ -98,7 +98,7 @@ const designRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
         or d.id in (${differingDocuments(tx, projectId)}) as waiting,
       d.id in (${decidedDocuments(tx, projectId)}) as decided, d.id in (${decidedDocuments(tx, projectId, true)}) as is_to_change
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('design', 'system_design') and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('design', 'system_design') and d.deleted_at is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null)
   ) n
   where n.begun or n.behind or (n."specId" is not null and n.agreed)`
 

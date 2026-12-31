@@ -63,6 +63,8 @@ const ROUTES = [
   'specs.features.ofSpec',
   'specs.features.changes',
   'specs.featureDesigns.list',
+  // DGN-5: whose design somebody writes there: a feature of theirs
+  'specs.featureDesigns.place',
   'specs.projectDocs.list',
   'specs.contracts.list',
   'specs.document.get',

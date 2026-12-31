@@ -369,7 +369,7 @@ stand together under **By feature**. The map also names the designs of specs the
 in the design of each feature that it changed. **How features work inside**, in the menu (**…**) of the Features page, lists every feature with how new its design is.
 
 **The first time.** On the page of a feature without one, **Let the agent write it** makes the document and has the agent propose its
-text; **Write it myself** opens the form for a new design with the feature chosen. In the list, a mark in front of features chooses up to 20
+text; **Write it myself** opens the form for a new design with the feature chosen, or, where it has a place already, that place. In the list, a mark in front of features chooses up to 20
 at once; those with finished specs and without a text are chosen already. The agent reads the designs of the feature's finished specs, the
 newest 20 in the order in which they were finished, and the code of the project's repositories. Without a finished spec that has a
 design and without a repository there is nothing to write from: the page says so, and no document is made.
@@ -382,6 +382,17 @@ With `specs.full_depth` (DGN-3) this text says more, and what is not settled fir
 - **Without any code**, a feature that somebody has written gets a proposal: each choice with two or three ways, what speaks for and against each, and one that is recommended. Without a word in the
   feature there is still nothing to write from.
 - When a flag is decided, the design gets a suggestion at its paragraph, also when the decision was made before somebody accepted the text.
+
+**A place from the start.** With the switch `specs.full_depth` every feature has its design in the tree of the designs at once, under the same feature as in the
+tree of the requirements: a page that nobody has written yet is an empty place, which says what belongs there and has **Write it myself** and, once
+somebody wrote something on the page of the feature, **Let the agent draft it**. The page itself is made with the first word, so an empty place
+counts nowhere: not in the 1,000 designs, not in the export, not in the search. (DGN-5, `feature-designs/places.ts`.)
+
+- What is typed stays in its field while the page is made, and goes into the text when its editor is open. Without a connection it waits in the browser's
+  tab, also over a reload. Two people who begin at the same moment write in one page, one after the other's words.
+- A feature that only holds others together (it has features below it and nobody wrote in it) has no design and no place, until somebody writes in it.
+- What is done with the feature is done with its design: it is renamed with it while the design has the feature's name, moves with it in the tree,
+  is retired, deleted and restored with it, and is copied and merged with it.
 
 [Reverse engineering](reverse-engineering.md) writes a design for each feature that it finds in the code. That document is the design of
 the feature from the start: one that is proposed for a piece of the system and called `<feature>-design` or "<feature> design" gets the
@@ -420,8 +431,8 @@ A design that is out of date has a card, **The design is out of date**, which na
 the text of the design after the finish has brought it up to date by hand.
 
 The switches are those of the feature updates: `specs.feature_updates` for the runs after a finish, `specs.agent_drafting` for every run. A
-retired feature keeps its design, and no run changes it. When a feature is deleted, its design stays as a document of the scope Feature without a
-feature.
+retired feature keeps its design, and no run changes it. With the switch `specs.full_depth` the design is retired, deleted and restored with its feature;
+without it, the design of a feature that is deleted stays as a document of the scope Feature without a feature.
 
 ## Live, planned or retired
 

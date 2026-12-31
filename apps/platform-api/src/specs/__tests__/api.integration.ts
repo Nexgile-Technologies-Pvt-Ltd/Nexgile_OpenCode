@@ -928,6 +928,9 @@ const MATRIX: Record<string, RouteCase> = {
   // MAP-4: how each feature works inside; a feature with nothing to write its design from is refused (the rest: src/specs/feature-designs/__tests__)
   'specs.featureDesigns.list': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-designs`) },
   'specs.featureDesigns.write': { action: 'document.edit', ok: 409, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs`, { featureIds: [s.featureId] }) },
+  // DGN-5: the place of a design that nobody wrote yet; behind specs.full_depth (the rest: src/specs/feature-designs/__tests__/places.integration.ts)
+  'specs.featureDesigns.place': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-designs/places/checkout`) },
+  'specs.featureDesigns.begin': { action: 'spec.create', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs/places`, { featureId: s.featureId, text: 'A table.' }) },
   // MAP-1: the map of the project's designs, and the parts that the code shows (the rest of its cases: specs/design-map/__tests__/design-map.integration.ts)
   'specs.designMap.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map`) },
   'specs.designMap.marks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/marks?component=Checkout`) },

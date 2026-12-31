@@ -14,6 +14,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { codeOf, detailString } from '../../shell/errors'
+import { useSetFlag } from '../../shell/flags'
 import { DeletedReadersNote, SpecReadersNote } from '../areas/PartReaders'
 import { LostRuleLinksNote } from '../feature-rules/LostRuleLinks'
 import { saveList } from '../../settings/merge-settings'
@@ -235,6 +236,8 @@ export function RenameFeatureDialog({ orgId, client, feature, onClose, onRenamed
 
 export function DeleteFeatureDialog({ orgId, projectId, client, feature, onClose, onDeleted }: FeatureDialogBase & { projectId: string; feature: Pick<ProjectDocumentSummary, 'id' | 'name' | 'title'>; onDeleted(): void }) {
   const { t } = useTranslation()
+  /** DGN-5: what is done with a feature is done with its design. */
+  const hasDesigns = useSetFlag('specs.full_depth', orgId)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const open = useOpen()
@@ -276,7 +279,7 @@ export function DeleteFeatureDialog({ orgId, projectId, client, feature, onClose
         </>
       }
     >
-      <p className="text-label-sm text-foreground/70">{t('specs.features.delete.effect')}</p>
+      <p className="text-label-sm text-foreground/70">{t('specs.features.delete.effect')}{hasDesigns && ` ${t('specs.features.delete.withDesign')}`}</p>
       <p className="text-label-sm text-foreground/70">
         <span className="font-mono" {...nameProps(featureFile(feature.name), 120)} />
       </p>

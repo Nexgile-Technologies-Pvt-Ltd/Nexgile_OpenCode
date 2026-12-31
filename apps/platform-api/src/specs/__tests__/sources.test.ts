@@ -1160,6 +1160,8 @@ describe('the specs module sources', () => {
         // MAP-1: the map is what the project's designs say, and what the code shows more is suggested in them
         'specs.featureDesigns.list specs.document.read spec_project',
         'specs.featureDesigns.write specs.document.edit spec_project',
+        'specs.featureDesigns.place specs.document.read spec_project',
+        'specs.featureDesigns.begin specs.spec.create spec_project',
         'specs.designMap.get specs.document.read spec_project',
         'specs.designMap.marks specs.document.read spec_project',
         'specs.designMap.fromCode specs.document.suggest spec_project',

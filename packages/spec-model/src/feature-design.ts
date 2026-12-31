@@ -366,3 +366,45 @@ export function tellsOfChange(markdown: string): string[] {
     .replace(/^[ \t]*(?:_[^_\n]+_|\*[^*\n]+\*)[ \t]*$/gm, ' ');
   return [...new Set(CHANGE_PHRASES.flatMap((phrase) => [...text.matchAll(phrase)].map((m) => oneLine(m[0]))))];
 }
+
+/** A line that a template holds for whoever writes the section. */
+const HINT_LINE = /^(?:_(?!_).*[^_\s]_|<[^<>]+>)$/;
+
+/**
+ * DGN-5: the text that a design starts with, with the first words that somebody wrote in it (`typed`, as Markdown): they stand in its first section, in
+ * place of the line that says what belongs there; at the end of a text without sections.
+ */
+export function withFirstWords(start: string, typed: string): string {
+  if (typed === '') return start;
+  const lines = start.split('\n');
+  const first = lines.findIndex((line, i) => i > 0 && /^## /.test(line));
+  if (first < 0) return `${start.trimEnd()}\n\n${typed}\n`;
+  let at = first + 1;
+  while (at < lines.length && lines[at]!.trim() === '') at++;
+  const isHint = at < lines.length && HINT_LINE.test(lines[at]!.trim());
+  const after = lines.slice(isHint ? at + 1 : at).join('\n').replace(/^\n+/, '');
+  return `${lines.slice(0, first + 1).join('\n')}\n\n${typed}\n${after === '' ? '' : `\n${after}`}`;
+}
+
+/** What a page starts with, for a place that shows it before there is a page (DGN-5): the sentence under the title, and each section with its hint. */
+export interface StartParts {
+  intro: string;
+  sections: Array<{ heading: string; hint: string }>;
+}
+const withoutMarks = (line: string): string => line.replace(/^[_*<]+|[_*>]+$/g, '').trim();
+export function startParts(start: string): StartParts {
+  const parts: StartParts = { intro: '', sections: [] };
+  for (const line of start.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n').map((one) => one.trim())) {
+    const heading = /^## +(.+)$/.exec(line)?.[1];
+    if (heading) {
+      parts.sections.push({ heading, hint: '' });
+      continue;
+    }
+    if (line === '' || line.startsWith('#')) continue;
+    const last = parts.sections.at(-1);
+    const words = HINT_LINE.test(line) ? withoutMarks(line) : last ? '' : line;
+    if (!last && parts.intro === '') parts.intro = words;
+    else if (last && last.hint === '') last.hint = words;
+  }
+  return parts;
+}
