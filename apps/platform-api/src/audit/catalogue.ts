@@ -164,6 +164,7 @@ import {
   STUDIO_ACCESS_LIMITS,
   STUDIO_GIT_MAKERS, STUDIO_GIT_MODES,
   STUDIO_CASE_BECAUSE,
+  STUDIO_SET_PARTS,
   STUDIO_DECISION_TABLE_FITS,
   STUDIO_GIT_PROBLEMS,
   STUDIO_GAPS_GROUPS,
@@ -7730,8 +7731,8 @@ export const AUDIT_ACTIONS = {
   },
   'studio.tests.case_decided': {
     targetType: 'studio_project',
-    details: z.strictObject({ setId: Uuid, caseId: z.string().max(16).regex(/^[0-9a-f]{16}$/), who: z.enum([...STUDIO_WHO_WAS_RIGHT, 'nobody']), because: z.enum(STUDIO_CASE_BECAUSE).nullable(), locked: z.boolean() }),
-    description: 'A person said who was right in a settled case: a person of then, the rule, nobody of the two (`other`), or that the case is left out (`nobody`). `because`: why it was a question, or null when the person changed an answer.',
+    details: z.strictObject({ setId: Uuid, caseId: z.string().max(16).regex(/^[0-9a-f]{16}$/), who: z.enum([...STUDIO_WHO_WAS_RIGHT, 'wrong', 'nobody']), because: z.enum(STUDIO_CASE_BECAUSE).nullable(), locked: z.boolean() }),
+    description: 'A person said who was right in a settled case: a person of then, the rule, nobody of the two (`other`), that the end of a real run was not right and somebody says later what would have been (`wrong`), or that the case is left out (`nobody`). `because`: why it was a question, or null when the person changed an answer.',
     sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', caseId: '3f9a1c0be2d47a65', who: 'rule', because: 'rule_differs', locked: false },
   },
   'studio.tests.locked': {
@@ -7745,6 +7746,49 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ cases: Count }),
     description: 'A person took all locked cases of a project as tests.',
     sample: { cases: 60 },
+  },
+  // EVA-6: sets out of many real runs, and sets as files. No row holds a word of a case
+  'studio.tests.set_came': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, runtimeId: Uuid, cases: Count, toLookAt: Count }),
+    description: 'A Runtime sent a set of tests out of real runs, to which two of its people agreed. `toLookAt`: cases of which nobody has said yet whether their end was right, or what would have been.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', runtimeId: '01a2273d-97a2-7000-9e62-918f72541c98', cases: 240, toLookAt: 38 },
+  },
+  'studio.tests.set_asked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, as: z.enum(STUDIO_SET_PARTS), cases: Count }),
+    description: 'A person proposed to take the decided cases of a set out of real runs into the project: as rows of the set, or as files of the package.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', as: 'rows', cases: 202 },
+  },
+  'studio.tests.set_ask_taken_back': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid }),
+    description: 'A person took such a proposal back before somebody accepted or declined it.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97' },
+  },
+  'studio.tests.set_accepted': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, as: z.enum(STUDIO_SET_PARTS), cases: Count, version: Count.nullable(), askedBy: Uuid.nullable() }),
+    description: 'A person accepted such a proposal: its cases are tests of the project now. `version`: the version of the project with the files, or null when they are rows. `askedBy`: who proposed it.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', as: 'files', cases: 202, version: 13, askedBy: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  'studio.tests.set_declined': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, askedBy: Uuid.nullable() }),
+    description: 'A person declined such a proposal. The cases stay in their set.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', askedBy: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  'studio.tests.set_saved': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, as: z.enum(['csv', 'lines']), cases: Count, locked: Count }),
+    description: 'A person saved a test set as a file. `locked`: how many of its cases are locked; only whoever may read them gets them.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', as: 'csv', cases: 240, locked: 60 },
+  },
+  'studio.tests.set_taken_in': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, added: Count, changed: Count, marks: Count, notUsed: Count }),
+    description: 'A person took a saved test set in. `marks`: cases in which the file said what is right, and which count as decided by this person. `notUsed`: rows of the file that could not be used.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', added: 0, changed: 38, marks: 38, notUsed: 2 },
   },
   // QUA-3: tests out of real cases. No row holds a word of one, its title included
   'studio.case_test.came': {

@@ -931,5 +931,5 @@ test('the routes are those of the messages, with their sizes', () => {
   expect(STUDIO_LINK_ROUTES['studioLink.answer'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.resultBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.progress'].maxBodyBytes).toBeGreaterThan(TRY_LIMITS.progressBytes)
   // nobody can approve, stop, activate or read anything in a Runtime: this is all there is
-  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.cases', 'studioLink.contentRules', 'studioLink.file', 'studioLink.mailDesign', 'studioLink.now', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.proofs', 'studioLink.release', 'studioLink.tests', 'studioLink.use'])
+  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.caseSets', 'studioLink.cases', 'studioLink.contentRules', 'studioLink.file', 'studioLink.mailDesign', 'studioLink.now', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.proofs', 'studioLink.release', 'studioLink.tests', 'studioLink.use'])
 })

@@ -9,50 +9,33 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   STUDIO_TESTS_LIMITS as L, type StudioCaseDecide, type StudioCasesLock, type StudioCasesLocked, type StudioPastKept, type StudioPastLook, type StudioPastLooked, type StudioTestCase, type StudioTestCases, type StudioTestFiles, type StudioTested, type StudioTests,
-  type StudioTestSet, type StudioTestSetCreate, type StudioTestSetUpdate, type StudioTestsMade,
+  type StudioSetTests, type StudioTestSet, type StudioTestSetCreate, type StudioTestSetUpdate, type StudioTestsMade,
 } from '@nexgile/platform-client'
-import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refuseChange } from '../branches/check.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
+import { countRuns, runsWithTests } from './runs/store.ts'
+import { isCorrected } from './runs/tasks.ts'
 import { wordsOf } from './search.ts'
-import { addSaid, changeSet, countCases, countWithWords, decideCase, deciders, deleteSet, differentAnswers, findSet, holdCases, insertCases, insertSet, isDecider, listCases, listSets, lockCases, lockShare, readyCases, storedBytes, type CaseCount, type CaseRow, type NewCase, type SetRow } from './store.ts'
-import type { KeptCase, Now, Overview, Past, ReadyCase, Texts } from './tasks.ts'
+import { addSaid, changeSet, countCases, countSets, countWithWords, decideCase, deciders, deleteSet, differentAnswers, holdCases, insertCases, insertSet, isDecider, listCases, listSets, lockCases, lockShare, readyCases, storedBytes, type CaseRow, type NewCase, type SetRow } from './store.ts'
+import type { KeptCase, Now, Past, ReadyCase, TestsResult, TestsTask, Texts } from './tasks.ts'
 import { runTests } from './run.ts'
+import { knownSet, oneSet, record, refuse, setJson, textsOf, tooLarge, withoutTests } from './shared.ts'
 
 type Person = StudioActor & { userId: string }
 type Fields = Record<string, unknown>
-
-function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
-  return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_project', id: projectId }, outcome: 'success', ...actor.meta, details }, tx)
-}
-
-const refuse = (field: string, message: string): ApiError => new ApiError('validation_failed', message, { details: { field } })
-const tooLarge = (): ApiError => new ApiError('validation_failed', 'Reading this takes too long. Take a smaller file, or a part of the cases.', { details: { reason: 'too_long' } })
-
-async function textsOf(tx: OrgTx, project: ProjectRow, wanted: (path: string) => boolean = () => true): Promise<Texts> {
-  return (await readFiles(tx, project.id, project.version)).filter(({ path }) => wanted(path)).map(({ path, content }) => [path, content])
-}
-/** What a case needs of the package: the tests of a large one are most of its files. */
-const withoutTests = (path: string): boolean => !path.startsWith('tests/')
-
-async function knownSet(tx: OrgTx, projectId: string, setId: string): Promise<SetRow> {
-  const set = await findSet(tx, projectId, setId)
-  if (!set) throw new ApiError('not_found', 'This project has no such set of cases.')
-  return set
-}
 
 // ── the page ─────────────────────────────────────────────────────────────────
 
 export async function testsOf(tx: OrgTx, projectId: string, withLocked: boolean): Promise<StudioTests> {
   const project = await openProject(tx, projectId)
-  const [sets, counts, owners] = [await listSets(tx, projectId), await countCases(tx, projectId), await deciders(tx, projectId, L.owners)]
+  const [sets, counts, runs, owners] = [await listSets(tx, projectId), await countCases(tx, projectId), await countRuns(tx, projectId), await deciders(tx, projectId, L.owners)]
   const ready = await readyCases(tx, sets.filter(({ tests }) => tests.kind === 'rule').map(({ id }) => id))
   const asked = []
   for (const { id, tests } of sets) {
     // a rule runs here with every case; of the others only what they expect is of interest
-    const cases = tests.kind === 'rule' ? ready.filter(({ setId }) => setId === id) : (await differentAnswers(tx, id)).map((one): ReadyCase & { locked: boolean } => ({ id: '0'.repeat(16), input: {}, start: null, day: null, ...one }))
+    const cases = tests.kind === 'rule' ? ready.filter(({ setId }) => setId === id) : (await differentAnswers(tx, id)).map(({ workflow, ...one }): ReadyCase & { locked: boolean } => ({ id: '0'.repeat(16), input: {}, start: null, day: null, ...one, ...(workflow !== null && { test: { workflow, input: {}, expect: {} } }) }))
     asked.push({ id, tests, open: cases.filter(({ locked }) => !locked), locked: cases.filter(({ locked }) => locked) })
   }
   const overview = await runTests({ task: 'overview', files: await textsOf(tx, project), sets: asked, withLocked })
@@ -60,29 +43,11 @@ export async function testsOf(tx: OrgTx, projectId: string, withLocked: boolean)
     version: project.version,
     mayDecide: withLocked,
     package: overview?.package ?? { byHand: 0, made: 0, old: [], without: [], unreadable: 0 },
-    sets: sets.map((set) => setJson(set, counts, overview)),
+    sets: sets.map((set) => setJson(set, counts, runs, overview)),
     untouched: overview?.untouched ?? null,
     owners,
     tested: overview?.tested ?? [],
   }
-}
-
-function setJson({ secret: _, createdAt, updatedAt, ...set }: SetRow, counts: readonly CaseCount[], overview: Overview | null): StudioTestSet {
-  const own = counts.filter(({ setId }) => setId === set.id)
-  const count = (state: CaseCount['state']) => own.find((one) => one.state === state && !one.locked)?.count ?? 0
-  return {
-    ...set,
-    isThere: overview?.tested.some(({ kind, id }) => kind === set.tests.kind && id === set.tests.id) ?? true,
-    createdAt: createdAt.toISOString(),
-    updatedAt: updatedAt.toISOString(),
-    cases: { ready: count('ready'), open: count('open'), leftOut: count('left_out') },
-    locked: own.filter(({ locked }) => locked).reduce((sum, one) => sum + one.count, 0),
-    results: overview?.results[set.id] ?? null,
-  }
-}
-
-async function oneSet(tx: OrgTx, projectId: string, setId: string): Promise<StudioTestSet> {
-  return setJson(await knownSet(tx, projectId, setId), await countCases(tx, projectId), null)
 }
 
 /** The cases that are ready as tests of the newest version. The locked ones leave this only for somebody who may read them, or for a release. */
@@ -94,17 +59,44 @@ export async function testFiles(env: StudioEnv, tx: OrgTx, actor: Person, projec
   return { version: project.version, part, tests }
 }
 
-/** For the test report of a release (STU-8, EVL-3): `locked` goes into `testRelease` and `makeReport`, which keep only a number of each. */
-export async function casesAsTests(tx: OrgTx, project: ProjectRow): Promise<{ open: Fields[]; locked: Fields[] }> {
+type OfSet = (one: Awaited<ReturnType<typeof readyCases>>[number], set: SetRow) => boolean
+/** For several parts of the ready cases, the tests of each. */
+async function testsWhere(tx: OrgTx, project: ProjectRow, parts: readonly OfSet[]) {
   const sets = await listSets(tx, project.id)
   const ready = await readyCases(tx, sets.map(({ id }) => id))
   const files = await textsOf(tx, project, withoutTests)
-  const of = async (locked: boolean): Promise<Fields[]> => {
-    const made = await runTests({ task: 'tests', files, sets: sets.map(({ id, tests }) => ({ tests, cases: ready.filter((one) => one.setId === id && one.locked === locked) })) })
-    if (!made) throw tooLarge()
-    return made.tests as unknown as Fields[]
+  const made = []
+  for (const isOne of parts) {
+    const tests = await runTests({ task: 'tests', files, sets: sets.map((set) => ({ id: set.id, tests: set.tests, cases: ready.filter((one) => one.setId === set.id && isOne(one, set)) })) })
+    if (!tests) throw tooLarge()
+    made.push(tests)
   }
-  return { open: await of(false), locked: await of(true) }
+  return made
+}
+
+export async function casesAsTests(tx: OrgTx, project: ProjectRow): Promise<{ open: Fields[]; locked: Fields[] }> {
+  const [open, locked] = await testsWhere(tx, project, [(one) => !one.locked, (one) => one.locked])
+  return { open: open!.tests as unknown as Fields[], locked: locked!.tests as unknown as Fields[] }
+}
+
+/** A case of a set that runs with the tests of a release and is not locked, by the name of its test. */
+export interface RowOfRelease {
+  test: string
+  setId: string
+  caseId: string
+  title: string
+}
+/**
+ * What the tests of a release run beside the files of the package (STU-8, EVL-3): the locked cases, and the real runs that somebody has taken into the
+ * project as rows (EVA-6). A report keeps only a number of each, because its package does not have them. `rows` says who the open ones are.
+ */
+export async function casesOfRelease(tx: OrgTx, project: ProjectRow): Promise<{ tests: Fields[]; rows: RowOfRelease[] }> {
+  const isOpen = new Set<string>()
+  const [made] = await testsWhere(tx, project, [(one, set) => (one.locked ? true : set.tests.kind === 'runs' && Boolean(isOpen.add(`${one.setId} ${one.id}`)))])
+  return {
+    tests: made!.tests as unknown as Fields[],
+    rows: made!.from.flatMap(({ setId, caseId }, index) => (isOpen.has(`${setId} ${caseId}`) ? [{ test: made!.tests[index]!.id, setId, caseId, title: made!.tests[index]!.title }] : [])),
+  }
 }
 
 /** Makes the tests of all approved rules and limits again, as a new version of the package. */
@@ -124,14 +116,14 @@ export async function makeAgain(env: StudioEnv, tx: OrgTx, actor: Person, projec
 // ── sets ─────────────────────────────────────────────────────────────────────
 
 /** Whoever answers for a set has to be able to answer. */
-async function checkOwner(tx: OrgTx, projectId: string, userId: string): Promise<void> {
+export async function checkOwner(tx: OrgTx, projectId: string, userId: string): Promise<void> {
   if (!(await isDecider(tx, projectId, userId))) throw refuse('ownerId', 'The owner of a set decides who was right, so it has to be somebody who may approve in this project: an Owner, an Admin, or a member whom one of them lets approve.')
 }
 
 export async function createSet(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, { title, tests, ownerId }: StudioTestSetCreate): Promise<StudioTestSet> {
   await checkTested(tx, await openProject(tx, projectId), tests)
   await holdProject(tx, projectId)
-  if ((await listSets(tx, projectId)).length >= L.sets) throw new ApiError('limit_reached', `A project can have at most ${L.sets} sets of cases.`, { details: { limit: 'studio_test_sets_per_project', max: L.sets } })
+  if ((await countSets(tx, projectId)) >= L.sets) throw new ApiError('limit_reached', `A project can have at most ${L.sets} sets of cases.`, { details: { limit: 'studio_test_sets_per_project', max: L.sets } })
   if (ownerId === undefined && !(await isDecider(tx, projectId, actor.userId))) throw refuse('ownerId', 'Say who answers for this set: an Owner, an Admin or a Studio approver.')
   await checkOwner(tx, projectId, ownerId ?? actor.userId)
   const id = Bun.randomUUIDv7()
@@ -140,8 +132,8 @@ export async function createSet(env: StudioEnv, tx: OrgTx, actor: Person, projec
   return oneSet(tx, projectId, id)
 }
 
-async function checkTested(tx: OrgTx, project: ProjectRow, tests: StudioTested): Promise<void> {
-  const answer = await runTests({ task: 'decision', files: await textsOf(tx, project, withoutTests), tests, decision: {} })
+export async function checkTested(tx: OrgTx, project: ProjectRow, tests: StudioSetTests): Promise<void> {
+  const answer = await runTests({ task: 'decision', files: await textsOf(tx, project, withoutTests), tests: tests as StudioTested, decision: {} })
   if (answer?.problem?.startsWith('The package has no')) throw refuse('tests', answer.problem)
 }
 
@@ -170,10 +162,12 @@ export async function removeSet(env: StudioEnv, tx: OrgTx, actor: Person, projec
 async function readPast(tx: OrgTx, projectId: string, setId: string, { content, characters, separator, reading }: StudioPastLook, all: boolean): Promise<{ set: SetRow; past: Extract<Past, { ok: true }> }> {
   const project = await openProject(tx, projectId)
   const set = await knownSet(tx, projectId, setId)
+  const { kind, id } = set.tests
+  if (kind === 'runs') throw new ApiError('validation_failed', 'This set has whole runs, and no table of settled cases has them. Take in a file that was saved from such a set.', { details: { reason: 'of_runs' } })
   const bytes = new Uint8Array(Buffer.from(content, 'base64'))
   if (bytes.length > L.fileBytes) throw new ApiError('payload_too_large', `A file can have at most ${L.fileBytes / 1024 / 1024} MB.`)
   const past = await runTests({
-    task: 'past', files: await textsOf(tx, project, withoutTests), tests: set.tests, content: bytes, ...(characters && { characters }), ...(separator && { separator }), reading: reading ?? null, last: set.reading, secret: set.secret, all,
+    task: 'past', files: await textsOf(tx, project, withoutTests), tests: { kind, id }, content: bytes, ...(characters && { characters }), ...(separator && { separator }), reading: reading ?? null, last: set.reading, secret: set.secret, all,
   })
   if (!past) throw tooLarge()
   if (!past.ok) throw new ApiError('validation_failed', past.message, { details: { field: 'content', problem: past.message } })
@@ -229,9 +223,9 @@ function contradicted(there: CaseRow | undefined, { said }: KeptCase): Pick<Case
 // ── cases ────────────────────────────────────────────────────────────────────
 
 /** What the rule says to these cases, or null for a set of an agent or a workflow. */
-async function askRule(tx: OrgTx, project: ProjectRow, tests: StudioTested, cases: readonly CaseRow[]): Promise<Now[] | null> {
+async function askRule(tx: OrgTx, project: ProjectRow, tests: StudioSetTests, cases: readonly CaseRow[]): Promise<Now[] | null> {
   if (tests.kind !== 'rule' || cases.length === 0) return null
-  return runTests({ task: 'now', files: await textsOf(tx, project, withoutTests), tests, cases: cases.map(({ id, input, start, day, right }) => ({ id, input, start, day, right })) })
+  return runTests({ task: 'now', files: await textsOf(tx, project, withoutTests), tests: { kind: tests.kind, id: tests.id }, cases: cases.map(({ id, input, start, day, right }) => ({ id, input, start, day, right })) })
 }
 
 export async function casesOf(tx: OrgTx, projectId: string, setId: string, query: { state?: CaseRow['state']; locked?: 'true' | 'false'; after?: string; limit: number; search: string }, withLocked: boolean): Promise<StudioTestCases> {
@@ -241,8 +235,22 @@ export async function casesOf(tx: OrgTx, projectId: string, setId: string, query
   const rows = await listCases(tx, setId, { state: query.state ?? null, locked: query.locked === undefined ? null : query.locked === 'true', after: query.after ?? null, withLocked, words }, query.limit + 1)
   const page = rows.slice(0, query.limit)
   const now = await askRule(tx, project, set.tests, page)
-  return { cases: page.map((one, index) => ({ ...one, now: now?.[index] ?? null })), more: rows.length > query.limit, found: words.length === 0 ? null : await foundWith(tx, setId, withLocked, words) }
+  const runs = await askRuns(tx, project, set, page)
+  return {
+    cases: page.map((one, index) => ({ ...withProblem(one, runs), now: now?.[index] ?? null })), more: rows.length > query.limit, found: words.length === 0 ? null : await foundWith(tx, setId, withLocked, words),
+    choices: runs?.choices ?? null,
+  }
 }
+
+/** What the runs on this page can end with in the newest version, and which of them it cannot run. Null for every other set. */
+async function askRuns(tx: OrgTx, project: ProjectRow, set: SetRow, cases: readonly CaseRow[]): Promise<TestsResult<Extract<TestsTask, { task: 'runs' }>> | null> {
+  if (set.tests.kind !== 'runs') return null
+  const all = await runsWithTests(tx, set.id, cases.map(({ id }) => id))
+  const looked = await runTests({ task: 'runs', files: await textsOf(tx, project, withoutTests), cases: all.map(({ test: { input: _, ...test }, ...one }) => ({ ...one, test })) })
+  if (!looked) throw tooLarge()
+  return looked
+}
+const withProblem = (one: CaseRow, runs: Awaited<ReturnType<typeof askRuns>>): CaseRow => (one.run && runs ? { ...one, run: { ...one.run, problem: runs.problems[one.id] ?? null } } : one)
 
 async function foundWith(tx: OrgTx, setId: string, withLocked: boolean, words: string[][]): Promise<StudioTestCases['found']> {
   const counts = await countWithWords(tx, setId, { withLocked, words })
@@ -258,17 +266,43 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: Person, projectId
   const [there] = await holdCases(tx, setId, [caseId])
   if (!there) throw new ApiError('not_found', 'This set has no such case.')
   if (there.revision !== body.revision) throw new ApiError('conflict', 'Somebody changed this case in the meantime. Look at it again.', { details: { reason: 'changed', revision: there.revision } })
-  const right = await answerOf(tx, project, set, there, body)
-  await decideCase(tx, setId, caseId, { state: right ? 'ready' : 'left_out', right, who: body.who === 'nobody' ? null : body.who, note: body.note, userId: actor.userId, at: new Date(env.now()) })
+  if (there.run?.path) throw new ApiError('conflict', `This case is a file of the package now, ${there.run.path}. Change the file.`, { details: { reason: 'is_a_file', path: there.run.path } })
+  const { who, right } = await answerOf(tx, project, set, there, body)
+  const isWrong = body.who === 'wrong'
+  await decideCase(tx, setId, caseId, { state: isWrong ? 'open' : right ? 'ready' : 'left_out', because: isWrong ? 'was_wrong' : null, right, who, note: body.note, userId: actor.userId, at: new Date(env.now()) })
   await record(env, tx, actor, 'studio.tests.case_decided', projectId, { setId, caseId, who: body.who, because: there.because, locked: there.locked })
   const [after] = await holdCases(tx, setId, [caseId])
   const now = await askRule(tx, project, set.tests, [after!])
-  return { ...after!, now: now?.[0] ?? null }
+  return { ...withProblem(after!, await askRuns(tx, project, set, [after!])), now: now?.[0] ?? null }
 }
 
-/** What the test expects from now on, or null when the case is left out. */
-async function answerOf(tx: OrgTx, project: ProjectRow, set: SetRow, there: CaseRow, { who, said, right }: Pick<StudioCaseDecide, 'who' | 'said' | 'right'>): Promise<Fields | null> {
-  if (who === 'nobody') return null
+interface Answer {
+  who: CaseRow['whoWasRight']
+  /** What the test expects from now on. Null: the case is left out, or somebody says it later. */
+  right: Fields | null
+}
+async function answerOf(tx: OrgTx, project: ProjectRow, set: SetRow, there: CaseRow, body: Pick<StudioCaseDecide, 'who' | 'said' | 'right'>): Promise<Answer> {
+  if (body.who === 'nobody') return { who: null, right: null }
+  if (set.tests.kind === 'runs') return endOf(tx, project, set, there, body)
+  if (body.who === 'wrong') throw refuse('who', 'Say what was right, or leave the case out.')
+  return { who: body.who, right: await decisionOf(tx, project, set, there, { ...body, who: body.who }) }
+}
+
+/** What a real run should have ended with. */
+async function endOf(tx: OrgTx, project: ProjectRow, set: SetRow, there: CaseRow, { who, right }: Pick<StudioCaseDecide, 'who' | 'right'>): Promise<Answer> {
+  const came = there.said[0]!.decision
+  if (who === 'person') return { who, right: came }
+  if (who === 'wrong') return { who: null, right: null }
+  if (who !== 'other') throw refuse('who', 'No rule decides a whole run. Say whether its end was right.')
+  if (!right || Object.keys(right).length === 0) throw refuse('right', 'Say what would have been right.')
+  const [run] = await runsWithTests(tx, set.id, [there.id])
+  const answer = await runTests({ task: 'run_right', files: await textsOf(tx, project, withoutTests), test: run!.test, right })
+  if (!answer) throw tooLarge()
+  if (answer.problem) throw refuse('right', answer.problem)
+  return isCorrected(came, right) ? { who, right } : { who: 'person', right: came }
+}
+
+async function decisionOf(tx: OrgTx, project: ProjectRow, set: SetRow, there: CaseRow, { who, said, right }: { who: 'person' | 'rule' | 'other'; said?: number; right?: Fields }): Promise<Fields> {
   if (who === 'person') {
     if (said === undefined && there.said.length > 1) throw refuse('said', 'The people of then decided in several ways. Say which one was right.')
     const one = there.said[said ?? 0]
@@ -284,7 +318,7 @@ async function answerOf(tx: OrgTx, project: ProjectRow, set: SetRow, there: Case
     return Object.fromEntries(Object.entries(now.decision).filter(([name]) => decided.has(name)))
   }
   if (!right || Object.keys(right).length === 0) throw refuse('right', 'Say what was right.')
-  const answer = await runTests({ task: 'decision', files: await textsOf(tx, project, withoutTests), tests: set.tests, decision: right })
+  const answer = await runTests({ task: 'decision', files: await textsOf(tx, project, withoutTests), tests: set.tests as StudioTested, decision: right })
   if (!answer) throw tooLarge()
   if (answer.problem) throw refuse('right', answer.problem)
   return right
