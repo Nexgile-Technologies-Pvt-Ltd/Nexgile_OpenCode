@@ -16,8 +16,12 @@ const VALUES: Readonly<Record<string, string>> = { salesforce: '500000000000001A
 const NO_FIELDS: Readonly<Record<string, readonly string[]>> = {
   salesforce: ['object', 'case', 'contact', 'company', 'lead', 'opportunity', 'campaign', 'item', 'priceBook', 'task', 'event', 'record', 'allowDouble', 'byRules'],
   dynamics: ['object', 'case', 'contact', 'company', 'opportunity', 'record', 'allowDouble', 'ownerKind'],
-  hubspot: ['contact', 'company', 'deal', 'ticket'],
+  hubspot: ['contact', 'company', 'deal', 'ticket', 'product', 'lineItem', 'quote', 'lines', 'contacts', 'signers', 'template'],
 }
+/** What a function wants to know first, beside what every call has to say: a line belongs to a deal or to a quote. */
+const FIRST: Readonly<Record<string, JsonObject>> = { 'hubspot make-line-item': { deal: '1' } }
+/** A field that takes no other text than one of its own form. */
+const OF_A_FORM: Readonly<Record<string, string>> = { 'hubspot lasts': 'P12M' }
 const partsOf = (input: JsonObject): FunctionParts => ({
   input, own: [], run: { attempt: attemptOf(1, '2027-03-30T10:00:00Z'), since: '2027-03-30T10:00:00Z' }, now: () => new Date('2027-03-30T11:00:00Z'), ...NO_FILES, note: () => {},
   fields: async (kind: string) => ({ kind, title: kind, fields: [] }),
@@ -31,9 +35,9 @@ for (const [id, value] of Object.entries(VALUES)) {
       if ('field' in own.of) continue
       test(`"${name}" says every field over there that its own input fills`, async () => {
         const work = action.prepare === undefined ? FUNCTIONS[id]![action.code!]! : PREPARES[id]![action.prepare]!
-        const record = Object.fromEntries((action.input.required ?? []).filter((one) => NO_FIELDS[id]!.includes(one)).map((one) => [one, value]))
+        const record = { ...FIRST[`${id} ${name}`], ...Object.fromEntries((action.input.required ?? []).filter((one) => NO_FIELDS[id]!.includes(one)).map((one) => [one, value])) }
         for (const [field, there] of Object.entries(own.filled ?? {})) {
-          const twice = partsOf({ ...record, [field]: value, [own.input!]: { [there]: value } })
+          const twice = partsOf({ ...record, [field]: OF_A_FORM[`${id} ${field}`] ?? value, [own.input!]: { [there]: value } })
           await expect(async () => work(twice), `${field}: ${there}`).toThrow(`"${there}" stands in the input twice.`)
         }
         const others = Object.keys(action.input.properties).filter((one) => one !== own.input && !Object.hasOwn(own.filled ?? {}, one))

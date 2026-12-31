@@ -73,9 +73,11 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   /** Something is on its way, and nobody has seen its end. */
   let isOpen = false
   const notSent = (code: string) => (message: string) => new CallFailure(isChanged ? 'not_known' : kind === 'read' ? 'refused' : 'not_sent', code, message)
+  /** Our own database is away, and nothing was changed over there: the run waits for it, and then begins this once more. */
+  const whenAway = (error: unknown): string => (!isChanged && isAway(error) ? SETTINGS_AWAY : 'not_written')
   const ours = async <T>(asked: Promise<T | null>): Promise<T> => {
-    const got = await asked.catch(() => {
-      throw notSent('not_written')('Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
+    const got = await asked.catch((error: unknown) => {
+      throw notSent(whenAway(error))('Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
     })
     if (got === null) throw new CallFailure(isChanged ? 'not_known' : 'not_sent', TOO_MANY_CALLS, 'Another change of the same thing is still at work. Try it again in a moment.', true)
     return got
@@ -110,8 +112,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         if (kind !== 'read' && holds === 'before' && size > MOST_BEFORE) throw notSent('bad_input')('What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.')
         if (kind === 'read' || size > (holds === undefined ? MOST_WRITTEN : MOST_BEFORE)) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
         if (memory) await writtenDown(() => memory.write(noted), signal).catch((error: unknown) => {
-          // our own database is away, and nothing was changed over there: the run waits for it, and then begins this once more
-          throw notSent(!isChanged && isAway(error) ? SETTINGS_AWAY : 'not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
+          throw notSent(whenAway(error))('What the next try needs could not be written down, so nothing more was asked of the system.')
         })
       },
       async turn(name, isOfAccount = false) {

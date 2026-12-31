@@ -767,7 +767,7 @@ It follows these documents, read on 2026-12-31: [developers.hubspot.com/docs/api
 | `POST /_dev/hubspot/batches` | { "refuses"?: "each" \| "whole" \| "unnamed", "locked"?: 1 }: how a batch says no because of one record, and how many of the next ones find the records locked |
 | `POST /_dev/hubspot/rule` | { "object": "contacts", "property": "jobtitle", "most": 20 }: an administrator has HubSpot refuse longer values of a property, which nothing but its answer says |
 | `POST /_dev/hubspot/requests` | { "again"?: true }: how many requests of each kind came since the beginning, or since they were counted again, and how many records were changed by more than one batch |
-| `POST /_dev/hubspot/people` | { "count": 1000, "list"?: "11" }: so many contacts more, person-1@many.test and so on, and all of them in a list |
+| `POST /_dev/hubspot/people` | { "count": 1000, "list"?: "11", "wantsMail"?: true }: so many contacts more, person-1@many.test and so on, all of them in a list, and each has said that they want news by mail |
 | `POST /_dev/hubspot/merge` | { "contact": "kim2@…", "into": "kim@…" }: a colleague makes one contact out of two |
 | `POST /_dev/hubspot/quote` | { "quote": "<number>", "does": "accept" } \| { "approvals": true }: the customer accepts a quote, or a colleague has to say yes to each from now on |
 | `POST /_dev/hubspot/write_record` | { "object": "line_items", "record": "<number>", "properties": { "price": "1" } }: a colleague changes any record in HubSpot |

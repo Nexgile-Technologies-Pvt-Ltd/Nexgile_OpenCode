@@ -1022,14 +1022,15 @@ export function createHubspot(around: Around): AppService {
         },
       },
       people: {
-        takes: '{ "count": 1000, "list"?: "11" }: so many contacts more, person-1@many.test and so on, and all of them in a list',
+        takes: '{ "count": 1000, "list"?: "11", "wantsMail"?: true }: so many contacts more, person-1@many.test and so on, all of them in a list, and each has said that they want news by mail',
         async run(input) {
-          onlyFields(input, 'count', 'list')
+          onlyFields(input, 'count', 'list', 'wantsMail')
           if (typeof input.count !== 'number' || !Number.isInteger(input.count) || input.count < 1 || input.count > 20_000) throw new BadCommand('count is a whole number from 1 to 20000')
           const at = new Date(now().getTime() - 86_400_000)
           const before = items.filter(({ values }) => values.get('email')?.endsWith('@many.test')).length
           const made = Array.from({ length: input.count }, (_, place) => put('contacts', { email: `person-${before + place + 1}@many.test`, firstname: 'Person', lastname: String(before + place + 1), lifecyclestage: 'lead' }, at))
           if (input.list !== undefined) await marketing.commands.list.run({ list: input.list, add: made.map(({ values }) => values.get('email')!) })
+          if (input.wantsMail === true) for (const { values } of made) await marketing.commands.consent.run({ email: values.get('email')!, says: 'yes' })
           return { contacts: made.map(({ id }) => id) }
         },
       },

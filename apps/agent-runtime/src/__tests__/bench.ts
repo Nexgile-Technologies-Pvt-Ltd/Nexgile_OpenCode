@@ -76,6 +76,7 @@ import { kindDaysOf, manyPieces, moveToYesterday } from './quality-kinds-scene.t
 import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
 import { lettersIn as writerIn, QualityWorld } from './quality-world.ts'
 import { memoryLetters } from './proposing-letters.ts'
+import { HUB_KEY, hubLine } from './hubspot-office.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { pressIn, shownIn } from './cards-there.ts'
 import { type GivenIndex, INDEX_AREAS, INDEX_OF_FILE, indexOfFile, type MadeUpDatabase, MadeUpIndexes } from './made-up-indexes.ts'
@@ -545,7 +546,7 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...PROJECT_KEYS, ...CONTENT_KEYS, ...SOCIAL_KEYS, GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
+const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...PROJECT_KEYS, ...CONTENT_KEYS, ...SOCIAL_KEYS, ...HUB_KEY, GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
@@ -570,6 +571,8 @@ const sitesLine = `      sites: ${JSON.stringify({ kind: 'app', settings: { app:
 /** Google Docs and Google Tasks (#2143): every action under these headings, with the account of the area. */
 const PAPERS = Object.entries((await loadApp('google-workspace'))!.actions).flatMap(([id, { part }]) => (['docs-read', 'docs-change', 'docs-beside', 'tasks'].includes(part ?? '') ? [id] : []))
 const papersLine = `      papers: ${JSON.stringify({ kind: 'app', settings: { app: 'google-workspace', sign_in: { area: { client_id: DEV_GOOGLE.client.clientId } }, actions: PAPERS, starts: ['document-changed', 'task-due'], made_up: apps.url }, secret: { env: 'GOOGLE_CLIENT' }, test: true })}\n`
+/** HubSpot in depth (#2141): every action, those too that need to be named, and every start. */
+const { actions: HUB_ACTIONS, starts: HUB_STARTS } = (await loadApp('hubspot'))!
 /** One that is a made-up copy, one of which each person has an own account, and one for real work, to which no try goes. */
 const toTryIn = (): string => [
   githubLine('code', { made_up: apps.url }, { test: true }),
@@ -581,7 +584,7 @@ const toTryIn = (): string => [
   papersLine,
 ].join('')
 const appsIn = (area: string): string => {
-  if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
+  if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n${hubLine(apps, { actions: Object.keys(HUB_ACTIONS), starts: Object.keys(HUB_STARTS ?? {}) })}\n`
   if (area === 'visits') return visitLines(apps.url, () => true) + projectLines(apps, true) + contentLines(apps)
   if (area === 'newsroom') return socialLines(apps)
   if (TRY_AREAS.includes(area)) return toTryIn()
