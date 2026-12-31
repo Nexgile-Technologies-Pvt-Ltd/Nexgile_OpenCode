@@ -217,6 +217,28 @@ describe('a rule that a meeting decided anew', () => {
     expect(x.failed).toEqual([])
   })
 
+  test('what goes on after the rule itself is asked about with it, also among many others, and changes in words of its own', async () => {
+    const e = await set()
+    await crowd(e, 150)
+    const [REST, OTHER] = ['Karin reads it with her coffee.', 'Paul has a dog.']
+    const evenings = await x.page(e.s, 'product', 'Evenings', `# Evenings\n\n- Each night all approved invoices reach the ledger in one file. ${REST}\n- ${OTHER} ${OTHER}\n`)
+    answers({ ...SAYS, [REST]: 'Karin reads each one when it comes.' })
+    await changeRule(e)
+    await x.settle()
+    const { prompt } = x.agent.requests[0]!
+    const asked = asksOf(prompt).find((p) => p.sentence === REST)
+    expect(prompt).toContain(`<untrusted_place place="${asked?.key}" on="${asked?.name.replaceAll('"', '&quot;')}" after="Each night all approved invoices reach the ledger in one file.">${REST}`)
+    expect(prompt).not.toContain(OTHER)
+    const c = await ruleOf(e.s)
+    const place = c.places.find((p) => p.sentence === REST)!
+    expect([place.nowText, place.means, place.way]).toEqual(['Karin reads each one when it comes.', 'same', 'suggest'])
+    await x.done(e.s, c.id, 'change', [place])
+    const [row] = (await x.w.t.admin`select id from spec_suggestions where document_id = ${evenings.id} and status = 'pending'`) as Array<{ id: string }>
+    await accept(row!.id)
+    await x.saved(evenings.id, (md) => md.includes('- Each night all approved invoices reach the ledger in one file. Karin reads each one when it comes.\n'))
+    expect(x.failed).toEqual([])
+  })
+
   test('an agent has read so many that the rest is left: it stops, and the list is whole', async () => {
     const e = await set()
     await crowd(e, 600)

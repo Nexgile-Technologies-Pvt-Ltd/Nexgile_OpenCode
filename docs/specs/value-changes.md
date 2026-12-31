@@ -52,7 +52,8 @@ items that share two words with the rule, or one that few others have, those tha
 rule, says why, and writes how each has to read then, with nothing that the decision does not say. A sentence with a word that only the old rule has ("nightly")
 is read first, and the agent has to answer for each: it no longer fits, or why it does. When a large project has more of these than one question holds, the agent goes on
 with the next ones, up to about 480 sentences, and the list grows while it reads; you can change what is there already. One that it leaves out is asked about again, and when it says nothing
-again, the list shows that sentence as not sure, for a person to read. Rules that were decided together are asked about together:
+again, the list shows that sentence as not sure, for a person to read. The sentence that goes on after the rule itself is read with it, whatever its words are: after
+"that approval stays valid" the words "Only the next person sees the new amount" rest on the old rule, too. Rules that were decided together are asked about together:
 a sentence that tells two of them is in the list of one, and its new words are right with everything that the meeting decided. It takes a few seconds and costs about a
 cent.
 
