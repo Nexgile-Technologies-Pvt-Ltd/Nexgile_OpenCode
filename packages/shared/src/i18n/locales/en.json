@@ -48146,7 +48146,7 @@
   "studio.findings.ofKind": "kind “{{kind}}”",
   "studio.findings.one": "A finding",
   "studio.findings.open": "Open it",
-  "studio.findings.openOf": "Open the finding “{{name}}”",
+  "studio.findings.openOf": "Open it: the finding “{{name}}”",
   "studio.findings.others_one": "{{number}} other change was tried and was not better.",
   "studio.findings.others_other": "{{number}} other changes were tried and were not better.",
   "studio.findings.proposal": "Proposal, tried by itself",

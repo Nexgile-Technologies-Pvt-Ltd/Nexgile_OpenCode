@@ -301,7 +301,7 @@ test('what a text cannot repair says what is missing and to whom it goes, here a
   await page.goto(findingPath(org, project, other.finding.id))
   await isOpen(page)
   await expect(card(page, 'needs')).toContainText('A text cannot repair this one of the same agent')
-  await card(page, 'needs').getByRole('link', { name: 'Open the finding “No rule for gifts”' }).click()
+  await card(page, 'needs').getByRole('link', { name: 'Open it: the finding “No rule for gifts”' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'No rule for gifts' })).toBeFocused()
   await page.goBack()
   await expect(page.getByRole('heading', { level: 1, name: WHOLE_INVOICE })).toBeVisible()

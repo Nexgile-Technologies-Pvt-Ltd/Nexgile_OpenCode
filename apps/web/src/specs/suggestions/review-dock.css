@@ -196,7 +196,7 @@
 /* On the smallest phones the name of the next document would break into three lines beside the place among them, and the bar would take the
    height that the change and its buttons need. The button stands for the place there; the last document, which has none, still says it. */
 @container review-dock (max-width: 20rem) {
-  .review-dock-documents:has([data-dock-next-document]) {
+  .review-dock-documents.review-dock-goes-on {
     justify-content: flex-end;
     & > .review-dock-place { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }

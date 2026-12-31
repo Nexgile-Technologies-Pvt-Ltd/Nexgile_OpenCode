@@ -232,7 +232,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
         )}
         <div className="review-dock-end">
           {(place !== null || props.next !== null) && (
-            <div className="review-dock-documents">
+            <div className={`review-dock-documents${props.next === null ? '' : ' review-dock-goes-on'}`}>
               {place !== null && <span className="review-dock-place" data-dock-place={`${place.position}/${place.documents}`}>{t('specs.suggestions.dock.place', place)}</span>}
               {props.next !== null && (
                 <DockButton look="next" busy={props.nextBusy} hint={t('specs.suggestions.dock.nextDocumentHint', { name: props.next.name })} onClick={props.onNext} data={{ 'data-dock-next-document': '' }}>
