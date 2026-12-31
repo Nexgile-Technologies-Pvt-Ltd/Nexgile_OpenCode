@@ -13,6 +13,7 @@
  * - Its `userId` is kept only when that person has `workspace.connect` on the workspace (the owner, an editor or a
  *   viewer of an interactive workspace, still a member); otherwise the event is stored with `userId` null and
  *   `runner_event_user_dropped` is logged, so a runner cannot attribute usage or audit rows to someone else.
+ * - The words of a chat are not kept with it (`withoutWords`): a sink puts them where they belong, with a retention of their own.
  * - A sink that throws rolls the event back: `rejected` with `invalid_data`, logged `runner_event_rejected` with
  *   `sink_failed`. A database failure outside the sinks fails the whole call (5xx), and the runner resends it.
  *
@@ -60,6 +61,14 @@ function typeLabel(raw: unknown): string {
   return typeof type === 'string' && isRunnerEventType(type) ? type : 'unknown'
 }
 
+/** The data that `runner_events` keeps: titles and ids, never what a person or an agent wrote (docs/privacy/data-inventory.md). */
+function withoutWords({ type, data }: Pick<RunnerEvent, 'type' | 'data'>): unknown {
+  if (type !== 'outside_thread.changed') return data
+  // DOR-1: `cowork_threads` has the report and the question, until the thread ended and its text is taken away
+  const { report: _report, question, ...kept } = data as { report?: string; question?: { needs: string } }
+  return { ...kept, ...(question ? { question: { needs: question.needs } } : {}) }
+}
+
 export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
   return async function takeEvents(p: RunnerPrincipal, events: readonly unknown[], log: Logger): Promise<RunnerEventsResponse> {
     let accepted = 0
@@ -102,7 +111,7 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
               ...(ev.threadId !== undefined ? { threadId: ev.threadId } : {}),
               ...(ev.projectSlug !== undefined ? { projectSlug: ev.projectSlug } : {}),
               ...(ev.title !== undefined ? { title: ev.title } : {}),
-              data: ev.data,
+              data: withoutWords(ev),
             }
             const rows = await tx.named('runners.event_insert')<{ id: string }>`
               insert into runner_events (id, org_id, workspace_id, runner_instance_id, type, at, received_at, user_id, payload)
