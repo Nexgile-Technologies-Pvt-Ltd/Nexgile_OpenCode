@@ -108,18 +108,8 @@ export interface WorkSource {
   /** `computer`, or the number of the organisation. */
   id: string
   name: string | null
-  state: 'reading' | 'ok' | 'failed'
+  /** `locked`: it lets the person in only at its own page, where they sign in the way that it wants. */
+  state: 'reading' | 'ok' | 'failed' | 'locked'
   /** Older ones than these are found by the search only. */
   hasMore: boolean
 }
-
-export interface WorkList {
-  /** False: switched off everywhere, so that nothing names it. */
-  isOffered: boolean
-  /** The computer is signed in to no cloud. Always false in the web app. */
-  isSignedOut: boolean
-  sources: WorkSource[]
-  items: WorkItem[]
-}
-
-export const NO_WORK: WorkList = { isOffered: false, isSignedOut: false, sources: [], items: [] }

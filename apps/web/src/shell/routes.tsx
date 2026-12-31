@@ -68,6 +68,7 @@ export type ShellRouteName =
   | 'wiki'
   | 'dataAnswers'
   | 'pullRequests'
+  | 'allWork'
   | 'connectChat'
   | 'orgSettingsHome'
   | 'orgSettings'
@@ -132,6 +133,7 @@ const IncidentsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/incide
 const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPage')))
 const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/AnswersPage')))
 const ConnectChatPage = lazy(withCoworkStrings(i18n, () => import('../cloud/chat-programs/ConnectChatPage')))
+const AllWorkPage = lazy(withCoworkStrings(i18n, () => import('../cloud/all-work/AllWorkPage')))
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
@@ -268,6 +270,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'dataAnswers', pattern: '/o/:orgSlug/agents/data/*', page: AnswersPage, signIn: true, area: 'agents', flag: 'cloud.data_agent', flagOffByDefault: true },
   // PRQ-4: the open pull requests of the connected repositories, and a page to read one of them (docs/cloud/read-pull-requests.md)
   { name: 'pullRequests', pattern: '/o/:orgSlug/agents/pull-requests/*', page: PullRequestsPage, signIn: true, area: 'agents', flag: 'cloud.pull_request_page', flagOffByDefault: true },
+  // CLI-8: every chat and thread of all workspaces that the person may open (docs/cloud/all-work.md)
+  { name: 'allWork', pattern: '/o/:orgSlug/agents/work', page: AllWorkPage, signIn: true, area: 'agents', flag: 'cloud.handoff', flagOffByDefault: true },
   // DOR-4: the link that the bot of a chat program sends into somebody's own chat. Its secret stands behind `#`
   { name: 'connectChat', pattern: '/o/:orgSlug/connect-chat', page: ConnectChatPage, signIn: true, area: 'settings', flag: 'cloud.chat_programs', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07

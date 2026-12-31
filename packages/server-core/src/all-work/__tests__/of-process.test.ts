@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { SessionManager } from '../../sessions/SessionManager'
 import { createManagedSession, type ManagedSession } from '../../sessions/session-manager/managed-session'
+import { setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { followWork, workOfProcess } from '../of-process'
 
 const NOW = Date.now()
@@ -93,4 +94,18 @@ describe('of this process', () => {
     expect(await work.answer(at, 'chat', 'a', 'r1', { isAllowed: true })).toBe('over')
     expect(workOfProcess({} as never, { home: null })).toBeNull()
   })
+})
+
+test('the number on the icon: what waits everywhere while there is such a list, otherwise the chats with something new', () => {
+  const shown: number[] = []
+  setSessionRuntimeHooks({ updateBadgeCount: count => { shown.push(count) } })
+  stops.push(() => setSessionRuntimeHooks({ updateBadgeCount: () => {} }))
+  chat('a', { hasUnread: true })
+  sm.refreshBadge()
+  sm.countOnIcon(4)
+  // Something new in a chat does not bring the other number back
+  sm.emitUnreadSummaryChanged()
+  sm.countOnIcon(0)
+  sm.countOnIcon(null)
+  expect(shown).toEqual([1, 4, 4, 0, 1])
 })

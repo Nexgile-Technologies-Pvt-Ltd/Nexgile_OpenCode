@@ -1037,6 +1037,14 @@ export class SessionManager implements ISessionManager {
     return queries.refreshBadge.call(this)
   }
 
+  /** What the list of all work counts (CLI-8); null where nobody has that list. */
+  waitingEverywhere: number | null = null
+
+  countOnIcon(waiting: number | null): void {
+    this.waitingEverywhere = waiting
+    this.refreshBadge()
+  }
+
   emitUnreadSummaryChanged(): void {
     return queries.emitUnreadSummaryChanged.call(this)
   }

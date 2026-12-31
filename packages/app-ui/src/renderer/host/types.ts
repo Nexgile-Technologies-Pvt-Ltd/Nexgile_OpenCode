@@ -348,6 +348,17 @@ export interface HostRules {
   List: ComponentType
 }
 
+/**
+ * CLI-8: the list of all chats and threads of the person, where the host has a page for it (docs/cloud/all-work.md). It asks the platform, which
+ * knows them without opening a workspace. Not set on desktop, which joins those of the computer with them and has the page itself.
+ */
+export interface HostAllWork {
+  /** How many wait for the person; null: there is no such list here. */
+  useWaiting(): number | null
+  /** `goesToNext`: to the next one that waits. */
+  open(goesToNext: boolean): void
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -427,6 +438,8 @@ export interface AppHost {
   databases?: HostDatabases
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
   rules?: HostRules
+  /** CLI-8: the list of all work. Not set on desktop, which has its own. */
+  allWork?: HostAllWork
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

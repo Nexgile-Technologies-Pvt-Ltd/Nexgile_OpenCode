@@ -61,6 +61,34 @@ None of this wakes a workspace.
 
 What is over already is answered from the platform's own row, without waking the workspace. An answer that counts is in the audit log as `workspace.work_answered`: who, which chat or thread, and whether it was words, a yes or a no; never what was asked or said.
 
+## The page
+
+**All work** is at `/o/:orgSlug/agents/work` in the web app, with a way there and the number of what waits on Cowork's first page and in the side bar of a workspace. In the desktop app it is a row of the side bar, a page (`all-work`), two commands of the command palette and a link (`nexgilecode://all-work`). Both show the same component (`packages/app-ui/src/renderer/components/all-work/`).
+
+- **Four groups:** what waits for me (the one that waited longest is first), what works, what finished today, and older. Whoever may only look at a workspace is asked for nothing: what waits there stands with what works.
+- **A press** shows the entry beside the list, on a narrow screen instead of it. Enter, a double press or **Open the thread** opens it. The page comes back as it was left: the filter, the chosen entry, and what was typed for an answer.
+- **`Ctrl+J`, on a Mac `⌘J`,** goes to the next one that waits, from every page, and into its first answer. In the desktop app it can be changed under Settings, Shortcuts.
+- **The search** finds every word in what a row and its card say and in the name of the workspace, in the list at once and in the cloud also what is too old for it.
+- **An answer that did not arrive** stays in its field with the reason and **Try again**. When somebody else was first, the person is told, and the typed words stay to be copied.
+
+### Several organisations
+
+The list has all of them, not only the one whose page is open. Each one is read by itself (`CloudWork` in `packages/shared/src/all-work/cloud.ts`): one that does not answer keeps what was read of it, its line says that this can be old, and the others go on. One that wants its people to sign in through its own provider says so and has a link to its page. Organisations without the switch are left out.
+
+An open page asks every 5 seconds; a page in the background, and every other page with the number, asks for that alone once a minute. An organisation that does not answer is asked less and less often, up to once a minute.
+
+### On a computer
+
+The main process of the desktop app has one list for all its windows (`AllWork` in `packages/server-core/src/all-work/service.ts`): the chats and threads of the workspaces of this computer, and those of the cloud account.
+
+- It is there as soon as one organisation of the account has the switch on. Until then nothing reads the chats for it, and no menu names it.
+- `<CONFIG_DIR>/all-work.json` has the names of those organisations and nothing else, so that the list is there after a start without a line. The entries of the cloud are in memory only.
+- While no page shows the list, only the number is counted, for the side bar and the icon of the app.
+- Opening an entry of the cloud adds its workspace to this computer when it is not there yet, as **Open a cloud workspace** does.
+- Windows get the whole list once and then what changed (`allWork:changed`). One that missed a change reads the list again.
+
+These channels are local (`packages/protocol/src/routing.ts`): a workspace in the cloud and its programs can not ask for the list of a computer.
+
 ## What is kept, and for how long
 
 An entry stays for as long as its workspace has the chat. The last words go 30 days after the last change of the chat, on the runner and on the platform (`runner.control_cleanup`, daily). The rows of a deleted workspace go with the same job. No line of a log holds a word of an entry.

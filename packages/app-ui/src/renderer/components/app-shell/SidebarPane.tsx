@@ -38,6 +38,9 @@ export interface SidebarNavRow {
   active?: boolean
   /** Small trailing tag (e.g. "Beta") */
   tag?: string
+  /** How many of its things wait for the person; `countLabel` says it for a screen reader. 0: nothing is shown. */
+  count?: number
+  countLabel?: string
   hotkey?: string | null
   onClick?: (e?: React.MouseEvent) => void
   /** Renders a dropdown (items only — wrapped in DropdownMenuProvider) instead of navigating */
@@ -184,13 +187,18 @@ export function SidebarPane({
               data-active={row.active}
               aria-current={row.active ? "page" : undefined}
               title={collapsed ? row.title : undefined}
-              className={cn(NAV_ROW_CLASS, collapsed && "justify-center px-0")}
+              className={cn(NAV_ROW_CLASS, collapsed && "relative justify-center px-0")}
               data-tutorial={row.dataTutorial}
             >
               {row.icon}
               <span className={collapsed ? "sr-only" : "min-w-0 truncate text-left"}>{row.title}</span>
               {!collapsed && row.tag && (
                 <span className="rounded-full border border-border px-1.5 text-caption leading-[1rem] text-tertiary">{row.tag}</span>
+              )}
+              {!!row.count && (
+                <span className={cn("rounded-full bg-info-tint px-1.5 text-caption leading-[1rem] font-medium tabular-nums text-info", collapsed && "absolute end-0 top-0")} data-testid={`${row.id}-count`}>
+                  <span aria-hidden="true">{row.count > 99 ? '99+' : row.count}</span><span className="sr-only">{row.countLabel}</span>
+                </span>
               )}
               {!collapsed && <span className="flex-1" />}
               {!collapsed && row.hotkey && (

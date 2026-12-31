@@ -597,6 +597,8 @@ export interface ISessionManager {
   getSessionPath(sessionId: string): string | null
   refreshTitle(sessionId: string): Promise<{ success: boolean; title?: string; error?: string }>
   refreshBadge(): void
+  /** CLI-8: the icon shows how many chats and threads wait for the person, everywhere; null: how many chats have something new, as before. */
+  countOnIcon?(waiting: number | null): void
   getUnreadSummary(): UnreadSummary
 
   // ---------------------------------------------------------------------------

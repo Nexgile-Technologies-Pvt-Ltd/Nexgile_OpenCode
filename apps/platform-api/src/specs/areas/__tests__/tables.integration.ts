@@ -34,6 +34,7 @@ const WITHOUT: Record<string, string> = {
   feature_join_rows: 'ids, numbers and the words of links to headings (DPH-7): no answer holds a row of it, only the join and its taking back read it',
   meeting_arrivals: 'the meetings of one person, which nobody else reads (KNW-6): the policy own_rows',
   meeting_choices: 'the same: which of their meetings a person lets into a project',
+  org_rule_set_places: 'where a rule set of Cowork holds (CTL-6), by id: the name of an automation comes from `automations`, which has the filter',
   org_word_templates: 'the organisation\'s Word template',
   published_page_edits: 'ids and sums of changes on published pages (SRC-18): written and read by the job that publishes, and counted together with `published_pages`, which has the filter',
   requirement_case_lists: 'the cases that every requirement of the project goes through (DPH-3), which each page of theirs shows; no word of a document',

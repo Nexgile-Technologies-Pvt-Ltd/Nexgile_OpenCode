@@ -2300,8 +2300,8 @@ export default function App() {
   }, [workspaces, handleSelectWorkspace])
 
   // Handle workspace refresh (e.g., after icon upload)
-  const handleRefreshWorkspaces = useCallback(() => {
-    window.electronAPI.getWorkspaces().then(setWorkspaces)
+  const handleRefreshWorkspaces = useCallback(async () => {
+    setWorkspaces(await window.electronAPI.getWorkspaces())
   }, [])
 
   // Handle cancel during onboarding

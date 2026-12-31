@@ -17,6 +17,8 @@ const OWN_COMPUTER = /\b(?:this|your) (?:computer|machine|mac|pc)\b(?!'s|-wide)|
 /** Texts that may say it, by why: a prefix that ends in a dot stands for every key below it. */
 const MAY_SAY_IT: Readonly<Record<string, string>> = {
   // Only the desktop app shows them: it runs on the computer they speak of
+  "allWork.about": "the desktop app's page All work; the web app says allWork.aboutCloud",
+  "allWork.side.computer": "the filter of the desktop app's page All work, which the web app does not show",
   "apiSetup.provider.lmStudioDescription": "LM Studio is a program of the person's computer",
   "browser.pageCard.browseTitle": "the system's file dialog",
   "browser.popOutHint": "a window of the desktop app",

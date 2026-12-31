@@ -9,7 +9,7 @@
 import { LoadingRows } from '../../shell/LoadingState'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, BookOpen, ChartColumn, FolderGit2, GitPullRequest, Plus, ScanSearch, ShieldCheck, Siren } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChartColumn, FolderGit2, GitPullRequest, Inbox, Plus, ScanSearch, ShieldCheck, Siren } from 'lucide-react'
 import { memberAllows, type MemberStanding, type Workspace } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -24,6 +24,7 @@ import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { keptPagesPath } from '../data/kept'
 import { canCreateWorkspace, coworkPath, groupWorkspaces, newWorkspacePath, openWorkspacePath, takeGoneNotice, workspaceActions, type WorkspaceAction } from './agents-model'
+import { allWorkPath, useWaiting } from '../all-work/waiting'
 import { placeWords, waitsAt } from '../line/line-words'
 import { WhoIsBusyDialog } from '../line/WhoIsBusy'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
@@ -207,6 +208,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const hasSearches = useFlagOffByDefault('cloud.weakness_search', org.orgId) === 'on' && hasFindings
   const hasIncidents = useFlagOffByDefault('cloud.incident_agent', org.orgId) === 'on'
   const hasPullRequests = useFlagOffByDefault('cloud.pull_request_page', org.orgId) === 'on'
+  const waitingWork = useWaiting(org.orgId)
   const hasWikis = useFlagOffByDefault('cloud.repository_wiki', org.orgId) === 'on'
   const hasAnswers = useFlagOffByDefault('cloud.data_agent', org.orgId) === 'on' && memberAllows(org, 'data.ask')
   // `?busy` opens the list: the link of the notification that somebody waits for a workspace
@@ -274,6 +276,12 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
             </div>
             <div className="flex flex-wrap items-start gap-3">
+              {waitingWork !== null && (
+                <ShellLink href={allWorkPath(org.slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-all-work="">
+                  <Inbox aria-hidden="true" className="size-4" />{t('web.titles.allWork')}
+                  {waitingWork > 0 && <span className="rounded-full bg-info-tint px-1.5 text-label-sm font-medium tabular-nums text-info" data-waiting={waitingWork}><span aria-hidden="true">{waitingWork}</span><span className="sr-only">{t('allWork.waiting', { count: waitingWork })}</span></span>}
+                </ShellLink>
+              )}
               {hasPullRequests && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/agents/pull-requests`} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-pull-requests=""><GitPullRequest aria-hidden="true" className="size-4" />{t('cloud.agents.pullRequests')}</ShellLink>}
               {hasFindings && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/agents/security`} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-security=""><ShieldCheck aria-hidden="true" className="size-4" />{t('cloud.agents.security')}</ShellLink>}
               {hasSearches && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/agents/searches`} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-searches=""><ScanSearch aria-hidden="true" className="size-4" />{t('cloud.agents.searches')}</ShellLink>}

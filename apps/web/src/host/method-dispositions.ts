@@ -126,6 +126,12 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   goOnWithChatToCloud: DESKTOP_ONLY,
   stopChatToCloud: DESKTOP_ONLY,
   onChatsToCloudChanged: DESKTOP_ONLY,
+  // allWork (5): the list of all work with the chats of the own computer (CLI-8); the web app's page asks platform-api itself
+  getAllWork: REPLACED,
+  findWork: REPLACED,
+  replyToWork: REPLACED,
+  readAllWorkAgain: REPLACED,
+  onAllWorkChanged: REPLACED,
   // chatToComputer (8): a chat of the cloud comes to the own computer (CLI-6); the web app opens the desktop app for it
   getChatsToComputer: DESKTOP_ONLY,
   lookAtCloudChat: DESKTOP_ONLY,

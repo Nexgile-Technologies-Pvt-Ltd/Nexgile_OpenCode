@@ -66,6 +66,7 @@ import { pullRequestReview } from '../review/PullRequestReview'
 import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
+import { hostAllWork } from '../all-work/waiting'
 import { hostDatabases } from '../data/host-databases'
 import { hostRules } from '../../rule-sets/host-rules'
 import { hostComputer } from '../chat-moves/host-computer'
@@ -412,6 +413,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
   // CTL-6: what sets of rules say to it
   const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
+  // CLI-8: the list of all chats and threads
+  const allWork = useMemo(() => hostAllWork(org.orgId, org.slug), [org.orgId, org.slug])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
   // CLI-6: its chats go on at the person's computer
@@ -529,6 +532,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         sourceSignIns={sourceSignIns}
         databases={databases}
         rules={rules}
+        allWork={allWork}
       />
     )
     return (
