@@ -15,7 +15,7 @@ const MINUTE = 60_000
 /** The customers' programs in two languages, and the one over gRPC. CI has the tools for them; on a machine of one's own, those for which it has them. */
 const QUICK = ['typescript', 'python', 'grpc']
 const libraries = process.env.CI ? QUICK : (await languagesOf(undefined)).filter((one) => QUICK.includes(one))
-const EACH_ONCE: ReadonlyArray<readonly Trouble[]> = [['program'], ['stopped'], ['objects'], ['studio', 'boxes'], ['clock'], ['disk'], ['disk-full'], ['changeover'], ['index', 'model'], ['stands-still'], ['database', 'model-silent']]
+const EACH_ONCE: ReadonlyArray<readonly Trouble[]> = [['program'], ['stopped'], ['objects'], ['studio', 'boxes'], ['clock'], ['disk'], ['disk-full'], ['changeover'], ['index', 'model-silent'], ['stands-still'], ['database', 'model']]
 
 let boxes: Awaited<ReturnType<typeof answeringBoxes>>
 beforeAll(async () => {

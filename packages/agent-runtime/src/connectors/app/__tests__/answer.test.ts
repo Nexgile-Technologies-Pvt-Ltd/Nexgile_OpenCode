@@ -84,6 +84,10 @@ describe('what a refusal means', () => {
     expect(waits({ 'x-reset': String(at(40_000) / 1000), 'x-left': '0', 'x-heavy-reset': String(at(90_000)) })).toBe(90_000)
     // some say how long, and not until when
     expect(waits({ 'x-left-for': '60' }, { ...refusals, resets: [{ header: 'x-left-for', in: 'seconds_from_now' }] })).toBe(60_000)
+    // some say it in the answer: Telegram in seconds, others beside it as a text with a part of a second
+    const inside = (answer: Json, at: Array<string | number>) => meantBy(answer, 429, { ...refusals, resets: [{ at, in: 'seconds_from_now' }] }, { headers: new Headers(), now }).waitMs
+    expect([inside({ parameters: { retry_after: 7 } }, ['parameters', 'retry_after']), inside({ retry_after: '0.35' }, ['retry_after'])]).toEqual([7_000, 350])
+    for (const odd of [{}, { retry_after: null }, { retry_after: -3 }, { retry_after: 'soon' }, { retry_after: {} }] as Json[]) expect([odd, inside(odd, ['retry_after'])]).toEqual([odd, undefined])
     // it is over already
     expect(waits({ 'x-heavy-reset': String(at(-5_000)) })).toBe(0)
     for (const odd of ['', 'soon', '-1', '1e9', '9'.repeat(16)]) expect(waits({ 'x-heavy-reset': odd })).toBeUndefined()

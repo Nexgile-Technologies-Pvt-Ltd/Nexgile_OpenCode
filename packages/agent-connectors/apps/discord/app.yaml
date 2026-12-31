@@ -85,7 +85,7 @@ actions:
     changes: true
     undo: delete-message
     repeat: look
-    right: [VIEW_CHANNEL, SEND_MESSAGES, READ_MESSAGE_HISTORY]
+    right: [VIEW_CHANNEL, SEND_MESSAGES, SEND_MESSAGES_IN_THREADS, READ_MESSAGE_HISTORY]
     input:
       type: object
       properties:
@@ -164,7 +164,7 @@ actions:
     changes: true
     undo: delete-message
     repeat: look
-    right: [VIEW_CHANNEL, SEND_MESSAGES, READ_MESSAGE_HISTORY]
+    right: [VIEW_CHANNEL, SEND_MESSAGES, SEND_MESSAGES_IN_THREADS, READ_MESSAGE_HISTORY]
     input:
       type: object
       properties:
@@ -193,7 +193,7 @@ actions:
     changes: true
     undo: delete-message
     repeat: look
-    right: [VIEW_CHANNEL, SEND_MESSAGES, ATTACH_FILES, READ_MESSAGE_HISTORY]
+    right: [VIEW_CHANNEL, SEND_MESSAGES, SEND_MESSAGES_IN_THREADS, ATTACH_FILES, READ_MESSAGE_HISTORY]
     input:
       type: object
       properties:

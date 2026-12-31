@@ -13,9 +13,7 @@ import { fieldNameOf } from '../../names.ts'
 import { isText } from '../common.ts'
 import { isHeldAsNumber } from '../fields.ts'
 import type { FunctionParts } from '../index.ts'
-import { treeOf } from '../texts/there.ts'
-import { richFrom } from '../texts/notion.ts'
-import { type Asks, calledAs, dateFor, databaseNamed, type Everybody, idOf, isLike, isTimeOf, list, named, namedBy, numberIn, partOf, piecesOf, type Person, sourceAt, titleOf } from './shared.ts'
+import { type Asks, calledAs, dateFor, databaseNamed, type Everybody, idOf, isLike, isTimeOf, list, named, numberIn, partOf, piecesOf, type Person, sourceAt, titleOf } from './shared.ts'
 
 /** Our word for a kind of column, and the one of Notion. */
 export const KINDS = {
@@ -110,6 +108,17 @@ const YES = ['yes', 'true', 'ja', 'x', '1']
 const NO = ['no', 'false', 'nein', '0']
 const isMailAt = (text: string): boolean => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(text) && text.length <= 200
 const isLinkAt = (text: string): boolean => /^https?:\/\/\S+$/i.test(text) && text.length <= 2_000 && URL.canParse(text)
+/** As it is, without a look: "**A**" was the name of a choice. "Rich text object … text.content: 2000 characters". */
+function plainPieces(text: string): JsonObject[] {
+  const all: JsonObject[] = []
+  for (let from = 0; from < text.length; ) {
+    // no sign that takes two places is torn
+    const to = from + 2_000 - (/[\ud800-\udbff]/.test(text[from + 1_999] ?? '') ? 1 : 0)
+    all.push({ type: 'text', text: { content: text.slice(from, to) } })
+    from = to
+  }
+  return all
+}
 /** The words of a value: "Yes" for a box with a tick, and choices with a comma between them. */
 export const wordsOf = (value: Json): string => (typeof value === 'boolean' ? (value ? 'Yes' : 'No') : Array.isArray(value) ? value.join(', ') : value === null ? '' : String(value)).trim()
 
@@ -122,7 +131,7 @@ export async function heldBy({ from, to, everybody, choices }: Move, raw: Json, 
     return choices === null ? one : (choices.find((each) => isLike(each, one)) ?? null)
   }
   switch (to) {
-    case 'rich_text': return from === 'title' || words === '' ? null : ((richFrom(treeOf(words), await namedBy(everybody, treeOf(words)))) as Json)
+    case 'rich_text': return from === 'title' || words === '' ? null : plainPieces(words)
     // as a text, for no digit of it may be lost on the way
     case 'number': return isHeldAsNumber(words) ? words : null
     case 'select':

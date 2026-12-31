@@ -307,7 +307,9 @@ export async function moreOf(parts: Asks, pages: readonly JsonObject[], own: rea
 
 const DAY = String.raw`\d{4}-\d\d-\d\d`
 const TIME = String.raw`${DAY}T\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)`
-export const isTimeOf = (text: string): boolean => new RegExp(`^(?:${DAY}|${TIME})$`).test(text) && !Number.isNaN(Date.parse(text))
+/** A 30th of February is no day, although some programs read it as one of March. */
+const isDay = (text: string): boolean => { const day = Date.parse(`${text}T00:00:00Z`); return !Number.isNaN(day) && new Date(day).toISOString().startsWith(text) }
+export const isTimeOf = (text: string): boolean => new RegExp(`^(?:${DAY}|${TIME})$`).test(text) && !Number.isNaN(Date.parse(text)) && isDay(text.slice(0, 10))
 export function dateFor(name: string, text: string): JsonObject {
   const [start = '', end, ...more] = text.split('/').map((each) => each.trim())
   if (more.length > 0 || !isTimeOf(start) || (end !== undefined && !isTimeOf(end))) throw new BadInput(`"${name}" has to be ${ABOUT.date!.replace(/^A/, 'a').replace(/\.$/, '')}.`)
