@@ -441,6 +441,15 @@ describe('what a person says', () => {
     expect([(await about(s, s.id, 'letters')).state, (await about(s, s.id, 'bonus')).state]).toEqual(['decided', 'decided'])
   })
 
+  test('an expert is asked about one that has a point and one that gets one, while somebody writes a point and changes the first: both are done', async () => {
+    const s = await compared()
+    const [letters, bonus] = [await about(s, s.id, 'letters'), await about(s, s.id, 'bonus')]
+    const writing = (theirs: TransactionSQL) => theirs`select pg_advisory_xact_lock(hashtextextended(${`open_points:${s.projectId}`}, 0))`
+    const res = await oneAfterTheOther(w, writing, () => decide(s, s.id, { outcome: 'expert', differences: [letters.id, bonus.id], personId: P.expert.userId }), (theirs) => theirs`update open_points set note = note where project_id = ${s.projectId} and number = ${letters.point!.number}`)
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+    expect([(await about(s, s.id, 'letters')).state, (await about(s, s.id, 'bonus')).state]).toEqual(['asked', 'asked'])
+  })
+
   test('an expert is asked about a rule while somebody else sends rules and then reads its page: both are done', async () => {
     const s = await compared()
     const age = await about(s, s.id, 'age')
@@ -555,6 +564,13 @@ describe('one sentence of the handbook beside several statements of today', () =
     const rows = (await pointRows(s)).filter((p) => p.state === 'decided').map((p) => [p.kind, p.verdict, p.reason])
     expect(rows.toSorted()).toEqual([['behaviour', 'keep', 'We print on Fridays since 2015.'], ['behaviour', 'keep', 'We print on Fridays since 2015.'], ['contradiction', null, 'We print on Fridays since 2015.']])
     expect(await bugs(s)).toHaveLength(0)
+  })
+
+  test('one answer for them all while somebody writes the page of their rules and then the point of the first: both are done', async () => {
+    const { s, id, letters, points } = await together()
+    const res = await whileHeld(w, s.feature, () => decide(s, id, { outcome: 'code', differences: [letters.id], reason: 'It is old.', points }), (theirs) => theirs`update open_points set note = note where project_id = ${s.projectId} and number = ${letters.point!.number}`)
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+    for (const name of ['letters', 'commission', 'waiting'] as const) expect((await of(s, id, name)).state).toBe('decided')
   })
 
   test('the handbook is right: one bug for all of them; said at the rule, it takes the passage of the document with it', async () => {
