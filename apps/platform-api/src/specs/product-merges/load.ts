@@ -69,20 +69,27 @@ function aboves(items: readonly ItemOfSide[]): Map<string, ItemOfSide[]> {
 }
 
 export async function loadMerge(tx: OrgTx, actor: { userId: string }, projectId: string, mergeId: string, opts: { enabled: boolean; now: number; lock?: boolean }): Promise<Loaded> {
-  let merge = await readMerge(tx, projectId, mergeId, { lock: opts.lock })
+  let merge = await readMerge(tx, projectId, mergeId)
   if (!merge) throw new ApiError('not_found')
   const at = new Date(opts.now)
   const sides: Side[] = []
   for (const s of await readSides(tx, merge.id)) {
-    const plan = await syncPlan(tx, projectId, s.planId, at)
+    const plan = await syncPlan(tx, projectId, s.planId, at, { lock: opts.lock })
     if (plan) sides.push({ ...s, plan, viewer: await viewerOf(tx, plan, { userId: actor.userId }, opts.enabled) })
   }
+  // the lists of the sides before the merge: whoever only opens it brings them up to date, and may have to write rows then
+  const held = async () => {
+    const now = await readMerge(tx, projectId, mergeId, { lock: true })
+    if (!now) throw new ApiError('not_found')
+    return now
+  }
+  if (opts.lock) merge = await held()
   let items = await readFeatures(tx, sides)
   let rows = await readRows(tx, merge.id)
   const used = new Set(items.map((i) => i.rowId))
   if (used.has(null) || rows.some((r) => !used.has(r.id))) {
     // held for writing, and read again: somebody else may have done it a moment ago
-    if (!opts.lock) merge = (await readMerge(tx, projectId, mergeId, { lock: true }))!
+    if (!opts.lock) merge = await held()
     items = await readFeatures(tx, sides)
     rows = await readRows(tx, merge.id)
     const above = aboves(items)

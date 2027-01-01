@@ -9,6 +9,7 @@
  * The world's clock does not move by itself: tests move it where a change must get a new `updatedAt`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -505,6 +506,18 @@ describe('Run now and the skip reasons', () => {
       ['automation_run', 'queued'],
       ['automation_run', 'queued'],
     ])
+  })
+
+  test('Run now and a change do not wait for a job that only names the automation, as the job of its last run does while it starts', async () => {
+    const p = await project()
+    const a = await made(P.editor, p.id)
+    await w.t.admin.begin(async (tx) => {
+      await tx`select 1 from automations where id = ${a.id} for key share`
+      for (const answer of [runNow(P.editor, a.id), patchA(P.editor, a.id, { name: 'Morning refine, again' })]) {
+        expect(await answeredOrWaiting(w, answer)).toBe('answered')
+        expect((await answer).status).toBeLessThan(300)
+      }
+    })
   })
 
   test('Run now works on an automation that is off, not on a paused one; the daily limit counts this UTC day', async () => {
