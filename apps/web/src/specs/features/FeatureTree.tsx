@@ -104,6 +104,7 @@ const REFUSAL_KEYS: Record<MoveRefusal, string | null> = {
   top: 'specs.features.tree.refused.top',
   tooDeep: 'specs.features.tree.refused.tooDeep',
   cycle: 'specs.features.tree.refused.cycle',
+  gone: 'specs.features.tree.refused.gone',
   notInTree: 'specs.features.tree.refused.notInTree',
   readOnly: 'specs.features.tree.refused.readOnly',
   self: null,
