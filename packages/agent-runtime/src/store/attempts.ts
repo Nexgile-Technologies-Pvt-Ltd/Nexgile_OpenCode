@@ -388,6 +388,17 @@ export async function endAttempt(tx: AreaTx, attempt: { id: string; runId: strin
   )
 }
 
+/**
+ * The numbers in an answer that does not lie in its row: what PostgreSQL picks by itself from the others (`numbers_of`, 0286_action_numbers). `head` is its beginning
+ * (`headOf`). An attempt whose values were deleted gets none.
+ */
+export async function addNumbersOf(tx: AreaTx, attemptId: string, head: Json): Promise<void> {
+  await sqlOf(tx)`
+    insert into action_numbers (area_id, number, run_id, attempt_id)
+    select a.area_id, n, a.run_id, a.id from action_attempts a cross join lateral numbers_of('[]', ${JSON.stringify(head)}::text::jsonb) n where a.area_id = ${tx.area} and a.id = ${attemptId} and a.input_canonical <> ''
+    on conflict do nothing`
+}
+
 /** Writes a loud entry. An older one that somebody noted is replaced. */
 export async function contradictAttempt(tx: AreaTx, id: string, contradiction: Json): Promise<AttemptRow | null> {
   return attemptOf(

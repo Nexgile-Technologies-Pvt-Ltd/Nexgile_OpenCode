@@ -168,11 +168,11 @@ test('the approvals like this one are found without all runs of the workflow', a
   const like = `approval-old-${RUNS}`
   const alike = await readsFew((tx) => listApprovalsAlike(tx, like))
   expect(alike).toHaveLength(200)
-  // the first that is over by its time comes first, and here all end at the same moment
-  expect(alike[0]!.id).toBe(`approval-old-${RUNS - OPEN_APPROVALS + 1}`)
+  // the one that somebody looks at, then the first that is over by its time, and here all end at the same moment
+  expect(alike.slice(0, 2).map(({ id }) => id)).toEqual([like, `approval-old-${RUNS - OPEN_APPROVALS + 1}`])
   // another workflow, the same rule
   await owner`update runs set workflow = 'letters' where id = ${`old-${RUNS - OPEN_APPROVALS + 1}`}`
-  expect((await inArea((tx) => listApprovalsAlike(tx, like)))[0]!.id).toBe(`approval-old-${RUNS - OPEN_APPROVALS + 2}`)
+  expect((await inArea((tx) => listApprovalsAlike(tx, like)))[1]!.id).toBe(`approval-old-${RUNS - OPEN_APPROVALS + 2}`)
 })
 
 test('the logo that came with every case: the list of files counts the first hundred other cases with it', async () => {

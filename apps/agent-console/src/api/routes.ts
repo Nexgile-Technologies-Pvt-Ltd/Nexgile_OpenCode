@@ -28282,7 +28282,7 @@ export interface ApiRoutes {
       number: string
     }
   }
-  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
+  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole number that another system shows for an action, or the id of a run, an action or a read. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
       area: string
@@ -29728,6 +29728,56 @@ export interface ApiRoutes {
         } | null
         wordsInSecond: number | null
       }>
+    }
+  }
+  /** The actions with a number that another system shows, the newest first: a key field of the action, a number in the answer of the system, the key against repeats that it got, or the receipt here. Whoever has only a role that a package names gets those of the runs in their name. */
+  'actions.find': {
+    params: {
+      area: string
+    }
+    query: {
+      number: string
+    }
+    body: undefined
+    answer: {
+      actions: Array<{
+        id: string
+        action: string
+        title: string | null
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | null
+        at: string
+        isUndone: boolean
+        agent: {
+          id: string
+          title: string | null
+        } | null
+        forPerson: {
+          id: string
+          name: string | null
+        } | null
+        approvedBy: Array<{
+          id: string
+          name: string | null
+          at: string
+        }>
+        run: {
+          id: string
+          caseKey: string
+          subject: string | null
+          package: string
+          workflow: string
+          workflowTitle: string | null
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+        }
+      }>
+      hasMore: boolean
     }
   }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
@@ -36545,7 +36595,8 @@ runs.picture 1runs/{run}/*
 .step_input 3*
 .times 3*
 models.times 1models/* boua
-actions.get 1actions/{action} ou
+actions.find 1actions
+.get 2{action} ou
 .undo +3* o
 runs.decision_page 1runs/{run}/decision/page
 inbox.list 1inbox

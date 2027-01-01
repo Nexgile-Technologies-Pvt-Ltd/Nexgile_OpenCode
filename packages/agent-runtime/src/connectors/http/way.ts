@@ -11,7 +11,7 @@ import { cleaned, readable } from '../access.ts'
 import { Deadline, paused, within } from '../deadline.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { CallFailure, clockWords, mayWriteAgain, networkFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
-import { problemIn } from '../settings.ts'
+import { problemIn, withNumber } from '../settings.ts'
 import type { Uses } from '../test-over-http.ts'
 import { failureIn, type Means } from './answer.ts'
 import { FileBody } from './file-body.ts'
@@ -57,7 +57,7 @@ export interface HttpWayOptions {
 }
 
 /** What the settings of every kind of connection over HTTP say. */
-type WaySettings = Pick<HttpSettings, 'at_once' | 'per_second'> & SignInSettings
+type WaySettings = Pick<HttpSettings, 'at_once' | 'per_second' | 'number_header'> & SignInSettings
 
 /** `secrets`: what must not stand in a message that quotes the answer. */
 export type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
@@ -150,7 +150,7 @@ interface Under {
   means: Means | undefined
 }
 
-type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'heldMs' | 'from'> & {
+type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'heldMs' | 'from'> & Partial<Pick<ToolCall, 'attemptId'>> & {
   /** For a test: only this one of two secrets is tried. */
   uses?: Uses
 }
@@ -220,7 +220,9 @@ export class HttpWay<S extends WaySettings> {
           const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', hasOwnDay = false, hasOwnLimit = false, spaced = null, together = null } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
             const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, hasOwnDay, hasOwnLimit, spaced, together, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
-            return this.sent(request, signIn, gate, settings, under, take)
+            // an address outside of the system, such as the store in which a file lies, hears nothing of ours
+            const told = withoutSignIn || settings.number_header === undefined ? request : { ...request, headers: withNumber(request.headers, settings.number_header, call) }
+            return this.sent(told, signIn, gate, settings, under, take)
           }
           return {
             settings,

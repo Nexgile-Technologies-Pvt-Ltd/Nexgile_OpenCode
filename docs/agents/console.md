@@ -90,7 +90,7 @@ The first time somebody opens Knowledge bases, Cost, Quality or the pages for em
 
 ## Runs
 
-The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first (for somebody who has only a role that a package names, the runs in their own name, and the page says so): the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. While the pages of [a long scan](files.md#a-long-scan) are read, it says how many are done, and the page of the run has a bar. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
+The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first (for somebody who has only a role that a package names, the runs in their own name, and the page says so): the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. While the pages of [a long scan](files.md#a-long-scan) are read, it says how many are done, and the page of the run has a bar. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, the whole number of a run, and [a number that another system shows](#from-a-number-in-another-system), such as that of a refund or a ticket. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
 
 With the switch `run_questions`, **Ask about runs** stands beside the list, and folded above it where the window is narrower than 1,280 pixels: somebody asks in their own words, and each number in the answer opens the runs behind it ([Ask about runs in plain language](run-questions.md)).
 
@@ -119,6 +119,20 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
 - **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate, the last test of a connection or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC, and so does a moment in the hour that comes twice in autumn.
 - A long run shows its first 200 entries and its last 20, and more on request.
+
+### From a number in another system
+
+Somebody in accounting stands before a refund over there and asks who did this. They type its number into the search of **Runs**, or of [**Find runs**](#finding-runs-by-everything), and read above the list, under **Done in other systems under “RF-2207”**, for each action that has to do with it: what it is called, whether it was done, when, for whom or by whose start, who approved it or that nobody had to, and whether somebody took it back since. From there a link leads to the run, and for operators and auditors one to what was sent and answered. The newest 20 stand there, and the list below has the runs of all of them.
+
+- **Which numbers.** The key fields of the action, what looks like a number in the answer of the system, the key against repeats that it got (`nxg-…`), and the number of the action itself. Of an answer, its own fields and those of the things in it count, no deeper, and at most 30 numbers of one action: the key fields first, the lines of a list last. An action whose end nobody knows is found by its key fields and its key. One that counted as not done, and that the system shows after all, is found by the number that it has there, and its line says so in place of “Done” or “Not done”.
+- **How it is written** does not matter: `rf-2207` finds `RF-2207`, and `4711` finds `#4711` and `0000004711`. It has to be the whole number.
+- **What is not kept**: amounts, days, mail addresses, telephone numbers, bank accounts, and everything whose field sounds secret, unless the package itself has named the field as a key of the action.
+- **Who finds it**: whoever may read the run. Another area hears nothing, and who has only a role that a package names finds what was done in their own name.
+- **Actions from before** are found too: the numbers are taken out of their kept answers when the Runtime is brought up to date. Of an answer that lay outside of the database, such as one of several megabytes, only actions from then on are found by what stands in it.
+- **How long**: until the values of the case are deleted. Then the numbers go with them.
+- What was only read has no number over there. It is found by the number of its run, when the system [hears that](http.md#our-number-in-their-log).
+
+A program asks the same with [`GET /actions?number=`](runtime.md#reading-runs).
 
 ### How an answer over several sources was made
 

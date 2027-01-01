@@ -43,7 +43,7 @@ const FILTER: JsonObject = {
     state: text('open: not over yet. bad: failed or late.', { enum: ['open', 'waiting', 'bad', 'failed', 'overdue', 'done', 'canceled'] }),
     error: text('The code of an error.'),
     started_by: text('What began the run.', { enum: ['person', 'api', 'schedule', 'event', 'workflow'] }),
-    search: text('The beginning of the name of a case, a whole receipt, or the id of a run, as the person wrote it.'),
+    search: text('The beginning of the name of a case, the whole number that another system shows for something that was done there, such as that of a refund or a ticket, or the id of a run, as the person wrote it.'),
     longer_than_seconds: { type: 'number', description: 'It worked longer.' },
     dearer_than_usd: { type: 'number', description: 'Its models cost more.' },
     last: text('The last hours or days until now.', { enum: ['24h', '7d', '30d', '90d'] }),

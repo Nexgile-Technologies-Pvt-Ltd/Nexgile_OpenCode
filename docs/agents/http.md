@@ -27,6 +27,7 @@ areas:
           per_second: 20                        # calls that begin within a second; without it, no limit
           test_path: /customers?limit=1         # what the test of the connection reads; without it, the test cannot say that the account may read
           openapi: /openapi.json                # where the service describes itself; without it, nobody looks whether it has changed
+          number_header: X-Correlation-ID       # the system hears our number in it; without it, nothing of ours goes along
         secret: { env: LEDGER_CLIENT_SECRET }   # or a file or a key service: secrets.md
 ```
 
@@ -54,6 +55,16 @@ Beside each of them, `client_certificate: true` shows [a certificate on the line
 - A call above a limit waits in line, for at most half of its time: 15 seconds for a read, 30 for a write. After that it is not sent, and the message says `was not called: 10 calls to it were open`. So a slow system is asked only for what somebody still waits for. If you see that message, the system is too slow or `at_once` is too low.
 - Whoever comes first goes first. Work that needs several calls, such as a refund that first reads what is left, keeps its place: when its first call has had its turn, the next 19 go before the work that nobody has begun yet. So a crowd gets done one after the other, and not begun all at once and finished never.
 - Calls in the name of a person use this person's own access and never the account of the connection. A connection has one or the other: without `person` in `sign_in`, such a call does not leave.
+
+### Our number in their log
+
+Somebody who looks after the other system sees a call in their log and wants to know where it came from. With `number_header: X-Correlation-ID`, or **Header for our number** on the page of the connection, each call says so in this header: an action the number of its attempt, which the Console calls its receipt, and a read the number of its run. Whoever types this number into [the search of the runs](console.md#from-a-number-in-another-system) has the run. The number is made by chance and the time. It says nothing about the case, the person or the company.
+
+- It is off until an administrator wants it, and the record of the area says who did. In an area it needs the part `connections`, and for a connection of the kind `mcp` the part `mcp`.
+- An action that is sent again after a fault has the same number each time, and after a retry by a person a new one.
+- A header that says something else already is refused: one that holds the secret of the connection, one such as `Authorization` or `Content-Type`, and one with a form of its own such as `traceparent`. When a package sends something in a header of this name by itself, that stays.
+- The sign-in service hears nothing of it, and neither does the address of the description.
+- The same setting is there for [other agents](other-agents.md) (`a2a`), [MCP servers](mcp.md) and [ready connections](ready-connections.md#set-one-up). Not for ServiceNow, which has [a field for it](servicenow.md), and not for Git, SharePoint, Microsoft 365, databases, file places and action workers.
 
 ## What a package writes
 

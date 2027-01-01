@@ -194,7 +194,7 @@ export function checkSwitches({ connections, features }: { connections: readonly
 
 /** Where the settings of a system over HTTP say something that a Runtime without the switch does not do, or null (docs/agents/sign-ins.md). */
 function newInHttp(settings: JsonObject): string[] | null {
-  const field = ['client_certificate', 'ca'].find((name) => settings[name] !== undefined)
+  const field = ['client_certificate', 'ca', 'number_header'].find((name) => settings[name] !== undefined)
   if (field !== undefined) return [field]
   const signIn = settings.sign_in
   if (signIn === 'key_as_user') return ['sign_in']
@@ -207,8 +207,9 @@ function newInHttp(settings: JsonObject): string[] | null {
 }
 
 /** Where the settings of an MCP server say something that a Runtime without the switch does not do, or null. */
-function newInMcp({ sign_in: signIn, pass_on, allow }: JsonObject): string[] | null {
+function newInMcp({ sign_in: signIn, pass_on, allow, number_header }: JsonObject): string[] | null {
   if (pass_on !== undefined) return ['pass_on']
+  if (number_header !== undefined) return ['number_header']
   if (allow !== undefined) return ['allow']
   if (typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return null
   if ('oauth' in signIn) return ['sign_in', 'oauth']
