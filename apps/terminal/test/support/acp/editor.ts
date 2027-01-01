@@ -68,6 +68,9 @@ export interface Terminal { id: string; child: ChildProcess; text: string; exit:
 export interface Question { sessionId: string; title: string; kind: string; content: Json[]; options: Array<{ optionId: string; name: string; kind: string }>; step: Step | undefined }
 export interface Form { sessionId: string; message: string; mode: string; url?: string; fields: Record<string, Json> }
 
+/** The words of a button, or the name of one that was never offered; null: nobody presses anything */
+export type Pressed = string | { optionId: string } | null
+
 export interface EditorOptions {
   /** Texts of the editor that are not saved, by their paths; `null` capability: the editor does not offer files */
   files?: Map<string, string> | null
@@ -84,7 +87,7 @@ export interface EditorOptions {
   /** Other capabilities */
   capabilities?: Json
   /** What the person presses: a part of the name of an option. Never: the question stays open */
-  onQuestion?(question: Question): string | null | Promise<string | null>
+  onQuestion?(question: Question): Pressed | Promise<Pressed>
   onForm?(form: Form): Json | Promise<Json>
   /** Anything else that the agent asks for */
   onRequest?(method: string, params: Json): unknown
@@ -336,6 +339,7 @@ export class MadeUpEditor {
         return cancelled({ outcome: { outcome: 'cancelled' } }, async () => {
           const pressed = await (this.options.onQuestion?.(question) ?? null)
           if (pressed === null) return undefined
+          if (typeof pressed !== 'string') return { outcome: { outcome: 'selected', ...pressed } }
           const words = pressed.toLowerCase()
           const option = options.find((one) => one.name.toLowerCase() === words || one.kind === pressed) ?? options.find((one) => one.name.toLowerCase().startsWith(words)) ?? options.find((one) => one.name.toLowerCase().includes(words))
           if (!option) { this.wrong(`There is no "${pressed}" among: ${options.map((one) => one.name).join(', ')}`); return { outcome: { outcome: 'cancelled' } } }

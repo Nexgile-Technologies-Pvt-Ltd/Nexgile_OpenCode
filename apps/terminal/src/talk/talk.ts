@@ -15,7 +15,7 @@ import { Chat, type Ask, type SentFiles } from '../chat/chat'
 import { EngineGoneError, type EngineApi, type EngineConnection } from '../engine/connection'
 import { ASKING } from '../engine/key-store/asking'
 import { EngineError } from '../engine/start'
-import { allProviders, areKeysLocked, choicesOf, findModel, keysInEnv, LOCKED, setUpProvider, usable, type KeyInEnv } from '../engine/models'
+import { allProviders, areKeysLocked, choicesOf, findModel, keysInEnv, LOCKED, offered, setUpProvider, usable, type KeyInEnv } from '../engine/models'
 import { t } from '../words'
 import type { Line } from '../screen/text'
 import { hardWrap, wrap } from '../screen/text'
@@ -159,7 +159,7 @@ export class Talk {
     await Promise.all([this.readConnections(), this.readSettings(), this.api.getDefaultThinkingLevel().then((level) => { this.standardThinking = level }), resume ? this.open(resume) : this.readTrust()])
     this.isOpening = false
     if (this.chat) await this.takeAlong()
-    this.offs.push(this.api.onLlmConnectionsChanged(() => { void this.readConnections() }), this.api.onTrustChanged(() => { void this.readTrust() }))
+    this.offs.push(this.api.onLlmConnectionsChanged(() => { void this.readConnections() }), this.api.onManagedSettingsChanged(() => { void this.readConnections() }), this.api.onTrustChanged(() => { void this.readTrust() }))
     for (const listen of [this.api.onProjectMcpChanged, this.api.onHooksChanged, this.api.onSkillMcpChanged]) this.offs.push(listen(() => { void this.tellParts() }))
     this.onChange()
   }
@@ -182,7 +182,8 @@ export class Talk {
   }
 
   async readConnections(): Promise<void> {
-    this.connections = await this.api.listLlmConnectionsWithStatus()
+    const [connections, managed] = await Promise.all([this.api.listLlmConnectionsWithStatus(), this.api.getManagedSettings().catch(() => null)])
+    this.connections = connections.map((one) => offered(one, managed?.settings))
     this.useWishedModel()
     if (this.chat && !this.isOpening) await this.takeAlong()
     this.onChange()

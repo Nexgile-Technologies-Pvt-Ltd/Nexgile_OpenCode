@@ -113,7 +113,7 @@ ours. When a source needs a key, the agent says which one, and where to type it:
 | "No AI model is set up …" | `nexgile login` in a terminal, then send the message again. The editor does not need a restart |
 | The editor says that the agent ended, or cannot find it | The full path of `nexgile` as `command`; on Windows also try the path of `nexgile.exe` |
 | The agent asks whether you trust the folder | Yes lets it use what the folder itself brings: hooks, servers, instructions. No works without them |
-| A mode jumps back | Your organisation does not allow it |
+| A mode jumps back, a model is not in the list, a server of yours is not there | Your organisation does not allow it. The chat names the server |
 | Something else | `/doctor` in the chat. The editor keeps what the program says: in Zed `dev: open acp logs`, in JetBrains ⋯ → Get ACP Logs |
 
 ## For whoever looks after it
@@ -154,6 +154,9 @@ ours. When a source needs a key, the agent says which one, and where to type it:
   in words, such as a question that the editor did not say it can show.
 - `apps/terminal/test/acp-every-event.test.ts`: every kind of event, step and stored message of the engine, and what an
   editor shows of it, or why it shows nothing. A new kind does not pass the typecheck before it has its line there.
+- `apps/terminal/test/e2e/acp-controls.e2e.ts`: the program and the engine as they are, one test for each control: the
+  sign-in, the rules of the organisation (the highest mode, models, servers), the approvals, the limit for the cost, and
+  the record for the audit. Each fails when its control is taken out.
 - `apps/terminal/test/e2e/acp-killed.e2e.ts`: the program, its engine or both are killed at a random moment, 30 times:
   nothing is done twice or lost, and the chat goes on. `NEXGILE_KILL_SEED` repeats a run, `NEXGILE_KILL_RUNS` makes it
   shorter.
