@@ -433,7 +433,7 @@ export function policyConfigurations(c: GitContext, repositoryId: string, refNam
 }
 
 /** PRQ-5: a person is named with every comment. */
-const named = (who: GitCaller): Pick<FakeComment, 'by' | 'at'> => (who.email ? { by: { displayName: who.name, uniqueName: who.email }, at: new Date().toISOString() } : {})
+const named = (who: GitCaller): Pick<FakeComment, 'by' | 'at'> => ({ at: new Date().toISOString(), ...(who.email ? { by: { displayName: who.name, uniqueName: who.email } } : {}) })
 
 /** PRQ-5: where a thread stands in a later iteration: at the same text, the nearest one, or nowhere. */
 function followed(c: GitContext, pr: FakePullRequest, t: FakeThread, wanted: number): FakeThread & { origin?: FakeThread['file'] } {

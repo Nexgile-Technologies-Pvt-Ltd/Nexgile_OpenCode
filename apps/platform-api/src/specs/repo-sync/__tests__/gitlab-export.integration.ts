@@ -34,6 +34,7 @@ import { Lifecycle } from '../../../lifecycle.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
+import { GitLabHostRequestError } from '../gitlab-host-client.ts'
 import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
 import { createFakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -334,6 +335,38 @@ describe('an export to a GitLab repository', () => {
     expect(three.branch).not.toBe(one.branch)
     expect(head(m, one.branch!)).toBe(theirs)
     expect(gitlab.mergeRequest(m.gitlabProject, 2)).toMatchObject({ sourceBranch: three.branch, state: 'opened' })
+  })
+
+  test('the commit is there and its answer is lost: the next try goes on with it, on a new branch and on that of an open merge request', async () => {
+    const m = await newProject()
+    const branches = () => git(['branch', '--list', 'nexgile/*', '--format=%(refname:short)'], { cwd: m.dir }).stdout.trim().split('\n')
+    const run = async () => {
+      const { exportId } = await start(m)
+      const real = env()
+      let isLost = false
+      const loses: ExportEnv = { ...real, host: (orgId, repo) => {
+        const client = real.host(orgId, repo)
+        const does = client.createCommit.bind(client)
+        client.createCommit = async (...args) => {
+          const made = await does(...args)
+          if (isLost) return made
+          isLost = true
+          throw new GitLabHostRequestError('commits.create', null, 'No answer.', true)
+        }
+        return client
+      } }
+      for (let attempt = 1; (await exportRow(exportId)).status === 'running' && attempt < 5; attempt += 1, w.clock.now += 60_000) await runExport(loses, A, exportId, { attempt, maxAttempts: 5 } as never).catch(() => {})
+      expect(isLost).toBe(true)
+      return exportRow(exportId)
+    }
+    const one = await run()
+    expect([one.status, branches(), head(m, one.branch!)]).toEqual(['opened', [one.branch!], one.commitSha!])
+    await edit(m.docs.design!, '# Design Document\n\n## Overview\n\nA sign-in page with a remember-me box.\n')
+    const two = await run()
+    expect(two).toMatchObject({ status: 'updated', prNumber: one.prNumber, branch: one.branch })
+    expect([branches(), head(m, one.branch!)]).toEqual([[one.branch!], two.commitSha!])
+    expect(git(['rev-parse', `${two.commitSha}^`], { cwd: m.dir }).stdout.trim()).toBe(one.commitSha!)
+    expect(gitlab.mergeRequests(m.gitlabProject)).toHaveLength(1)
   })
 })
 

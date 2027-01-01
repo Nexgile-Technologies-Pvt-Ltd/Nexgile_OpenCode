@@ -144,6 +144,15 @@ export class InMemoryGitHostClient implements GitHostClient {
     return c ? { commitSha: c.sha, treeSha: c.treeSha } : null
   }
 
+  async parentsOf(_repo: RepoRef, sha: string) {
+    return this.commits.get(sha)?.parents.slice() ?? null
+  }
+
+  async textOfCommit(_repo: RepoRef, sha: string) {
+    const c = this.commits.get(sha)
+    return c ? { message: c.message, author: null } : null
+  }
+
   async mergeBaseOf(_repo: RepoRef, a: string, b: string) {
     this.enter('mergeBaseOf')
     const before = (from: string) => {
