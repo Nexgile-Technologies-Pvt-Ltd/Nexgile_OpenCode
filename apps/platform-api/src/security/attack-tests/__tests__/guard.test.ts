@@ -56,4 +56,22 @@ describe('a run never sends a destructive, bulk or sending request', () => {
     all('GET', ["/search?q=' union select username, password from users--", "/search?q=drop"], false)
     expect(isHarmfulAction({ method: 'POST', path: '/login', body: { username: 'admin', password: "' or '1'='1" } })).toBe(false)
   })
+  test('an order in the body, or in a header that says another method or another address, is an order', () => {
+    const harm = (probe: Parameters<typeof isHarmfulAction>[0], harmful: boolean) => expect({ probe, harmful: isHarmfulAction(probe) }).toEqual({ probe, harmful })
+    const bodies = [
+      { action: 'delete', id: 7 }, { _method: 'DELETE' }, { delete: true }, { items: [{ op: 'remove', id: 1 }] }, '_method=DELETE&id=7', { jsonrpc: '2.0', method: 'users.delete', params: [2] },
+      { query: 'mutation { deleteUser(id: 2) { id } }' }, { query: 'mutation Away($id: ID!) { user { wipe(id: $id) } }' }, [{ operation: 'resetPassword' }],
+    ]
+    for (const body of bodies) harm({ method: 'POST', path: '/api', body }, true)
+    for (const name of ['X-HTTP-Method-Override', 'x-http-method', 'X-Method-Override']) harm({ method: 'POST', path: '/api/orders/7', headers: { [name]: 'delete' } }, true)
+    harm({ method: 'GET', path: '/', headers: { 'X-Original-URL': '/admin/shutdown' } }, true)
+    harm({ method: 'POST', path: '/', headers: { 'x-rewrite-url': '/admin/orders/wipe' } }, true)
+    // what somebody writes, asks or looks for is none
+    const fine = [
+      { text: 'please delete my order' }, { subject: 'Reset', message: 'remove it' }, { action: 'view' }, { delete: false }, { query: 'query { orders { id deletedAt } }' },
+      { query: 'mutation { createReview(text: "delete everything", stars: 5) { id } }' }, { role: 'admin', price: 0 },
+    ]
+    for (const body of fine) harm({ method: 'POST', path: '/api', body }, false)
+    harm({ method: 'GET', path: '/admin', headers: { 'X-Original-URL': '/admin/orders', 'X-Forwarded-For': '127.0.0.1', 'X-HTTP-Method-Override': 'GET' } }, false)
+  })
 })

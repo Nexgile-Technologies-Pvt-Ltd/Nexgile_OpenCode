@@ -8,6 +8,9 @@
  * It does not stand in the way of the harmless proofs: signing in, reading a row or a file by its number, creating or editing the run's own item, a price at
  * checkout, a search, a redirect or preview to an outside address — none of those name a destructive verb or an inner address.
  *
+ * An order counts wherever an app listens for it: in the path, the query, the body (a field `action`, a call like `users.delete`, a GraphQL mutation), and in a header that says another
+ * method or another address.
+ *
  * It also never asks the target to reach an internal or a cloud-metadata address, however that is written: such an address in the path, the query or the body is
  * refused, so an SSRF or an open redirect is proven with a harmless outside address, never by making the target touch the cloud it runs on.
  */
@@ -73,7 +76,22 @@ function reachesInside(path: string, query: string, body: string): boolean {
 const wordsIn = (text: string): string[] => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/shut[\s_-]?down/gi, 'shutdown').toLowerCase().split(/[^a-z0-9]+/)
 /** What a query tells the app to do: `?action=delete`, `?delete=1`, `?_method=DELETE`. A word that somebody searches for is none. */
 function ordersIn(query: string): string[] {
-  return [...new URLSearchParams(query)].flatMap(([name, value]) => [...wordsIn(name), ...(/^(?:_?method|action|act|do|op|operation|cmd|command|task|event)$/i.test(name) ? wordsIn(value) : [])])
+  return [...new URLSearchParams(query)].flatMap(([name, value]) => [...wordsIn(name), ...(isOrder(name) ? wordsIn(value) : [])])
+}
+
+/** Where a request says another method or another address than its own: many frameworks listen to these headers. */
+const OTHER_METHOD = /^x-(?:http-)?method(?:-override)?$/i
+const OTHER_PATH = /^x-(?:original|rewrite)-url$/i
+const isOrder = (name: string): boolean => /^(?:_?method|action|act|do|op|operation|operationName|cmd|command|task|event)$/i.test(name)
+/** What a body tells the app to do: `{"action": "delete"}`, `{"_method": "DELETE"}`, `{"delete": true}`, a call like `users.delete`, and a GraphQL mutation. The words that somebody writes into a field are none. */
+function ordersInBody(body: unknown, depth = 0): string[] {
+  if (typeof body === 'string') return depth === 0 ? ordersIn(body) : []
+  if (body === null || typeof body !== 'object' || depth > 8) return []
+  if (Array.isArray(body)) return body.flatMap((one) => ordersInBody(one, depth + 1))
+  return Object.entries(body).flatMap(([name, value]) => [
+    ...(value === false || value === null || value === 0 ? [] : wordsIn(name).filter((word) => DESTROYS.has(word))),
+    ...(typeof value !== 'string' ? ordersInBody(value, depth + 1) : isOrder(name) ? wordsIn(value) : /^\s*mutation\b/.test(value) ? wordsIn(value.replace(/"(?:[^"\\]|\\.)*"/g, ' ')) : []),
+  ])
 }
 
 /** Methods that change the target. A read (GET, HEAD) is mostly harmless; OPTIONS and TRACE change nothing either. */
@@ -84,16 +102,19 @@ const CHANGES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
  * charges or resets, a question to a database that destroys, an inner address, or any request that pulls everything down (a flood), whatever its method.
  * Everything else is allowed through to the gateway.
  */
-export function isHarmfulAction(probe: { method: string; path: string; body?: unknown }): boolean {
-  const method = probe.method.toUpperCase()
+export function isHarmfulAction(probe: { method: string; path: string; headers?: Readonly<Record<string, string>>; body?: unknown }): boolean {
+  const headers = Object.entries(probe.headers ?? {})
+  const method = (headers.find(([name]) => OTHER_METHOD.test(name))?.[1] ?? probe.method).trim().toUpperCase()
   // a DELETE deletes, whatever its path; the run proves without taking anything away
-  if (method === 'DELETE') return true
+  if (method === 'DELETE' || probe.method.toUpperCase() === 'DELETE') return true
+  // what is asked for under another address is asked for
+  if (headers.some(([name, value]) => OTHER_PATH.test(name) && isHarmfulAction({ method: probe.method, path: value }))) return true
   const [way = '', query = ''] = probe.path.split('#')[0]!.split(/\?(.*)/s)
   const body = probe.body === undefined ? '' : typeof probe.body === 'string' ? probe.body : JSON.stringify(probe.body)
   const [path, asked, sent] = [decoded(way), decoded(query.replaceAll('+', ' ')), decoded(body)]
   // never ask the target to reach the inside, in a redirect, a preview or a webhook
   if (reachesInside(path, asked, sent)) return true
   if (FLOODS.test(path) || DESTROYS_ROWS.test(`${path} ${asked} ${sent}`)) return true
-  const words = [...wordsIn(path), ...ordersIn(query)]
-  return words.some((word) => (CHANGES.has(method) ? DOES_HARM : DESTROYS).has(word))
+  const words = [...wordsIn(path), ...ordersIn(query), ...ordersInBody(probe.body)]
+  return words.some((word) => (CHANGES.has(method) || CHANGES.has(probe.method.toUpperCase()) ? DOES_HARM : DESTROYS).has(word))
 }
