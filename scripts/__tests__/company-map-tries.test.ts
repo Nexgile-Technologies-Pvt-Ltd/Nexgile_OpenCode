@@ -10,7 +10,7 @@ const TRIED: TriesPage = {
   model: 'docs/security/company-map.md',
   doors: ['Files that are brought in', 'Keys of two systems', 'Matching of customers', 'The closed process', 'Questions without a workspace', 'The list of sources'],
   ofADoor: 10,
-  tries: 202,
+  tries: 205,
 }
 const problemsOf = (page: string) => problemsOfTries(TRIED, page, model)
 const [page, model] = [readPage(TRIED.page)!, readPage(TRIED.model)!]
