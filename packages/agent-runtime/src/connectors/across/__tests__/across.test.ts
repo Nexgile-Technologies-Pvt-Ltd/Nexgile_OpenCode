@@ -113,3 +113,13 @@ test('a source gets what the package says for it beside the question, and not wh
   for (const { connection, operation } of heard) expect([connection, operation.person]).toEqual([connection, connection === 'crm' ? 'row_rules' : undefined] as never)
   expect(heard.length).toBeGreaterThan(0)
 })
+
+test('whoever sees only their own rows of a source hears that something can be there which looks as if it were not', async () => {
+  const WITHOUT = 'select count(*) as n from customer c where not exists (select 1 from order o where o.customer = c.customer_no)'
+  const notes = async (query: string, sees: (connection: string) => boolean) => ((await ask(query, {}, { seesAll: sees })).outcome as Extract<ToolOutcome, { kind: 'done' }>).notes
+  const says = (one: string): boolean => one.includes('there can be one that the person who asks may not see')
+  expect((await notes(WITHOUT, (connection) => connection !== 'warehouse')).filter(says)).toEqual(['Where a row of "Customers" has no "Orders" here, there can be one that the person who asks may not see: they see only some rows of "Orders".'])
+  expect((await notes(WITHOUT, () => true)).filter(says)).toEqual([])
+  // who is not in the answer without a partner is another matter, and is said already
+  expect((await notes(BOTH, (connection) => connection !== 'crm')).filter(says)).toEqual([])
+})

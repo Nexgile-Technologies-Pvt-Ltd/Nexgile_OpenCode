@@ -87,6 +87,10 @@ A program counts all of this, and no model has a say in it. It is the same on a 
   of 366 customers with a contract whom Support does not know, and 12 clients whom the CRM does not know, at most 12 can be missing, and these 12 decide whether there is a number. The card names
   both. That second count is asked only then.
 - **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
+- **Two things that are not about the same.** Somebody sees the shipping costs of all regions and the turnover of the north alone. Then a share of both is the share of nobody, and it stands beside
+  the number: "All rows count in Shipping costs, and only those that you may see in Turnover." The number stays, because only the source knows whether its rule leaves out a row at all.
+- **What only looks as if it were not there.** "Customers without an open order", or the day of an order that is empty at a return: where somebody sees only some of the orders, there can be one that
+  they may not see, and the card says so. It tells nobody whether there is one.
 - **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
   the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
   (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.

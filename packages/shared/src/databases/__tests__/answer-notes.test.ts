@@ -10,7 +10,7 @@ const t = (key: string, values: Record<string, string | number>): string => {
   if (!texts[key]) throw new Error(`no text for ${key}`);
   return texts[key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => { if (values[name] === undefined) throw new Error(`${key} has no ${name}`); return String(values[name]); });
 };
-/** Each as its program writes it: packages/agent-ontology/src/numbers/answer.ts, packages/data-across/src/{plan/expand,run/index}.ts, apps/platform-api/src/data-connections/statement/check.ts. */
+/** Each as its program writes it: packages/agent-ontology/src/numbers/answer.ts, packages/data-across/src/{plan/expand,plan/rights,run/index}.ts, apps/platform-api/src/data-connections/statement/check.ts. */
 const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['Amounts in USD, GBP and CHF were changed into EUR with the rates of "Rates".', 'Amounts in USD, GBP, and CHF were changed into EUR with the rates of “Rates”.'],
   ['Amounts in USD were changed into EUR with the rates of "Rates".', 'Amounts in USD were changed into EUR with the rates of “Rates”.'],
@@ -32,7 +32,11 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Country" of Firm is the one of "crm" here.', '“Country” of Firm is the one of crm.'],
   ['The person who asks may see only some rows of "Orders": those with region = \'North\'. This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "Orders".', "Of “Orders” you may see only the rows with region = 'North', and this answer is about those alone."],
   ['The match "Customers" finds records that have no number in common with the others, and it gives no pairs now. Its tries fail. So these records are not in this answer, or stand in it without a partner. Say so.', 'The match “Customers” cannot be used now, so records that only it finds are missing here, or stand without a partner.'],
+  ['Where a row of "Return" has no "Order" here, there can be one that the person who asks may not see: they see only some rows of "Order".', 'Where a row of “Return” has no “Order” here, there can be one that you may not see: you see only some rows of “Order”.'],
 ];
+/** They stand beside the number. */
+const APART = '"Shipping cost" and "Claims" count all rows, and "Turnover" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.';
+const APART_SAYS = 'All rows count in Shipping cost and Claims, and only those that you may see in Turnover. So they are not about the same, and what is worked out of both can be wrong.';
 
 describe('what is said beside the rows', () => {
   it.each(NOTES.map((one) => [...one] as const))('%s', (note, says) => {
@@ -74,6 +78,11 @@ describe('a card', () => {
     expect(card.says).toEqual([NOTES[1]![0], NOTES[7]![0].replace(' Say so.', '')]);
     expect(card.ownRows).toBe(true);
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [], below: [NOTES[1]![1], NOTES[7]![1]], from: [] });
+  });
+  it('has beside the number that two things in it do not count the same rows', () => {
+    const card = cardOf([NOTES[1]![0], APART]);
+    expect(isKnownNote(APART)).toBe(true);
+    expect(restsInWords(card, 'en', t)).toEqual({ beside: [APART_SAYS], below: [NOTES[1]![1]], from: [] });
   });
   it('of one source without the map is as it was', () => {
     expect(cardOf(['Hidden in customer: "email".'], false)).not.toHaveProperty('says');

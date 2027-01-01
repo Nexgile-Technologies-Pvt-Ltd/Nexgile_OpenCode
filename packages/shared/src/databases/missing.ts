@@ -3,7 +3,7 @@
  * a channel, a mail, a file, a tool. A program counts it, and no model has a say in it. Browser-safe: no Node imports.
  */
 
-import { noteInWords } from './answer-notes.ts';
+import { isBesideNote, noteInWords } from './answer-notes.ts';
 
 /** A source of the answer: what it was asked about, when, and how many rows came. */
 export interface AnswerFrom {
@@ -89,8 +89,9 @@ export const isBeside = ({ level }: Pick<AnswerMissing, 'level'>): boolean => le
 export function restsInWords({ from = [], missing = [], notCounted = [], says = [] }: { says?: readonly string[] | undefined; from?: readonly AnswerFrom[] | undefined; missing?: readonly AnswerMissing[] | undefined; notCounted?: readonly AnswerNotCounted[] | undefined }, language: string, t: Translate): { beside: string[]; below: string[]; from: Array<Pick<AnswerFrom, 'source' | 'at'> & { says: string }> } {
   const say = (...words: ReadonlyArray<MissingWords | null>): string => words.flatMap((one) => (one === null ? [] : [t(one.key, one.values)])).join(' ');
   const saysOf = (all: readonly AnswerMissing[]): string[] => all.map((one) => say(missingWords(one, language), keysWords(one, language)));
+  const notes = (isOne: boolean): string[] => says.filter((note) => isBesideNote(note) === isOne).map((note) => noteInWords(note, language, t));
   return {
-    beside: saysOf(missing.filter(isBeside)), below: [...saysOf(missing.filter((one) => !isBeside(one))), ...notCountedInWords(notCounted, language, t).map((one) => one.says), ...says.map((note) => noteInWords(note, language, t))],
+    beside: [...saysOf(missing.filter(isBeside)), ...notes(true)], below: [...saysOf(missing.filter((one) => !isBeside(one))), ...notCountedInWords(notCounted, language, t).map((one) => one.says), ...notes(false)],
     from: from.map((one) => ({ source: one.source, at: one.at, says: say(fromWords(one, language), behindWords(one, language)) })),
   };
 }

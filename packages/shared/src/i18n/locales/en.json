@@ -9402,6 +9402,8 @@
   "dataAnswer.says.noNumberIn.notBegun": "“{{of}}” has no number in {{count}} of {{lines}} rows, because one of its systems has nothing of that time yet. That is not 0.",
   "dataAnswer.says.noNumberIn.nothing": "“{{of}}” has no number in {{count}} of {{lines}} rows, because nothing is there that counts.",
   "dataAnswer.says.nobodys": "In none of these rows is what belongs to no {{of}}: {{values}}.",
+  "dataAnswer.says.notSeen": "Where a row of “{{of}}” has no “{{partner}}” here, there can be one that you may not see: you see only some rows of “{{partner}}”.",
+  "dataAnswer.says.notTheSame": "All rows count in {{every}}, and only those that you may see in {{some}}. So they are not about the same, and what is worked out of both can be wrong.",
   "dataAnswer.says.onlyRowsOf": "“{{table}}” stands here only for the rows of “{{of}}” that you may see.",
   "dataAnswer.says.open": "“{{field}}” of {{of}} is in {{sources}}, and nobody has decided which of them counts. Here it is the one of {{taken}}.",
   "dataAnswer.says.otherWay": "“{{number}}” finds its “{{of}}” over {{links}}, as the company map says.",

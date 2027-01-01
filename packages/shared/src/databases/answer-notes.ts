@@ -20,7 +20,12 @@ const WHY: Readonly<Record<string, { one: string; some: string }>> = {
 };
 
 /** Each sentence that a program says, with its key of `en.json` and what stands in it. The places that write them: `answer-notes.test.ts`. */
-export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => string); is: RegExp; read: Read }> = [
+export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => string); is: RegExp; read: Read; /** It stands beside the number, and not below it: without it the number is taken for another one. */ isBeside?: true }> = [
+  {
+    key: 'dataAnswer.says.notTheSame', isBeside: true, is: /^(".+") counts? all rows, and (".+") only those that the person who asks may see\. So they are not about the same, and what is worked out of both can be wrong\.$/,
+    read: ([, every, some], language) => ({ every: quotedList(every!, language), some: quotedList(some!, language) }),
+  },
+  { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.changed', is: /^Amounts in (.{1,200}) were changed into (\S{1,20}) with the rates of "(.+)"\.$/, read: ([, from, into, rates], language) => ({ from: listed(from!, language), into: into!, rates: rates! }) },
   { key: 'dataAnswer.says.begins', is: /^The first row of "(.+)" is of (\d{4}-\d\d-\d\d)\. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number\.$/, read: ([, of, day], language) => ({ of: of!, day: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)) }) },
   {
@@ -46,7 +51,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
 ];
 
 /** What only an agent has to hear. */
-const FOR_AGENTS = /(?<=\.) Say so\.$/;
+const FOR_AGENTS = /(?<=\.) Say (?:so|this right beside the number)\.$/;
 /** Said on a card in a place of its own: rows without a partner, that somebody sees only some rows, and of each source how many rows it gave and how far behind it is. */
 const ELSEWHERE = /^(?:[\d,]+ of [\d,]+ rows of "|Nobody counted how many rows of "|(?:.{1,200}?: )?(?:Only the rows that you may see|This database is a copy, which |.{1,200}? was asked (?:once|[\d,]+ times) and gave )|The person who asks may see only some rows of "[^"]*"\. )/;
 const MOST = { notes: 20, chars: 600 } as const;
@@ -58,6 +63,8 @@ export function notesForReaders(notes: readonly string[] | undefined, elsewhere:
 }
 /** A program says it with a sentence that is known here, so it can be said in every language. */
 export const isKnownNote = (note: string): boolean => ELSEWHERE.test(note) || SAID.some(({ is }) => is.test(note.replace(FOR_AGENTS, '')));
+/** So important for what the number means that it stands beside it. */
+export const isBesideNote = (note: string): boolean => SAID.some(({ is, isBeside }) => isBeside === true && is.test(note));
 /** One of them in the language of whoever reads, or as it is where the program says something that has no key yet. */
 export function noteInWords(note: string, language: string, t: (key: string, values: Values) => string): string {
   for (const { key, is, read } of SAID) {

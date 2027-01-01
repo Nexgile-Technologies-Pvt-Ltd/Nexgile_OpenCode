@@ -76,13 +76,15 @@ The [made-up company](../../infra/dev/company/asked.ts) has 100 questions with a
 
 ## Who has no partner in the other source
 
-Whoever plans with `partners: { extraParts }` gets beside the answer how many rows find nobody in another source (`packages/data-across/src/plan/partners.ts`, `src/run/partners.ts`). Cowork does; a Runtime does not yet.
+Whoever plans with `partners: { extraParts }` gets beside the answer how many rows find nobody in another source (`packages/data-across/src/plan/partners.ts`, `src/run/partners.ts`). Cowork and the Runtime both do.
 
 - **Counted are the rows that are in the question whatever the partner says**: of "claims about lamps, by region" the claims about lamps. Mostly the parts have all that it takes. Where they do not, at most a few parts more are asked, for keys and counts alone. They are marked `isExtra`, they are waited for at most 5 seconds after the others, and an answer never fails because of them: then it says that nobody counted.
 - **Where the question chooses by what another source knows** ("turnover of customers with an open complaint"), those that were chosen are looked for in the source of the rows, and not the other way round: that most customers have no complaint is nothing that is missing.
 - **When many of those that were chosen have no partner either**, such as customers with a contract who never had a claim, the rows are counted from their own side too (`Plan.instead`, parts with `isIfNeeded`). What is missing has no partner on both sides, so it is never more than the fewer of the two.
 - **Each link and each part of a thing can have its own borders** (`missing: { beside, no_number }` in the [map](package-format.md)). Without them it is said below the answer up to 2 %, beside the number above that, and above 20 % there is no number. A list is given in any case, because it shows who is there.
 - **Who may see only some of the partners** hears that nobody counted, and not how many.
+- **Who may see only some rows of one table and all of another one** hears what that does to the answer (`packages/data-across/src/plan/rights.ts`): that two numbers in it do not count the same rows, and where a row without a partner can have one that they may not see. Cowork and the Runtime both say it.
+- **Rows that a join inside one source leaves out are not counted.** That source joins them itself, as in each question to it alone.
 
 ## What happens
 

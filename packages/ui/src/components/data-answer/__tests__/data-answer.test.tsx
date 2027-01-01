@@ -212,6 +212,13 @@ describe('where an answer comes from (ACR-6)', () => {
     // one that has nothing else to say beside its rows keeps its place for it
     expect([html(card({ from: undefined, says: ['Something new.'] })).includes('data-answer-says'), html(card({})).includes('data-answer-says')]).toEqual([true, false])
   })
+  it('says beside the number that two things in it do not count the same rows, with the signs of what is missing, and not once more below', () => {
+    const apart = '"Claims" counts all rows, and "Orders" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong.'
+    const text = html(card({ says: [apart, 'Something new.'] }))
+    expect([text.match(/dataAnswer\.says\.notTheSame/g)?.length, text.match(/data-answer-says=/g)?.length, text.includes('data-answer-missing="beside"')]).toEqual([1, 2, true])
+    expect(text.indexOf('data-answer-says="beside"')).toBeGreaterThan(text.indexOf('data-answer-number'))
+    expect(text.indexOf('data-answer-says="beside"')).toBeLessThan(text.indexOf('dataAnswer.from.title'))
+  })
   it('writes a time of today without its day, and how far behind a copy is without making it newer', () => {
     const t = (key: string, { time }: Record<string, string>) => `${key} ${time}`
     const now = new Date(2026, 11, 31, 12, 0)

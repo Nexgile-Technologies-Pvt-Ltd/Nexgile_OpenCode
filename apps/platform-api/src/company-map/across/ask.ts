@@ -20,7 +20,7 @@ import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuest
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
-import { type Plan, PLAN_LIMITS, type PlanPart, planQuestion, tellPlan, tellPlans } from '@nexgile/data-across/plan'
+import { looksEmpty, notTheSame, type Plan, PLAN_LIMITS, type PlanPart, planQuestion, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { type PartnersFound, runPlan } from '@nexgile/data-across/run'
 import { type OrgTx, patiently } from '@nexgile/db'
 import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState } from '@nexgile/platform-client'
@@ -263,7 +263,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const width = question.columns.length
     const lines = beside === null ? all : { ...all, columns: all.columns.slice(0, width), rows: all.rows.map((row) => row.slice(0, width)) }
     const plain = {
-      differs: [], rows: lines.rows.map((row) => [...row]), notes: [...new Set([...sayMissing(partners), ...begun.flatMap(({ plan, source }) => [...plan.notes, ...source.notes()]), ...lines.notes])],
+      differs: [], rows: lines.rows.map((row) => [...row]), notes: [...new Set([...sayMissing(partners), ...sayRights(question, begun, found), ...begun.flatMap(({ plan, source }) => [...plan.notes, ...source.notes()]), ...lines.notes])],
       plan: question.across ? tellPlans(begun.map(({ plan, records: own }) => ({ plan, isAsked: (part) => records.includes(own.get(part)!) })), nameOf) : tellPlan(begun[0]!.plan, nameOf, (part) => records.includes(begun[0]!.records.get(part)!)),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
@@ -372,7 +372,15 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     }
     return { ...kept, differs: [...kept.differs, ...said, ...others], notes: withoutOpen(kept.notes, open) }
   }
-    /** What a plan gives. Throws `No`, or what the mistake is. */
+  /** What does not fit together, or looks as if it were not there, because they may see only some rows of a table. */
+  function sayRights(question: CheckedQuestion, begun: readonly Planned[], found: readonly PartnersFound[]): string[] {
+    const some = new Set(begun.flatMap(({ plan, source }) => plan.parts.flatMap((part) => part.tables.flatMap((table) => (source.seesSome(part, table) ? [table.id] : [])))))
+    if (some.size === 0) return []
+    const { numbers = {}, objects = {} } = map.askable.overThings?.map ?? {}
+    const apart = notTheSame(question, { number: (id) => numbers[id]?.title ?? id, object: (id) => objects[id]?.title ?? id }, (object) => some.has(object))
+    return [...(apart === null ? [] : [apart]), ...begun.flatMap(({ plan, source }) => looksEmpty(plan, source.seesSome, found))]
+  }
+  /** What a plan gives. Throws `No`, or what the mistake is. */
   async function linesOf(one: Planned, until: AbortSignal = signal): Promise<Lines> {
     const { plan, source } = one
     one.isBegun = true

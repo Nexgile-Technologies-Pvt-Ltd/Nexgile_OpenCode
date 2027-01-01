@@ -9,7 +9,7 @@ import { type AcrossQuestion, NoNumber } from '@nexgile/agent-ontology/numbers'
 import type { Askable, AskableTable, CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { closedProcess } from '@nexgile/data-across/join'
 import { answerNumbers } from '@nexgile/data-across/numbers'
-import { type Plan, type PlanPart, type PlanResult, planQuestion } from '@nexgile/data-across/plan'
+import { looksEmpty, notTheSame, type Plan, type PlanPart, type PlanResult, planQuestion, type SeesSome } from '@nexgile/data-across/plan'
 import { type AmongKeys, type PartnersFound as Counted, runPlan, type RunOptions, type RunResult } from '@nexgile/data-across/run'
 import type { JsonObject, PartnersFound, PartsTaken, ReadUse, RowsInto, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
@@ -140,6 +140,7 @@ class Round {
   private readonly uses: ReadUse[] = []
   private readonly together = { ms: 0, memoryBytes: 0 }
   private readonly counted: Counted[] = []
+  private readonly plans: Plan[] = []
 
   /** `first`: the parts that would be asked, as long as none of them was. */
   constructor(private readonly all: AskedAcross, private readonly sources: Sources, private readonly options: Options, private readonly first: readonly PlanPart[] = []) {
@@ -162,6 +163,7 @@ class Round {
     const planned = planQuestion({ question, tables, rowsOf: (object) => this.rows.get(object) ?? null, canChoose: (connection) => this.about.get(connection)?.canChoose ?? true, partners: { extraParts }, ...(fits && { fits }) })
     if (!planned.ok) throw new NoAnswer(notPlanned(planned))
     const { plan } = planned
+    this.plans.push(plan)
     const { signal, closed } = this.options
     if (plan.last === null) {
       const rows: Array<Array<string | null>> = []
@@ -214,6 +216,15 @@ class Round {
     }
   }
 
+  /** What does not fit together, or looks as if it were not there, because whoever asks sees only some rows of a table. `things`: how the map calls what is asked about, for numbers of several sources. */
+  rights(question: CheckedQuestion, things?: NonNullable<Askable['overThings']>): string[] {
+    const seesSome: SeesSome = ({ connection }, { seen }) => seen.where !== null || !this.all.seesAll(connection)
+    const some = new Set(this.plans.flatMap(({ parts }) => parts.flatMap((part) => part.tables.flatMap((table) => (seesSome(part, table) ? [table.id] : [])))))
+    const { numbers = {}, objects = {} } = things?.map ?? {}
+    const apart = some.size === 0 ? null : notTheSame(question, { number: (id) => numbers[id]?.title ?? id, object: (id) => objects[id]?.title ?? id }, (object) => some.has(object))
+    return [...(apart === null ? [] : [apart]), ...new Set(this.plans.flatMap((plan) => looksEmpty(plan, seesSome, this.counted)))]
+  }
+
   private ms(): number { return Math.round(performance.now() - this.began) }
   private told(more: Pick<PutTogether, 'rows' | 'together' | 'code'>, partners = foundOf(this.counted)): PutTogether {
     const now = performance.now()
@@ -260,7 +271,7 @@ export async function askAcross(all: AskedAcross, first: Plan, sources: Sources,
   try {
     await round.look(first.parts.flatMap(({ connection, title, tables }) => asked(tables).map((table) => ({ connection, title, table }))))
     const { rows, more } = await round.put(all.question, all.tables, EXTRA_PARTS)
-    return round.yes(all.question, rows, more)
+    return round.yes(all.question, rows, more, round.rights(all.question))
   } catch (error) {
     return round.noFor(error)
   }
@@ -279,7 +290,7 @@ export async function askNumbers(all: AskedAcross & { question: AcrossQuestion }
       await (looked ??= round.look(objects.flatMap(({ seen, ...table }) => (seen && question.across.objects.includes(table.id) ? [{ connection: table.connection, title: table.title, table: asked([{ ...table, seen }])[0]! }] : []))))
       return round.put(part, objects, EXTRA_PARTS_OF_SUM, fits)
     })
-    return round.yes({ ...question, columns }, rows, more, notes)
+    return round.yes({ ...question, columns }, rows, more, [...round.rights(question, overThings), ...notes])
   } catch (error) {
     return error instanceof NoNumber ? round.no({ kind: 'refused', code: 'bad_query', message: error.message }) : round.noFor(error)
   } finally {

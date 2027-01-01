@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { BadgeCheck, ChevronRight, Download, FileSpreadsheet, FileText } from 'lucide-react'
 import { separatorOf } from '@nexgile/shared/audit/csv'
 import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
+import { isBesideNote } from '@nexgile/shared/databases/answer-notes'
 import { isBeside } from '@nexgile/shared/databases/missing'
 import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
@@ -58,7 +59,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
   const beside = unitBeside(unit)
   const older = card.older && olderInWords(card.older, language)
   const time = [card.period, card.dataUntil && t('dataAnswer.asOf', { time: card.dataUntil })].filter(Boolean).join(', ')
-  const many = card.missing?.filter(isBeside) ?? []
+  const [many, apart] = [card.missing?.filter(isBeside) ?? [], card.says?.filter(isBesideNote) ?? []]
   // the sources say by themselves which tables they were asked about, and when
   const hasSources = (card.from?.length ?? 0) > 0
   const facts = [
@@ -84,7 +85,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
           </span>
         </div>
         {card.notOurs && <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-ours="">{t('dataAnswer.notOurs')}</div>}
-        {many.length > 0 && <Missing missing={many} isTinted />}
+        {many.length + apart.length > 0 && <Missing missing={many} says={apart} isTinted />}
         {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
         {card.notTaken && <NotTaken notTaken={card.notTaken} />}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}

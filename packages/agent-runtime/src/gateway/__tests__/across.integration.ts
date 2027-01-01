@@ -324,6 +324,15 @@ describe('a number that is made of several systems (#2462)', () => {
     }
   }))
 
+  test('of all complaints and of some orders alone says that the two are not about the same (#2461)', () => has(async () => {
+    w.package = structuredClone(w.package)
+    w.package.objects['complaint']!.questions!.rows!.push({ who: 'role:sales-de', all: true })
+    w.restart()
+    const told = async (person: string, query: string) => { const { result } = await w.ask(person, query); expect([query, result.kind]).toEqual([query, 'done']); return notesOf(result).includes('So they are not about the same') }
+    expect(notesOf((await w.ask('mia', 'select complaints_per_1000')).result)).toContain('"Number of complaints" counts all rows, and "Orders placed" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.')
+    expect([await told('mia', 'select complaints_per_1000'), await told('mia', 'select placed from order'), await told('olivia', 'select complaints_per_1000')]).toEqual([true, false, false])
+  }))
+
   test('is refused with the name of the part when it is off', () => has(async () => {
     const may = w.parts.mayAskAcross!
     w.parts.mayAskAcross = undefined

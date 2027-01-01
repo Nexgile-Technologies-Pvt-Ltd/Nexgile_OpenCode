@@ -189,6 +189,19 @@ describe('an answer', () => {
   }, 60_000)
 })
 
+test('for somebody who sees only their invoices and all calls, a number of both says that the two do not count the same, and one of them alone does not', async () => {
+  await a.fields(a.editor, { own_invoices: [debtorNo(1)] })
+  const all = (name: string) => ({ schema: 'sales', name, sees: 'all' as const, column: null, is: null, field: null })
+  await a.set(a.erp, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'invoices', sees: 'own', column: 'customer_no', is: 'field', field: 'own_invoices' }, ...['debtors', 'abroad', 'rates'].map(all)] } })
+  const { answer } = await a.ask('SELECT calls_per_hundred')
+  const own = INVOICES.filter(({ customer }) => customer === 1).length
+  expect(answer!.rows).toEqual([[perHundred(CALLS.length, own)]])
+  expect(answer!.notes[0]).toBe('"Calls" counts all rows, and "Invoices" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.')
+  const apart = async (query: string): Promise<boolean> => { const asked = await a.ask(query); expect(asked.question.message).toBe(null); return asked.answer!.notes.some((note) => note.includes('not about the same')) }
+  expect([await apart('SELECT calls, turnover'), await apart('SELECT calls, minutes'), await apart('SELECT turnover, invoices'), await apart('SELECT turnover')]).toEqual([true, false, false, false])
+  await a.set(a.erp, { rows: { by: 'column', tables: ['invoices', 'debtors', 'abroad', 'rates'].map(all) } })
+  expect(await apart('SELECT calls_per_hundred')).toBe(false)
+}, 60_000)
 test('two organisations with the same names and the same question at the same moment: each gets the number of its own rows, and nothing of the other', async () => {
   const shop = await openShop()
   try {

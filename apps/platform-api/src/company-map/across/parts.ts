@@ -8,7 +8,7 @@
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { NotWritten, QUESTION_SQL, type QuestionTable, type WrittenQuestion, writeQuestion } from '@nexgile/agent-ontology/questions'
 import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
-import type { PlanPart } from '@nexgile/data-across/plan'
+import type { PlanPart, SeesSome } from '@nexgile/data-across/plan'
 import { type AmongKeys, ANY_CAPITALS, inPortions, portionsOf, type Source } from '@nexgile/data-across/run'
 import { DATA_ACROSS_LIMITS, DATA_LIMITS, type DataQuestionState, type DataReason, type DataRows } from '@nexgile/platform-client'
 import type { Asked, RowsPart } from '../../data-connections/ask.ts'
@@ -132,6 +132,8 @@ export interface PartsSource extends Source {
   notes(): string[]
   /** Of which tables only the rows of this person were read, and which those are. */
   part(): RowsPart[]
+  /** Whether only the rows of this person were read of a table of a part. Of one that was not asked: no. */
+  seesSome: SeesSome
   /** Waits until no question of it runs any more. */
   settled(): Promise<void>
   /** Why there is no answer: the first part that had none. What was stopped because of it says nothing. */
@@ -243,6 +245,12 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
     },
     notes: () => [...new Set([...records.keys()].flatMap((id) => [...(notes.get(id) ?? [])]))],
     part: () => [...ownRows.values()],
+    seesSome: (part, { place }) => {
+      const own = [...ownRows].flatMap(([key, one]) => ((JSON.parse(key) as [string])[0] === placeOf(part).row.id ? [one.table.toLowerCase()] : []))
+      const [table, is] = [place.toLowerCase(), records.get(part.id)!.ownRows]
+      // the map can leave the name of the schema out, and some systems put one more name in front
+      return is && (part.tables.length === 1 || own.some((one) => one === table || one.endsWith(`.${table}`) || table.endsWith(`.${one}`)))
+    },
     async settled() { while (running.size > 0) await Promise.allSettled([...running]) },
     why: () => why,
   }

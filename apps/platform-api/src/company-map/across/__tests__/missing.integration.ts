@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { DataEnv } from '../../../data-connections/env.ts'
 import { lookInMap } from '../../ask/with-map.ts'
 import { acrossView } from '../asked.ts'
-import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, debtorNo, euros, INVOICES, ONE_SOURCE, openTurnover, TURNOVER_OF_OPEN } from './across-world.ts'
+import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, debtorNo, euros, INVOICES, ONE_SOURCE, openTurnover, regionOf, TURNOVER_OF_OPEN } from './across-world.ts'
 
 /** Invoices of customers that nobody else knows, each of 10. */
 const STRANGERS = 3
@@ -127,5 +127,21 @@ describe('whoever may see only some of the partners', () => {
     expect((await a.sent(question.id)).map(({ name }) => name).sort()).toEqual(['CRM', 'ERP'])
     // neither is the border a way to hear of it
     await withStrangers(900, async () => expect((await a.ask(BY_REGION)).answer!.partners.notCounted).toHaveLength(1))
+  }, 60_000)
+  const notSeen = (of: string, partner: string): string => `Where a row of "${of}" has no "${partner}" here, there can be one that the person who asks may not see: they see only some rows of "${partner}".`
+  const saysOf = async (question: string): Promise<[rows: unknown, says: string[]]> => { const { answer } = await a.ask(question); return [answer!.rows, answer!.notes.filter((note) => note.startsWith('Where a row'))] }
+  test('hears that a complaint without a customer, or a customer without an invoice, can have one that is not for them', async () => {
+    const WITHOUT = 'select count(*) as n from complaint t where not exists (select 1 from account c where c.account_no = t.account_no)'
+    const UNSOLD = 'select count(*) as n from customer c where not exists (select 1 from invoice i where i.customer_no = c.customer_no)'
+    expect([await saysOf(WITHOUT), await saysOf(UNSOLD)]).toEqual([[[['0']], []], [[['0']], []]])
+    await a.set(a.crm, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'accounts', sees: 'own', column: 'region', is: 'field', field: 'region' }, { schema: 'sales', name: 'complaints', sees: 'all', column: null, is: null, field: null }] } })
+    await a.fields(a.editor, { region: ['North'], own_invoices: ['0000000001'] })
+    const inTheNorth = COMPLAINTS.filter(({ customer }) => regionOf(customer) === 'North').length
+    expect(await saysOf(WITHOUT)).toEqual([[[String(COMPLAINTS.length - inTheNorth)]], [notSeen('Complaint', 'Account')]])
+    // the customers that they see have an invoice each, and there are the right ones
+    expect(await saysOf(UNSOLD)).toEqual([[['0']], []])
+    await a.set(a.erp, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'invoices', sees: 'own', column: 'customer_no', is: 'field', field: 'own_invoices' }, { schema: 'sales', name: 'debtors', sees: 'all', column: null, is: null, field: null }] } })
+    const [[[n]], says] = (await saysOf(UNSOLD)) as [string[][], string[]]
+    expect([Number(n) > 100, says]).toEqual([true, [notSeen('Account', 'Invoice')]])
   }, 60_000)
 })
