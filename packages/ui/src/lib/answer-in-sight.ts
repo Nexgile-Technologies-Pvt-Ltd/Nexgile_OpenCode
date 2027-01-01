@@ -9,7 +9,7 @@
  *
  * Nothing moves as soon as the person has gone on: with a key, the wheel or a finger, into a field, or to another page. Who presses the same button
  * once more because it takes long has not gone on. What the press has opened is read from its beginning: a sentence in it, such as the one of a
- * picture that cannot be shown, moves nothing. `data-not-yet` stands on a sentence that answers no press.
+ * picture that cannot be shown, or the "25 files" under a list in a dialog, moves nothing. `data-not-yet` stands on a sentence that answers no press.
  *
  * When the page gives the keyboard back to the button, such as after a question to sign in again, the browser brings that one into the window,
  * and the sentence above a long form leaves it. Then the sentence is brought back: the button is pressed again once it has been read.
@@ -44,6 +44,11 @@ export function installAnswerInSight(): () => void {
     for (let one = box.parentElement; one; one = one.parentElement) if (added.has(one) && one.textContent!.length - box.textContent!.length > MUCH) return true
     return false
   }
+  /** It stands in a dialog that the press has opened: in a low window its first words would leave it, before anybody has read them. */
+  const isInOpened = (box: Element): boolean => {
+    for (let one = box.closest('dialog, [role="dialog"], [role="alertdialog"]'); one; one = one.parentElement) if (added.has(one)) return true
+    return false
+  }
   /** Above the button (or the place where it was), the window has room for both. Below it, where a person reads on, it is less than a window away. */
   const isNear = (box: HTMLElement): boolean => {
     const button = press!.on.isConnected ? press!.on.getBoundingClientRect() : press!.was
@@ -63,7 +68,7 @@ export function installAnswerInSight(): () => void {
       if (before.get(box) === words) return false
       before.set(box, words)
       // empty, only for a screen reader, or in a part that is closed
-      return words !== '' && drawn(box).offsetHeight > 1 && (box.dataset.pressResult === undefined ? !isOfOpened(box) : isNear(box))
+      return words !== '' && drawn(box).offsetHeight > 1 && (box.dataset.pressResult === undefined ? !isOfOpened(box) : isNear(box) && !isInOpened(box))
     })
     if (news.length === 0) return
     told = [...told.filter((box) => !news.includes(box)), ...news]

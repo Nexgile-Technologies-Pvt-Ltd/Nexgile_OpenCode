@@ -307,7 +307,7 @@ manual checks run before each release.
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
 | No bar that stays in the window lies over what the keyboard is on (2.4.11): the page moves it clear by itself (`packages/ui/src/lib/focus-clear.ts`) | Tab and Shift+Tab through a page, `expectNoBarOver` | `packages/ui/src/lib/__tests__/focus-clear.browser.test.ts`, `apps/web/e2e/studio/members-use.e2e.ts`, `judged-rules.e2e.ts` |
 | Why something was not done is in the window after the press, also where it stands below a long form: the page brings a box with `role="alert"` into sight by itself (`packages/ui/src/lib/answer-in-sight.ts`), and once more when the keyboard goes back to the button, as after a new sign-in | a press on a button at the lower edge of the window, in a page of its own and with every button of the Console that changes something | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts` |
-| What came out of a press is in the window too: of a try, a test or a comparison, whose result can stand below the button. Such a place has `data-press-result`: `<Said isResult>` in the Console, `<SaidHere isResult>` in Studio. It also holds for whoever presses a slow button again. Nothing moves for whoever has gone on to write in a field, nor away from the button: a sentence far above a long list leaves the person where they are | what stands in the window before and after the press, with every button of the Console that changes something; in the web app with `NEXGILE_E2E_SEEN_AFTER` and the tests of Studio | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts`, `apps/web/e2e/support/seen-after.ts` |
+| What came out of a press is in the window too: of a try, a test or a comparison, whose result can stand below the button. Such a place has `data-press-result`: `<Said isResult>` in the Console, `<SaidHere isResult>` in Studio. It also holds for whoever presses a slow button again. A dialog that the press opens begins at its top, whatever a list in it says by then. Nothing moves for whoever has gone on to write in a field, nor away from the button: a sentence far above a long list leaves the person where they are | what stands in the window before and after the press, with every button of the Console that changes something; in the web app with `NEXGILE_E2E_SEEN_AFTER` and the tests of Studio | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts`, `apps/web/e2e/support/seen-after.ts` |
 | Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
 | Code has a contrast of 4.5:1 or more in an answer, in the preview of a file, in a difference and in a creation, in light and in dark (#2413) | axe in the default theme; every other theme measured on the same parts in Chromium | `apps/web/e2e/code-colors.e2e.ts`, `packages/ui/src/components/code-viewer/__tests__/code-contrast.browser.test.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
@@ -391,9 +391,11 @@ Conventions for web pages, on top of the desktop's above:
   320 px. Every other test can ask too (`apps/web/e2e/README.md`).
 - **Nothing is lost in a low window**: an office laptop that draws everything at
   125 % leaves some 1,093 × 500 px for a page, a telephone on its side 844 × 390.
-  The same two tests ask each page whether each button and field can be reached
-  and whether what stays in its place leaves room (`packages/ui/src/lib/low-window.ts`),
-  and every other test can run in such a window (`apps/web/e2e/README.md`). A
+  The same two tests, `specs-every-page.e2e.ts` for Specs and `every-page.e2e.ts` of
+  the web app for Cowork, the account and the settings, ask each page whether each
+  button and field can be reached and whether what stays in its place leaves room
+  (`packages/ui/src/lib/low-window.ts`), and every other test can run in such a window
+  (`apps/web/e2e/README.md`). A
   window with a long text begins with its first sentence, also when its field
   stands below it. A list that a field or a filter opens itself takes
   `useListRoom(list, isOpen, active)` of `@nexgile/ui/use-list-room`: near the lower

@@ -94,6 +94,20 @@ for (const width of [390, 360]) {
   })
 }
 
+// an office laptop that draws everything at 125 %, and a telephone on its side
+test('in a low window the picture shows its boxes beside the proposals, and whoever comes with a link to an entry sees its name', async ({ page, org }) => {
+  await send(org, EACH)
+  for (const [width, height] of [[1093, 500], [844, 390]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`/o/${org.slug}/map`)
+    const box = page.locator('[data-map-picture]').getByRole('button', { name: /^Turnover/ }).first()
+    await expect(box, `${width} x ${height}`).toBeInViewport({ timeout: 30_000 })
+    await page.goto(entriesPath(org, 'entry=object/order'))
+    await expect(row(page, 'object/order')).toHaveAttribute('data-row-open', /.*/)
+    await expect(card(page).getByRole('heading', { level: 2 }).first(), `${width} x ${height}`).toBeInViewport()
+  }
+})
+
 test('on a phone somebody comes back from an entry to the line of the list where they were', async ({ browser, org }) => {
   await send(org, EACH)
   const context = await browser.newContext({ viewport: { width: 390, height: 600 }, hasTouch: true, ...(test.info().project.name === 'firefox' ? {} : { isMobile: true }) })

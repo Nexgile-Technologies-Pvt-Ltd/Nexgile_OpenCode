@@ -84,6 +84,15 @@ export interface EntriesTabProps {
   isExample?: boolean
 }
 
+/** Brings a row into sight in the list that scrolls by itself. In a low window the page scrolls instead, and then the name of the entry, which begins beside the first row, would go above the edge. */
+function showInList(row: Element | null | undefined) {
+  const list = row?.closest('[data-keeps-place="list"]')
+  if (!row || !list || list.scrollHeight <= list.clientHeight) return
+  const [at, edge] = [row.getBoundingClientRect(), list.getBoundingClientRect()]
+  if (at.top < edge.top) list.scrollTop -= edge.top - at.top
+  else if (at.bottom > edge.bottom) list.scrollTop += at.bottom - edge.bottom
+}
+
 export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
@@ -133,7 +142,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   // whoever comes with a link to an entry, or to the next one, sees its place in the list too
   const listing = useRef<HTMLDivElement>(null)
   const isListed = openKey !== null && entries.some((item) => sameKey(openKey, item))
-  useEffect(() => { if (isListed) listing.current?.querySelector('[data-row-open]')?.scrollIntoView({ block: 'nearest' }) }, [openText, isListed])
+  useEffect(() => { if (isListed) showInList(listing.current?.querySelector('[data-row-open]')) }, [openText, isListed])
   // whoever was sent here to decide about a change lands on it, and not on what counts today
   const isForProposals = useRef(window.location.hash === PROPOSALS)
   useEffect(() => {
