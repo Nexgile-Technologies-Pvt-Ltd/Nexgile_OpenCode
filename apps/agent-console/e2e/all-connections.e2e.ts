@@ -855,7 +855,7 @@ test('the secret of its events: given, replaced with some days for the one of be
   expect((await page.request.put(end, { headers: { origin: new URL(page.url()).origin }, data: { endsAt: theirs, part: 'events' } })).status()).toBe(204)
   await ofEvents.getByRole('button', { name: 'Keep this day' }).click()
   await expect(ofEvents).toContainText('Somebody else was faster')
-  await expect(ofEvents).toContainText(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' }).format(new Date(theirs)))
+  await expect(ofEvents).toContainText(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Tokyo' }).format(new Date(theirs)))
   await ofEvents.getByRole('button', { name: 'Change the day' }).click()
   await ofEvents.getByLabel('Ends on').fill(inDays(20))
   await ofEvents.getByRole('button', { name: 'Keep this day' }).click()
