@@ -20,7 +20,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
+import { ALL_ON, closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -144,7 +144,7 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   await expect(canvas(page)).toBeVisible()
   const order = await steps(page)
 
-  // Tab reaches the search, the switch, the sizes, and one step of the picture
+  // Tab reaches the search, the page for programs where that part is on, the switch, the sizes, and one step of the picture
   const search = page.getByRole('searchbox', { name: en('studio.canvas.search.label') })
   const reached: string[] = []
   await search.focus()
@@ -153,6 +153,7 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
     await page.keyboard.press('Tab')
     reached.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent!.slice(0, 20)))
   }
+  if (ALL_ON) expect(en('studio.useIt.title')).toContain(reached.shift()!)
   expect(reached.slice(0, 6)).toEqual([en('studio.canvas.form.picture'), en('studio.canvas.form.list'), en('studio.canvas.size.smaller'), en('studio.canvas.size.full', { size: '100%' }), en('studio.canvas.size.larger'), en('studio.canvas.size.fit')])
   expect(await focused(page)).toBe('think')
 
