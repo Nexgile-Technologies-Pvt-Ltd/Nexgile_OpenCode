@@ -53,6 +53,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(body)).toEqual([said].flat())
   })
 
+  test('a cell that can be changed where it stands is found by what is in it; an empty one is not', async () => {
+    const cell = (value: string) => `<input style="border-color: transparent" aria-label="Labels" data-cell-edit="labels" value="${value}">`
+    expect(await found(cell('checkout'))).toEqual([])
+    expect(await found(cell(''))).toEqual(['the edge of a field is too pale (1.0 on #ffffff): input "Labels" (.)'])
+  })
+
   test('the edge of a message is the one of its card, which is further out', async () => {
     const message = (edge: string) => `<div data-message-box style="border: 1px solid ${edge}"><div><div><div><div><textarea aria-label="Message" style="border: 0; outline: none"></textarea></div></div></div></div></div>`
     expect(await found(message('#767676'))).toEqual([])
