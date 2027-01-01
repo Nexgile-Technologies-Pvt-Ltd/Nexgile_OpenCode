@@ -20,7 +20,8 @@ const FOLDER = join(import.meta.dir, '..')
 /** What was found on a page beside its words. */
 const FOUND_ON_PAGE = { pieces: 2, unsurePieces: 1, words: 9, unsure: 3, certainty: 80 }
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['BESIDE_RUNS', 'NOTHING_TAKEN', 'inRow', 'MAKING_FOLDER', 'MODEL_CALLS_DAYS', 'OUTSIDE_COMPUTERS_CHANNEL', 'asViewer', 'asRuntime', 'ownFiles', 'hiddenClasses', 'hiddenNow', 'hiding', 'VISITORS', 'visitorsPerson', 'publicIdOf', 'PUBLIC_DOORS', 'PUBLIC_COUNTS', 'PUBLIC_QUESTION_SAID', 'UNANSWERED_WHY', 'CAME_BY', 'CONFIRMED', 'statesOf', 'FIND_PLACES', 'FIND_STATES', 'PROVEN_HOW', 'IN_THEIR_NAME', 'MAY_OF', 'OVER_A2A', 'PROGRAM_MAY', 'KIND_JOB_STATES', 'KIND_PAUSES','CHANGE_RESULTS', 'changesWhere', 'isDone', 'MEMORY_CALLERS', 'MEMORY_COUNTED', 'MEMORY_DID', 'MEMORY_FINDINGS', 'OUT_OF_PAGE', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat', 'sourceColumns', 'toSource', 'LOOK_EVERY_MS', 'nearestFirst', 'A_DAY', 'settingsFrom']
+// `namesRecord` is a condition of a search: `documentsThatFit` asks with it
+const NO_QUERY = ['MOST_RECORD_KINDS', 'namesRecord', 'BESIDE_RUNS', 'NOTHING_TAKEN', 'inRow', 'MAKING_FOLDER', 'MODEL_CALLS_DAYS', 'OUTSIDE_COMPUTERS_CHANNEL', 'asViewer', 'asRuntime', 'ownFiles', 'hiddenClasses', 'hiddenNow', 'hiding', 'VISITORS', 'visitorsPerson', 'publicIdOf', 'PUBLIC_DOORS', 'PUBLIC_COUNTS', 'PUBLIC_QUESTION_SAID', 'UNANSWERED_WHY', 'CAME_BY', 'CONFIRMED', 'statesOf', 'FIND_PLACES', 'FIND_STATES', 'PROVEN_HOW', 'IN_THEIR_NAME', 'MAY_OF', 'OVER_A2A', 'PROGRAM_MAY', 'KIND_JOB_STATES', 'KIND_PAUSES','CHANGE_RESULTS', 'changesWhere', 'isDone', 'MEMORY_CALLERS', 'MEMORY_COUNTED', 'MEMORY_DID', 'MEMORY_FINDINGS', 'OUT_OF_PAGE', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat', 'sourceColumns', 'toSource', 'LOOK_EVERY_MS', 'nearestFirst', 'A_DAY', 'settingsFrom']
 
 /** The functions of `admin.ts` and `apart.ts`, which see all areas, and why each has to. */
 /** A session that sales has open in a place outside of its network. */
@@ -206,6 +207,9 @@ interface Ids {
   thing: string
   otherThing: string
   fact: string
+  /** A customer of the map that a document of the base names, and a name that fits two of them. */
+  sureRecord: string
+  askedRecord: string
 }
 
 /** The other rows of `sales` have these ids. */
@@ -366,6 +370,10 @@ const KNOWN_ONE: Parameters<typeof store.addKnownQuestion>[2] = { question: 'Wha
 /** Two names that can mean one thing, a fact that joins them, and a program that reads the document for more. */
 const NAMES: [store.ThingName, store.ThingName] = [{ kind: 'part', name: 'P-20', key: 'p-20', loose: 'p20' }, { kind: 'part', name: 'P 20', key: 'p 20', loose: 'p20' }]
 const SAID = { link: 'near', words: 'P-20 stands near P 20.', part: 1, place: '' }
+/** What the base takes from the map of a package, and the program of `sales` that compares it. */
+const RECORD_KIND = { id: '01950000-0000-7000-8000-00000000001d', base: 'rules', package: 'shop', thing: 'customer', madeBy: PERSON }
+const [MARK, WORDS_MARK, SPACE, COMPARES] = ['a'.repeat(64), 'b'.repeat(64), '1'.repeat(64), '01950000-0000-7000-8000-00000000001e']
+const NAMED: store.RecordRow = { document: RULE, part: 1, state: 'sure', how: 'number', mark: MARK, saidMark: WORDS_MARK, sealed: new Uint8Array([7]), keyId: 'k1' }
 const READER: store.FactReader = { base: 'rules', edition: 1, reader: ['all'], closed: [] }
 const ALL_DOCUMENTS: store.DocumentsToRead = { sources: null, names: null, again: false }
 const FACTS_READ = { base: 'rules', number: 1 }
@@ -1543,7 +1551,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   hasDocument: { call: (tx) => store.hasDocument(tx, HANDBOOK), answer: false },
   partsAreOfNow: { call: (tx) => store.partsAreOfNow(tx, [HANDBOOK]), answer: undefined },
   vectorsOfParts: { call: (tx) => store.vectorsOfParts(tx, [{ document: HANDBOOK, number: 1 }], 'm'), answer: [] },
-  documentsThatFit: { call: (tx) => store.documentsThatFit(tx, { shelf: SHELF, edition: 1, among: [HANDBOOK] }, 10), answer: [] },
+  documentsThatFit: { call: async (tx) => [...(await store.documentsThatFit(tx, { shelf: SHELF, edition: 1, among: [HANDBOOK] }, 10)), ...(await store.documentsThatFit(tx, { shelf: SHELF, edition: 1, where: [{ field: '', is: 'about', values: [MARK], orEmpty: false }] }, 10))], answer: [] },
   // outside-indexes.ts
   listOwnIndexes: { call: async (tx) => [await store.listOwnIndexes(tx), await store.listOwnIndexes(tx, 'rules')], answer: [[], []] },
   readyOwnIndex: { call: (tx) => store.readyOwnIndex(tx, OWN_INDEX), answer: null },
@@ -1883,6 +1891,30 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   namesTold: { call: (tx, ids) => store.namesTold(tx, READER, [ids.thing]), answer: [] },
   namesToTry: { call: (tx) => store.namesToTry(tx, 'rules', 'part', 10), answer: [] },
   thingsNamed: { call: (tx) => store.thingsNamed(tx, READER, 'part', ['p-20']), answer: new Map() },
+  // knowledge-records.ts. An area without this base cannot have its kinds either
+  addRecordKind: { call: (tx) => store.addRecordKind(tx, { ...RECORD_KIND, id: '01950000-0000-7000-8000-00000000001f', at }), answer: 'refused' },
+  getRecordKind: { call: (tx) => store.getRecordKind(tx, 'rules', RECORD_KIND.id), answer: null },
+  listRecordKinds: { call: (tx) => store.listRecordKinds(tx, 'rules'), answer: [] },
+  removeRecordKind: { call: (tx) => store.removeRecordKind(tx, 'rules', RECORD_KIND.id), answer: false },
+  lookAgain: { call: (tx) => store.lookAgain(tx, 'rules', RECORD_KIND.id, { at, madeBy: 'me' }), answer: false },
+  takeRecordKind: { call: (tx) => store.takeRecordKind(tx, RULE, new Date('2031-01-01'), new Date('2031-01-02')), answer: null },
+  holdRecordKind: { call: (tx) => store.holdRecordKind(tx, RECORD_KIND.id, COMPARES, new Date('2031-01-01')), answer: false },
+  letGoRecordKinds: { call: (tx) => store.letGoRecordKinds(tx, COMPARES), answer: undefined },
+  noteRecordKind: { call: (tx) => store.noteRecordKind(tx, RECORD_KIND.id, COMPARES, { space: '2'.repeat(64), listMark: 'f'.repeat(64), version: 1, records: 1, at, nextAt: at }), answer: false },
+  noteRecordProblem: { call: (tx) => store.noteRecordProblem(tx, RECORD_KIND.id, COMPARES, { problem: 'away', at, nextAt: at, forgets: true }), answer: undefined },
+  forgetRecords: { call: (tx) => store.forgetRecords(tx, RECORD_KIND.id), answer: undefined },
+  documentsToMatch: { call: (tx) => store.documentsToMatch(tx, { shelf: SHELF, version: 1, since: null, after: '00000000-0000-0000-0000-000000000000', limit: 10, mostLetters: 1000 }), answer: [] },
+  putDocumentRecords: { call: (tx) => store.putDocumentRecords(tx, RECORD_KIND.id, [RULE], [NAMED]), answer: undefined },
+  recordsInDocuments: { call: (tx) => store.recordsInDocuments(tx, [RULE], [SPACE]), answer: [] },
+  spacesOfBase: { call: (tx) => store.spacesOfBase(tx, 'rules'), answer: [] },
+  askedNames: { call: (tx) => store.askedNames(tx, 'rules', { readers: null, after: '0', limit: 10 }), answer: [] },
+  getNamed: { call: (tx, ids) => store.getNamed(tx, 'rules', ids.askedRecord), answer: null },
+  decideNamed: { call: (tx, ids) => store.decideNamed(tx, ids.askedRecord, { mark: MARK, sealed: new Uint8Array([8]), keyId: 'k1', by: 'me', at }), answer: false },
+  askNamedAgain: { call: (tx, ids) => store.askNamedAgain(tx, ids.askedRecord), answer: false },
+  sureRecords: { call: (tx) => store.sureRecords(tx, RECORD_KIND.id, { after: '0', limit: 10, onlyDecided: false }), answer: [] },
+  dropNamed: { call: (tx, ids) => store.dropNamed(tx, [ids.sureRecord, ids.askedRecord]), answer: undefined },
+  takeNamed: { call: (tx) => store.takeNamed(tx, { ...OLD_KEY, after: '0' }), answer: [] },
+  putNamed: { call: (tx, ids) => store.putNamed(tx, { id: ids.sureRecord, kind: RECORD_KIND.id, space: SPACE, isSure: true, mark: 'e'.repeat(64), saidMark: 'e'.repeat(64), ciphertext: new Uint8Array([9]), keyId: 'k2' }), answer: undefined },
   // knowledge-fact-paths.ts
   endAfter: { call: (tx) => store.endAfter(tx, 5_000), answer: undefined },
   stepForward: { call: (tx, ids) => store.stepForward(tx, READER, { link: 'near', isBack: false }, [ids.thing], 10), answer: { reached: [], gone: 0 } },
@@ -2865,7 +2897,7 @@ const stepOfSales = ({ runId, caseId }: Pick<Ids, 'runId' | 'caseId'>, change: n
 })
 
 /** `BASE`, as it says of itself. */
-async function addBaseOfSales(tx: AreaTx, ids: Pick<Ids, 'runId' | 'caseId'>): Promise<Pick<Ids, 'itemId' | 'groupThere' | 'questionId' | 'draftingId' | 'measurementId' | 'watchId' | 'groupMeasurementId' | 'thing' | 'otherThing' | 'fact'>> {
+async function addBaseOfSales(tx: AreaTx, ids: Pick<Ids, 'runId' | 'caseId'>): Promise<Pick<Ids, 'itemId' | 'groupThere' | 'questionId' | 'draftingId' | 'measurementId' | 'watchId' | 'groupMeasurementId' | 'thing' | 'otherThing' | 'fact' | 'sureRecord' | 'askedRecord'>> {
   await store.takeShelf(tx, 'base', BASE.id, { id: BASE_SHELF, at })
   await store.addBase(tx, BASE, at)
   for (const id of [FILE.rule, FILE.next, FILE.scan, FILE.page]) {
@@ -2962,7 +2994,12 @@ async function addBaseOfSales(tx: AreaTx, ids: Pick<Ids, 'runId' | 'caseId'>): P
   await store.takeToCompare(tx, 'their program', at, until)
   await store.beginFactReading(tx, BASE, ALL_DOCUMENTS, { reader: ['all'], mostUsd: 5, madeBy: BY_PERSON }, at)
   await addGraphOfSales(tx, { thing, otherThing, fact })
-  return { groupThere, itemId: (await store.takeItem(tx, 'their program', at, until))!.id, questionId, draftingId, measurementId, watchId, groupMeasurementId, thing, otherThing, fact }
+  await store.addRecordKind(tx, { ...RECORD_KIND, at })
+  await store.takeRecordKind(tx, COMPARES, at, new Date('2030-01-01'))
+  await store.putDocumentRecords(tx, RECORD_KIND.id, [RULE, HANDBOOK], [NAMED, { ...NAMED, document: HANDBOOK }, { ...NAMED, state: 'asked', how: 'name', mark: null, saidMark: 'c'.repeat(64) }])
+  const [sure, asked] = (await sqlOf(tx)`select id::text as id from knowledge_document_records where document_id = ${RULE}::uuid order by state desc`) as Array<{ id: string }>
+  await sqlOf(tx)`update knowledge_record_kinds set space = ${SPACE}, list_mark = ${'f'.repeat(64)}, version = 1, looked_at = ${at}`
+  return { groupThere, itemId: (await store.takeItem(tx, 'their program', at, until))!.id, questionId, draftingId, measurementId, watchId, groupMeasurementId, thing, otherThing, fact, sureRecord: sure!.id, askedRecord: asked!.id }
 }
 
 let t: TestStore
@@ -3507,6 +3544,28 @@ describe('no function reaches a row of another area', () => {
     })
   })
 
+  test('so are the calls for the customers that documents name', async () => {
+    class Undo extends Error {}
+    await t.store.inArea('sales', async (tx) => {
+      const [kind, sure, asked] = [RECORD_KIND.id, ids.sureRecord, ids.askedRecord]
+      const [{ inUse }] = (await sqlOf(tx)`select in_use as "inUse" from knowledge_bases where id = 'rules'`) as [{ inUse: number }]
+      const { shelf } = ((await sqlOf(tx)`select shelf_id::text as shelf from knowledge_bases where id = 'rules'`) as Array<{ shelf: string }>)[0]!
+      expect([(await store.getRecordKind(tx, 'rules', kind))?.thing, (await store.listRecordKinds(tx, 'rules')).map(({ id, documents }) => [id, documents]), await store.spacesOfBase(tx, 'rules')]).toEqual(['customer', [[kind, 2]], [{ space: SPACE, version: 1 }]])
+      expect([(await store.recordsInDocuments(tx, [RULE], [SPACE])).map(({ id }) => id), (await store.askedNames(tx, 'rules', { readers: null, after: '0', limit: 10 })).map(({ id }) => id), (await store.getNamed(tx, 'rules', asked))?.id]).toEqual([[sure, asked], [asked], asked])
+      expect([(await store.sureRecords(tx, kind, { after: '0', limit: 10, onlyDecided: false })).map(({ id }) => id), (await store.takeNamed(tx, { ...OLD_KEY, after: '0' })).map(({ id }) => id).filter((id) => id === sure || id === asked)]).toEqual([expect.arrayContaining([sure]), [sure, asked].sort((a, b) => Number(a) - Number(b))])
+      expect((await store.documentsToMatch(tx, { shelf, version: inUse, since: null, after: '00000000-0000-0000-0000-000000000000', limit: 10, mostLetters: 1000 })).map(({ id }) => id)).toContain(RULE)
+      expect((await store.documentsThatFit(tx, { shelf: SHELF, edition: 1, where: [{ field: '', is: 'about', values: [MARK], orEmpty: false }] }, 10)).map(({ id }) => id)).toEqual([HANDBOOK])
+      await store.putNamed(tx, { id: sure, kind, space: SPACE, isSure: true, mark: 'd'.repeat(64), saidMark: 'd'.repeat(64), ciphertext: new Uint8Array([9]), keyId: 'k2' })
+      expect([await store.holdRecordKind(tx, kind, COMPARES, at), await store.decideNamed(tx, asked, { mark: MARK, sealed: new Uint8Array([8]), keyId: 'k1', by: PERSON, at }), await store.lookAgain(tx, 'rules', kind, { at })]).toEqual([true, true, true])
+      await store.dropNamed(tx, [sure])
+      expect([(await store.recordsInDocuments(tx, [RULE], [SPACE])).map(({ id, decidedBy }) => [id, decidedBy]), await store.noteRecordKind(tx, kind, COMPARES, { space: SPACE, listMark: 'f'.repeat(64), version: 1, records: 1, at, nextAt: at })]).toEqual([[[asked, PERSON]], true])
+      expect([(await store.askedNames(tx, 'rules', { readers: null, after: '0', limit: 10, decided: true })).map(({ id }) => id), await store.askNamedAgain(tx, asked), await store.recordsInDocuments(tx, [RULE], [SPACE])]).toEqual([[asked], true, []])
+      await store.forgetRecords(tx, kind)
+      expect(await store.removeRecordKind(tx, 'rules', kind)).toBeTrue()
+      throw new Undo()
+    }).catch((error: unknown) => { if (!(error instanceof Undo)) throw error })
+  })
+
   test('so are the calls for a graph of the customer', async () => {
     class Undo extends Error {}
     await t.store.inArea('sales', async (tx) => {
@@ -3740,7 +3799,7 @@ describe('no function reaches a row of another area', () => {
       await store.noteOutsideWord(tx, { id: 'jonas', runId: ids.runId }, { said: 'no', answer: { inline: 'theirs' } })
       expect(await store.listOutsideWords(tx, 'question', 'question', ids.runId)).toMatchObject([{ id: 'jonas', said: 'no', answer: { inline: 'theirs' } }])
       expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2 + 1)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'connection_check', count: 1 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'guard_map', count: 1 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'person_request', count: 2 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 9 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 3 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'connection_check', count: 1 }, { keyId: 'k1', use: 'document_record', count: 3 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'guard_map', count: 1 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'person_request', count: 2 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 9 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 3 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       expect(await store.countCallsAtWork(tx, ids.runId)).toEqual({ calls: 1, unsaid: 1 })
       // nobody but a person can look at this server, so its age says nothing

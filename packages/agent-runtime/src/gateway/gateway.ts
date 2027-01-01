@@ -39,6 +39,7 @@ import {
   type FoundInFile,
   type MapEntryUsed,
   type OthersWords,
+  type ToolCall,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { ANSWER } from '../connectors/a2a/index.ts'
@@ -54,6 +55,7 @@ import { askableGiven, withGiven } from '../own-tables/index.ts'
 import { approvalDigest, askedWords, type AskedWords, digestOf, OPERATOR_ROLE } from '../people/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { isAloneAction } from '../tries/draft.ts'
+import { mapOf, type RecordSource, recordsOfCall } from '../document-records/index.ts'
 import { noStandIn, notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
 import { fieldOf, filePlaces } from '../files/index.ts'
@@ -67,6 +69,7 @@ import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM,
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
+import { type DocumentsWay, type NoWay, type OpenWay, wayToRecords } from './of-documents.ts'
 import { gateOfProof, type ProofGate, type ProofWay } from './of-proof.ts'
 import { inputPutBack } from './put-back.ts'
 import { checkedFile, contentEvent, foundIn, heldInFiles } from './in-files.ts'
@@ -223,6 +226,12 @@ export class Gateway implements ActionGateway {
   /** The same for a check of a database, an index, a model or a service that looks at texts (RDY-4). */
   forProof(way: ProofWay): ProofGate {
     return gateOfProof(this.parts, this.systems, way)
+  }
+
+  /** How the records are asked that documents name, when no run asks: with the rights of this person (USE-11). Null: nobody can, and `why` says it. */
+  async forDocuments(way: DocumentsWay): Promise<OpenWay | { why: NoWay }> {
+    const release = await this.release(way.areaId, way.package.digest)
+    return wayToRecords(this.parts, this.systems, release, (entries, day) => this.offOn(way.areaId, release!, entries, day), way)
   }
 
   act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult> {
@@ -462,12 +471,60 @@ export class Gateway implements ActionGateway {
     const fixed = operationFor(tool.operation, here)
     if ('problem' in fixed) return { kind: 'refused', code: 'not_for_case', message: fixed.problem }
     const approvals = (await pages?.of(areaId, connection)) ?? []
-    const seen = await this.systems.read(asking, { ...tool, operation: fixed.operation }, input, forPerson, tool.use === 'decide' ? usableOf(approvals, here) : undefined)
+    const records = await this.recordsFor(p, asking, tool, asker)
+    const seen = await this.systems.read(asking, { ...tool, operation: fixed.operation }, input, forPerson, tool.use === 'decide' ? usableOf(approvals, here) : undefined, records)
     if (seen.kind !== 'done') return seen
     const sources = sourcesOf(seen.documents, [...approvals, ...approvalsIn(seen.documents)], tool.use, here)
     // the answer has nothing of another version, so it stays right when this cannot be noted. The next read notes it
     await pages?.seen(areaId, connection, versionsOf(seen.documents)).catch((err: unknown) => this.parts.log.warn('page_versions_not_noted', { connection, problem: errorName(err) }))
     return { ...seen, sources, notes: tool.use === 'decide' ? [...seen.notes, ...notesFor(sources)] : seen.notes }
+  }
+
+  /**
+   * What a search may ask about the records that its documents name (#2475, docs/agents/knowledge-facts.md). Their sources stand beside the search, and each of them is asked with the rights of this
+   * agent, of whoever called it and of the person, over the way of every read. One that somebody has stopped, that is closed to one of them or that is away takes its names out of the answer: the
+   * documents are found without them, and the answer says what is missing. A search without "things" has none.
+   */
+  private async recordsFor(p: Passage, asking: Asking, tool: PreparedRead, { id, shown }: { id: string | null; shown: JsonObject }): Promise<ToolCall['records']> {
+    const { scope: { areaId }, forPerson, agentId, tool: { id: toolId } } = p.request
+    if (tool.records.length === 0) return undefined
+    if (!this.parts.mayAskAcross?.(areaId)) return { code: 'several_sources', message: `Whose documents these are could not be looked up, because questions over several sources are off in this area. ${howToTurnOn(['across'])}` }
+    const person = id === null ? null : await this.parts.facts.person(areaId, id)
+    // nobody hears without a person whether a record is there
+    if (id === null || !person?.isHere) return { code: 'no_person', message: 'Whose documents these are is said only to somebody who may see it, and nobody is named here for whom it is asked.' }
+    const now = this.parts.clock.now()
+    const off = this.off(p, tool.records.flatMap(({ entries }) => entries))
+    // whether what somebody typed has a value in it that they do not see is known of the whole input
+    const typed = { true: JSON.stringify(p.request.input), shown: JSON.stringify(shown) }
+    const toolFor = ({ connection: name }: RecordSource, operation: JsonObject): PreparedRead => {
+      const { own, ...connection } = tool.beside.find((one) => one.name === name)!
+      return { ...tool, connection, own, operation, input: NO_INPUT, person: null, others: [], beside: [], records: [], use: null, inTries: null }
+    }
+    const whose = [p.by, ...callersOf(p.request).map((calledBy) => ({ kind: 'agent' as const, id: calledBy }))]
+    return recordsOfCall({
+      sources: tool.records, accountOf: (name) => p.accounts.get(name), asker: { id, email: person.email }, today: (zone) => dayOf(now, zone ?? p.run.timeZone),
+      askableOf: async (source) => {
+        const isOff = await off
+        return isOff.has(`thing/${source.thing}`) ? null : askableFor(mapOf(source), isOff, person.roles, this.today(p))
+      },
+      whyNot: async (source) => {
+        const one = toolFor(source, {})
+        const { name, app, access } = one.connection
+        for (const who of whose) {
+          const isOpen = (who.kind === 'agent' || who.kind === 'workflow') && (await this.accountsOf(areaId, p.release, who, p.run, [name])).own.has(name)
+          if (!isOpen) return `"${name}" may not be used here.`
+        }
+        if (await this.stopFor({ ...p.request, agentIds: agentId === null ? [] : [agentId, ...callersOf(p.request)], toolId, workflowId: p.run.workflowId, accounts: p.accounts }, one)) return `A person has stopped "${name}".`
+        if (app !== undefined && (this.parts.whyNotApp?.(p.release.name, app) ?? null) !== null) return `"${name}" may not be used here.`
+        if (access === 'person' && (await this.parts.personAccess?.look(areaId, p.accounts.get(name)!, forPerson ?? id)) !== 'ready') return `The person has not connected "${name}".`
+        return null
+      },
+      ask: (source, operation, into, signal) => {
+        const one = toolFor(source, operation as unknown as JsonObject)
+        const question = { ...operation.asks, used: { ...operation.asks.used, partly: operation.tables.flatMap(({ id: table, seen }) => (seen.where === null ? [] : [table])) } }
+        return this.systems.rowsOf({ ...asking, signal, asked: (sent) => this.writeAsked(p, one, { ok: true, operation, question, example: null }, sent, typed) }, one, personOf(one, forPerson), into)
+      },
+    })
   }
 
   /** A question that a model wrote (DAT-5). It is held against the map as it can be used today, with the rows that the person who asks may see. */
@@ -550,13 +607,14 @@ export class Gateway implements ActionGateway {
   }
 
   /** Those of these entries of the map that nobody may use today. A question can do without them. */
-  private async off(p: Passage, entries: readonly Entry[]): Promise<Set<string>> {
-    const { areaId } = p.request.scope
-    const day = this.today(p)
-    const active = this.parts.packages.active.bind(this.parts.packages, areaId, p.release.name)
+  private off(p: Passage, entries: readonly Entry[]): Promise<Set<string>> {
+    return this.offOn(p.request.scope.areaId, p.release, entries, this.today(p), p.run.connections)
+  }
+  private async offOn(areaId: string, release: PreparedRelease, entries: readonly Entry[], day: string, connections?: RunFacts['connections']): Promise<Set<string>> {
+    const active = this.parts.packages.active.bind(this.parts.packages, areaId, release.name)
     const [closed, bad] = await Promise.all([
-      Promise.all(entries.map(async (entry) => !entry.isApproved || (await p.release.whyNotToday(entry, day, active)) !== null)),
-      this.parts.facts.notUsable(areaId, p.release.name, entries, p.run.connections),
+      Promise.all(entries.map(async (entry) => !entry.isApproved || (await release.whyNotToday(entry, day, active)) !== null)),
+      this.parts.facts.notUsable(areaId, release.name, entries, connections),
     ])
     return new Set([...entries.filter((_, at) => closed[at]), ...bad].map(({ entry }) => entry))
   }
@@ -1895,6 +1953,9 @@ function wordsOf(changes: readonly Change[], searches: ReadonlyMap<string, strin
     ...(gone.length > 0 ? [`This is not there any more, or cannot be read any more: ${list(gone)}.`] : []),
   ].join(' ')
 }
+
+/** A question for records has no input of a model: what somebody has typed stands in its conditions, held against the map. */
+const NO_INPUT: PreparedRead['input'] = { type: 'object', properties: {}, required: [] }
 
 /** What the call of a tool itself asks: its connection, and each of the others of a question over several sources. */
 const systemsOf = (tool: PreparedTool): PreparedTool['connection'][] => [tool.connection, ...(tool.kind === 'read' ? tool.others : [])]

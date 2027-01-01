@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from nexgile_adk import things
+from nexgile_adk import business_object, call, data, read, role, source, things
 
 
 def test_a_part_whose_partners_a_match_finds() -> None:
@@ -24,3 +24,18 @@ def test_a_part_says_what_an_answer_does_without_partners() -> None:
     }
     assert dict(things.missing(beside=5, no_number=40).value) == {"beside": 5, "no_number": 40}
     assert dict(things.missing(no_number=0).value) == {"no_number": 0}
+
+
+def test_a_search_for_the_documents_of_a_customer_brings_the_thing_with_it() -> None:
+    crm, owner, since = source("database", "crm"), role("sales-head"), "2027-01-01"
+    account = business_object(
+        "account", table="accounts", key=["no"], fields={"no": data.text()}, source=crm, owner=owner, valid_from=since
+    )
+    customer = things.thing("customer", in_={"crm": things.part(account, "no")}, leading="crm", source=crm, owner=owner, valid_from=since)
+    asked = call.search(lambda c: c.input.question, things=[customer], across=["crm"], about=lambda c: c.input.customer)
+    assert dict(asked.value) == {"search": "${input.question}", "things": ["customer"], "across": ["crm"], "about": "${input.customer}"}
+    find = read(
+        "find", connection="contracts", call=asked, input={"question": data.text(), "customer": data.text()}, output={"text": data.text()},
+        source=crm, owner=owner, valid_from=since,
+    )  # fmt: skip
+    assert find.uses == (customer,)

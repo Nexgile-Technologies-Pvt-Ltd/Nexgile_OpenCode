@@ -464,6 +464,8 @@ def read(
         ),
         **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
+    if isinstance(call, ReadCall):
+        used.parts.extend(call.parts)
     return Read(id, value, place_of_caller(), tuple(used.parts))
 
 

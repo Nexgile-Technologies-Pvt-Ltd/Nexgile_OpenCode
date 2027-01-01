@@ -17,6 +17,7 @@ import credit from './packages/credit.ts'
 import creditCheck from './packages/credit-check.ts'
 import dataDelivery from './packages/data-delivery.ts'
 import delays from './packages/delays.ts'
+import customerPapers from './packages/customer-papers.ts'
 import eachKind from './packages/each-kind.ts'
 import bills from './packages/bills.ts'
 import bulkOrder from './packages/bulk-order.ts'
@@ -223,7 +224,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, productPages, claims, credit, creditCheck, dataDelivery, smallRepair, countries, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, lampHelp, judgedDesk, judges, severeDesk, talks, lending, bills, bulkOrder, letters, closedTickets, salaries, offer, oneCustomer, openInvoices, openingHours, customsNews, orders, refund, region, sales, knowledge, servers, serviceAnswers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover, priceCheck]
+const PACKAGES = [everything, productPages, claims, credit, creditCheck, customerPapers, dataDelivery, smallRepair, countries, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, lampHelp, judgedDesk, judges, severeDesk, talks, lending, bills, bulkOrder, letters, closedTickets, salaries, offer, oneCustomer, openInvoices, openingHours, customsNews, orders, refund, region, sales, knowledge, servers, serviceAnswers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover, priceCheck]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()

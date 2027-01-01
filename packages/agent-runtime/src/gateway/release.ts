@@ -10,7 +10,7 @@ import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/plac
 import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
   type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
-  isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
+  isAppCall, personFieldsOf, thingsSearched, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../classes/index.ts'
 import { baseAccount, createStandIn, groupAccount, KNOWLEDGE } from '../connectors/knowledge/index.ts'
@@ -20,6 +20,7 @@ import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { CALL_PACKAGE } from '../schedules/call.ts'
+import { type RecordSource, sourceOf, sourcesOf } from '../document-records/index.ts'
 import { type Asks, asksOf } from './asked.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
@@ -69,6 +70,10 @@ export interface PreparedRead extends Tool {
   asks: Asks | null
   /** The other sources of a question over several (#2459). Whatever the gateway asks about the connection of a tool, it asks about each of these too. */
   others: Array<Tool['connection'] & Pick<PreparedRead, 'own'>>
+  /** For a search: where the records lie that its documents may name (#2475). Each of their sources is asked beside the search, and a search goes on without it. */
+  records: Array<RecordSource & { entries: Entry[] }>
+  /** The sources of `records`, as the gateway asks about any connection. */
+  beside: PreparedRead['others']
   /** For the try of a draft: the documents of the package that stand in for a knowledge base of the area. Null: the package names none. */
   inTries: ToolConnector | null
 }
@@ -246,6 +251,16 @@ export class PreparedRelease {
     return { name, kind: connection.kind, access: connection.access, ...(connection.app !== undefined && { app: connection.app }), ...(connection.sites && { sites: connection.sites }) }
   }
 
+  /** Where the records of a thing lie that documents can name (`../document-records`), with the entries of the map that say it. Null: there is no such thing, or no document can name it. */
+  thingToName(thing: string): { source: RecordSource; entries: Entry[]; connection: Tool['connection'] } | null {
+    const source = sourceOf(thing, this.pkg)
+    return source && { source, entries: this.entriesOfSource(source), connection: this.connection(source.connection) }
+  }
+
+  private entriesOfSource({ thing, object }: RecordSource): Entry[] {
+    return [this.entry('thing', thing, own(this.pkg.things, thing)), this.entry('object', object, own(this.pkg.objects, object))]
+  }
+
   /** Whether a try of a draft reads documents of the package in place of this knowledge base. */
   hasStandIn(name: string): boolean {
     return this.standIn(name) !== null
@@ -267,10 +282,14 @@ export class PreparedRelease {
     const read = own(this.pkg.reads, id)
     if (!read) return null
     const connection = this.connection(read.connection)
+    const others = connectionsOfRead(read).slice(1).map((name) => { const other = this.connection(name); return { ...other, own: this.itself.get(other.kind) ?? null } })
+    const isSearch = 'search' in read.call
     return {
       kind: 'read',
       id,
-      others: connectionsOfRead(read).slice(1).map((name) => { const other = this.connection(name); return { ...other, own: this.itself.get(other.kind) ?? null } }),
+      others: isSearch ? [] : others,
+      beside: isSearch ? others : [],
+      records: sourcesOf(thingsSearched(read, this.pkg), this.pkg).map((one) => ({ ...one, entries: this.entriesOfSource(one) })),
       title: read.title,
       object: read.object ?? null,
       input: read.input,

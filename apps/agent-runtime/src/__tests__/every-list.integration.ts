@@ -47,6 +47,7 @@ const BEHIND: Record<string, (rows: Json[], answer: Json, limit: number) => unkn
 }
 /** What is in these comes from a model, a visitor, a workbench or a system of somebody else, or is encrypted for one row alone: the file beside each has that, and turns their pages. */
 const ELSEWHERE: Record<string, string> = {
+  'knowledge_records.names': 'customer-papers.integration.ts',
   'conversations.messages': 'conversations.integration.ts', 'conversations.read': 'conversations.integration.ts', 'conversations.events': 'conversations.integration.ts', 'visitors.messages': 'public-agents.integration.ts', 'visitors.follow': 'public-agents.integration.ts',
   'public_agents.unanswered': 'public-agents.integration.ts', 'help_doors.looks': 'help-doors.integration.ts', 'runs.workbench_acts': 'workbench.integration.ts', 'person_requests.finds': 'person-requests.integration.ts', 'knowledge_bases.source_news': 'source-news.integration.ts',
   'knowledge_facts.differences': 'fact-graphs.integration.ts',

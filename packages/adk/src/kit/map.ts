@@ -60,7 +60,7 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'things', 'across', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language'],
+  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language', 'things', 'across', 'about'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   searchAge: ['counts', 'halfAfterDays', 'neverBelow', 'day', 'field'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
@@ -663,6 +663,15 @@ interface SearchCall extends SearchedOnTheWeb {
   limit?: number
   /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
   finds?: 'pages' | 'news' | 'pictures' | 'videos'
+  /**
+   * Only for a knowledge base: the things of several sources that the documents may be about, such as [customer]. Each part of a document that is
+   * found then says which ones it names, with the key in the source that leads. Only what the person may see there is said.
+   */
+  things?: readonly Ref<ThingEntry>[]
+  /** The connections that lead one of `things`: the source in which the record lies. */
+  across?: readonly string[]
+  /** Only the documents about one thing: its key or its name, a text or a field of the input. */
+  about?: string | AnyExpr
 }
 /** A question to the web that a service on the internet answers itself, with its sources. Its answer is a text of a stranger. */
 interface AskWebCall extends SearchedOnTheWeb {
@@ -809,7 +818,8 @@ const textsOf = (values: object, where: string): Record<string, string> =>
 const ofTheWeb = (call: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries((['since', 'until', 'country', 'language'] as const).flatMap((name) => (call[name] === undefined ? [] : [[name, templateText(call[name], `call.${name}`)]])))
 
-function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
+/** `compiler`: only a read has things of the map in its call, and they come into the package with it. */
+function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action', compiler?: Compiler): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
   if (!isGroup(call)) throw new DescriptionError(`"call" says how the system is ${kind === 'read' ? 'read' : 'called'}: { method: 'GET', path: '/invoices/{invoiceId}' }, or a function that gets the input and gives that.`)
   const sent = (value: unknown, where: string) => (value === undefined ? undefined : passedOn(value, where))
@@ -878,7 +888,8 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     })
     const { halfAfterDays, neverBelow, ...age } = (call.age ?? {}) as SearchAge
     if (call.age !== undefined) only(call.age as object, 'call.age', MAP_FIELDS.searchAge)
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, ...ofTheWeb(call) })
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, across: call.across,
+      things: call.things === undefined ? undefined : thingsIn(call.things, compiler!), about: call.about === undefined ? undefined : templateText(call.about, 'call.about'), ...ofTheWeb(call) })
   }
   if ('askWeb' in call) {
     only(call, 'A call with "askWeb"', MAP_FIELDS.askWebCall)
@@ -915,6 +926,12 @@ function questionOf(call: QuestionCall, compiler: Compiler, place = 'call.questi
     things: call.things?.map((thing, index) => compiler.use(thing, `${place === 'about' ? '' : 'call.'}things[${index}]`, 'things').id), across: call.across && [...call.across],
     given_tables: call.givenTables, person: call.person, limit: call.limit, behind: call.behind,
   })
+}
+
+/** The things of a search. */
+function thingsIn(things: unknown, compiler: Compiler): string[] {
+  if (!Array.isArray(things)) throw new DescriptionError('"things" is a list of things that lie in several sources, such as [customer].')
+  return (things as Ref<ThingEntry>[]).map((thing, index) => compiler.use(thing, `call.things[${index}]`, 'things').id)
 }
 
 // --- Reads --------------------------------------------------------------------------------------------------------------------------------
@@ -964,7 +981,7 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
     only(spec, 'A read', MAP_FIELDS.read)
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
     const { call } = spec
-    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read')
+    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read', compiler)
     return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use, needs_all: spec.needsAll }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
   })
 }

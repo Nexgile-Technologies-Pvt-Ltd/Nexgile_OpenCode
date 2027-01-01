@@ -161,6 +161,8 @@ knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
 knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
 knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -1617,6 +1619,7 @@ class _RunInfo(TypedDict, total=False):
     hasTries: bool
     throughKey: RunInfoThroughKey
     searches: dict[str, str]
+    bases: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None

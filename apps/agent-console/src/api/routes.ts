@@ -13453,6 +13453,260 @@ export interface ApiRoutes {
       ms: number
     }
   }
+  /** The things of the business map that the documents of a knowledge base are compared with, such as the customers of the CRM, and how far that is. For whoever may search in the base or change it. */
+  'knowledge_records.view': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      may: {
+        set: boolean
+        compare: boolean
+        decide: boolean
+      }
+      kinds: Array<{
+        id: string
+        package: string
+        thing: string
+        title: string | null
+        from: string | null
+        connection: string | null
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        lookedAt: string | null
+        isComparing: boolean
+        problem: "off" | "stopped" | "no_person" | "no_thing" | "no_rights" | "no_access" | "no_connection" | "not_connected" | "no_package" | "away" | "too_much" | null
+        problemSince: string | null
+        counts: {
+          records: number
+          documents: number
+          asked: number
+        } | null
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        thing: string
+        title: string
+        from: string
+        connection: string
+      }>
+    }
+  }
+  /** Takes a thing of the map of a package into the base: from now on its documents are compared with the list of the source, which is read with the rights of this person. For the owner of the base and an administrator; only a person can do it. */
+  'knowledge_records.add': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      package: string
+      thing: string
+    }
+    answer: {
+      may: {
+        set: boolean
+        compare: boolean
+        decide: boolean
+      }
+      kinds: Array<{
+        id: string
+        package: string
+        thing: string
+        title: string | null
+        from: string | null
+        connection: string | null
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        lookedAt: string | null
+        isComparing: boolean
+        problem: "off" | "stopped" | "no_person" | "no_thing" | "no_rights" | "no_access" | "no_connection" | "not_connected" | "no_package" | "away" | "too_much" | null
+        problemSince: string | null
+        counts: {
+          records: number
+          documents: number
+          asked: number
+        } | null
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        thing: string
+        title: string
+        from: string
+        connection: string
+      }>
+    }
+  }
+  /** Takes a thing of the map out of the base. What was found in its documents goes with it, and the documents stay as they are. */
+  'knowledge_records.remove': {
+    params: {
+      area: string
+      base: string
+      kind: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      may: {
+        set: boolean
+        compare: boolean
+        decide: boolean
+      }
+      kinds: Array<{
+        id: string
+        package: string
+        thing: string
+        title: string | null
+        from: string | null
+        connection: string | null
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        lookedAt: string | null
+        isComparing: boolean
+        problem: "off" | "stopped" | "no_person" | "no_thing" | "no_rights" | "no_access" | "no_connection" | "not_connected" | "no_package" | "away" | "too_much" | null
+        problemSince: string | null
+        counts: {
+          records: number
+          documents: number
+          asked: number
+        } | null
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        thing: string
+        title: string
+        from: string
+        connection: string
+      }>
+    }
+  }
+  /** Has the list of the source read again now, and not in the next night. When the person whose rights it has may ask the source no more, it has those of the caller from now on, if they may choose the things of the base. */
+  'knowledge_records.compare': {
+    params: {
+      area: string
+      base: string
+      kind: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      may: {
+        set: boolean
+        compare: boolean
+        decide: boolean
+      }
+      kinds: Array<{
+        id: string
+        package: string
+        thing: string
+        title: string | null
+        from: string | null
+        connection: string | null
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        lookedAt: string | null
+        isComparing: boolean
+        problem: "off" | "stopped" | "no_person" | "no_thing" | "no_rights" | "no_access" | "no_connection" | "not_connected" | "no_package" | "away" | "too_much" | null
+        problemSince: string | null
+        counts: {
+          records: number
+          documents: number
+          asked: number
+        } | null
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        thing: string
+        title: string
+        from: string
+        connection: string
+      }>
+    }
+  }
+  /** Names in documents that fit several records, for a person who may read the document and sees each of these records in its source. Somebody else hears nothing of them, and a program cannot ask. */
+  'knowledge_records.names': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      state?: "open" | "decided"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      names: Array<{
+        id: string
+        kind: string
+        title: string
+        document: {
+          name: string
+          title: string
+        }
+        part: number
+        place: string
+        said: string
+        mayBe: Array<{
+          key: string | null
+          name: string | null
+          town: string | null
+        }>
+        decided: {
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+      }>
+      next: string | null
+      notAsked: Array<string>
+    }
+  }
+  /** Says which of the records is meant by a name in a document, that it is none of them, or takes back what somebody has said. It holds for the next text of this document, too, as long as the record is there. Only a person can do it. */
+  'knowledge_records.decide': {
+    params: {
+      area: string
+      base: string
+      name: string
+    }
+    query: undefined
+    body: {
+      is: "one"
+      at: number
+      key: string | null
+    } | {
+      is: "none"
+    } | {
+      is: "open"
+    }
+    answer: null
+  }
   /** How much is read on the pages that are pictures in the documents of a knowledge base: what the base says, and what the area says for all of them, who reads everything on a page and what that costs, and how many such pages there are. `knowledge_bases.set` changes it. For whoever searches in the base. */
   'knowledge_bases.scans': {
     params: {
@@ -28194,6 +28448,7 @@ export interface ApiRoutes {
         }>
       }
       searches?: Record<string, string>
+      bases?: Record<string, string>
       knowledge?: Array<{
         step: string
         at: string
@@ -35902,7 +36157,13 @@ knowledge_bases.list 1knowledge-bases
 .read_again +3settings/rebuild
 .stop_rebuild !5
 .search +3*
-.scans 3*
+knowledge_records.view 3records
+.add +4
+.remove !4{kind}
+.compare +5*
+.names 4*
+.decide +5{name}
+knowledge_bases.scans 3*
 .document_place 3document/place
 .index 3* a
 .save_index =4 a

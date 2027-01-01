@@ -1,5 +1,5 @@
 /** Mistakes in the map of several sources (CMP-2, #2434): things, their keys, links to them and the words of the company. */
-import { swap, type Change, type Example } from './example.ts'
+import { swap, write, type Change, type Example } from './example.ts'
 
 const CUSTOMER = 'ontology/things/customer.yaml'
 const ORDER_LINE = 'ontology/things/order-line.yaml'
@@ -10,6 +10,28 @@ const WORD = 'ontology/words/customer.yaml'
 const ERP = 'erp: { object: kna1, key: kunnr, zeros: none }'
 const SUPPORT = 'support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }'
 const erp = (to: string): Change => swap(CUSTOMER, ERP, to)
+const CONTRACTS = 'ontology/reads/find-contracts.yaml'
+/** A search in the contracts that says of which customers each of them is. */
+export const searchOf = (things: string, across: string): [Change, Change] => [
+  write(CONTRACTS, `id: find-contracts
+title: Find a contract
+description: The parts of the contracts that say something about a question.
+connection: contracts
+call: { search: "\${input.question}", things: [${things}], across: [${across}], about: "\${input.customer}" }
+input: { type: object, properties: { question: { type: string }, customer: { type: string, maxLength: 200 } }, required: [question] }
+output:
+  type: array
+  items:
+    type: object
+    properties: { text: { type: string }, title: { type: string }, place: { type: string }, address: { type: string }, about: { type: array, items: { type: string } } }
+    required: [text, title, address]
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+`),
+  swap('connections.yaml', '  freight:\n', '  contracts:\n    kind: knowledge\n    title: Our contracts\n    base: contracts\n    access: person\n  freight:\n'),
+]
 const of = (code: string, name: string, at: Example['at'], ...changes: Example['changes']): Example => ({ code, name, base: 'one-customer', at, changes })
 
 export const MAP_EXAMPLES: readonly Example[] = [
@@ -27,7 +49,11 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('LEADING_PART_NOT_ASKED', 'a-thing-without-the-source-that-leads', { file: ASK, path: 'call.things[0]' }, swap(ASK, 'connection: crm', 'connection: erp'), swap(ASK, 'across: [erp, support]', 'across: [support]')),
   of('SOURCE_NOT_NEEDED', 'a-source-in-which-nothing-is-asked', { file: ASK, path: 'call.across[2]' }, swap(ASK, 'across: [erp, support]', 'across: [erp, support, freight]')),
   of('SOURCE_NOT_LINKED', 'two-sources-with-nothing-between-them', { file: ASK, path: 'call.across[2]' }, swap(ASK, 'question: [invoice]', 'question: [invoice, depot]'), swap(ASK, 'across: [erp, support]', 'across: [erp, support, freight]')),
+  of('THING_NOT_IN_DOCUMENTS', 'a-document-about-a-line-of-an-order', { file: CONTRACTS, path: 'call.things[0]' }, ...searchOf('order-line', 'erp')),
   // more of them
+  of('LEADING_PART_NOT_ASKED', 'a-search-without-the-source-of-the-customer', { file: CONTRACTS, path: 'call.things[0]' }, ...searchOf('customer', 'erp')),
+  of('SOURCE_NOT_NEEDED', 'a-search-that-asks-one-source-too-many', { file: CONTRACTS, path: 'call.across[1]' }, ...searchOf('customer', 'crm, erp')),
+  of('UNKNOWN_NAME', 'a-search-for-no-thing', { file: CONTRACTS, path: 'call.things[0]' }, ...searchOf('costumer', 'crm')),
   of('WRONG_CONNECTION', 'a-table-in-a-source-that-is-not-asked', { file: ASK, path: 'call.question[1]' }, swap(ASK, 'question: [invoice]', 'question: [invoice, parcel]')),
   of('TABLE_NOT_ASKED', 'a-part-of-which-nobody-says-who-sees-what', { file: ASK, path: 'call.things[0]' }, swap('ontology/objects/client.yaml', 'questions:\n  connection: support\n  rows:\n    - { who: role:sales-de, where: country == "DE" }\n    - { who: role:finance-lead, all: true }\n', '')),
   of('UNKNOWN_NAME', 'a-source-with-another-name', { file: ASK, path: 'call.across[1]' }, swap(ASK, 'across: [erp, support]', 'across: [erp, suport]')),

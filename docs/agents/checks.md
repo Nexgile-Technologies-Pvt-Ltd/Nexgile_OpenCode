@@ -2116,9 +2116,37 @@ A read lets an agent ask about a thing of several sources, and does not ask the 
 - **The check says:** Questions of the read "ask-company" can be about "customer", and its leading part lies in "crm", which this read does not ask.
 - **Repair:** Add "crm" to "across" in line 7 of ontology/reads/ask-company.yaml, or take "customer" out.
 
+### THING_NOT_IN_DOCUMENTS
+
+A search says of a document about which thing it is, and the key of this thing has several fields. A document names a customer or an order by one number. What takes two of them, such as the line of an order, is found in no text for sure.
+
+`ontology/reads/find-contracts.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: find-contracts
+-title: Find a contract
+-description: The parts of the contracts that say something about a question.
+-connection: contracts
+-call: { search: "${input.question}", things: [order-line], across: [erp], about: "${input.customer}" }
+-input: { type: object, properties: { question: { type: string }, customer: { type: string, maxLength: 200 } }, required: [question] }
+-output:
+-  type: array
+-  items:
+-    type: object
+-    properties: { text: { type: string }, title: { type: string }, place: { type: string }, address: { type: string }, about: { type: array, items: { type: string } } }
+-    required: [text, title, address]
+-state: approved
+-source: { kind: person, ref: The head of sales }
+-owner: role:sales-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** A document names a thing by one number, and "order-line" has a key of 2 fields in "erp".
+- **Repair:** Take "order-line" out in line 5 of ontology/reads/find-contracts.yaml, or name another thing, such as the order in place of its lines.
+
 ### SOURCE_NOT_NEEDED
 
-**A warning.** A read may ask a source in which nothing lies that its questions can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
+**A warning.** A read may ask a source in which nothing lies that it can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
 
 `ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
 

@@ -166,10 +166,10 @@ export class KnowledgeBases {
     }, 'bases.list')
   }
 
-  /** In which of these bases this one can test a search. */
-  async testedBy(areaId: string, asker: Asker, ids: readonly string[]): Promise<Set<string>> {
+  /** In which of these bases this one can test a search, with their titles. */
+  async testedBy(areaId: string, asker: Asker, ids: readonly string[]): Promise<Map<string, string>> {
     const rows = await this.parts.store.inArea(areaId, (tx) => listBases(tx, [...new Set(ids)]), 'bases.tested')
-    return new Set(rows.flatMap((row) => (((may) => may.search || may.change)(rightsOf(row, asker)) ? [row.id] : [])))
+    return new Map(rows.flatMap((row) => (((may) => may.search || may.change)(rightsOf(row, asker)) ? [[row.id, row.title] as const] : [])))
   }
 
   /** Whether there is a base for somebody with these roles, or one can be for them: whoever sees all of them sees that there is none yet. */
