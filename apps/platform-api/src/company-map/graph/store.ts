@@ -3,7 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapGraphPlace, CompanyMapGraphView } from '@nexgile/platform-client'
 import type { KeptPlace } from './places.ts'
 
-export const readPlaces = (tx: OrgTx): Promise<KeptPlace[]> => tx.sql<KeptPlace[]>`select view, key, x, y from company_map_places order by view, key`
+export const readPlaces = (tx: OrgTx): Promise<KeptPlace[]> => tx.sql<KeptPlace>`select view, key, x, y from company_map_places order by view, key`
 
 /** Whoever comes last is right: it is a place in a picture, and the others see it with their next look. In one order, so that two at once do not wait for each other. */
 export async function keepPlaces(tx: OrgTx, view: CompanyMapGraphView, places: readonly CompanyMapGraphPlace[]): Promise<void> {
