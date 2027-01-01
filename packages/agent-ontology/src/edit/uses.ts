@@ -22,8 +22,8 @@ export function usesOf(map: MapTexts, keys: ReadonlySet<string>): Use[] {
 }
 
 const WORD = /[A-Za-z_][\w-]*/g
-/** Examples whose query has the name of this entry: they are not used until their query fits the map again. */
-export const examplesWith = (map: MapTexts, ids: ReadonlySet<string>): MapText[] => [...map.values()].filter(({ kind, content }) => kind === 'example' && (textOf(content.query).match(WORD) ?? []).some((word) => ids.has(word)))
+/** Examples whose query has the name of this entry: they are not used until their query fits the map again. A query writes `open_orders` for `open-orders`. */
+export const examplesWith = (map: MapTexts, ids: ReadonlySet<string>): MapText[] => [...map.values()].filter(({ kind, content }) => kind === 'example' && (textOf(content.query).match(WORD) ?? []).some((word) => ids.has(word) || ids.has(word.toLowerCase().replaceAll('_', '-'))))
 
 /** The fields that a number is made of, or null when nobody can read its formula. */
 export function fieldsOfNumber({ content }: Pick<MapText, 'content'>): string[] | null {

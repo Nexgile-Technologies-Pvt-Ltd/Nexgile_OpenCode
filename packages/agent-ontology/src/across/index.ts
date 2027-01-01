@@ -1,6 +1,7 @@
 /** What is known of two and more sources together: the rules by which their keys meet (ONE-2, #2442), and which of their tables hold the same things (ONE-1, #2441). */
 export * from './find-rule.ts'
 export * from './keys.ts'
+export * from './link-between.ts'
 export * from './meet.ts'
 export * from './propose.ts'
 export * from './rule.ts'
