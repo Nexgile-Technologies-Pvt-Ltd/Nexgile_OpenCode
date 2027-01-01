@@ -89,6 +89,7 @@
     "./key-field": "./src/lib/key-field.ts",
     "./last-use": "./src/lib/last-use.ts",
     "./server-clock": "./src/lib/server-clock.ts",
+    "./steady-clock": "./src/lib/steady-clock.ts",
     "./older-browsers": "./src/lib/older-browsers.ts",
     "./paste-instead": "./src/lib/paste-instead.ts",
     "./from-right": "./src/lib/from-right.ts",

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
+import { afterMs } from '@nexgile/ui/steady-clock'
 import type { HostedLookInside, StudioHostedLookAt } from '@nexgile/platform-client'
 import { formatDateTime } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
@@ -68,8 +69,7 @@ export function InsidePage({ client, doorId, back }: { client: StudioClient; doo
   const { again } = answer
   useEffect(() => {
     if (!until) return
-    const timer = setTimeout(again, Math.max(Date.parse(until) - serverNow(), 0) + 1_000)
-    return () => clearTimeout(timer)
+    return afterMs(Math.max(Date.parse(until) - serverNow(), 0) + 1_000, again)
   }, [until, again])
   if ((error !== null && statusOf(error) === 404) || (isOver && !seen)) return <NotFoundPage />
   const inArea = area || door?.areas[0] || ''

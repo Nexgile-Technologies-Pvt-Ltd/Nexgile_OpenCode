@@ -379,6 +379,14 @@ Conventions for web pages, on top of the desktop's above:
   part that did not come all the same comes the next time in every browser. The code needs nothing for it: `fetchCode`, `lazyPart` and `OpenPage` ask
   again and say what is missing, and a button that loads a library asks again when it is pressed again. Chromium is newer on some machines than on
   GitHub: `NEXGILE_BROWSER_AT` of `late-files.browser.test.ts` takes one that runs elsewhere.
+- **A laptop that is shut over night is opened with the same page**, some seconds before its network. On a Mac and on Linux `performance.now()` and the
+  timers stand still while it sleeps, so what was read in the evening is "a second old" the next morning. Whatever asks how long ago something was, or
+  waits longer than a minute or so, therefore uses `@nexgile/ui/steady-clock`: `steadyNow()` goes on in a sleep, `afterMs(ms, run)` is a `setTimeout` that is
+  due then too, and `onWake(run)` is for what is dead after one, such as a stream. For two presses or a picture that moves, `performance.now()` stays
+  right. An age in words (`formatRelative`, `serverNow()`) in a part that nothing else draws again needs `useDrawnEachMinute()` of `apps/web/src/shell/use-now.ts`.
+- **A part of a page that could not be read because nobody answered reads itself again as soon as somebody does**, without a press. `useLoaded`, `useAnswer`
+  and `useReadAgain` do it in the web app, and a part that reads in a way of its own calls `useAsksAgain(error, again)` of
+  `apps/web/src/shell/asks-again.ts`. A refusal is not asked again, and nothing that changes something ever is.
 - **A field that changes what somebody types**, such as into capitals, waits until an input method is done: `afterComposing()` of
   `@nexgile/ui/after-composing`. A comma that means a point is read as one, and stays in the field as it was typed.
 - **Ctrl+Z brings a person's own words back after a press that wrote over them.** A browser forgets what was typed in a field as soon as the page writes

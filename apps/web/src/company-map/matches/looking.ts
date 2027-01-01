@@ -3,6 +3,7 @@
  * service one after the other, in the background. One that did not arrive is kept and sent again, and the next pairs are asked for only after it, so that the service never offers a pair that
  * is decided already. Nothing of a record stays here longer than the page is open, and a pair that has waited for some minutes is read again.
  */
+import { steadyNow } from '@nexgile/ui/steady-clock'
 import { MAP_MATCH_LIMITS, type MapMatchAnswered, type MapMatchLook, type MapMatchLooked, type MapMatchWhy } from '@nexgile/platform-client'
 import { detailsOf } from '../../shell/errors'
 
@@ -85,7 +86,7 @@ export class LookingDesk {
   private era = 0
 
   /** `onAnswered`: the numbers of the match after an answer. `onRefused`: the service says that there is nothing to decide here any more. */
-  constructor(private readonly calls: LookCalls, private readonly on: { answered(now: MapMatchAnswered): void; refused(): void }, private readonly now: () => number = () => performance.now()) {}
+  constructor(private readonly calls: LookCalls, private readonly on: { answered(now: MapMatchAnswered): void; refused(): void }, private readonly now: () => number = steadyNow) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)

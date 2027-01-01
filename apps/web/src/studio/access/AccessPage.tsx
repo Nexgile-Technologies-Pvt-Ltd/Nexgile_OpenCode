@@ -10,6 +10,7 @@ import {
   memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioOnePeople, type StudioOnePerson, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
 } from '@nexgile/platform-client'
 import { LookFor } from '@nexgile/ui/look-for'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -109,6 +110,7 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
 const projectsOf = ({ projects }: StudioShutProjects): StudioShutProject[] => projects
 
 function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
+  useDrawnEachMinute()
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()

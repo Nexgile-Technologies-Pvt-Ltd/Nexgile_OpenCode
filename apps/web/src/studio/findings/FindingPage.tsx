@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAgentFinding } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -64,6 +65,7 @@ interface FindingProps {
 }
 
 function OpenFinding({ client, projectId, findingId }: FindingProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])

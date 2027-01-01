@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioPromotion, StudioPromotionList, StudioPromotionsQuery } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { TextField } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -32,6 +33,7 @@ const ENDS = {
 } as const
 
 function Entry({ promotion: p, orgSlug, projectId, host, isOpen }: { promotion: StudioPromotion; orgSlug: string; projectId: string; host: string; isOpen: boolean }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const standing = standingOf(p)
   const { label, look } = STANDINGS[standing]

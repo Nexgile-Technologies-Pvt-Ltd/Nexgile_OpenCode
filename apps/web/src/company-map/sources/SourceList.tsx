@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Waypoints } from 'lucide-react'
 import type { CompanySource } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { NotRead, Pill } from '../../cloud/data/parts'
 import { loadWords } from '../../cloud/data/words'
 import { LINK } from '../../cloud/looks'
@@ -147,6 +148,7 @@ function Table({ items, labelledBy, isOther, manages, changed }: { items: readon
 }
 
 function Row({ source, isRuntimeSaid, manages, changes }: { source: CompanySource; isRuntimeSaid: boolean; manages: boolean; changes: number }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const { key, name, about, readAt, entries, state, ways } = source

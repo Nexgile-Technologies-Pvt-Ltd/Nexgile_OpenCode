@@ -8,6 +8,7 @@ import { Ellipsis, GitMerge, Lock, PencilLine, Plus, ShieldCheck, Trash2, Undo2 
 import { DropdownMenuItem } from '@radix-ui/react-dropdown-menu'
 import type { StudioBranch, StudioBranches } from '@nexgile/platform-client'
 import { useMoreLines } from '@nexgile/ui/page-search'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
@@ -47,6 +48,7 @@ export interface BranchesProps {
 }
 
 function Row({ branch, isHere, main, orgSlug, may, hasMany, into, onAction }: { branch: StudioBranch; isHere: boolean; main: StudioBranch; /** The branch into which this one is brought: the next step of the way, or the main one. */ into: StudioBranch | undefined; may: StudioBranches['may']; hasMany: boolean } & Pick<BranchesProps, 'orgSlug' | 'onAction'>) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { id, name, isMain, lastChange, git } = branch
   const inGit = git && IN_GIT[git.state]
