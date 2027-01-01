@@ -408,7 +408,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     if (editor && contentReady) setCheckedEditor(editor)
   }, [editor, contentReady])
   // a shared document is not checked: the checks read its spec and project (EDT-7)
-  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind, part })
+  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind, part, guest })
   // a link that names one of the document's suggestions brings it into view (the sources to check, What changed, the variants)
   useSuggestionOfAddress(kindIsSource(documentInfo.kind) ? null : editor)
   // TST-1.3: each acceptance criterion's count of Active test cases (the checks place the criteria); not on a shared one

@@ -29,13 +29,13 @@ function checksClient(): ChecksClient {
 
 const checked = (kind: string): kind is SpecCheckDocumentKind => (CHECKED_KINDS as readonly string[]).includes(kind)
 
-/** A document the checks do not read (a knowledge note) is left alone. */
-export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 'kind'> & { kind: string }, api: SpecsClient = platform): void {
+/** A document the checks do not read (a knowledge note) is left alone. `guest`: a guest of the organisation, who has none of its switches. */
+export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 'kind'> & { kind: string; guest?: boolean }, api: SpecsClient = platform): void {
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
-  const { orgId, projectId, specId, documentId, kind, part } = target
-  const mapOn = useSetFlag('cloud.company_map', orgId)
+  const { orgId, projectId, specId, documentId, kind, part, guest = false } = target
+  const mapOn = useSetFlag('cloud.company_map', guest ? null : orgId)
   useEffect(() => {
     if (!editor || editor.isDestroyed || !checked(kind)) return
     return startSpecChecks(
