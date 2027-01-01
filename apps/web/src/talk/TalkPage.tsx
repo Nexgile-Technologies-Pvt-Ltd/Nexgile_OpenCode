@@ -26,7 +26,7 @@ import { ShellLink } from '../shell/ShellLink'
 import { Ball } from './Ball'
 import { browserTalk, type BrowserTalk } from './browser'
 import { findListener, type Listener } from './listener'
-import { type AgentEntry, type DeedEntry, type Entry, phaseWords, type Problem, type Talk, type TalkEnd, textOf } from './talk'
+import { type AgentEntry, type DeedEntry, type Entry, phaseWords, type Problem, type Talk, type TalkEnd, textOf, wayTo } from './talk'
 import { aboutOf, wasAskedToTalk } from './way-in'
 import './talk.css'
 
@@ -248,7 +248,7 @@ function EntryView({ entry, talk, slug }: { entry: Entry; talk: Talk; slug: stri
     case 'agent':
       return <Answer entry={entry} slug={slug} />
     case 'deed':
-      return <Deed entry={entry} talk={talk} />
+      return <Deed entry={entry} talk={talk} slug={slug} />
   }
 }
 
@@ -278,7 +278,7 @@ function Answer({ entry: { text, shown, isOpen, wasCut }, slug }: { entry: Agent
 
 const TAP = 'min-h-11 rounded-lg px-4 text-label font-medium'
 
-function Deed({ entry: { id, words, needsTap, state, outcome, thread }, talk }: { entry: DeedEntry; talk: Talk }) {
+function Deed({ entry: { id, words, needsTap, state, outcome, thread }, talk, slug }: { entry: DeedEntry; talk: Talk; slug: string }) {
   const { t } = useTranslation()
   const isAsked = state === 'open' || state === 'waits'
   return (
@@ -292,7 +292,7 @@ function Deed({ entry: { id, words, needsTap, state, outcome, thread }, talk }: 
       )}
       {state === 'doing' ? <p className="text-label text-secondary">{t('talk.phase.doing')}</p>
         : outcome && <p className={`text-label ${state === 'failed' ? 'text-destructive' : 'text-secondary'}`} data-talk-outcome="">{outcome}</p>}
-      {thread?.link && <ShellLink href={new URL(thread.link, location.origin).pathname + new URL(thread.link, location.origin).search} className="inline-flex min-h-11 items-center self-start text-accent underline underline-offset-2"><TextWithSigns text={thread.title} /></ShellLink>}
+      {thread && <ShellLink href={wayTo(thread, slug)} className="inline-flex min-h-11 items-center self-start text-accent underline underline-offset-2"><TextWithSigns text={thread.title} /></ShellLink>}
     </div>
   )
 }

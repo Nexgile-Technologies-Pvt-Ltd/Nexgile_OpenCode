@@ -3,7 +3,7 @@ import type { TalkCall, TalkDoBody, TalkDone, TalkProposal, TalkTurnBody } from 
 import en from '@nexgile/shared/i18n/locales/en.json'
 import type { AnswerRefusal } from '@nexgile/shared/all-work/cloud'
 import type { EarEvents } from '../ear'
-import { type DeedEntry, phaseWords, Talk, TALK_RULES, type TalkDeps, type TalkTurn } from '../talk'
+import { type DeedEntry, phaseWords, Talk, TALK_RULES, type TalkDeps, type TalkTurn, wayTo } from '../talk'
 import type { Sentence, VoiceEvents } from '../voice'
 
 const WORKSPACE = '0197a1c2-0000-7000-8000-000000000001'
@@ -346,6 +346,12 @@ describe('a yes', () => {
     expect(t.voice.heard.filter((line) => line === 'Shall I?')).toHaveLength(2)
     expect(t.did).toEqual([])
   })
+})
+
+test('a thread that was started just now has a way to it at once: its workspace, and its own page when it has one', () => {
+  const thread = { id: 'a', workspaceId: 'w1', title: 'Write the tests', link: null }
+  expect(wayTo(thread, 'acme dev')).toBe('/o/acme%20dev/agents/w/w1')
+  expect(wayTo({ ...thread, link: 'https://app.example.test/o/acme/agents/w/w1?route=projects%2Fproject%2Fshop&thread=t1' }, 'acme')).toBe('/o/acme/agents/w/w1?route=projects%2Fproject%2Fshop&thread=t1')
 })
 
 describe('who speaks on', () => {

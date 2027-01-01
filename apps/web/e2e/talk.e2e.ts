@@ -305,6 +305,8 @@ test('silence: by button and key, nothing is heard; a second tab takes the talk 
   await page.keyboard.press('m')
   await expect(silence).toHaveAttribute('aria-pressed', 'false')
   await speaks(page, 'What is new?')
+  // What was heard stands there before the question is asked
+  await expect(page.locator('[data-talk-answer]')).toContainText('Nothing is new.')
   await expect(you(page)).toHaveCount(1)
   await isNow(page, 'listening')
   expect(model.requests).toHaveLength(1)

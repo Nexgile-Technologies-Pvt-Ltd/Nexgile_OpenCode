@@ -802,6 +802,13 @@ export function textOf(answer: string): string {
   return long ? `${short}\n\n${long}` : short
 }
 
+/** Where a thread is that was started just now: its own page, or its workspace as long as it has none there yet. */
+export function wayTo({ link, workspaceId }: NonNullable<TalkDone['thread']>, slug: string): string {
+  if (link === null) return `/o/${encodeURIComponent(slug)}/agents/w/${workspaceId}`
+  const { pathname, search } = new URL(link)
+  return pathname + search
+}
+
 /** One sentence for the state. */
 export function phaseWords({ phase, isSilenced, isHearing, entries }: TalkState): string {
   if (phase === 'listening' && isSilenced) return 'talk.phase.silenced'
