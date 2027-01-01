@@ -126,6 +126,28 @@ test('what only the whole map says against an entry is approved by itself and no
   expect(await Promise.all(['word/turnover', 'word/return'].map(async (key) => (await m.entry(key)).state))).toEqual(['approved', 'approved'])
 })
 
+test('the picture says of each proposal the same as its page: what only the whole map says against it keeps it from the sure ones, also where only a few entries are read', async () => {
+  const fields = { id: {}, customer: {} }
+  await m.add('object/invoice', { ...asks('crm'), fields: { ...fields, id: { agents_may: ['show', 'join'] } } })
+  await m.add('object/contact', { ...asks('erp'), fields }, m.admin)
+  await m.add('number/turnover', { ...WORDS.number('turnover'), title: 'Turnover', description: 'All orders.' })
+  await m.add('word/turnover', { title: 'Revenue', also: ['turnovers'], description: 'All invoices that were not cancelled.', stands_for: undefined })
+  await m.add('word/return', { title: 'Return', description: 'Goods that come back to us.', stands_for: undefined })
+  await m.add('thing/person', { title: 'Person', in: { crm: { object: 'invoice', key: 'id' }, erp: { object: 'contact', key: 'id' } }, sentence: undefined }, m.admin)
+  await m.add('thing/bill', { title: 'Bill', in: { crm: { object: 'invoice', key: 'id' } }, sentence: undefined }, m.admin)
+  const all = ['number/turnover', 'word/turnover', 'word/return', 'thing/person', 'thing/bill']
+  const page = Object.fromEntries(await Promise.all(all.map(async (key) => [key, (await m.entry(key, m.owner)).keeps] as const)))
+  expect(page).toEqual({ 'number/turnover': 'money', 'word/turnover': 'against', 'word/return': null, 'thing/person': 'against', 'thing/bill': null })
+  const inGraph = async (path: string) => {
+    const { entries } = (await m.w.call(m.owner, 'GET', m.url(path))).body as { entries: Array<{ kind: string; id: string; keeps?: string }> }
+    return Object.fromEntries(entries.filter(({ kind, id }) => all.includes(`${kind}/${id}`)).map(({ kind, id, keeps }) => [`${kind}/${id}`, keeps ?? null]))
+  }
+  expect(await inGraph('/graph')).toEqual(page)
+  for (const key of all) expect(await inGraph(`/graph/parts?of=${encodeURIComponent(key)}`)).toMatchObject({ [key]: page[key] })
+  // whoever wrote one is told that, and not what else speaks against it
+  expect(Object.values(Object.fromEntries((((await m.w.call(m.editor, 'GET', m.url('/graph'))).body as { entries: Array<{ kind: string; id: string; keeps?: string }> }).entries).filter(({ kind }) => kind === 'word').map(({ id, keeps }) => [id, keeps])))).toEqual(['yours', 'yours'])
+})
+
 test('another word for it and another ending are the same name, and a description, another kind or an entry that is out are not', async () => {
   await m.add('object/invoice', asks('crm'))
   await m.add('number/open-orders', { title: 'Open orders', also: ['Backlog'], description: 'What was not delivered.' })
@@ -138,6 +160,17 @@ test('another word for it and another ending are the same name, and a descriptio
   const now = await m.entry('number/open-orders', m.editor)
   await m.decide('number/open-orders', { decision: 'take_out', revision: now.revision, note: '' }, m.editor)
   expect(outcome(await word('open order'), 'one name')).toBeNull()
+})
+
+test('a word that stands for a thing may be called as the number that counts it, and one that stands for nothing may not', async () => {
+  await m.add('object/invoice', asks('crm'))
+  await m.add('thing/claim', { title: 'Claim', in: { crm: { object: 'invoice', key: 'number' } }, sentence: undefined })
+  await m.add('number/claims', { ...WORDS.number('claims'), title: 'Claims', description: 'How many claims there are.' })
+  const word = { title: 'Claim', also: ['complaint'], description: 'What a client is not happy with.', stands_for: { thing: 'claim' } }
+  expect(outcome(await attempt('word', word), 'one name')).toBeNull()
+  expect(outcome(await attempt('word', { ...word, stands_for: undefined }), 'one name')?.[1]).toContain('the number "Claims"')
+  await m.add('word/claim', word)
+  for (const key of ['word/claim', 'number/claims', 'thing/claim']) expect([key, (await m.entry(key)).open]).toEqual([key, []])
 })
 
 test('nobody hears of the other meaning who may not ask its source', async () => {

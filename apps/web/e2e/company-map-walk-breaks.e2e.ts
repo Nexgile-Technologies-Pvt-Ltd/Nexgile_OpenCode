@@ -134,7 +134,8 @@ test('a column gets another name, a source goes away, and an answer is wrong: no
     await expect(one).toContainText('ERP')
     await walk.picture('5 the ERP is away', page)
     await cable!.mend()
-    expect((await asks(page, org, ABROAD)).number).toBe(40)
+    // a source that gave no answer is tried by one question every half a minute, and until then everybody hears at once that it is away
+    await expect.poll(async () => (await asks(page, org, ABROAD)).number, { timeout: 45_000, intervals: [5_000] }).toBe(40)
   })
 
   // ── an answer is wrong ──

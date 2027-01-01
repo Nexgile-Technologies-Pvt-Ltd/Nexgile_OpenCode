@@ -294,14 +294,14 @@ export async function entriesBeside(tx: OrgTx, names: readonly string[], open: O
  * The entries of these kinds that may go by one of these words, and are not out. It finds more than that: a word can have another ending, and the words of an entry hold its description too, so
  * whoever asks looks at the names themselves.
  */
-export async function entriesCalled(tx: OrgTx, words: readonly string[], kinds: readonly CompanyMapKind[], open: OpenSources): Promise<MapRow[]> {
+export async function entriesCalled(tx: OrgTx, words: readonly string[], kinds: readonly CompanyMapKind[], open: OpenSources, most = 200): Promise<MapRow[]> {
   const patterns = words.map((word) => plainWords(word).split(/[^\p{L}\p{N}]+/u).filter((part) => part !== '').map((part) => part.slice(0, Math.max(2, part.length - 3)))).filter((parts) => parts.length > 0)
     .map((parts) => `%${parts.join('%')}%`)
   if (patterns.length === 0) return []
   const rows = await tx.named('company_map.called')<EntryRow>`
     select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind = any(${textList(tx, kinds)}) and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
       and e.words like any(${textList(tx, patterns)})
-    order by char_length(e.title), e.kind, e.entry_id limit 200`
+    order by char_length(e.title), e.kind, e.entry_id limit ${most}`
   return rows.map(fromRow)
 }
 

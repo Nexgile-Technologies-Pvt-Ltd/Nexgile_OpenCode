@@ -173,6 +173,21 @@ describe('somebody', () => {
     expect(await w.get(run.id)).toMatchObject({ state: 'failed', why: 'no_right', drafts: 1 })
   }, 60_000)
 
+  test('who may not ask one of its sources any more: the same, though they may still draft and ask the other one', async () => {
+    const other = w.erp.id
+    w.model.reset(async (got, n) => {
+      if (n === 2) await w.w.t.admin`update data_connections set audience = 'people' where id = ${other}`
+      return steps([ACCOUNTS], [['write_tables', { source: 'crm', tables: [{ table: 'sales.deals', title: 'Deal', meaning: 'A chance.' }] }]])(got, n)
+    })
+    const run = await w.start({ model: MODEL })
+    try {
+      expect(await w.work(run.id)).toBe('failed')
+      expect(w.model.asked.length).toBe(2)
+      expect(await keys()).toEqual(['object/account'])
+    } finally { await w.w.t.admin`update data_connections set audience = 'everyone' where id = ${other}` }
+    expect(await w.get(run.id)).toMatchObject({ state: 'failed', why: 'no_right', drafts: 1 })
+  }, 60_000)
+
   test('who presses Stop: the model is not asked again, and what was written stays', async () => {
     let id = ''
     w.model.reset(async (got, n) => { if (n === 2) expect((await w.stop(id)).status).toBe(200); return steps([ACCOUNTS], [['note', { text: 'too late' }]])(got, n) })

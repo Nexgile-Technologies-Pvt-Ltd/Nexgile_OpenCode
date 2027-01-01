@@ -139,9 +139,20 @@ describe('who decides', () => {
     const now = await m.entry('word/turnover')
     await m.decide('word/turnover', { decision: 'change', revision: now.revision, content: { ...now.content, description: 'Sales without tax' }, note: '' }, m.admin)
     expect((await m.entry('word/turnover')).blocks).toEqual(['you_wrote'])
-    // the editor takes their own part back: both of them have still written it
     expect((await m.entry('word/turnover', m.owner)).blocks).toEqual([])
     expect((await m.approve('word/turnover', m.owner)).entry.state).toBe('approved')
+  })
+
+  test('whoever wrote the first text has written it also after somebody else changed a comma in it, or all of it', async () => {
+    await m.add('word/gross-sales', { stands_for: { number: 'net-sales' }, source: { kind: 'person', ref: 'Finance' } }, m.admin)
+    for (const description of ['Sales, with tax', 'What customers pay, tax included']) {
+      const now = await m.entry('word/gross-sales')
+      await m.decide('word/gross-sales', { decision: 'change', revision: now.revision, content: { ...now.content, description }, note: '' })
+      expect((await m.entry('word/gross-sales', m.admin)).blocks).toEqual(['you_wrote'])
+      expect((await m.refused(m.send('word/gross-sales', { decision: 'approve', ...seenOf(await m.entry('word/gross-sales', m.admin)), note: '' }, m.admin))).reason).toBe('you_wrote')
+    }
+    expect((await m.approve('word/gross-sales', m.owner)).entry.state).toBe('approved')
+    await m.decide('word/gross-sales', { decision: 'take_out', revision: (await m.entry('word/gross-sales')).revision, note: 'Only for this test' }, m.owner)
   })
 
   test('whoever gives an entry to somebody has written that, and the new owner has to be somebody of the organisation', async () => {

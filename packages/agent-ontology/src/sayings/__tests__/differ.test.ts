@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { compareTexts, isSameTerm } from '../index.ts'
+import { compareTexts, isSameTerm, Terms } from '../index.ts'
 
 describe('two sentences about the same word', () => {
   const differs: [first: string, second: string, by: string][] = [
@@ -38,4 +38,14 @@ describe('two sentences about the same word', () => {
 describe('the same word', () => {
   for (const [one, other] of [['active customer', 'Active customers'], ['aktiver Kunde', 'aktive Kunden'], ['Café', 'cafe'], ['key_account', 'key account'], ['country', 'countries']] as const) test(`"${one}" and "${other}"`, () => expect(isSameTerm(one, other)).toBe(true))
   for (const [one, other] of [['customer', 'active customer'], ['customer, active', 'active customer'], ['order', 'return'], ['', ''], ['!', '?']] as const) test(`not "${one}" and "${other}"`, () => expect(isSameTerm(one, other)).toBe(false))
+})
+
+test('among many terms those are found that are the same as one, and no other', () => {
+  const words = ['customer', 'customers', 'Kunde', 'Kunden', 'aktiver', 'aktive', 'country', 'countries', 'Café', 'cafe', 'orders_old', 'ordersOld', 'bus', 'buses', 'ties', 'tie', '売上', 'net', 's', 'es', '12', '', ' - ']
+  const all = [...words, ...words.flatMap((one) => ['sales', 'old', 'Kunden'].map((other) => `${one} ${other}`)), `${'long '.repeat(60)}customer`, `${'long '.repeat(60)}customers`]
+  const terms = new Terms<string>()
+  for (const one of all) terms.add(one, one)
+  const found = Object.fromEntries(all.map((one) => [one, terms.same(one).toSorted()]))
+  expect(found).toEqual(Object.fromEntries(all.map((one) => [one, [...new Set(all)].filter((other) => isSameTerm(one, other)).toSorted()])))
+  expect([found.customer, found[''], found['countries']]).toEqual([['customer', 'customers'], [], ['countries', 'country']])
 })

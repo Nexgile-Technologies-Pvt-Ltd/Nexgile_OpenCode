@@ -199,7 +199,7 @@ test('who may not ask the source reads that and nothing that the map says; who o
     await nothingToPress(his)
     // the map says nothing of a version whose entries he may not see, so nothing of the project either
     await his.goto(`/o/${org.slug}/map/versions`)
-    await expect(his.locator('main')).toContainText(en('companyMap.versions.none'), { timeout: 60_000 })
+    await expect(his.locator('main')).toContainText(en('companyMap.find.nothingForYou'), { timeout: 60_000 })
     await expect(his.locator('[data-map-project]')).toHaveCount(0)
     await nothingToPress(his)
     // from now on he may ask the ERP, and still changes nothing
