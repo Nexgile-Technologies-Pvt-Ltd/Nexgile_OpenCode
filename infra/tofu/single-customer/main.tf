@@ -337,6 +337,19 @@ module "runner_hosts" {
   tags               = local.tags
 }
 
+# What the cloud itself sees, told by email. The product's own metrics go to
+# telemetry_endpoint, when the customer has one.
+module "watch" {
+  source              = "../modules/watch/${var.cloud}"
+  env                 = local.env
+  alert_recipients    = [for r in local.c.alert_recipients : r if strcontains(r, "@")]
+  app_host            = local.app_host
+  cdn_certificate_id  = module.dns.certificate_ids[local.app_host]
+  database_id         = module.postgres.identifier
+  database_storage_gb = local.size.database_gb
+  tags                = local.tags
+}
+
 module "budgets" {
   source             = "../modules/budgets/${var.cloud}"
   env                = local.env

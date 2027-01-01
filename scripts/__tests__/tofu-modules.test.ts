@@ -53,6 +53,7 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   },
   // CTL-10: an installation for one customer sends its email itself
   'mail': { inputs: ['domain', 'zone_name', 'zone_id', 'reports_to', 'dmarc_policy', 'data_location'], outputs: ['smtp_host', 'smtp_port', 'domain', 'dmarc'] },
+  'watch': { inputs: ['alert_recipients', 'app_host', 'cdn_certificate_id', 'database_id', 'database_storage_gb'], outputs: ['watched', 'probe'] },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow
   // OPS-06 adds the role of the staging DR drill workflow, which may only start the drill's job
@@ -437,9 +438,9 @@ describe('infra/tofu provider implementations and environments (static)', () => 
     const calls = (path: string) => blocks(code(path)).filter(b => b.kind === 'module')
     const names = (path: string) => calls(path).map(b => b.body.match(/source\s*=\s*"\.\.\/(?:\.\.\/)?modules\/([\w-]+)\/\$\{var\.cloud\}"/)?.[1] ?? b.body)
 
-    it('has every module of production but those of our own people and our own deploy, and sends its email itself', () => {
+    it('has every module of production but those of our own people and our own deploy, and sends its email and watches itself', () => {
       const ours = ['access', 'ci-access', 'otel-collector', 'scheduled-job']
-      const expected = [...new Set(names(join(ENVS_DIR, 'production', 'main.tf')))].filter(n => !ours.includes(n)).concat('mail').sort()
+      const expected = [...new Set(names(join(ENVS_DIR, 'production', 'main.tf')))].filter(n => !ours.includes(n)).concat('mail', 'watch').sort()
       expect([...new Set(names(join(DIR, 'main.tf')))].sort()).toEqual(expected)
       for (const m of expected) for (const cloud of ['aws', 'azure']) expect({ m, cloud, there: isDir(join(MODULES_DIR, m, cloud)) }).toEqual({ m, cloud, there: true })
     })
@@ -673,15 +674,15 @@ const tfvarsKeys = (env: string) => [...read(join(COMPOSE_DIR, `${env}.tfvars`))
 
 describe('infra/tofu/tests/compose (the shape of envs/<env>)', () => {
   it('feeds the modules that take other modules\' ids, so their folders are planned with ids known only after apply', () => {
-    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service', 'mail']) expect(FED_MODULES).toContain(m)
+    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service', 'mail', 'watch']) expect(FED_MODULES).toContain(m)
     expect(FED_MODULES).not.toContain('network')
   })
 
   it('calls every module and nothing but the modules', () => {
     const main = read(join(COMPOSE_DIR, 'main.tf'))
     const sources = [...main.matchAll(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/g)].map(m => m[1])
-    // mail is part of an installation for one customer only (CTL-10)
-    expect([...new Set(sources)].sort()).toEqual(moduleNames.filter(m => m !== 'mail'))
+    // mail and watch are parts of an installation for one customer only (CTL-10)
+    expect([...new Set(sources)].sort()).toEqual(moduleNames.filter(m => !['mail', 'watch'].includes(m)))
     expect(blocks(main).filter(b => ['resource', 'data', 'provider'].includes(b.kind))).toEqual([])
   })
 

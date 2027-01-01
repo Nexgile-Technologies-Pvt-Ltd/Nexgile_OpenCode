@@ -275,7 +275,7 @@ variables {
     platform_image     = "111111111111.dkr.ecr.eu-central-1.amazonaws.com/nexgile-custshop1/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     runner_image       = "111111111111.dkr.ecr.eu-central-1.amazonaws.com/nexgile-custshop1/cloud-runner@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
     sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
-    monthly_budget_usd = 1500
+    monthly_budget_usd = 4000
     alert_recipients   = ["it@shop.example"]
   }
 }
@@ -353,6 +353,14 @@ run "the_platform_wraps_its_keys_with_one_key_and_nothing_else" {
   assert {
     condition     = data.aws_iam_policy_document.wrap_keys.statement[0].actions == toset(["kms:Encrypt", "kms:Decrypt"]) && aws_iam_role_policy.wrap_keys.role == "nexgile-custshop1-platform-api"
     error_message = "platform-api's role gets Encrypt and Decrypt on the workspace-secrets key."
+  }
+}
+
+run "the_cloud_says_when_it_is_not_well" {
+  command = plan
+  assert {
+    condition     = output.watched == tolist(["app-answers", "backup-failed", "database-cpu", "database-event", "database-storage"])
+    error_message = "The cloud tells by email when the product does not answer or the database is not well."
   }
 }
 

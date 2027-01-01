@@ -56,3 +56,8 @@ output "settings" {
   description = "The settings that platform-api starts with. No secret is among them: each of those is a path to a file."
   value       = module.installation.platform_api.environment
 }
+
+output "watched" {
+  description = "What the cloud tells alert_recipients by email."
+  value       = module.installation.watched
+}

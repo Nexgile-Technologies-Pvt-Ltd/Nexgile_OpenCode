@@ -244,6 +244,18 @@ run "production_exempts_nobody" {
   }
 }
 
+run "a_customer_is_served_from_every_edge_as_production_is" {
+  command = plan
+  variables {
+    env = "custshop1"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.this.price_class == "PriceClass_All"
+    error_message = "People of an installation may sit anywhere; only staging stays with the cheapest places."
+  }
+}
+
 run "an_edge_without_the_api_is_refused" {
   command = plan
   variables {

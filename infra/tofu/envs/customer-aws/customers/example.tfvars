@@ -33,7 +33,8 @@ customer = {
   sign_in = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
 
   # Warnings go out at 50, 80 and 100 percent, and when the month is heading past it.
-  monthly_budget_usd = 1500
+  # bun scripts/single-customer-cost.ts works the sum out from today's price lists.
+  monthly_budget_usd = 4000
   alert_recipients   = ["it@shop.example"]
 
   # Everything else has a default. The most used ones:

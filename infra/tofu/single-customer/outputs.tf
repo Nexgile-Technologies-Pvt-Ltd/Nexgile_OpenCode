@@ -74,3 +74,8 @@ output "leaves_from" {
   description = "The fixed addresses that everything leaves from: a company's firewall, Git server or proxy lets exactly these in."
   value       = module.network.nat_egress_ips
 }
+
+output "watched" {
+  description = "What the cloud tells customer.alert_recipients by email, one short name for each (docs/cloud/single-customer.md says what to do)."
+  value       = module.watch.watched
+}

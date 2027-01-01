@@ -10,6 +10,11 @@ mock_provider "azurerm" {
       object_id       = "33333333-3333-3333-3333-333333333333"
     }
   }
+  mock_resource "azurerm_monitor_action_group" {
+    defaults = {
+      id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Insights/actionGroups/nexgile-custshop1-watch"
+    }
+  }
   mock_data "azurerm_resource_group" {
     defaults = {
       id       = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1"
@@ -365,7 +370,7 @@ variables {
     platform_image     = "nexgilecustshop1a1b2c.azurecr.io/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     runner_image       = "nexgilecustshop1a1b2c.azurecr.io/cloud-runner@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
     sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
-    monthly_budget_usd = 1500
+    monthly_budget_usd = 4000
     alert_recipients   = ["it@shop.example"]
   }
 }
@@ -453,6 +458,14 @@ run "the_platform_wraps_its_keys_with_one_key_and_nothing_else" {
   assert {
     condition     = azurerm_role_assignment.wrap_keys.role_definition_name == "Key Vault Crypto User" && endswith(azurerm_role_assignment.wrap_keys.scope, "/providers/Microsoft.KeyVault/vaults/nxg-custshop1-kms-a1b2c/keys/nexgile-custshop1-workspace-secrets")
     error_message = "platform-api's identity may use the workspace-secrets key, and no other one."
+  }
+}
+
+run "the_cloud_says_when_it_is_not_well" {
+  command = plan
+  assert {
+    condition     = output.watched == tolist(["app-answers", "database-answers", "database-cpu", "database-storage", "failed-requests", "part-not-healthy"])
+    error_message = "The cloud tells by email when the product does not answer or the database is not well."
   }
 }
 

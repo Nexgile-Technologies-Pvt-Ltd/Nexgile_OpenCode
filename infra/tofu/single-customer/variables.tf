@@ -104,6 +104,10 @@ variable "customer" {
   })
 
   validation {
+    condition     = anytrue([for r in var.customer.alert_recipients : strcontains(r, "@")])
+    error_message = "customer.alert_recipients names at least one email address: somebody has to hear that the installation does not answer."
+  }
+  validation {
     condition     = can(regex("^[a-z0-9]{1,6}$", var.customer.name))
     error_message = "customer.name is one to six lowercase letters and digits."
   }
