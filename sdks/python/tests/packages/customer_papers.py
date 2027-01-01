@@ -67,9 +67,7 @@ invoice = business_object(
     key=["invoice_no"],
     fields={
         "invoice_no": data.field(data.integer(title="Invoice number"), agents_may=SHOW),
-        "customer_no": data.field(
-            data.integer(title="Customer number", description="A whole number here, such as 4711."), agents_may=JOIN
-        ),
+        "customer_no": data.field(data.integer(title="Customer number", description="A whole number here, such as 4711."), agents_may=JOIN),
         "country": data.field(data.text(title="Country"), agents_may=GROUP),
         "net_amount": data.field(data.decimal("EUR", title="Net amount"), agents_may=ADD_UP),
         "state": data.field(data.choice("open", "paid", "cancelled", title="State"), agents_may=GROUP),
