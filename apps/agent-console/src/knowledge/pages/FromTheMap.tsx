@@ -82,7 +82,7 @@ function Compared({ area, base, view, one, act, onGone }: ComparedProps) {
   const { client } = useConsole()
   const [isAsked, setIsAsked] = useState(false)
   const id = useId()
-  const focusOn = useFocusAfterDrawing()
+  const wasAsked = useRef(false)
   const params = { area, base: base.id, kind: one.id }
   const thing = thingTitle(one)
   const { tone, text } = standOf(texts, one)
@@ -92,10 +92,6 @@ function Compared({ area, base, view, one, act, onGone }: ComparedProps) {
     void act.run(() => client('knowledge_records.compare', { params }), { isDone: ({ kinds }) => kinds.some((other) => other.id === one.id && other.lookedAt !== one.lookedAt), said: t('bases.map.said.again', { thing }) })
   const takeOut = (): void =>
     void act.run(() => client('knowledge_records.remove', { params }), { isDone: ({ kinds }) => !kinds.some((other) => other.id === one.id), said: t('bases.map.said.out', { thing }), onDone: onGone })
-  const goBack = (): void => {
-    setIsAsked(false)
-    focusOn(() => document.getElementById(`${id}-out`))
-  }
   return (
     <li className="space-y-2 px-4 py-3 text-label">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -123,9 +119,9 @@ function Compared({ area, base, view, one, act, onGone }: ComparedProps) {
         </Notice>
       )}
       <Lingers isShown={isAsked}>
-        <Question text={t('bases.map.out.sure', { thing })} sure={t('bases.map.out.yes')} isSending={act.isBusy} onSure={takeOut} onBack={goBack} />
+        <Question text={t('bases.map.out.sure', { thing })} sure={t('bases.map.out.yes')} isSending={act.isBusy} onSure={takeOut} onBack={() => setIsAsked(false)} />
       </Lingers>
-      {!isAsked && (view.may.compare || view.may.set) && (
+      <Lingers isShown={!isAsked && (view.may.compare || view.may.set)}>
         <div className="flex flex-wrap gap-2">
           {view.may.compare && (
             // not closed while they are compared: the focus would leave it, and one more time does no harm
@@ -134,12 +130,20 @@ function Compared({ area, base, view, one, act, onGone }: ComparedProps) {
             </Button>
           )}
           {view.may.set && (
-            <Button id={`${id}-out`} disabled={act.isBusy} aria-describedby={id} onClick={() => setIsAsked(true)}>
+            <Button
+              autoFocus={wasAsked.current}
+              disabled={act.isBusy}
+              aria-describedby={id}
+              onClick={() => {
+                wasAsked.current = true
+                setIsAsked(true)
+              }}
+            >
               {t('bases.map.out')}
             </Button>
           )}
         </div>
-      )}
+      </Lingers>
     </li>
   )
 }
