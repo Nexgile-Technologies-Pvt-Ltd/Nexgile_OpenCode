@@ -351,6 +351,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
   test('the normal way with nothing but the keyboard; what changes in the side bar takes the focus from nothing @slow', async ({ page, org, fakeGithub, scriptedModel }) => {
     test.setTimeout(420_000)
     await placesFor(org, 4)
+    await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
     await open(page, org, fakeGithub, scriptedModel)
     const title = 'By keyboard'
     const { press, write } = keyboardOf(page)
@@ -401,6 +402,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
   test('at a zoom of 200 %, on a phone and on its side there is room to write to a thread between its machine and what happens to it', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
     test.setTimeout(300_000)
     const title = 'Voucher makes the total 0.00'
+    await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
     const { route } = await open(page, org, fakeGithub, scriptedModel)
     await startThreadsWithoutAsking(page, route, { worksOn: { own: true, size: 'small' } })
     await say(page, `Please.\nSTART ${title} :: PROPOSE voucher // REPORT The voucher works.`)
@@ -417,7 +419,8 @@ test.describe('threads on machines of their own (MCH-2)', () => {
       await keep.click({ trial: true, timeout: 15_000 })
       await pane.locator('[data-thread-machine]').scrollIntoViewIfNeeded()
       await page.screenshot({ path: testInfo.outputPath(`pane-${width}.png`) })
-      expect(await layoutProblems(page), at).toEqual([])
+      // The chat between them has tests of its own; it shortens a line of steps and the names of a folder and a model
+      expect(await layoutProblems(page, '[data-testid="thread-chat"]'), at).toEqual([])
       await expectNoSeriousViolations(page)
     }
     // The keyboard of a phone is open: its machine and what happens to it make room for the box and the last words
@@ -425,7 +428,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     await page.evaluate(() => document.documentElement.classList.add('has-keyboard'))
     await expect(pane.locator('[data-thread-machine]')).toBeHidden()
     await expect(keep).toBeHidden()
-    await expect(pane.locator('[data-message-role="assistant"]').last()).toBeInViewport()
+    await expect(pane.getByText(/Report recorded/).last()).toBeInViewport()
     await writeIn(page, pane, 'SAY Thank you.')
     await expect(pane.getByText('Thank you.', { exact: true })).toBeVisible({ timeout: 60_000 })
     await page.screenshot({ path: testInfo.outputPath('keyboard-390.png') })
