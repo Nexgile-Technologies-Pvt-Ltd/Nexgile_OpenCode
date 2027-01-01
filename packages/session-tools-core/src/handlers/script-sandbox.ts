@@ -1,14 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { SessionToolContext } from '../context.ts';
 import { errorResponse, successResponse } from '../response.ts';
 import type { ToolResult } from '../types.ts';
-import { applyScriptIsolation } from '../runtime/script-isolation.ts';
+import { NO_PACKAGES, runAgentScript, startOfAgentScript, wantsPackage, type AgentScriptStart } from '../runtime/agent-script.ts';
 import { isPathWithinDirectory } from '../runtime/path-security.ts';
-import { resolveScriptRuntime } from '../runtime/resolve-script-runtime.ts';
-import { createScriptRuntimeEnv, definedEnv } from '../runtime/sandbox-env.ts';
 
 export interface ScriptSandboxArgs {
   language: 'python3' | 'node' | 'bun';
@@ -62,84 +58,17 @@ export async function handleScriptSandbox(
   }
 
   const timeoutMs = Math.min(Math.max(args.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1), MAX_TIMEOUT_MS);
-  const ext = args.language === 'python3' ? '.py' : '.js';
-  const sandboxScriptDir = join(dataDir, '.sandbox-scripts');
-  if (!existsSync(sandboxScriptDir)) {
-    mkdirSync(sandboxScriptDir, { recursive: true });
-  }
-  const tempScript = join(sandboxScriptDir, `craft-sandbox-${ctx.sessionId}-${randomUUID()}${ext}`);
-
-  writeFileSync(tempScript, args.script, { encoding: 'utf-8', flag: 'wx' });
-
+  let start: AgentScriptStart | null = null;
   try {
-    const runtime = resolveScriptRuntime(args.language);
-    const runtimeArgs = [...runtime.argsPrefix, tempScript, ...resolvedInputs];
-
-    const env = createScriptRuntimeEnv({
-      language: args.language,
-      dataDir,
-    });
-
-    // The host's own sandbox first (the cloud runner's), else one of this machine's
-    const hosted = await ctx.launchScript?.({
-      command: runtime.command,
-      args: runtimeArgs,
-      cwd: dataDir,
-      env: definedEnv(env),
-      readable: resolvedInputs,
-    });
-    const isolation = hosted
-      ? { status: 'enforced' as const, backend: 'host' as const, command: hosted.command, args: hosted.args }
-      : applyScriptIsolation(runtime.command, runtimeArgs, sessionDir);
-
-    if (isolation.status !== 'enforced') {
+    start = await startOfAgentScript(ctx, { language: args.language, script: args.script, dataDir, inputs: resolvedInputs });
+    if (!start) {
       return errorResponse(
         'script_sandbox requires network isolation and filesystem isolation in all permission modes, but no supported isolation backend is available on this platform/runtime.'
       );
     }
 
     const startedAt = Date.now();
-    const result = await new Promise<{ stdout: string; stderr: string; code: number | null; timedOut: boolean }>((resolvePromise, reject) => {
-      const child = spawn(isolation.command, isolation.args, {
-        cwd: dataDir,
-        env: hosted?.env ?? env,
-        stdio: ['pipe', 'pipe', 'pipe'],
-      });
-
-      let stdout = '';
-      let stderr = '';
-      let timedOut = false;
-
-      // A script need not read what it gets: its end is no error of this process
-      child.stdin.on('error', () => {});
-      if (typeof args.stdin === 'string') {
-        child.stdin.write(args.stdin);
-      }
-      child.stdin.end();
-
-      const killTimer = setTimeout(() => {
-        timedOut = true;
-        child.kill('SIGKILL');
-      }, timeoutMs);
-
-      child.stdout.setEncoding('utf8').on('data', (text: string) => {
-        stdout += text;
-      });
-
-      child.stderr.setEncoding('utf8').on('data', (text: string) => {
-        stderr += text;
-      });
-
-      child.on('close', (code) => {
-        clearTimeout(killTimer);
-        resolvePromise({ stdout, stderr, code, timedOut });
-      });
-
-      child.on('error', (err) => {
-        clearTimeout(killTimer);
-        reject(err);
-      });
-    });
+    const result = await runAgentScript(start, { timeoutMs, stdin: args.stdin ?? '' });
 
     const durationMs = Date.now() - startedAt;
     const stdout = truncateOutput(result.stdout);
@@ -150,10 +79,11 @@ export async function handleScriptSandbox(
       `durationMs: ${durationMs}`,
       `timedOut: ${result.timedOut}`,
       'isolationPolicy: required-in-all-modes',
-      `runtime: ${runtime.command} (source: ${runtime.source})`,
-      `networkIsolation: ${isolation.status}`,
-      `filesystemIsolation: ${isolation.status}`,
-      `isolationBackend: ${isolation.backend}`,
+      `runtime: ${start.runtime.command} (source: ${start.runtime.source})`,
+      'networkIsolation: enforced',
+      'filesystemIsolation: enforced',
+      `isolationBackend: ${start.backend}`,
+      ...(result.code !== 0 && wantsPackage(result.stderr) ? ['', NO_PACKAGES] : []),
     ];
 
     if (stdout.text.length > 0) {
@@ -179,10 +109,6 @@ export async function handleScriptSandbox(
     const msg = error instanceof Error ? error.message : String(error);
     return errorResponse(`Error running sandboxed script: ${msg}`);
   } finally {
-    try {
-      unlinkSync(tempScript);
-    } catch {
-      // ignore cleanup errors
-    }
+    start?.release();
   }
 }

@@ -2,10 +2,10 @@
  * How a session's `transform_data` and `script_sandbox` start the script the agent wrote
  * (`SessionToolContext.launchScript`): through RUN-16's launcher when the host set one (the cloud runner's bubblewrap),
  * with no network, no secret of the workspace and only the session's data folder writable; refused when the sandbox is
- * forced and there is none; null on the desktop, where the tool starts the script itself.
+ * forced and there is none; null on the desktop, where the tool takes one of this machine's (`isolateAgentScript`).
  */
 import { mkdirSync } from 'node:fs';
-import type { ScriptLaunch, ScriptLaunchRequest } from '@nexgile/session-tools-core';
+import { canIsolateAgentScripts, type ScriptLaunch, type ScriptLaunchRequest } from '@nexgile/session-tools-core';
 import { withoutDeniedEnv } from './command-env.ts';
 import { getCommandLauncher } from './command-launcher.ts';
 import { SandboxUnavailableError } from './session-sandbox.ts';
@@ -42,6 +42,27 @@ export async function launchWorkspaceScript(script: WorkspaceScript): Promise<(S
 }
 
 export const SCRIPT_NO_LAUNCHER = 'Scripts run only in the sandbox in the cloud, and the sandbox is not set up.';
+
+/**
+ * Whether the script of a `transform_data` runs apart from everything else here. Nobody is asked about one that does. Where it does not (Windows, a Linux
+ * without bubblewrap) it is a command like any other, and judged as one.
+ */
+export const agentScriptsRunApart = (): boolean => getCommandLauncher() !== null || isSandboxForced() || canIsolateAgentScripts();
+
+export const isTransformDataToolName = (toolName: string): boolean => /(?:^|__)transform_data$/.test(toolName.trim());
+
+const PROGRAMS = { python3: 'python3', node: 'node', bun: 'bun run' } as const;
+const plainWord = (word: string): string => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`);
+
+/** The command that such a call is, with the whole script, as the person would type it. */
+export function agentScriptCommand(input: Record<string, unknown>): string {
+  const script = typeof input.script === 'string' ? input.script : '';
+  const files = [...(Array.isArray(input.inputFiles) ? input.inputFiles : []), input.outputFile].filter((file): file is string => typeof file === 'string');
+  let end = 'SCRIPT';
+  while (script.split(/\r?\n/).includes(end)) end += '_';
+  const program = PROGRAMS[input.language as keyof typeof PROGRAMS] ?? 'python3';
+  return [`${[`${program} -`, ...files.map(plainWord)].join(' ')} <<'${end}'`, script, end].join('\n');
+}
 
 export async function launchAgentScript(sessionId: string, request: ScriptLaunchRequest): Promise<ScriptLaunch | null> {
   const launcher = getCommandLauncher();

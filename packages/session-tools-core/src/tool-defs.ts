@@ -1616,7 +1616,7 @@ Use this tool when you need to transform large datasets (20+ rows) into structur
 - For datatable/spreadsheet: output must be valid JSON: \`{"title": "...", "columns": [...], "rows": [...]}\`
 - For html-preview: output is an HTML file (any valid HTML)
 
-**Security:** Runs in an isolated subprocess with no access to API keys or credentials. In a cloud workspace it has no network either and writes only in the session's data folder: use the standard library, or prepare files with Bash first. 30-second timeout.`,
+**Security:** Runs in a sandbox: it reads only its input files and the session's data folder, writes only in the data folder, and has no network and no environment variables of the person. Use the standard library, or prepare files with Bash first. 30-second timeout.`,
 
   script_sandbox: `Run quick inline diagnostics in a sandboxed subprocess with network isolation.
 
@@ -1629,9 +1629,9 @@ Use this for short Python/Node/Bun snippets when strict Explore-mode Bash parsin
 - Requires enforced network and filesystem isolation; if unsupported or unusable, execution is blocked
 
 **Safety:**
-- Sensitive credential env vars are stripped
-- Input files are restricted to the current session directory
-- Filesystem writes are restricted to the current session directory
+- Only harmless environment variables are there
+- Input files are restricted to the current session directory, and no other file of the person can be read
+- Filesystem writes are restricted to the session's data folder, where the script also starts
 - Timeout is capped (default 5000ms, max 15000ms)
 - Network/filesystem isolation is required in all permission modes; if unavailable, execution is blocked`,
 

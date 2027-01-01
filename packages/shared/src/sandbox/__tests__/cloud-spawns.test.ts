@@ -135,7 +135,9 @@ describe('a script with Bun, Node or Python', () => {
       .filter(file => !/\.test\.ts$|__tests__/.test(file))
       .map(file => ({ file, code: readFileSync(join(packages, file), 'utf8') }))
       .filter(({ code }) => /(?<!function )\bresolveScriptRuntime\(/.test(code))
-    expect(starts.length).toBeGreaterThanOrEqual(7)
+    expect(starts.length).toBeGreaterThanOrEqual(6)
+    // the one place that starts the scripts of transform_data and script_sandbox
+    expect(starts.map(({ file }) => file.replaceAll('\\', '/'))).toContain('session-tools-core/src/runtime/agent-script.ts')
     expect(starts.filter(({ code }) => !/\b(launchWorkspaceScript|runOfficeTool|launchScript|getCommandLauncher)\b/.test(code)).map(({ file }) => file)).toEqual([])
   })
 })

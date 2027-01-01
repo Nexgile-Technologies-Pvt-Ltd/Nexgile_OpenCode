@@ -88,7 +88,7 @@ Use the `transform_data` tool + `"src"` field when:
 
 ### The transform_data Tool
 
-`transform_data` runs a script in an isolated subprocess that reads input files and writes structured JSON output.
+`transform_data` runs a script in a sandbox: it reads its input files and writes structured JSON output.
 
 **Parameters:**
 
@@ -331,11 +331,11 @@ fs.writeFileSync(process.argv.at(-1), JSON.stringify({ rows }));
 
 ## Security & Constraints
 
-- **Isolated subprocess:** Scripts run in a child process with no access to API keys, credentials, or sensitive environment variables
+- **Sandbox:** A script reads the files in `inputFiles` and the session's `data/` directory, and writes only in `data/`. No other file of the person, no other program and none of their environment variables is there, so nobody is asked before it runs. On a computer without a sandbox (Windows, Linux without bubblewrap) it runs as a command, and the person is asked as for one
 - **30-second timeout:** Scripts that exceed 30 seconds are killed
 - **Path sandboxing:** Input files must be within the session directory. Output files must be within the session `data/` directory. Path traversal attempts (e.g., `../`) are blocked.
-- **No network access:** Scripts inherit the process environment (minus secrets) but should not make network calls — use MCP tools for data fetching, then transform locally
-- **Blocked env vars:** `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `AWS_*`, `GITHUB_TOKEN`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `STRIPE_SECRET_KEY`, `NPM_TOKEN`
+- **No network access:** Fetch data with MCP tools first, then transform it locally
+- **Standard library only:** A package (`pandas`, `openpyxl`) cannot be installed from a script. Use a Bash command such as `uv run --with openpyxl …` to write a plain file (CSV, JSON) into the session's directory, and give that file to the script
 
 ## Best Practices
 
