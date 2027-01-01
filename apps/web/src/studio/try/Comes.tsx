@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { isMay, isShownMoment } from '@nexgile/agent-spec/shown-before'
 import type { TryAsk } from '@nexgile/agent-spec/studio-link'
 import { formatDateTime, formatDay } from '../../format'
+import { allWritten } from '../all-written'
 
 type Comes = NonNullable<Extract<TryAsk['about'], { kind: 'approval' }>['shows']>
 
@@ -14,8 +15,9 @@ const whenOf = (value: string): string => (value.length === 10 ? formatDay(value
 const MOST_NAMES = 20
 const namesOf = (t: TFunction, names: readonly string[]): string => (names.length <= MOST_NAMES ? names : [...names.slice(0, MOST_NAMES), t('studio.try.comes.more', { count: names.length - MOST_NAMES })]).join(', ')
 
-export function WhatComes({ shows: { as, parts, others, people, records, leftOut, facts, rights, versions = [] } }: { shows: Comes }) {
+export function WhatComes({ shows }: { shows: Comes }) {
   const { t } = useTranslation()
+  const { as, parts, others, people, records, leftOut, facts, rights, versions = [] } = allWritten(shows)
   const hasTexts = !rights && versions.length === 0 && parts.some(({ title, text }) => title !== null || text !== null)
   const isChange = parts.some(({ before }) => before !== undefined)
   const may = (right: string | null): string => (right === null ? t('studio.try.comes.may.nothing') : isMay(right) ? t(`studio.try.comes.may.${right}`) : right)
