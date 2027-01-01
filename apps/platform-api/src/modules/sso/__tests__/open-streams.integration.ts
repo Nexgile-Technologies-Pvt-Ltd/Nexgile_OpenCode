@@ -76,6 +76,20 @@ describe('the session is over', () => {
     await end(how === 'the person is disabled' ? [...theirs, ...others] : theirs, how === 'the person is disabled' ? [] : others)
   })
 
+  test.each([
+    ['not used for a week', 'idle_expires_at'],
+    ['thirty days old', 'absolute_expires_at'],
+  ] as const)('%s, and nobody says so: the next look ends the streams of that session', async (_, limit) => {
+    const [here, there] = [await w.signIn(EMAIL), await w.signIn(EMAIL)]
+    const theirs = [await open(there, OF_PERSON), await open(there, ofOrg(c.orgA.id))]
+    const others = [await open(here, OF_PERSON), await open(here, ofOrg(c.orgA.id))]
+    await w.deps.openStreams.endsWhatRanOut(new Date(w.clock.now))
+    await end([], [...theirs, ...others])
+    await w.t.admin`update user_sessions set ${w.t.admin(limit)} = ${new Date(w.clock.now - 1000)} where id = ${there.sessionId}`
+    await w.deps.openStreams.endsWhatRanOut(new Date(w.clock.now))
+    await end(theirs, others)
+  })
+
   test('signed out while the stream was on its way, 20 rounds: it does not stay open', async () => {
     for (let i = 0; i < 20; i++) {
       const there = await w.signIn(EMAIL)

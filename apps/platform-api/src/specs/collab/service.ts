@@ -27,7 +27,7 @@ import { encodeAwarenessUpdate } from 'y-protocols/awareness'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import type { SpecsCollabConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
-import { isStillSignedIn, revokedSession } from '../../modules/identity/still-signed-in.ts'
+import { isStillSignedIn, revokedSession, SESSIONS_LOOK_MS, sessionsThatAreOver } from '../../modules/identity/still-signed-in.ts'
 import { SESSION_REVOKED_CHANNEL } from '../../modules/identity/store.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL, parseMembershipChange } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -128,6 +128,7 @@ export class CollabService {
   private readonly host: RoomHost
   private readonly sweep: ReturnType<typeof setInterval>
   private readonly coeditingTimer: ReturnType<typeof setInterval>
+  private readonly sessionsTimer: ReturnType<typeof setInterval>
   private poll: ReturnType<typeof setInterval> | null = null
   private readonly unlisten: Array<() => Promise<void>> = []
   private readonly listenRetries = new Set<ReturnType<typeof setTimeout>>()
@@ -186,6 +187,7 @@ export class CollabService {
     }
     this.sweep = setInterval(() => this.closeIdle(), 5000)
     this.coeditingTimer = setInterval(() => void this.checkCoediting(), deps.config.coeditingCheckMs)
+    this.sessionsTimer = setInterval(() => void this.closeRunOut(), SESSIONS_LOOK_MS)
   }
 
   now(): number {
@@ -571,6 +573,15 @@ export class CollabService {
     return n
   }
 
+  /** Closes the connections whose session ran into one of its limits since. */
+  async closeRunOut(): Promise<void> {
+    try {
+      for (const id of await sessionsThatAreOver(this.deps.db, [...this.attached.keys()].map(({ sessionId }) => sessionId), new Date(this.now()))) this.closeSession(id)
+    } catch (err) {
+      this.log.warn('Whether the sessions of open connections go on could not be read', { event: 'specs.collab.session_check_failed', err })
+    }
+  }
+
   /** Something about this member changed: who has to sign in through the organisation's provider now writes no further here (LST-3). */
   private async lookAtSignIns(orgId: string, userId: string): Promise<void> {
     const theirs = [...this.attached].filter(([conn, entry]) => conn.userId === userId && entry.orgId === orgId).map(([conn]) => conn)
@@ -782,6 +793,7 @@ export class CollabService {
     const started = performance.now()
     clearInterval(this.sweep)
     clearInterval(this.coeditingTimer)
+    clearInterval(this.sessionsTimer)
     if (this.poll) clearInterval(this.poll)
     for (const t of this.listenRetries) clearTimeout(t)
     this.listenRetries.clear()

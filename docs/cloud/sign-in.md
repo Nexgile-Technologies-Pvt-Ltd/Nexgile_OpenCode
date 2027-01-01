@@ -103,7 +103,8 @@ while it was being saved: the card says that the words from before the press are
 
 Revoking a session sends a `session_revoked` notification (`{ session_id, user_id, reason }`, through `pg_notify`
 when the change commits); PLT-08 listens for it and closes that session's gateway connections, and the
-event streams and the open documents of the session end too.
+event streams and the open documents of the session end too. When a session runs into one of its two limits nobody
+tells, so what is open is looked at every five minutes.
 
 ## CSRF rule for clients
 

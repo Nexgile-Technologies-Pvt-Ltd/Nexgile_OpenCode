@@ -506,6 +506,25 @@ describe('the socket', () => {
     keep.ws.close()
   })
 
+  test.each(['idle_expires_at', 'absolute_expires_at'] as const)('a session past its %s, of which nobody tells, closes its sockets with 4401 at the next look', async (limit) => {
+    const doc = docs[0]!
+    const second = await w.signIn(P.editor.email)
+    const r = raw(socketUrl(await ticketFor(second, doc.id), doc.id), { origin: ORIGIN, cookie: second.cookie })
+    const keep = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.editor.cookie })
+    expect(await r.opened).toBe(true)
+    expect(await keep.opened).toBe(true)
+    await until(() => r.syncFrames > 0 && keep.syncFrames > 0, 'synced')
+    await service.closeRunOut()
+    await tick(100)
+    expect(r.ws.readyState).toBe(WebSocket.OPEN)
+    await w.t.admin`update user_sessions set ${w.t.admin(limit)} = ${new Date(w.clock.now - 1000)} where id = ${second.sessionId}`
+    await service.closeRunOut()
+    expect((await r.closed).code).toBe(CLOSE.ticket)
+    await tick(100)
+    expect(keep.ws.readyState).toBe(WebSocket.OPEN)
+    keep.ws.close()
+  })
+
   test('a connection silent for SPECS_COLLAB_IDLE_CLOSE_SECONDS closes with 4408', async () => {
     const doc = docs[1]!
     const r = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.editor.cookie })

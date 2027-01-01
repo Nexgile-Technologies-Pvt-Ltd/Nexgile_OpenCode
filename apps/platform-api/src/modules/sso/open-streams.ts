@@ -1,6 +1,6 @@
 /**
  * The event streams that are open when their caller may not ask any more. Each request is refused from then on, and a stream that was let in before would go on
- * telling. It ends when its session is over (signed out, also from another device, or taken back), and that of an organisation as well when the organisation is
+ * telling. It ends when its session is over (signed out, also from another device, taken back, or past its limits), and that of an organisation as well when the organisation is
  * deleted or suspended, or its own key was taken away, and when it makes its own sign-in a must or verifies the domain of somebody (LST-3). The line to a workspace is asked by
  * the gateway, a document that several people write in by `specs/collab/service.ts`.
  */
@@ -11,7 +11,7 @@ import type { Principal } from '../../http/context.ts'
 import { Turns } from '../../http/turns.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { StreamEnd } from '../address-lists/streams.ts'
-import { isStillSignedIn, revokedSession } from '../identity/still-signed-in.ts'
+import { isStillSignedIn, revokedSession, SESSIONS_LOOK_MS, sessionsThatAreOver } from '../identity/still-signed-in.ts'
 import { SESSION_REVOKED_CHANNEL } from '../identity/store.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL, parseMembershipChange } from '../orgs/store.ts'
 
@@ -41,8 +41,9 @@ export class OpenStreams {
   /** When something was heard about a session or an organisation last, the oldest first. */
   private readonly heard = new Map<string, number>()
   private listening: Promise<Listening | null> | null = null
+  private looksAgain: ReturnType<typeof setInterval> | null = null
 
-  constructor(private readonly deps: { db: Pick<Db, 'withOrg' | 'withUser' | 'listen'>; logger: Logger; ssoEnforcementOff?: boolean }) {}
+  constructor(private readonly deps: { db: Pick<Db, 'withOrg' | 'withUser' | 'system' | 'listen'>; logger: Logger; ssoEnforcementOff?: boolean }) {}
 
   /** Ends the stream of this caller once a request of theirs would be refused. */
   onceRefused(principal: Principal, orgId: string | null): StreamEnd {
@@ -52,6 +53,7 @@ export class OpenStreams {
       const one = { orgId, userId, sessionId: principal.kind === 'user' ? principal.sessionId : null, principal, end }
       this.open.add(one)
       void this.listen()
+      this.looksAgain ??= setInterval(() => void this.endsWhatRanOut(), SESSIONS_LOOK_MS)
       if (this.wasHeard(one.sessionId) || this.wasHeard(orgId)) void this.lookAt(one, true)
       return () => void this.open.delete(one)
     }
@@ -95,7 +97,19 @@ export class OpenStreams {
     }
   }
 
+  /** Ends the streams whose session ran into one of its limits since. */
+  async endsWhatRanOut(now = new Date()): Promise<void> {
+    try {
+      const over = await sessionsThatAreOver(this.deps.db, [...this.open].flatMap(({ sessionId }) => sessionId ?? []), now)
+      for (const one of [...this.open]) if (one.sessionId !== null && over.has(one.sessionId)) one.end()
+    } catch (err) {
+      this.deps.logger.warn('Whether the sessions of open streams go on could not be read', { event: 'sso_open_stream_failed', error_message: err instanceof Error ? err.message.slice(0, 300) : 'error' })
+    }
+  }
+
   async stop(): Promise<void> {
+    if (this.looksAgain) clearInterval(this.looksAgain)
+    this.looksAgain = null
     const listening = this.listening
     this.listening = null
     await (await listening)?.unlisten()
