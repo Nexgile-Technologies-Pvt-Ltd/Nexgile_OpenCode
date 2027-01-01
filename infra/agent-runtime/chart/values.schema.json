@@ -86,6 +86,21 @@
         "tlsSecret": { "type": "string" }
       }
     },
+    "gateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "parents": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "group": { "type": "string" }, "kind": { "type": "string" }, "name": { "type": "string" }, "namespace": { "type": "string" }, "sectionName": { "type": "string" }, "port": { "$ref": "#/definitions/port" } } }
+        },
+        "host": { "type": "string" },
+        "path": { "type": "string", "pattern": "^/" },
+        "annotations": { "$ref": "#/definitions/words" },
+        "timeouts": { "type": ["object", "null"], "additionalProperties": false, "properties": { "request": { "type": "string" }, "backendRequest": { "type": "string" } } }
+      }
+    },
     "grpc": {
       "type": "object",
       "additionalProperties": false,
