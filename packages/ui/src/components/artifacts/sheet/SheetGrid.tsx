@@ -25,12 +25,14 @@ import {
   clearRange,
   columnLetter,
   computeSheetContent,
+  copyRange,
   fillDown,
   formatCellValue,
   isSheetError,
   nextTypingCell,
   normalizeRange,
   parseRangeKey,
+  pasteRange,
   pasteTsv,
   rangeKey,
   rangeToTsv,
@@ -42,6 +44,7 @@ import {
   type CellAddress,
   type CellRange,
   type ComputedSheet,
+  type CopiedRange,
   type SheetCell,
   type SheetContent,
   type SheetFormat,
@@ -67,6 +70,11 @@ const COMMIT_DEBOUNCE_MS = 400
 export const COMMIT_PAUSE_MS = 10_000
 /** The grid's changes Undo can take back. */
 const UNDO_LIMIT = 100
+
+/** What was copied last in a grid of this window. Another program may have put something else on the clipboard since, so its text is compared. */
+let lastCopied: { range: CopiedRange; grid: object } | null = null
+/** The clipboard of Windows writes the ends of lines in its own way. */
+const inLines = (text: string): string => text.replace(/\r\n?/g, '\n')
 
 /** Every cell's classes; the rest are appended as plain strings (thousands of cells per frame). */
 const CELL_CLASS = 'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[0.8125rem] leading-[1.5625rem]'
@@ -227,6 +235,8 @@ export function SheetGrid({
   latest.current = content
   const dragging = React.useRef(false)
   const gridId = React.useId()
+  /** For `lastCopied`, which outlives this grid. */
+  const self = React.useRef({})
   // The scroll area's height: fixed, or measured when the grid fills its parent
   const [measured, setMeasured] = React.useState<number | null>(null)
   React.useLayoutEffect(() => {
@@ -459,15 +469,20 @@ export function SheetGrid({
     }
   }
 
-  const onCopy = (e: React.ClipboardEvent) => {
-    if (editing) return
+  const copy = (e: React.ClipboardEvent, isCut: boolean) => {
     e.preventDefault()
-    e.clipboardData.setData('text/plain', rangeToTsv(content, activeIndex, selection, computed))
+    const text = rangeToTsv(content, activeIndex, selection, computed)
+    lastCopied = { range: copyRange(content, activeIndex, selection, text, isCut), grid: self.current }
+    e.clipboardData.setData('text/plain', text)
+  }
+
+  const onCopy = (e: React.ClipboardEvent) => {
+    if (!editing) copy(e, false)
   }
 
   const onCut = (e: React.ClipboardEvent) => {
     if (editing || readOnly) return
-    onCopy(e)
+    copy(e, true)
     change(clearRange(content, activeIndex, selection))
   }
 
@@ -476,7 +491,13 @@ export function SheetGrid({
     const text = e.clipboardData.getData('text/plain')
     if (!text) return
     e.preventDefault()
-    const result = pasteTsv(content, activeIndex, selection.start, text)
+    // the text alone would make a number of `007`, and a plain number of a formula and of an amount
+    const own = lastCopied && inLines(lastCopied.range.text) === inLines(text) ? lastCopied : null
+    // in another sheet the cells did not move: they are new there
+    const range = own && { ...own.range, cutFrom: own.grid === self.current ? own.range.cutFrom : null }
+    const result = range ? pasteRange(content, activeIndex, selection.start, range) : pasteTsv(content, activeIndex, selection.start, text)
+    // what was cut has moved with this, and the next time it is a copy of the cells in their new place
+    if (range?.cutFrom != null) lastCopied = { range: copyRange(result.content, activeIndex, result.range, range.text), grid: self.current }
     change(result.content)
     setAnchor(result.range.start)
     setFocus(result.range.end)

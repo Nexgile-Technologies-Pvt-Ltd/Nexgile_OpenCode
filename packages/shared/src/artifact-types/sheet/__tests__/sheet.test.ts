@@ -7,12 +7,15 @@ import {
   cellFromInput,
   cellFromTyping,
   cellInputText,
+  clearRange,
   computeSheetContent,
+  copyRange,
   describeSheetForAgent,
   fillDown,
   formatCellValue,
   parseSheetContent,
   parseTsv,
+  pasteRange,
   describeFormulaResults,
   sheetFormulaErrors,
   pasteTsv,
@@ -23,7 +26,7 @@ import {
   sortByColumn,
   type SheetContent,
 } from '../sheet.ts'
-import { cellKey, columnIndex, columnLetter, nextTypingCell, parseRangeKey } from '@nexgile/sheet-cells'
+import { cellKey, columnIndex, columnLetter, nextTypingCell, parseRangeKey, SHEET_MAX_COLS, SHEET_MAX_ROWS } from '@nexgile/sheet-cells'
 
 const budget: SheetContent = {
   sheets: [
@@ -156,6 +159,33 @@ describe('grid operations', () => {
   it('copies a range as TSV of what cells show', () => {
     expect(rangeToTsv(budget, 0, parseRangeKey('A4:B5')!)).toBe('Travel\t150\nTotal\t1650')
   })
+  it('pastes its own copy with formulas, formats and texts that look like numbers, which the text of the clipboard does not say', () => {
+    const cells = { A1: { v: '007' }, B1: { v: 12.5, fmt: 'currency' as const, cur: 'EUR' }, C1: { f: 'B1*$E$1', fmt: 'currency' as const, cur: 'EUR' }, D1: { f: 'SUM(B1:C1)' }, E1: { v: 2 }, B5: { v: 'old' } }
+    const book: SheetContent = { sheets: [{ name: 'S', cells }, { name: 'Two', cells: { A1: { f: 'S!C1+1' }, A2: { f: '"S!C1"&S!$B$1' } } }] }
+    const range = parseRangeKey('A1:C1')!
+    const text = rangeToTsv(book, 0, range)
+    expect(text).toBe('007\t12.5\t25')
+    const copied = pasteRange(book, 0, { row: 4, col: 1 }, copyRange(book, 0, range, text))
+    // a copied formula means the cells beside it, and nothing else changes
+    expect(copied.content).toEqual({ sheets: [{ name: 'S', cells: { ...cells, B5: cells.A1, C5: cells.B1, D5: { f: 'C5*$E$1', fmt: 'currency', cur: 'EUR' } } }, book.sheets[1]!] })
+    expect(copied.range).toEqual(parseRangeKey('B5:D5')!)
+    expect(pasteRange(book, 1, { row: 2, col: 0 }, copyRange(book, 0, parseRangeKey('C1:C2')!, '')).content.sheets[1]!.cells.A3).toEqual({ f: '#REF!*$E$1', fmt: 'currency', cur: 'EUR' })
+  })
+  it('moves what was cut: every formula finds its cells where they are now', () => {
+    const cells = { B1: { v: 12.5 }, C1: { f: 'B1*$E$1' }, D1: { f: 'SUM($B$1:C1)+B1+A1' }, E1: { v: 2 }, F1: { f: 'SUM(B1:B3)' } }
+    const book: SheetContent = { sheets: [{ name: 'My sheet', cells }, { name: 'Two', cells: { A1: { f: "'My sheet'!C1+B1" } } }] }
+    const range = parseRangeKey('B1:C1')!
+    const cut = copyRange(book, 0, range, 'x', true)
+    const { content } = pasteRange(clearRange(book, 0, range), 0, { row: 4, col: 1 }, cut)
+    // a range that moved only in part means what it meant
+    expect(content.sheets[0]!.cells).toEqual({ B5: { v: 12.5 }, C5: { f: 'B5*$E$1' }, D1: { f: 'SUM($B$5:C5)+B5+A1' }, E1: { v: 2 }, F1: { f: 'SUM(B1:B3)' } })
+    expect(content.sheets[1]!.cells).toEqual({ A1: { f: "'My sheet'!C5+B1" } })
+    expect(computeSheetContent(content).get('My sheet')!.get('D1')).toBe(50)
+    // somebody took the cut back: then it is a copy
+    expect(pasteRange(book, 0, { row: 4, col: 1 }, cut).content.sheets[0]!.cells).toEqual({ ...cells, B5: { v: 12.5 }, C5: { f: 'B5*$E$1' } })
+    // and nothing goes past the end of a sheet
+    expect(pasteRange(book, 0, { row: SHEET_MAX_ROWS - 1, col: SHEET_MAX_COLS - 1 }, cut).content).toBe(book)
+  })
   it('fills down with shifted formulas', () => {
     const content: SheetContent = { sheets: [{ name: 'S', cells: { A1: { v: 2 }, A2: { v: 3 }, B1: { f: 'A1*10' } } }] }
     const filled = fillDown(content, 0, parseRangeKey('B1:B2')!)
@@ -179,6 +209,10 @@ describe('exports and agent edits', () => {
   it('CSV of one sheet has computed values and quoting', () => {
     const content: SheetContent = { sheets: [{ name: 'S', cells: { A1: { v: 'a, b' }, B1: { v: 1200 }, B2: { f: 'B1/3' } } }] }
     expect(sheetToCsv(content, 0)).toBe('"a, b",1200\r\n,400\r\n')
+  })
+  it('a word in a CSV starts no formula in a spreadsheet, and a number below zero stays one', () => {
+    const cells = { A1: { v: '=HYPERLINK("http://a.example")' }, B1: { v: -12.5 }, C1: { v: '+49 30 1234' }, D1: { f: '1-3' }, A2: { v: 'two\rlines' }, B2: { v: '-7' } }
+    expect(sheetToCsv({ sheets: [{ name: 'S', cells }] }, 0)).toBe(`"'=HYPERLINK(""http://a.example"")",-12.5,'+49 30 1234,-2\r\n"two\rlines",-7,,\r\n`)
   })
   it('edits address cells and update totals', () => {
     const result = applySheetCellEdits(budget, [{ path: 'cells.B3', cell: { v: 500, fmt: 'currency' } }])
