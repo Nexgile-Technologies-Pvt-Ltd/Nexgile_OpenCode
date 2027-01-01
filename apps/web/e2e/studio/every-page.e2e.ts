@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { expect, test } from '../support/fixtures.ts'
@@ -212,6 +213,19 @@ for (const part of PARTS) {
         await page.setViewportSize({ width, height: 2600 })
         lost.push(...(await lostWithWideText(page)).map((what) => `${path} at ${width}, with wider spaces: ${what}`))
       }
+    }
+    expect(lost).toEqual([])
+  })
+}
+
+for (const part of PARTS) {
+  test(`${part}: each page is whole on paper`, async ({ page, org }) => {
+    test.setTimeout(900_000)
+    const lost: string[] = []
+    for (const path of await pagesOf(page, org, part)) {
+      await page.goto(path)
+      await isThere(page, path)
+      lost.push(...(await lostOnPaper(page)).map((what) => `${path}: ${what}`))
     }
     expect(lost).toEqual([])
   })

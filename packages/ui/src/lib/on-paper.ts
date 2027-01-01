@@ -29,7 +29,12 @@ export async function lostOnPaper(page: Page): Promise<string[]> {
     const name = (one: Element) => `${one.tagName.toLowerCase()} "${(one.getAttribute('aria-label') ?? one.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}" (.${(one.getAttribute('class') ?? '').split(/\s+/).slice(0, 5).join('.')})`
     const found = new Set<string>()
     const { scrollWidth, clientWidth } = document.documentElement
-    if (scrollWidth > clientWidth + 1) found.add(`wider than the sheet: ${scrollWidth} instead of ${clientWidth} pixels`)
+    if (scrollWidth > clientWidth + 1) {
+      const isOver = (one: Element) => one.getBoundingClientRect().right > clientWidth + 1
+      // the innermost ones: everything around them is as wide
+      const over = [...document.body.querySelectorAll('*')].filter((one) => isOver(one) && ![...one.children].some(isOver))
+      found.add(`wider than the sheet: ${scrollWidth} instead of ${clientWidth} pixels, by ${over.slice(0, 3).map(name).join(', ')}`)
+    }
     for (const one of document.body.querySelectorAll<HTMLElement>('*')) {
       const box = one.getBoundingClientRect()
       if (box.width < 2 || box.height < 2 || !one.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || one.closest('.sr-only, svg')) continue

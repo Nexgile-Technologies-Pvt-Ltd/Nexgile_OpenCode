@@ -55,7 +55,7 @@ describe.skipIf(typeof browser === 'string')('a page on paper', () => {
   })
 
   test('what is wider than the sheet makes everything on it smaller', async () => {
-    expect(await lostOf('<div style="width: 900px; height: 20px">A long line</div><style>body { margin: 0 }</style>')).toEqual(['wider than the sheet: 900 instead of 718 pixels'])
+    expect(await lostOf('<div style="width: 900px; height: 20px">A long line</div><style>body { margin: 0 }</style>')).toEqual(['wider than the sheet: 900 instead of 718 pixels, by div "A long line"'])
     expect(await lostOf('<style>@media print { div { width: auto !important } }</style><div style="width: 900px">A long line</div>')).toEqual([])
   })
 

@@ -81,11 +81,14 @@ the same.
 
 ## Printing
 
-Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Specs or of the settings on paper as a whole:
-the main part at its full length, black on white also from the dark theme, without the header, the menus, the tabs and
-the agent's panel. A long list has each of its loaded rows on paper, not only those in view. The steps of the transition and a plan for a switch-over have a sheet of their own
-([transition](../specs/transition.md), [switch-over](../specs/switch-over.md)). For a document of a spec, the Word or PDF
-file is the better copy: it has contents with page numbers and says which version it is ([Word and PDF](../specs/word-and-pdf.md)).
+Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Studio, of Specs or of the settings on paper
+as a whole: the main part at its full length, black on white also from the dark theme, without the header, the menus, the
+tabs and the agent's panel. A long list has each of its loaded rows on paper, not only those in view. The columns of a wide
+table come closer together, so that the letters stay as large as those of the other pages; a decision table with more than
+about twelve columns is easier to read on a sheet in landscape. The steps of the transition and a plan for a switch-over
+have a sheet of their own ([transition](../specs/transition.md), [switch-over](../specs/switch-over.md)). For a document of
+a spec, the Word or PDF file is the better copy: it has contents with page numbers and says which version it is
+([Word and PDF](../specs/word-and-pdf.md)).
 
 ## Reporting a problem
 
