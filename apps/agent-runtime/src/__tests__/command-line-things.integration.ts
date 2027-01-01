@@ -23,8 +23,8 @@ const ERP = `
   insert into dbo."INVOICES" select n, 1003 + 7 * (11 + n % 140), '', '', 'DE', 5, 'open', '2026-12-01' from generate_series(1, 600) n`
 const SUPPORT = `
   create schema support;
-  create table support.clients (ref text primary key, name text, country text, happy integer);
-  insert into support.clients select case when n % 2 = 0 then 'c' else 'C ' end || (1003 + 7 * n), 'Name ' || n, 'DE', 4 from generate_series(1, 60) n`
+  create table support.clients (ref text primary key, new_ref text, name text, country text, happy integer, since date not null);
+  insert into support.clients select case when n % 2 = 0 then 'c' else 'C ' end || (1003 + 7 * n), null, 'Name ' || n, 'DE', 4, '2024-01-01' from generate_series(1, 60) n`
 
 beforeAll(async () => {
   ;[databases, command] = await Promise.all([Promise.all([CRM, ERP, SUPPORT].map(() => createTestDatabase({ migrate: false, report: false }))), buildMapCommand()])

@@ -126,7 +126,9 @@ describe('One secret for three connections', () => {
     expect(await api('POST', '/secrets/supplier-key/take', { id: next.id })).toMatchObject({ status: 409 })
     const tested = await api('POST', '/secrets/supplier-key/test')
     expect(looks(tested)).toEqual(names.toSorted().map((one) => `connections.${one}: works`))
-    const taken = await api('POST', '/secrets/supplier-key/take', { id: right.id, renewBy: '2028-01-31' })
+    // long enough from now that it is not among those to renew soon, whenever the test runs
+    const inHalfAYear = new Date(Date.now() + 180 * 86_400_000).toISOString().slice(0, 10)
+    const taken = await api('POST', '/secrets/supplier-key/take', { id: right.id, renewBy: inHalfAYear })
     expect(taken).toMatchObject({ status: 200, renewBy: 'changed' })
     expect(Date.parse(taken.oldUntil) - Date.now()).toBeWithin(1.9 * 3_600_000, 2.1 * 3_600_000)
     // the answer to the first request may have been lost
@@ -134,7 +136,7 @@ describe('One secret for three connections', () => {
     const from = shop.calls.length
     for (const name of names) expect(await order(program, 'finance', name)).toBe('A-7')
     expect(new Set(shop.calls.slice(from).map(({ key }) => key))).toEqual(new Set(['second-key']))
-    expect(await get('supplier-key')).toMatchObject({ renewBy: '2028-01-31', next: null, oldUntil: taken.oldUntil })
+    expect(await get('supplier-key')).toMatchObject({ renewBy: inHalfAYear, next: null, oldUntil: taken.oldUntil })
   })
   test('lets a system that does not know the new one yet go on with the one before, until that is ended', async () => {
     shop.accepts.delete('second-key')
