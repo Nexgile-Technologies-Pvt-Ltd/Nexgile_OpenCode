@@ -555,7 +555,7 @@ test('an organisation that is deleted: what it has on its machines goes too, and
   const { deps } = first.app
   const deletion: DeletionDeps = {
     db: deps.db, config: deps.config, logger: deps.logger, auditSink: deps.auditSink, now: () => m.w.clock.now, runners: first.runners, snapshots: null, storageDeletion: deps.storageDeletion,
-    keys: deps.keys, git: { client: { request: async () => ({}) }, signer: { jwt: async () => 'made-up' } } as never, metrics: privacyMetricsFor(new MetricsRegistry()),
+    keys: deps.keys, git: { client: { request: async () => ({}) }, signer: { jwt: async () => 'made-up', auth: async () => ({ kind: 'jwt', jwt: 'made-up', again: async () => null }) } } as never, metrics: privacyMetricsFor(new MetricsRegistry()),
   }
   const sweep = (days: number) => runDueDeletions(deletion, new Date(m.w.clock.now + days * 86_400_000), deps.logger, { only: asked.body.requestId })
   // the connection breaks meanwhile: the end waits a week for the machine, and the machine is let in, or nothing on it could be deleted
