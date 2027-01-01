@@ -3,9 +3,9 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { test as base, type BrowserContext } from '@playwright/test'
-import { contrastAtEnd } from '@nexgile/ui/contrast-at-end'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
+import { looksAtEnd } from '@nexgile/ui/looks-at-end'
 import { withWideText } from '@nexgile/ui/wide-text'
 import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 
@@ -78,7 +78,7 @@ export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegEx
         if (message.type() === 'error') note(message.text())
       })
       await use()
-      await contrastAtEnd(context.pages(), title)
+      await looksAtEnd(context.pages(), title)
       // a page can ask for something in the last moment of its test, and what the test has put in between must not fail because the page is gone
       for (const one of [context, ...context.pages()]) await one.unrouteAll({ behavior: 'ignoreErrors' })
       base.expect(mistakes).toEqual([])

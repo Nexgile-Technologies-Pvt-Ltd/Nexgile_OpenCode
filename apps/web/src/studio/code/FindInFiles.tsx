@@ -56,7 +56,7 @@ export const FindInFiles = forwardRef<HTMLInputElement, FindInFilesProps>(functi
   return (
     <>
       <div role="search" className="flex min-w-0 flex-col gap-1">
-        <label htmlFor={id} className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-border bg-raised px-2.5 focus-within:ring-2 focus-within:ring-accent">
+        <label htmlFor={id} className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-[color:var(--border-control)] bg-raised px-2.5 focus-within:ring-2 focus-within:ring-accent">
           <span className="sr-only">{t('studio.code.find.label')}</span>
           <Search aria-hidden="true" className="size-4 shrink-0 text-secondary" />
           <input

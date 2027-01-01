@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -191,9 +192,9 @@ for (const part of PARTS) {
   })
 }
 
-// WCAG 1.4.12, and the colours that somebody chose for the whole system
+// WCAG 1.4.12, the colours that somebody chose for the whole system, and WCAG 1.4.11
 for (const part of PARTS) {
-  test(`${part}: no page loses anything with wider spaces between letters and lines, or in a contrast theme`, async ({ page, org, browserName }) => {
+  test(`${part}: no page loses anything with wider spaces between letters and lines or in a contrast theme, and nothing without words is too pale`, async ({ page, org, browserName }) => {
     test.skip(browserName !== 'chromium', 'one browser says it for all')
     test.setTimeout(900_000)
     const lost: string[] = []
@@ -202,6 +203,10 @@ for (const part of PARTS) {
       await page.setViewportSize({ width: 1280, height: 2600 })
       await page.goto(path)
       await isThere(page, path)
+      for (const colorScheme of ['dark', 'light'] as const) {
+        await page.emulateMedia({ colorScheme })
+        lost.push(...(await palePartsOf(page)).map((what) => `${path}, ${colorScheme}: ${what}`))
+      }
       lost.push(...(await lostInHighContrast(page, { stops: 0 })).map((what) => `${path}, in a contrast theme: ${what}`))
       for (const width of [1280, 320]) {
         await page.setViewportSize({ width, height: 2600 })

@@ -2,7 +2,7 @@
  * For browser tests: what a page of the web app or of the Console loses when a person sets wider spaces between lines, letters and words (WCAG 1.4.12,
  * with the four values that it names). With `NEXGILE_E2E_WIDE_TEXT=<file>` each page looks at itself once a second while the tests go through it: it puts
  * the spaces in, measures, and takes them out again before anything is drawn, so the tests stay as they are. What is right without the spaces and wrong
- * with them, twice in a row, is a line of that file (`apps/web/e2e/README.md`, "Wider spaces"). `lostWithWideText` asks one page once.
+ * with them, twice in a row, is a line of that file (`apps/web/e2e/README.md`, "Wider spaces, a contrast theme, and what is too pale"). `lostWithWideText` asks one page once.
  */
 import { appendFileSync } from 'node:fs'
 

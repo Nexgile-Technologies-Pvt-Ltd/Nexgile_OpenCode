@@ -30,9 +30,9 @@
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page, type Request } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
-import { contrastAtEnd } from '@nexgile/ui/contrast-at-end'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
+import { looksAtEnd } from '@nexgile/ui/looks-at-end'
 import { withWideText } from '@nexgile/ui/wide-text'
 import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 import { spawnSync } from 'node:child_process'
@@ -519,7 +519,7 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
  * by itself now and then, and such an answer that was on its way when the page closed failed a test that had passed.
  */
 export async function pageEnds(page: Page): Promise<void> {
-  await contrastAtEnd([page], base.info().title)
+  await looksAtEnd([page], base.info().title)
   await page.goto('about:blank').catch(() => {})
   await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
 }

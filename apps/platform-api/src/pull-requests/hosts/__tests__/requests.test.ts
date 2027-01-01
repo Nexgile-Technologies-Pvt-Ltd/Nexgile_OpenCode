@@ -145,7 +145,8 @@ test('GitHub: a list of more than one page is read to its end, and tells all tha
   } finally {
     await w.stop()
   }
-})
+  // 53 branches of a real Git, one after the other, take 22 seconds on a busy machine
+}, 60_000)
 
 test('GitLab: a file whose difference is too large says so', async () => {
   const h = await gitlabUnderTest()

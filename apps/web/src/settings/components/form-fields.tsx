@@ -77,7 +77,7 @@ export function TextArea<F extends Record<K, string>, K extends string>({ id, fi
         data-is-secret={isSecret ? '' : undefined}
         onChange={event => onChange({ [field]: event.target.value } as Partial<F>)}
         onBlur={() => onLeave(field)}
-        className={`py-2 ${mono ? 'font-mono' : ''} ${INPUT} ${problem ? 'border-destructive' : 'border-border'}`}
+        className={`py-2 ${mono ? 'font-mono' : ''} ${INPUT} ${problem ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
       />
       <p id={`${at}-hint`} className="text-label-sm text-foreground/65">{hint}</p>
       {problem && <p id={`${at}-error`} className="text-label-sm text-destructive [overflow-wrap:anywhere]">{t(problem.key, problem.values)}</p>}
