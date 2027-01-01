@@ -74,9 +74,10 @@ test('a day begins by the clock that was chosen: a card of the last evening of a
 
 test('a case with three letters counts once, by its first letter, and a member with two numbers once', async () => {
   asked.length = 0
-  w.model.says = finds(BOTH)
+  // the letters are only seen when it is asked once more, beside what it found
+  w.model.says = finds((got) => ({ ...BOTH(got), ...(asked.length === 1 && { first: [] }) }))
   const run = await drafted()
-  expect(asked.length).toBe(1)
+  expect(asked.length).toBe(2)
   expect((await thing('case'))?.content).toMatchObject({ title: 'Case', in: { crm: { object: 'letter', key: 'case_no', first_by: 'written_on' } } })
   const last = firsts.filter(inLast)
   expect(byTitle(run, 'Cases')).toMatchObject({ state: 'proposed', tried: { ...LAST, value: String(last.length) } })
@@ -113,7 +114,7 @@ test('a thing that somebody took out of the map does not come back, and no numbe
   expect(next.numbers.filter(({ state, title }) => state === 'proposed' && title === 'Cases')).toEqual([])
 }, 110_000)
 
-test('the model is asked once in a run, also when a person answers in between, and not at all when it is away', async () => {
+test('the model is asked in one round of a run alone, also when a person answers in between, and not at all when it is away', async () => {
   asked.length = 0
   const own = finds(BOTH)
   w.model.says = (got) => (askedFor(got) === 'numbers' ? { text: JSON.stringify({ rates: null, numbers: [number({ name: 'old', title: 'Old letters', over: 'letters', formula: 'count(days_between(written_on, today()) > {limit})', asks: { question: 'After how many days is a letter old?', choices: [30, 60] } })] }) } : own(got))
@@ -121,7 +122,7 @@ test('the model is asked once in a run, also when a person answers in between, a
   const question = run.questions.find(({ asks }) => asks === 'limit')!
   expect((await w.answer(run.id, question.id, '2')).status).toBe(200)
   await w.work(run.id)
-  expect([asked.length, byTitle(await w.get(run.id), 'Old letters')?.state, (await thing('case')) !== undefined]).toEqual([1, 'proposed', true])
+  expect([asked.length, byTitle(await w.get(run.id), 'Old letters')?.state, (await thing('case')) !== undefined]).toEqual([2, 'proposed', true])
   await w.empty()
   w.model.says = (got) => (askedFor(got) === 'rows' ? { status: 401 } : own(got))
   const away = await drafted()

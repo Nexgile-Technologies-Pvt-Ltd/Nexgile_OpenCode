@@ -12,6 +12,7 @@ const CHECK = `Somebody wrote down how the numbers of a company are counted. You
 For each number, in the order in which they stand:
 - "name": its name.
 - "counts": one sentence that says what the formula and its "where" really count, column by column, as somebody would read it who does not know the title.
+- "conditions": go through the sentences whose ids stand in brackets behind it. Each condition of them, and the part of the formula or of its "where" that says it, or "missing". "has not left us: is_missing(left_on)" is one that is there. "" when no sentence stands there.
 - "is_right": true when this is what the title and its sentences say, and false when it is something else.
 - "mistake": when it is false, what has to change, in one sentence. Otherwise "".
 
@@ -43,7 +44,7 @@ const ANSWER = {
   properties: {
     numbers: {
       type: 'array',
-      items: { type: 'object', additionalProperties: false, required: ['name', 'counts', 'is_right', 'mistake'], properties: { name: text(60), counts: text(400), is_right: { type: 'boolean' }, mistake: text(300) } },
+      items: { type: 'object', additionalProperties: false, required: ['name', 'counts', 'conditions', 'is_right', 'mistake'], properties: { name: text(60), counts: text(400), conditions: text(600), is_right: { type: 'boolean' }, mistake: text(300) } },
     },
   },
 }

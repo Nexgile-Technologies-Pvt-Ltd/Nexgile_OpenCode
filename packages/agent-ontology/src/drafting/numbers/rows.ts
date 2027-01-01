@@ -16,7 +16,7 @@ import type { NumbersGiven, NumbersQuestion } from './question.ts'
 import { isClosed, shownNames } from './shown.ts'
 
 /** Goes into the source of what it found. A change of the instructions below gets a new number. */
-export const ROWS_PROMPT_VERSION = 'rows/1'
+export const ROWS_PROMPT_VERSION = 'rows/2'
 
 /** What holds for the rows of one table. */
 export type RowsOfOne = { object: string } & ({ kind: 'moved'; field: string } | { kind: 'first'; key: string; by: string; title: string })
@@ -82,6 +82,12 @@ export function rowsQuestion(given: RowsGiven): NumbersQuestion | null {
     '', 'Sentences:', ...(sentences.length > 0 ? sentences.map(({ id, text: words, word, paper, dated }) => `${id} [${word}] ${JSON.stringify(short(words, 600))} (${paper}${dated ? `, ${dated}` : ''})`) : ['none']),
   ].join('\n')
   return { request: { instructions: ASK, text: data, answer: ANSWER, maxOutputTokens: 2_000 } satisfies DraftModelRequest, data }
+}
+
+/** The same question once more, for what it did not see. Missing one of them makes every number over its rows wrong, and asking twice costs little. */
+export function rowsBeside({ request }: NumbersQuestion, json: Record<string, unknown>): DraftModelRequest {
+  const said = (['moved', 'first'] as const).flatMap((kind) => listOf(json[kind]).slice(0, MOST_TABLES).map(({ table, column, key }) => `${kind}: ${JSON.stringify(table)} by ${JSON.stringify(column ?? key)}`))
+  return { ...request, text: `${request.text}\n\nSomebody looked already and found:\n${said.join('\n') || 'nothing'}\n\nLook once more, and give only what is missing there. Go through the sentences one by one: which of them says that several rows are one, that somebody or something counts once, or that an old number leads to a new one? Then find its table.` }
 }
 
 /** What of the answer holds. */
