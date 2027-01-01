@@ -130,10 +130,6 @@ const lookedFor = (name: string): string => name.replace(/^(?:GET |port )/, '').
  */
 export const STILL_TO_TRY: ReadonlySet<string> = new Set([
   'Tools of other agents, and their sign-in',
-  'Pushes and pull requests of a Git server',
-  'Changes in tickets and designs',
-  'Feedback of customers',
-  'Payments, the waiting list and lists of emails',
   'The Runtime of an agent at a customer',
 ])
 

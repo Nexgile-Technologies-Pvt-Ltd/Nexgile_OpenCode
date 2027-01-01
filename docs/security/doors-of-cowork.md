@@ -226,7 +226,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a made-up event makes an agent work for somebody, or on a repository of another organisation.
 - **What holds it:** the signature is checked over the bytes as they came; an event only says where to look, and the platform asks the server itself; a comment counts only from a person who may write to the repository; an event counts once.
 - **Tests:** [`github-webhooks.integration.ts`](../../apps/platform-api/test/github-webhooks.integration.ts), [`gitlab-webhooks.integration.ts`](../../apps/platform-api/test/gitlab-webhooks.integration.ts), [`azure-webhooks.integration.ts`](../../apps/platform-api/test/azure-webhooks.integration.ts), [`bitbucket-webhooks.integration.ts`](../../apps/platform-api/test/bitbucket-webhooks.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran `github-webhooks`, `gitlab-webhooks`, `azure-webhooks` and `bitbucket-webhooks` against a local database — a signature is checked over the bytes as they came, an event only says where to look and the platform asks the server itself, a comment counts only from someone who may write to the repository, and an event counts once. 42 checks, 0 failures.
 - **Open:** nothing
 
 ### Changes in tickets and designs
@@ -238,7 +238,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** somebody who may only comment on a ticket makes an agent work with the rights of another person.
 - **What holds it:** the address of the hook and its secret belong to one connection; the ticket is read from the tracker itself; an agent begins only for a person of the organisation who may start it; the text of the ticket is data.
 - **Tests:** [`webhooks.integration.ts`](../../apps/platform-api/src/trackers/sync/__tests__/webhooks.integration.ts), [`senders.test.ts`](../../apps/platform-api/src/trackers/sync/__tests__/senders.test.ts), [`webhooks.test.ts`](../../apps/platform-api/src/trackers/azure/__tests__/webhooks.test.ts), [`frames.integration.ts`](../../apps/platform-api/src/specs/frames/__tests__/frames.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran the tracker-sync suites (webhooks, sync, ways, labels) and `specs/frames`, with the `senders` and Azure webhook unit tests — a hook's address and secret belong to one connection, the ticket is read from the tracker itself, an agent begins only for a person of the organisation who may start it, and the ticket text is data. 0 failures.
 - **Open:** nothing
 
 ### Changes in Slack, Teams and the mailbox
@@ -262,7 +262,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** floods, files that are not what they say, and orders to the agent that reads them.
 - **What holds it:** counts by address, by sender and by day; a file has the size and the kind that was announced; the text goes to agents as data. More in [feedback-senders.md](feedback-senders.md).
 - **Tests:** [`feedback.integration.ts`](../../apps/platform-api/src/feedback/__tests__/feedback.integration.ts), [`send.integration.ts`](../../apps/platform-api/src/feedback/__tests__/send.integration.ts), [`alarms.integration.ts`](../../apps/platform-api/src/feedback/alarms/__tests__/alarms.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran `feedback`, `send` and `alarms` against a local database — feedback is counted by address, by sender and by day; a file matches the size and kind that was announced; the text reaches agents as data. 126 checks, 0 failures.
 - **Open:** nothing
 
 ### Payments, the waiting list and lists of emails
@@ -274,7 +274,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** somebody gives themselves a plan, or uses us to send mail to strangers.
 - **What holds it:** the signature of the payment service, and the plan is read from it again; a link in an email is signed and ends one kind of mail; an address is on a list only after it confirmed.
 - **Tests:** [`billing-webhooks.integration.ts`](../../apps/platform-api/test/billing-webhooks.integration.ts), [`unsubscribe.integration.ts`](../../apps/platform-api/test/unsubscribe.integration.ts), [`subprocessor-list.integration.ts`](../../apps/platform-api/src/legal/__tests__/subprocessor-list.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 1 January 2027: ran `billing-webhooks`, `unsubscribe` and `subprocessor-list` against a local database — the payment service's signature is checked and the plan re-read from it, a link in an email is signed and ends one kind of mail, and an address joins a list only after it confirmed. 38 checks, 0 failures.
 - **Open:** nothing
 
 ### What everybody may read
