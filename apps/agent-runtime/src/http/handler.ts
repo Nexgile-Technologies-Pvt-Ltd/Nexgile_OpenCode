@@ -24,6 +24,8 @@ const SAFE_HEADERS: Record<string, string> = {
   'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
+  // A Runtime that can be reached from outside is no page for a search engine: neither its sign-in, which names the company, nor an address that somebody has posted
+  'x-robots-tag': 'noindex',
 }
 
 /** The headers that every answer has, unless the route has set its own. `build`: only for a caller whom the Runtime knows. */
