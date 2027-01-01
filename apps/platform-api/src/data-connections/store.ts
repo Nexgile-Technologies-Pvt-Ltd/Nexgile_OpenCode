@@ -46,6 +46,7 @@ export interface ConnectionRow {
   provenAt: Date | null
   checkId: string | null
   checkUntil: Date | null
+  nextCheckAt: Date | null
   catalogueAt: Date | null
   catalogueIsCut: boolean
   cataloguePlace: CataloguePlace | null
@@ -93,7 +94,7 @@ const columns = (tx: OrgTx): SqlFragment => tx.fragment`
   case when c.max_calls is null then null else jsonb_build_object('question', c.max_calls, 'day', c.day_calls, 'on', c.calls_on, 'used', c.calls_used) end as calls,
   jsonb_build_object('atOnce', c.at_once, 'hourMinutes', c.hour_minutes, 'peopleOnly', c.people_only) as budget,
   case when c.reading_confirmed_at is null then null else jsonb_build_object('at', c.reading_confirmed_at, 'by', jsonb_build_object('id', c.reading_confirmed_by, 'name', (select u.display_name from users u where u.id = c.reading_confirmed_by))) end as confirmed, jsonb_build_object('perTerabyte', c.usd_per_terabyte, 'perHour', c.usd_per_hour) as price, c.audience, c.row_rules as "rowRules", c.is_paused as "isPaused", c.proof,
-  c.proven_at as "provenAt", c.check_id as "checkId", c.check_until as "checkUntil", c.catalogue_at as "catalogueAt", c.catalogue_is_cut as "catalogueIsCut", c.catalogue_place as "cataloguePlace", c.version,
+  c.proven_at as "provenAt", c.check_id as "checkId", c.check_until as "checkUntil", c.next_check_at as "nextCheckAt", c.catalogue_at as "catalogueAt", c.catalogue_is_cut as "catalogueIsCut", c.catalogue_place as "cataloguePlace", c.version,
   case when c.created_by is null then null else jsonb_build_object('id', c.created_by, 'name', (select u.display_name from users u where u.id = c.created_by)) end as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt"`
 
 const counts = (tx: OrgTx): SqlFragment => tx.fragment`

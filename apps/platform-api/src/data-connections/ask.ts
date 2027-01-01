@@ -24,12 +24,13 @@ import { type DataEstimate, type DataPrice, type DataProof, type DataReason, typ
 import { peopleWho, standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
-import { beginCheck, isUnsaid } from './check.ts'
+import { beginCheck, isGood, isRefused, isUnsaid } from './check.ts'
 import { type DataEnv, isThere, openPlace } from './env.ts'
 import { wasThere, whatChanged } from './gone.ts'
 import { countAsked } from './metrics.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
 import { openWithOwn } from './own-sign-in.ts'
+import { REASONS } from './reasons.ts'
 import { asksForRoutines, ROUTINES } from './routines.ts'
 import { type Access, accessTo, factsOf, NOTHING_KNOWN, othersWhoRead, type RowsFor, seesAsMuch } from './rows-of-person.ts'
 import { AT_ONCE, MayWrite, type Turned, WAKE_MS } from './sessions.ts'
@@ -123,11 +124,6 @@ class NoAnswer extends Error {
   }
 }
 
-/** What the library says, in the words of the record. */
-const REASONS: Readonly<Record<string, DataReason>> = {
-  no_login: 'sign_in', bad_connection: 'sign_in', no_access: 'no_right', no_table: 'no_table', no_column: 'no_column', too_expensive: 'bytes', timeout: 'time', too_large: 'too_large',
-  too_many_calls: 'too_many_at_once', busy: 'not_reachable', not_reachable: 'not_reachable', not_trusted: 'not_reachable', not_encrypted: 'not_reachable', no_connection: 'not_reachable', closed: 'stopped', connection_lost: 'connection_lost', canceled: 'stopped', needs_calls: 'calls', no_engine: 'not_reachable',
-}
 /** The numbers that the systems have for a division by zero. The library passes on no words of a server, and this one is worth some of ours. */
 const BY_ZERO = /\((?:code 22012|error (?:8134|1365|100051)|ORA-01476|DIVIDE_BY_ZERO)\)/
 function failed(error: unknown, statedBytes: number | null, limit: number, isOwn = false): NoAnswer {
@@ -152,7 +148,9 @@ function failed(error: unknown, statedBytes: number | null, limit: number, isOwn
 export const notReady = (row: store.ConnectionRow): string | null => {
   if (row.isPaused) return 'This connection is paused.'
   if (row.provenAt === null && row.proof && row.confirmed === null && isUnsaid(row, row.proof)) return 'This system does not tell whether the account of the connection may change something. Whoever looks after the connection has to look at its role there and say that it can only read, under Settings, Databases.'
-  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. Whoever looks after it sees why under Settings, Databases.'
+  if (row.provenAt === null && row.checkId !== null) return 'This connection is being checked. Ask again in a minute.'
+  if (row.provenAt === null && row.proof && isRefused(row.proof)) return 'The account of this connection is refused there, so nobody asks with it. It is tried again by itself, a few times in the first half hour and then every hour. Whoever looks after it sees why under Settings, Databases.'
+  if (row.provenAt === null) return 'Nobody has shown yet that the account of this connection can only read. Whoever looks after it sees why under Settings, Databases.'
   return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. Whoever looks after it can check it under Settings, Databases.' : null
 }
 
@@ -440,7 +438,6 @@ export async function lookAnew(env: Pick<DataEnv, 'db' | 'queue' | 'now'>, orgId
     await beginCheck(env, tx, id)
   }, { name: 'data.look_anew' })
 }
-const isGood = ({ steps }: DataProof): boolean => steps.every(({ state }) => state !== 'no')
 /** `isOwn`: with the account of one person. That it is refused says nothing about the connection. */
 const isNoWay = ({ reason }: NoAnswer, isOwn: boolean): boolean => reason === 'not_reachable' || (reason === 'sign_in' && !isOwn)
 

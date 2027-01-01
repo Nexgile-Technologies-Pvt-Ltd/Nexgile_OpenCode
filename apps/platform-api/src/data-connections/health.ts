@@ -7,6 +7,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { uuidList } from '../studio/lists.ts'
 import { type DataEnv, isThere, switchesOf } from './env.ts'
 import { createDataMetrics } from './metrics.ts'
+import { isOnTheWay } from './reasons.ts'
 import type { ConnectionRow } from './store.ts'
 import { isSlowNow } from './turns.ts'
 import { stateOf } from './views.ts'
@@ -27,7 +28,7 @@ type SourceState = Exclude<ReturnType<typeof stateOf>, 'failing'> | 'away' | 're
 function stateForOperator(row: Parameters<typeof stateOf>[0]): SourceState {
   const state = stateOf(row)
   if (state !== 'failing') return state
-  return row.proof?.steps.some(({ name, state: step }) => (name === 'reached' || name === 'certificate') && step === 'no') ? 'away' : 'refused'
+  return row.proof?.steps.some(({ name, state: step, code }) => step === 'no' && (name === 'reached' || name === 'certificate' || (name === 'sign_in' && isOnTheWay(code)))) ? 'away' : 'refused'
 }
 
 type Looked = Pick<ConnectionRow, 'system' | 'isPaused' | 'provenAt' | 'proof' | 'confirmed' | 'seen'> & { orgId: string; slowSince: Date | null; lookedAt: Date | null; clock: Date }

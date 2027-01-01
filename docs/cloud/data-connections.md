@@ -41,6 +41,13 @@ something? For the last one the platform looks at the rights of the account, and
 change one table is refused, and the check says which table it is. The check is done again every day, and before the first question on each new connection to
 the database the rights are looked at again.
 
+After a check that was not right it is done again by itself, after 1, 4 and 16 minutes and then every hour. A database that did not answer is asked again as
+soon as it is back, without a check. An account that the database refuses is asked by nobody until a check got through: each attempt with a wrong password
+counts there, and the pauses are so long that the account is not locked by the platform. **Check now** does it at once.
+
+The same pauses hold when a table is not there any more that people could ask: a right that somebody gives back, or a load of the night that makes a table
+anew, is noticed by itself, and what was chosen for the table counts again.
+
 ### A database inside your network
 
 A database that only your own network reaches is called by your relay, a small program there that only calls out. The guide
@@ -191,6 +198,7 @@ asking the next one after 30 seconds.
 | This source has given no answer since a time | One question tries it every half a minute. Ask once more in a minute. |
 | The question would read more than the limit | Ask for fewer days or fewer columns, or raise the limit of the connection. |
 | A table or a column is gone | The database was read again at once, and the question says what the name probably is now. Did the account lose a right, give it back. What the [company map](company-map-changes.md) says with the old name gives no answer until somebody puts it right there. |
+| The account of this connection is refused there | Its password has changed, it has run out, or somebody has locked it. Enter the new password under **Change**. Was it put right in the database, press **Check now** or wait for the next check. |
 | Nobody has shown yet that the account can only read | The last check failed. Open the connection to see its step. |
 
 A warehouse that sleeps is waited for: up to a minute on top of the time of the question.

@@ -1,5 +1,7 @@
 /** WIS-4 (#2366): a question to a database: what it may touch, its limits, its record, and what happens when something breaks in the middle. Against a real PostgreSQL. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
 import { DATA_LIMITS, type DataConnection, type DataHidden } from '@nexgile/platform-client'
 import { createDb } from '@nexgile/db'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
@@ -569,7 +571,118 @@ describe('in the middle of a question', () => {
     }
     expect((await x.ask(over.id, 'select 1 as one')).state).toBe('ok')
     proxy.stop()
+    // nobody looks for it any more in the tests behind this one
+    await x.call(x.P.admin, 'DELETE', x.at(over.id), undefined, 200)
     await map(true)
+  }, 60_000)
+
+  /** So often nothing is asked of a source that only refuses: counted by the clock of the test. */
+  const checksWithin = async (id: string, minutes: number): Promise<number> => {
+    const checks = new Set([(await x.get(id)).proof!.at])
+    for (let minute = 1; minute <= minutes; minute++) {
+      x.w.clock.now += 60_000
+      await x.due()
+      await x.work()
+      const { state, proof } = await x.get(id)
+      checks.add(proof!.at)
+      if (state !== 'failing') break
+    }
+    return checks.size - 1
+  }
+
+  test('PRV-4: a door before the database that takes each connection and cuts it, as a load balancer does while the database starts again, says nothing about the account', async () => {
+    const proxy = startTcpProxy({ host: '127.0.0.1', port: shop.settings().port })
+    const behind = await x.connected(shop.body({ settings: { ...shop.settings(), port: proxy.port } }), { seen: { schemas: ['sales'], tables: [] } })
+    proxy.stop()
+    const door = createServer((socket) => socket.destroy()).listen(proxy.port, '127.0.0.1')
+    await once(door, 'listening')
+    try {
+      // one that the door cut while it signed in: for whoever asks it is one that did not answer
+      const asked = await x.ask(behind.id, 'select 1 as one')
+      expect([asked.state, ['not_reachable', 'connection_lost'].includes(asked.reason!)]).toEqual(['failed', true])
+      await x.call(x.P.admin, 'POST', `${x.at(behind.id)}/check`, undefined, 202)
+      await x.halfAMinute()
+      await x.work()
+      const { state, proof } = await x.get(behind.id)
+      expect([state, proof!.steps.find((step) => step.state === 'no')?.name]).toEqual(['failing', 'sign_in'])
+      expect(proof!.steps.find((step) => step.state === 'no')!.code).not.toBe('no_login')
+    } finally {
+      await new Promise((done) => door.close(done))
+      proxy.up()
+    }
+    // with the next try, without a check and without anybody who presses something
+    await x.halfAMinute()
+    expect((await x.ask(behind.id, 'select 1 as one')).state).toBe('ok')
+    // and the next question has it looked at anew, so that the page says it too
+    x.w.clock.now += 5_000
+    expect((await x.ask(behind.id, 'select 1 as one')).state).toBe('ok')
+    await x.work()
+    expect((await x.get(behind.id)).state).toBe('ready')
+    proxy.stop()
+    await x.call(x.P.admin, 'DELETE', x.at(behind.id), undefined, 200)
+  }, 30_000)
+
+  test('PRV-4: an account that the database refuses is tried again by itself, and so seldom that nobody locks it', async () => {
+    await map(true)
+    const refused = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] } })
+    const may = async (signIn: 'login' | 'nologin') => void (await shop.admin.query(`alter role ${shop.reader} ${signIn}`))
+    const before = (await x.audits(refused.id)).length
+    await may('nologin')
+    try {
+      x.env.sessions.forget(x.A, refused.id)
+      x.w.clock.now += 5_000
+      expect(await x.ask(refused.id, 'select 1 as one')).toMatchObject({ state: 'failed', reason: 'sign_in' })
+      await x.halfAMinute()
+      await x.work()
+      const nobodyAsks = { state: 'refused', reason: 'not_ready', message: expect.stringContaining('is refused there') as unknown as string }
+      expect(await x.ask(refused.id, 'select 1 as one')).toMatchObject(nobodyAsks)
+      // after 1, 4 and 16 minutes, and then once an hour. However many ask meanwhile, none of them signs in
+      expect(await checksWithin(refused.id, 30)).toBe(3)
+      for (let times = 0; times < 5; times++) expect(await x.ask(refused.id, 'select 1 as one')).toMatchObject(nobodyAsks)
+      expect(await x.work()).toBe(0)
+      expect(await checksWithin(refused.id, 120)).toBe(2)
+      // it said so once, and not with every try
+      expect((await x.audits(refused.id)).slice(before).filter(({ action }) => action === 'data.connection_checked')).toHaveLength(1)
+    } finally {
+      await may('login')
+    }
+    expect(await checksWithin(refused.id, 61)).toBe(1)
+    expect((await x.ask(refused.id, 'select 1 as one')).state).toBe('ok')
+  }, 60_000)
+
+  test('PRV-4: a table that the account may not read any more is looked for again by itself, ever more seldom, and is there again with what was chosen', async () => {
+    const less = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] } })
+    const asked = async () => { const { state, reason } = await x.ask(less.id, 'select count(*) as n from big'); return [state, reason] }
+    /** After so many minutes it was looked at the database again. */
+    const looked = async (minutes: number): Promise<number[]> => {
+      const at: number[] = []
+      for (let minute = 1, last = (await x.get(less.id)).proof!.at; minute <= minutes; minute++) {
+        x.w.clock.now += 60_000
+        await x.due()
+        await x.work()
+        const now = (await x.get(less.id)).proof!.at
+        if (now !== last) at.push(minute)
+        last = now
+      }
+      return at
+    }
+    expect(await asked()).toEqual(['ok', null])
+    // nothing is missing: once a day is enough
+    expect(await looked(20)).toEqual([])
+    await shop.admin.query(`revoke select on sales.big from ${shop.reader}`)
+    try {
+      const gone = asked()
+      await until(async () => (await x.work()) > 0)
+      expect((await gone)[0]).toBe('failed')
+      expect(await asked()).toEqual(['refused', 'no_table'])
+      expect(await looked(30)).toEqual([1, 5, 21])
+    } finally {
+      await shop.admin.query(`grant select on sales.big to ${shop.reader}`)
+    }
+    // the next one is an hour later, and whoever gave the right back does not have to wait for it
+    await x.call(x.P.admin, 'POST', `${x.at(less.id)}/check`, undefined, 202)
+    await x.work()
+    expect(await asked()).toEqual(['ok', null])
   }, 60_000)
 
   test('a place that was changed at one copy of the platform is the new one at the other copy too, which nobody told', async () => {
