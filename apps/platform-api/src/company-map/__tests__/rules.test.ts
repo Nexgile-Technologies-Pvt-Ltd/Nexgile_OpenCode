@@ -23,8 +23,8 @@ const bodyOf = (path: string, name: string): string => {
 
 test('the tables of the map are written in one file, and read by few', () => {
   expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/store.ts'])
-  // whoever deletes, exports or removes what an organisation has names them too, and the job of the matches asks whether one still counts
-  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
+  // whoever deletes, exports or removes what an organisation has names them too, the job of the matches asks whether one still counts, and a run of the drafting agent shows how the entries stand that it wrote
+  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
 })
 

@@ -108,7 +108,7 @@ async function bothOf(tx: OrgTx, open: OpenSources, { from, to, entry }: { from?
   if (from !== undefined) return [(await versionAt(tx, from)) ?? NOTHING, second]
   // the last version that is one for them, and what counted before it
   const last = second === NOTHING ? null : await versionFor(tx, open, second.at, entry)
-  return [last && last.version > 1 ? { version: last.version - 1, at: new Date(last.at.getTime() - 1) } : NOTHING, second]
+  return [last ? { version: last.version - 1, at: new Date(last.at.getTime() - 1) } : NOTHING, second]
 }
 
 export async function mapChanges(

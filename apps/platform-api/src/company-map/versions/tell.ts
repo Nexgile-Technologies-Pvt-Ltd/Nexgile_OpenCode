@@ -93,7 +93,7 @@ async function messageFor(tx: OrgTx, userId: string, touched: readonly Touched[]
   const seen = new Map((await alteredIn(tx, await openSources(tx, viewer), { from, to, among: names })).map((one) => [nameOf(one), one]))
   const places = await seenPlaces(tx, viewer, touched.filter((one) => one.names.some((name) => seen.has(name))).map(({ use }) => use))
   if (places.size === 0) return null
-  const told = new Set(touched.filter(({ use }) => places.has(use)).flatMap((one) => one.names.filter((name) => seen.has(name))))
+  const told = new Set(touched.filter(({ use }) => places.has(use)).flatMap((one) => one.names))
   return {
     userId, places: [...new Set([...places.values()].map(({ title }) => title))],
     // a number before the table that it is counted over

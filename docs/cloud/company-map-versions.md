@@ -67,7 +67,7 @@ Goals, watches and requirements follow with the tasks that connect them to the m
 
 A place works with what counts now, or with one version, such as an answer that was kept in October. When the entry says something else since then, or another entry that it rests on, the place is **behind**.
 
-**Places that somebody may not see are "others"**, without a name. How many there are is told only to people who may write in the map. To everybody else a "1" beside a place that they know of would say which one it is.
+**Places that somebody may not see are "others"**, without a name. How many there are is told only to people who may write in the map. To everybody else a "1" beside a place that they know of would say which one it is. To a token all places outside of the map are others, whoever it works for: the right to read the map does not open the names of projects, answers and documents.
 
 The name of a place is asked for when somebody looks, so one that was renamed has its new name, and one that is gone is in no list.
 

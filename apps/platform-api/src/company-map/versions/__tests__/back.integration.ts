@@ -196,4 +196,42 @@ describe('who goes back', () => {
     const went = await m.back({ to: await beforeLast(), seen: await mine(), entries: [{ kind: 'number', id: 'turnover' }] }, m.editor)
     expect([went.version?.number, went.total.changed, (await m.entry('number/turnover')).content.formula]).toEqual([null, 1, 'sum(amount) * 3'])
   })
+
+  test('going back opens no way to approve alone: who wrote what waits, or what counted until now, is still known', async () => {
+    const before = await m.now()
+    const { formula } = (await m.entry('number/turnover')).content
+    await m.addApproved('number/margin', { title: 'Margin', formula: 'average(amount)', source: from('crm') })
+    const invoice = await m.entry('object/invoice')
+    await m.w.call(m.editor, 'PUT', m.url('/entries/object/invoice'), { revision: invoice.revision, content: { ...invoice.content, description: 'What waits.' } })
+    await m.back({ to: before, seen: await m.now() }, m.admin)
+    // one that counts again as it was, while a change of it goes on waiting
+    await m.alter('number/turnover', { formula: 'sum(amount) * 7' }, { by: m.owner })
+    const turnover = await m.entry('number/turnover')
+    await m.w.call(m.editor, 'PUT', m.url('/entries/number/turnover'), { revision: turnover.revision, content: { ...turnover.content, formula: 'sum(amount) * 8' } })
+    await m.back({ to: before, seen: await m.now() }, m.admin)
+    expect([(await m.entry('number/turnover')).content.formula, (await m.entry('number/turnover', m.viewer)).content.formula]).toEqual(['sum(amount) * 8', formula])
+    await m.give(m.editor, ['company_map.approve', 'data.manage'])
+    for (const [key, state] of [['number/margin', 'draft'], ['object/invoice', 'draft'], ['number/turnover', 'draft']] as const) {
+      const { digest: seen, revision, state: is } = await m.entry(key)
+      const alone = await m.w.call(m.editor, 'POST', m.url(`/entries/${key}`), { decision: 'approve', seen, revision })
+      expect([key, is, alone.status, alone.body.error?.details?.reason]).toEqual([key, state, 409, 'you_wrote'])
+    }
+    await m.takeRights(m.editor)
+  })
+
+  test('what gave no answer then is brought back without an answer, also by whoever wrote it: nothing is approved by that', async () => {
+    await m.addApproved('number/stopped', { title: 'Stopped', formula: 'max(amount)', source: from('crm') })
+    const { revision } = await m.entry('number/stopped')
+    await m.decide('number/stopped', { decision: 'stop', revision, note: 'Wrong' })
+    const stopped = await m.now()
+    await m.alter('number/stopped', { formula: 'min(amount)' }, { by: m.owner })
+    await m.back({ to: stopped, seen: await m.now() }, m.owner)
+    await m.alter('number/stopped', { formula: 'min(amount)' }, { by: m.owner })
+    await m.give(m.editor, ['company_map.approve', 'data.manage'])
+    const seen = (await m.versions('?limit=1', m.editor)).versions[0]!.version.at
+    await m.back({ to: stopped, seen, entries: [{ kind: 'number', id: 'stopped' }] }, m.editor)
+    const { state, counts, approved } = await m.entry('number/stopped')
+    expect([state, counts, approved?.by?.id]).toEqual(['outdated', false, m.admin.userId])
+    await m.takeRights(m.editor)
+  })
 })

@@ -174,6 +174,30 @@ describe('who is told goes by what they may see now', () => {
     await m.openFor('erp', 'everyone')
   })
 
+  test('a thing of which the part that changed is not for them is the same one for them', async () => {
+    const part = (key: string) => ({ object: key === 'crm' ? 'invoice' : 'cost', key: 'number' })
+    await m.addApproved('thing/deal', { title: 'Deal', in: { crm: part('crm'), erp: part('erp') }, leading: 'crm', source: [from('crm'), from('erp', 'erp.costs')] })
+    await m.openFor('erp', [m.viewer])
+    await uses('answer', 'Of the editor', m.editor, ['thing/deal'])
+    await uses('answer', 'Of the owner', m.owner, ['thing/deal'])
+    wait()
+    await tell()
+    await told()
+    await m.alter('thing/deal', { in: { crm: part('crm'), erp: { ...part('erp'), key: 'customer' } } }, { by: m.owner, approver: m.admin })
+    wait()
+    await tell()
+    expect(await told()).toEqual({ owner: ['Deal changed in Of the owner'] })
+    await m.openFor('erp', 'everyone')
+  })
+
+  test('what begins to count is no change for a place that waited for it', async () => {
+    await uses('answer', 'Of the owner', m.owner, ['number/turnover', 'number/margin'])
+    await m.addApproved('number/margin', { title: 'Margin', formula: 'average(amount)', source: from('crm') })
+    wait()
+    expect(await tell()).toEqual({ organisations: 1, people: 0 })
+    expect(await told()).toEqual({})
+  })
+
   test('a place that stays with one version hears of what changed since, and one that was made with the text of now hears nothing', async () => {
     const then = await m.now()
     await uses('answer', 'Of before', m.owner, ['number/turnover'], then)

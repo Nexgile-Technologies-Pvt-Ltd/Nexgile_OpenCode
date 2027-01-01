@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
-import { GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_SOURCE_ROUTES, GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
 import { COMPANY_MAP_AREA_ROUTES } from '@nexgile/platform-client/company-map-routes'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
 import { SHELL_API_ROUTES } from '../api-routes'
@@ -130,6 +130,14 @@ describe('the routes the shell starts with', () => {
     await client.call('me.notificationPreferences.get', {} as never).catch(() => undefined)
     expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(NOTIFICATION_ROUTES)])].toSorted())
     expect(Object.keys(ROUTES).filter((id) => id.startsWith('me.notification') && !Object.hasOwn(NOTIFICATION_ROUTES, id))).toEqual([])
+  })
+
+  test('the sources of the company map load their routes alone: each of its pages names them', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    await client.call('companySources.list', { params: { orgId: '0' }, query: {} } as never).catch(() => undefined)
+    expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(COMPANY_SOURCE_ROUTES)])].toSorted())
+    expect(Object.keys(ROUTES).filter((id) => id.startsWith('companySources.') && !Object.hasOwn(COMPANY_SOURCE_ROUTES, id))).toEqual([])
   })
 
   test("a guest's page loads the routes of guests alone: the shell itself asks only for a guest's organisations", async () => {

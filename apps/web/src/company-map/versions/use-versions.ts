@@ -20,18 +20,21 @@ function usePaged<T>(key: string, read: (next: string | null, signal?: AbortSign
   const first = useAnswer(key, (signal) => read(null, signal))
   const [known, setKnown] = useState<{ key: string; value: T } | null>(null)
   const step = useStep()
+  /** What the next page was asked of: a failure of it says nothing about another one. */
+  const [asked, setAsked] = useState<string | null>(null)
   const before = known?.key === key ? known.value : null
   const isThere = first.value !== null && !first.isOther
   const value = useMemo(() => (isThere ? join(before, first.value!) : null), [isThere, before, first.value]) // eslint-disable-line react-hooks/exhaustive-deps -- `join` is the same function each time
   const more = () => {
     const next = value && nextOf(value)
     if (!next) return
+    setAsked(key)
     step.run(async () => {
       const page = await read(next)
       setKnown((now) => ({ key, value: add(now?.key === key ? now.value : value, page) }))
     })
   }
-  return { value, error: first.error, reading: first.reading, again: first.again, more, isMore: step.busy, moreError: step.error }
+  return { value, error: first.error, reading: first.reading, again: first.again, more, isMore: step.busy && asked === key, moreError: asked === key ? step.error : null }
 }
 
 export function useVersions(client: VersionsClient, orgId: string, entry: string | null): Paged<CompanyMapVersions> {

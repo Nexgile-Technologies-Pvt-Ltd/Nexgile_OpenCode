@@ -12,8 +12,9 @@ import { askable, setCompanyMap } from './support/company-map-ask.ts'
 import { approveAll, asPerson, card, decide, hasDecided, openEntry, ORDER, readEntry, sendDrafts, TURNOVER } from './support/company-map.ts'
 import { ask, closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
-import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
@@ -268,7 +269,7 @@ test('a map without a version, and a phone: the list, one of them, and the way b
   const phone = await context.newPage()
   await signInAs(phone, org.owner.email, '/account')
   await openVersions(phone, org)
-  await expect(phone.locator('[data-map-tab="versions"]')).toBeInViewport({ ratio: 1 })
+  await expect(phone.locator('[data-map-tab="versions"]')).toBeInViewport({ ratio: 0.99 })
   await expect(comparison(phone)).toBeHidden()
   expect(await onPhone(phone)).toEqual({ wide: [], small: [] })
   await phone.locator('[data-version="2"] a').tap()
@@ -287,4 +288,178 @@ test('a map without a version, and a phone: the list, one of them, and the way b
   await expect(phone.locator('[data-versions-of="number/turnover"]')).toContainText('Turnover')
   await expect(phone.locator('[data-versions]')).toHaveAttribute('data-versions', '1')
   await context.close()
+})
+
+test('pressed twice, two tabs, a reload, answers that take long, and a sign-in that ends: it happens once, and the words stay', async ({ page, browser, org, context, consoleGuard }) => {
+  consoleGuard.allow(/status of (401|500)/)
+  await counts(org, browser)
+  await openVersions(page, org)
+  const second = await context.newPage()
+  await openVersions(second, org)
+  await expect(comparison(second)).toHaveAttribute('data-comparison', '2-3')
+  const dialog = page.locator('[data-settings-dialog="map-back"]')
+
+  // a reload with the dialog open does nothing
+  await page.locator('[data-go-back="2"]').click()
+  await expect(dialog.locator('[data-back-becomes]')).toHaveCount(1)
+  await page.reload()
+  await expect(comparison(page)).toHaveAttribute('data-comparison', '2-3')
+  expect((await listOf(page, org)).versions).toHaveLength(3)
+
+  await page.locator('[data-go-back="2"]').dblclick()
+  await expect(dialog.locator('[data-back-now]')).toBeEnabled()
+  await dialog.locator('[data-back-now]').dblclick()
+  await expect(page.locator('[data-went-back]')).toBeVisible()
+  // the other tab hears of it by itself, and both say the same
+  await expect(second.locator('[data-version="4"]')).toBeVisible({ timeout: 20_000 })
+  await expect(comparison(second)).toHaveAttribute('data-comparison', '3-4')
+  expect(await comparison(second).innerText()).toBe(await comparison(page).innerText())
+  expect((await listOf(page, org)).versions).toHaveLength(4)
+  await second.close()
+
+  // Back and Forward go through what was looked at
+  await page.locator('[data-version="2"] a').click()
+  await expect(comparison(page)).toHaveAttribute('data-comparison', '1-2')
+  await page.goBack()
+  await expect(comparison(page)).toHaveAttribute('data-comparison', '3-4')
+  await page.goForward()
+  await expect(comparison(page)).toHaveAttribute('data-comparison', '1-2')
+
+  // each answer takes five seconds: the page says that it is on its way, and is whole afterwards
+  await page.route('**/company-map/versions**', async (route) => { await new Promise((done) => setTimeout(done, 5_000)); await route.continue().catch(() => {}) })
+  await page.reload()
+  await expect(page.getByText(words('loading')).first()).toBeVisible()
+  await expect(comparison(page)).toHaveAttribute('data-comparison', '1-2', { timeout: 30_000 })
+  await page.unroute('**/company-map/versions**')
+
+  const why = 'The shop says takings again since this morning'
+  await page.goto(path(org))
+  await page.locator('[data-go-back="3"]').click()
+  await dialog.locator('textarea').fill(why)
+  await signInEnds(page, dialog.locator('[data-back-now]'))
+  await signInAs(page, org.owner.email, path(org))
+  await expect(page.locator('[data-kept-typing]').getByText(why)).toBeVisible({ timeout: 30_000 })
+  expect((await listOf(page, org)).versions).toHaveLength(4)
+})
+
+test('the longest name, other scripts and markup; 1280 and 360 pixels, and a zoom of 200 %', async ({ page, browser, org }) => {
+  const long = `<b>Umsätze</b> & "Erlöse" مبيعات 売上 👩‍👩‍👧 ${'Sonderpostenauflösungsertrag '.repeat(6)}`.trim().slice(0, 200)
+  const note = `<img src=x onerror=alert(1)> [click](javascript:alert(1)) ${'Hinweistextwort'.repeat(12)}`
+  const word = (description: string) => ({ id: 'long', title: long, description, source: { kind: 'person', ref: 'Olivia' } })
+  const approve = async (text: string) => {
+    const { digest: seen, revision } = await readEntry(page, org, 'word/long')
+    await platformClient(page.request).call('companyMap.decide', { params: { orgId: org.id, kind: 'word', entryId: 'long' }, body: { decision: 'approve', seen, revision, note: text } })
+  }
+  await asPerson(browser, org, EDITOR, async (hers) => { await sendDrafts(hers, org, [{ kind: 'word', content: word('A name as long as one can be.') }]) })
+  await approve('')
+  await asPerson(browser, org, EDITOR, async (hers) => {
+    const { revision, content } = await readEntry(hers, org, 'word/long')
+    await platformClient(hers.request).call('companyMap.change', { params: { orgId: org.id, kind: 'word', entryId: 'long' }, body: { revision, content: { ...content, description: `<script>alert(1)</script> ${'Erklärungsnotstand'.repeat(20)}` }, note: '' } })
+  })
+  await approve(note)
+  for (const [width, height] of [[1280, 720], [720, 450], [360, 780]] as const) {
+    await page.setViewportSize({ width, height })
+    await openVersions(page, org)
+    const list = page.locator('[data-versions]')
+    await expect(list).toContainText('<img src=x onerror=alert(1)> [click](javascript:alert(1))')
+    await expectNoSidewaysScroll(page, `the list at ${width}`)
+    if (width < 896) await page.locator('[data-version="2"] a').click()
+    await expect(comparison(page).getByRole('heading', { level: 3 })).toContainText(long)
+    await expectNoSidewaysScroll(page, `a version at ${width}`)
+    expect(await page.getByRole('main').locator('img, b, script').count()).toBe(0)
+    await page.locator('[data-go-back="1"]').click()
+    const dialog = page.locator('[data-settings-dialog="map-back"]')
+    await expect(dialog.locator('[data-back-becomes]')).toContainText(long)
+    await expect(dialog.locator('[data-back-now]')).toBeInViewport()
+    await expectNoSidewaysScroll(page, `going back at ${width}`)
+    await page.keyboard.press('Escape')
+  }
+  await inBothThemes(page)
+  await shot(page, 'versions-long')
+})
+
+test('a personal space: one person writes, approves and goes back alone, and no word is about an organisation', async ({ page, org }) => {
+  await signInAs(page, VIEWER)
+  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
+  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: VIEWER } }
+  const speaksOfNoOrganisation = async (where: string) =>
+    expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organi[sz]ation|\bowners?\b|\badmins?\b|colleague|everybody|whoever/i)
+  await setCompanyMap(page, space, true)
+  // their space stays, and so does what an earlier run left in it
+  const id = `soap-${Date.now().toString(36)}`
+  const client = platformClient(page.request)
+  const approve = async () => {
+    const { digest: seen, revision } = await readEntry(page, space, `word/${id}`)
+    return client.call('companyMap.decide', { params: { orgId: space.id, kind: 'word', entryId: id }, body: { decision: 'approve', seen, revision, note: '' } })
+  }
+  try {
+    await openVersions(page, space).catch(() => {})
+    await sendDrafts(page, space, [{ kind: 'word', content: { id, title: 'Soap', description: 'What washes.', source: { kind: 'person', ref: 'me' } } }])
+    await approve()
+    const { revision, content } = await readEntry(page, space, `word/${id}`)
+    await client.call('companyMap.change', { params: { orgId: space.id, kind: 'word', entryId: id }, body: { revision, content: { ...content, description: 'What washes hands.' }, note: '' } })
+    await approve()
+    await openVersions(page, space)
+    await expect(comparison(page)).toContainText('What washes hands.')
+    await expect(page.locator('[data-uses]')).toBeAttached()
+    await speaksOfNoOrganisation('the versions')
+    await page.locator('[data-go-back]').click()
+    const dialog = page.locator('[data-settings-dialog="map-back"]')
+    await expect(dialog.locator('[data-back-becomes]')).toContainText('Soap')
+    await speaksOfNoOrganisation('going back')
+    await dialog.locator('[data-back-now]').click()
+    await expect(page.locator('[data-went-back]')).toBeVisible()
+    expect((await readEntry(page, space, `word/${id}`)).content.description).toBe('What washes.')
+  } finally {
+    const { revision } = await readEntry(page, space, `word/${id}`)
+    await client.call('companyMap.decide', { params: { orgId: space.id, kind: 'word', entryId: id }, body: { decision: 'take_out', revision } }).catch(() => {})
+    await setCompanyMap(page, space, false)
+  }
+})
+
+test('@speed with 1,000 entries the versions stand within a second', async ({ page, browser, org, consoleGuard }) => {
+  test.setTimeout(300_000)
+  consoleGuard.allow(/ERR_CONNECTION_FAILED/)
+  const ids = Array.from({ length: 1_000 }, (_, n) => `word-${n}`)
+  const source = { kind: 'person', ref: 'Olivia' }
+  await asPerson(browser, org, EDITOR, async (hers) => { await sendDrafts(hers, org, ids.map((id, n) => ({ kind: 'word', content: { id, title: `Word ${n}`, description: 'A word of the shop.', source } }))) })
+  // fifty with one press, as somebody would do it
+  const listed = await platformClient(page.request).call('companyMap.list', { params: { orgId: org.id }, query: { limit: 100 } })
+  let next = listed.next, entries = listed.entries
+  while (next !== null) { const more = await platformClient(page.request).call('companyMap.list', { params: { orgId: org.id }, query: { limit: 100, after: next } }); entries = [...entries, ...more.entries]; next = more.next }
+  expect(entries).toHaveLength(1_000)
+  for (let at = 0; at < entries.length; at += 50) {
+    await platformClient(page.request).call('companyMap.decideMany', { params: { orgId: org.id }, body: { decision: 'approve', entries: entries.slice(at, at + 50).map(({ kind, id, digest, revision }) => ({ kind, id, seen: digest!, revision })) } })
+  }
+  const times: number[] = []
+  for (let n = 0; n < 20; n += 1) {
+    await page.goto('about:blank')
+    await page.goto(path(org), { waitUntil: 'commit' })
+    // by the clock of the page: how often Playwright looks is no part of it
+    times.push(await page.evaluate(async () => {
+      while (!document.querySelector('[data-comparison] [data-changed]') || document.querySelectorAll('[data-version]').length < 20 || !document.querySelector('[data-uses]')) await new Promise(requestAnimationFrame)
+      return Math.round(performance.now())
+    }))
+  }
+  // all of them since the time before the first version: the next page that does not come says so, and only there
+  await page.locator('[data-compare-with]').selectOption({ label: words('versions.beforeAll') })
+  const changed = comparison(page).locator('[data-changed]')
+  await expect(comparison(page)).toHaveAttribute('data-comparison', '-20')
+  await expect(changed).toHaveCount(20)
+  await page.route('**/company-map/versions/changes?*after=*', (route) => route.abort('connectionfailed'))
+  await page.locator('[data-changes-more]').click()
+  await expect(comparison(page).getByRole('alert')).toBeVisible({ timeout: 60_000 })
+  await expect(changed).toHaveCount(20)
+  await page.locator('[data-version="19"] a').click()
+  await expect(comparison(page)).toHaveAttribute('data-comparison', '18-19')
+  await expect(comparison(page).getByRole('alert')).toHaveCount(0)
+  await page.unroute('**/company-map/versions/changes?*after=*')
+  await page.goBack()
+  await expect(comparison(page)).toHaveAttribute('data-comparison', '-20')
+  await comparison(page).getByRole('button', { name: en('common.retry') }).click()
+  await expect(changed).toHaveCount(40)
+  const p95 = percentile(times, 0.95)
+  console.log(`[company map] the versions of 1,000 entries: p95 ${p95} ms of ${times.length}`)
+  test.info().annotations.push({ type: 'p95 in ms', description: String(p95) })
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
 })

@@ -51,6 +51,8 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   const search = useShellSearch()
   const place = useMemo(() => versionsPlaceOf(search), [search])
   const list = useVersions(client, orgId, place.entry)
+  // at the same time as the list, and not after it
+  const changes = useChanges(client, orgId, place)
   const facts = useAnswer(orgId, (signal) => client.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
   const waiting = facts.value ? facts.value.states.draft + facts.value.states.tested + facts.value.states.outdated : 0
   useSayFacts(facts.value && { entries: waiting + facts.value.states.approved - (facts.value.leaving ?? 0), waiting: facts.value.may?.write || facts.value.may?.approve ? waiting : null, mayWrite: facts.value.may?.write === true })
@@ -95,7 +97,7 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
           <div className={`min-w-0 flex-1 flex-col gap-4 min-[56rem]:flex ${isBeside ? 'flex' : 'hidden'}`}>
             <p className="min-[56rem]:hidden"><ShellLink href={hrefOf({})} className={`${LINK} ${THUMB} text-label-sm`} data-versions-back="">{t('companyMap.versions.back')}</ShellLink></p>
             <Comparison
-              key={`${place.entry} ${place.from} ${place.to}`} org={org} client={client} place={place} versions={versions.map(({ version }) => version)} now={versions.find(({ isNow }) => isNow)?.version ?? null} turn={turn}
+              key={`${place.entry} ${place.from} ${place.to}`} org={org} client={client} place={place} read={changes} versions={versions.map(({ version }) => version)} now={versions.find(({ isNow }) => isNow)?.version ?? null} turn={turn}
               isLast={list.value.next === null} onOlder={list.more} isOlder={list.isMore} hrefOf={hrefOf} onOld={() => look.current()}
               onWent={(version) => { setDone(t('companyMap.goBack.done', { version })); look.current(); leadOn(hrefOf({})) }}
             />
@@ -115,6 +117,7 @@ interface ComparisonProps {
   org: CurrentOrg
   client: VersionsPageClient
   place: VersionsPlace
+  read: ReturnType<typeof useChanges>
   /** Those of the list, the last one first. */
   versions: readonly CompanyMapVersionMark[]
   now: CompanyMapVersionMark | null
@@ -128,10 +131,9 @@ interface ComparisonProps {
   onWent(version: string): void
 }
 
-function Comparison({ org, client, place, versions, now, turn, isLast, isOlder, onOlder, hrefOf, onOld, onWent }: ComparisonProps) {
+function Comparison({ org, client, place, read, versions, now, turn, isLast, isOlder, onOlder, hrefOf, onOld, onWent }: ComparisonProps) {
   const t = useMapText()
   const { orgId, slug } = org
-  const read = useChanges(client, orgId, place)
   // what counts now can be another version by now
   const { again } = read
   const before = useRef(turn)

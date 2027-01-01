@@ -7,6 +7,7 @@ import type { AppDeps } from '../../../http/deps.ts'
 import { companyMapHandlers } from '../../routes.ts'
 import { takeInWhatIsNew } from '../../sources/jobs.ts'
 import { COMPANY_MAP_FLAG, sourcesEnv } from '../../sources/env.ts'
+import type { NumberEnv } from '../../numbers/value.ts'
 import { companyMapValueHandlers, companyMapVersionHandlers, numberEnv } from '../routes.ts'
 
 export interface Invoice {
@@ -33,10 +34,12 @@ export const INVOICES: Invoice[] = [
 
 export async function valuesWorld({ withinMs }: { withinMs?: number } = {}) {
   let deps!: AppDeps
+  let env!: NumberEnv
   const [x, shop] = await Promise.all([
     dataWorld({}, (given, data) => {
       deps = given
-      return { ...companyMapHandlers(given), ...companyMapVersionHandlers(given), ...companyMapValueHandlers(given, { ...numberEnv(given), ...data, now: () => NOW }, withinMs) }
+      env = { ...numberEnv(given), ...data, now: () => NOW }
+      return { ...companyMapHandlers(given), ...companyMapVersionHandlers(given), ...companyMapValueHandlers(given, env, withinMs) }
     }), openShop(),
   ])
   await shop.admin.query(`
@@ -79,7 +82,7 @@ export async function valuesWorld({ withinMs }: { withinMs?: number } = {}) {
     thing: (id) => ({ id, title: 'Bill', ...HEAD, in: { crm: { object: 'invoice', key: 'no' } }, leading: 'crm' }),
   }
   const world = {
-    x, shop, db, flag, entry, ok, url, editor, admin, owner: x.P.owner, viewer: x.P.viewer, outsider: x.outsider,
+    x, env, shop, db, flag, entry, ok, url, editor, admin, owner: x.P.owner, viewer: x.P.viewer, outsider: x.outsider,
     /** A new entry, `number/turnover`. */
     add: async (key: string, content: Record<string, unknown> = {}, who: Person = editor) => {
       const [kind, id] = key.split('/') as [string, string]

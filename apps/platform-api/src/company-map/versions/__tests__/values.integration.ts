@@ -1,5 +1,7 @@
 /** What a change of a number does: its value before and after, counted in a real database with the rights of whoever looks (CMP-7, `POST …/company-map/values`). */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import { askNumber, NoNumber, placeOfNumber, readNumber } from '../../numbers/value.ts'
 import { type ValuesWorld, valuesWorld } from './values-world.ts'
 
 let m: ValuesWorld
@@ -150,6 +152,9 @@ describe('where there is no value, it says why, and the other side still has its
     const { revision } = await m.entry('number/of-old')
     expect(await m.short({ id: 'of-old', before: { at }, after: { revision } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> not_complete', 'year 2026-01-01..2026-12-31: 760000.76 -> not_complete'])
     expect(await m.short({ id: 'of-old', before: { at }, after: { at: LATER } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> not_complete', 'year 2026-01-01..2026-12-31: 760000.76 -> not_complete'])
+    // what somebody has written since counts for nobody yet
+    await m.change('object/old', { description: 'Written again.' })
+    expect(await m.short({ id: 'of-old', before: { at }, after: { at: LATER } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> not_complete', 'year 2026-01-01..2026-12-31: 760000.76 -> not_complete'])
   })
 
   test('a column that is hidden, a table that is gone, and a source that is closed for whoever looks', async () => {
@@ -199,6 +204,43 @@ describe('where there is no value, it says why, and the other side still has its
     await m.shop.admin.query(`alter role ${m.shop.reader} connection limit -1`)
     expect(await m.short({ id: 'turnover', before: { at: then }, after: { at: LATER } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> 123.123', 'year 2026-01-01..2026-12-31: 760000.76 -> 60000.06'])
   }, 60_000)
+})
+
+describe('the question itself, for whoever asks without this page', () => {
+  const reader = (who: { userId: string } = m.admin, manages = true) => ({ orgId: m.x.A, userId: who.userId, manages })
+  const asks = (statement: string, { id = m.db.id as string, signal = new AbortController().signal, isLate = false } = {}) =>
+    askNumber(m.env, reader(), { connection: { id, system: 'postgresql', name: 'CRM' }, statement, read: () => null }, { title: 'Made up', signal, isLate: () => isLate })
+      .catch((error: unknown) => (error instanceof NoNumber ? error.why : String(error)))
+
+  test('each reason of a source has its own word', async () => {
+    expect(await asks('select 1')).toBeNull()
+    expect(await asks('select amount from sales.nothing_like_it')).toBe('not_complete')
+    expect(await asks('select nothing_like_it from sales.invoices')).toBe('not_complete')
+    // a connection that was taken away a moment ago is not one that is out of reach: to ask once more does not help
+    expect(await asks('select 1', { id: crypto.randomUUID() })).toBe('closed')
+    // over, before a place at the connection was free: whoever waits hears that it took too long, and whoever left nothing
+    const over = AbortSignal.abort(new Error('over'))
+    expect(await asks('select 1', { signal: over, isLate: true })).toBe('too_long')
+    expect(await asks('select 1', { signal: over })).not.toBe('too_long')
+    expect(await asks('select 1', { id: crypto.randomUUID(), isLate: true })).toBe('too_long')
+  })
+
+  test('a source that stops a question by itself after the time that a question may take', async () => {
+    const { limits } = await m.x.get(m.db.id)
+    await m.x.change(m.db.id, { limits: { ...limits, seconds: 5 } })
+    await m.shop.admin.query('begin; lock table sales.invoices in access exclusive mode')
+    expect(await asks('select amount from sales.invoices').finally(() => m.shop.admin.query('commit'))).toBe('too_long')
+    await m.x.change(m.db.id, { limits })
+  }, 30_000)
+
+  test('a source that is closed for somebody says so, and not that it is away', async () => {
+    await m.x.change(m.db.id, { audience: { of: 'people', people: [m.owner.userId] } })
+    const number = (await m.entry('number/turnover')).content as EntryContent
+    const object = (await m.entry('object/invoice')).content as EntryContent
+    const place = (who: { userId: string }) => m.env.db.withOrg(m.x.A, (tx) => placeOfNumber(m.env, tx, reader(who, false), readNumber({ number, object })), { name: 'test', userId: who.userId }).then(() => 'open', (error: unknown) => (error instanceof NoNumber ? error.why : String(error)))
+    expect([await place(m.owner), await place(m.editor)]).toEqual(['open', 'closed'])
+    await m.x.change(m.db.id, { audience: { of: 'everyone', people: [] } })
+  })
 })
 
 describe('whose rights count', () => {
