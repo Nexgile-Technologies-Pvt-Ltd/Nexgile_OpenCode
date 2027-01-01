@@ -27,7 +27,7 @@ import { platformScript } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
-import { onDevelopmentServer } from './support/perf.ts'
+import { isDevelopmentVersion } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -318,7 +318,7 @@ test('Billing: a portal address on another origin is not followed and is reporte
   expect(leftForEvil).toBe(false)
   const reports = await page.evaluate(() => (window as unknown as { __nexgileSettingsReports?: unknown[] }).__nexgileSettingsReports ?? [])
   // the built app keeps no list of its reports (`SETTINGS_REPORTS_GLOBAL`)
-  if (await onDevelopmentServer(page)) expect(reports).toEqual([{ message: 'Settings page billing: UnexpectedBillingRedirect', tags: { area: 'settings', page: 'billing' }, extra: {} }])
+  if (await isDevelopmentVersion(page)) expect(reports).toEqual([{ message: 'Settings page billing: UnexpectedBillingRedirect', tags: { area: 'settings', page: 'billing' }, extra: {} }])
   expect(JSON.stringify(reports)).not.toMatch(/evil\.example|SECRET123/)
   await expectNoSeriousViolations(page)
 

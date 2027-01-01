@@ -31,6 +31,7 @@
  * which would hold up the very paint being measured.
  */
 import type { Browser, Locator, Page } from '@playwright/test'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
@@ -57,11 +58,6 @@ const perfOf = (page: Page) => page.evaluate(() => {
   const perf = (window as unknown as { __specEditorPerf?: Perf }).__specEditorPerf
   return perf ? { inputToPaint: [...perf.inputToPaint], syncedPaintAt: perf.syncedPaintAt } : null
 })
-
-/** The targets are the built app's: true when the stack serves the Vite development server (its client script). */
-async function onDevelopmentServer(page: Page): Promise<boolean> {
-  return (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
-}
 
 /**
  * Counts how often React draws something, for pages that open after this. Whatever it draws while somebody writes costs more than itself: it
@@ -206,7 +202,7 @@ test('PGE-1: a spec with 200 criteria between tree and panel (times logged; the 
 
 test('@perf PGE-1: between tree and panel a spec with 200 criteria can be read in under 1.5 s, and typing stays under 50 ms p95 (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
-  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(240_000)
   const { opened, keys } = await specOfTwoHundredCriteria(page, browser, browserName, specsTeam, 9)
   expect(middle(opened), 'open, median (ms)').toBeLessThan(1_500)
@@ -220,7 +216,7 @@ test('AC8: typing in a 200 KB document with 20 remote carets moving: the carets 
 
 test('@perf AC8: input-to-paint p95 under 50 ms typing in a 200 KB document with 20 remote carets moving (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
-  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(240_000)
   const samples = await typeAmongTwentyCarets(page, browser, browserName, specsTeam)
   expect(p95(samples), 'input-to-paint p95 (ms)').toBeLessThan(50)
@@ -233,7 +229,7 @@ test('RVW-2: typing in a 200 KB document with 200 findings and their kinds shown
 
 test('@perf RVW-2: input-to-paint p95 under 50 ms typing in a 200 KB document with 200 findings and their kinds shown (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
-  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(240_000)
   const samples = await typeAmongTwoHundredFindings(page, browser, browserName, specsTeam)
   expect(p95(samples), 'input-to-paint p95 (ms)').toBeLessThan(50)
@@ -331,7 +327,7 @@ test('a long document is there and can be written in one step, from the server a
 
 test('@perf AC16: a 512 KB document is synced and drawn in under 3 s, p95 of 10 opens (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
-  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(300_000)
   const { team, target } = await largeDocument(browser, specsTeam)
   const opened = await opens(page, browserName, team, target, 10)

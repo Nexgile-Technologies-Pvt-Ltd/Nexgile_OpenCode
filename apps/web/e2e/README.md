@@ -36,7 +36,33 @@ sign-ins. The stack runs in Docker on Linux, macOS or Windows with WSL 2, not in
 PowerShell (docs/cloud/local-stack.md).
 
 On failure each test keeps its trace, video and screenshot in `test-results/` and the HTML report
-in `playwright-report/`; the stack's logs are in `infra/.data/logs/`.
+in `playwright-report/`; the stack's logs are in `infra/.data/logs/`. In CI the first try of a test has only the
+screenshot, and its second try has the trace and the video, too: recording every try took a third of the time.
+
+### The build for the tests
+
+```bash
+bun run cloud:dev --detach --web=tests   # the stack with this build, as at GitHub
+bun run web:build:tests                  # the build alone: apps/web/dist-tests, then the frames site
+bun run web:serve --tests                # serves it
+```
+
+Each test opens a browser that has nothing yet, and Vite's server then gives it some thousand modules, each as a file of
+its own. `--web=tests` builds the same development version of the app into a few files once (under two minutes) and serves
+them as `--web=dist` serves the production build, with the same headers and policy. On 1 January 2027, 21 tests took 203
+seconds with it in place of 400, and a third of the work of the processor.
+
+It is the development version (`import.meta.env.DEV` is true): the numbers and switches that the tests read in the page are
+there. So it goes only into `dist-tests`, which no deployment takes, and it cannot be made for staging or production
+(`build/guards.ts`). Its page says what it is in `<meta name="nexgile-build" content="tests">`. Three things in
+`support/perf.ts` help a test to be right on all three:
+
+- `isDevelopmentVersion(page)` is true on Vite's server and on this build. A budget of time does not count there.
+- `moduleForPage(page, file)` is the address of a module that a test puts into the page itself. This build has only those that
+  `vite.config.ts` names in `input`.
+- Do not look for `/@vite/client` or for a path below `/src/` in a test: this build has neither.
+
+While you change the app, use the normal `cloud:dev`: this build does not follow your changes.
 
 ### On a slow computer
 
@@ -81,7 +107,7 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
 `support/waits.ts` has `holds` and `steady` (see "Flake policy").
 `support/load.ts`'s `gotoReady(page, url, ready)` opens a page and loads it again (at most twice) when Chromium cut its
 requests short with `net::ERR_NETWORK_CHANGED`: each runner container's Docker networks come and go on the machine,
-and the stack jobs' development server sends the app as hundreds of modules. `support/workspace.ts`'s
+and a development server sends the app as hundreds of modules. `support/workspace.ts`'s
 `createSettledWorkspace(org, body)` makes a workspace that a test only needs to exist, and with runner containers
 returns once it runs (or failed), so its own networks are made before a page loads.
 `support/load.ts`'s `loadUntilShown(page, load, ready, { guard })` is for a load that is not a `goto` (a click that opens a lazily loaded
@@ -130,7 +156,7 @@ own; `privacy.e2e.ts`'s consent case uses it, and `envelopeItemTypes` reads what
   `tasks.e2e.ts`, …); the Specs editor's go under `specs/`. A file never imports from another
   journey's file; a helper several journeys need goes in `support/`.
 - **Data only through fixtures and the platform client**, in the test's own `org`. Never through
-  the database, never in Acme Dev, never shared between tests: two workers run at once in CI.
+  the database, never in Acme Dev, never shared between tests: three workers run at once in CI.
 - **Selectors by role and accessible name** (`getByRole('button', { name: 'Connect repository' })`);
   `data-testid` only where no role fits. User-visible text comes from `en.json`, so a test that names
   a string names the English one.
@@ -189,7 +215,7 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 | `@slow` | Allowed to take more than 60 s. |
 | `@phase4` | SPC-18's Phase 4 acceptance journey (`specs/phase4-journey.e2e.ts`, [docs/specs/phase-4-acceptance.md](../../../docs/specs/phase-4-acceptance.md)): needs runner containers (the runner image and `NEXGILE_DEV_RUNNERS=provider`) and skips without them, saying so; not nightly. Its own CI job waits for a workflow change (see that page). |
 | `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
-| `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer; SPC-03's editor targets in `specs/specs-editor-perf.e2e.ts`, SPC-16's 500-spec project home and SPC-11's roadmap scroll, whose journeys also run in the stack jobs and only log their numbers there). CI runs them in Chromium in the security job, against the same built app (`--web=dist`), and keeps them out of the stack jobs, whose development server serves unbundled modules. Locally, run them against `cloud:dev --web=dist`. |
+| `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer; SPC-03's editor targets in `specs/specs-editor-perf.e2e.ts`, SPC-16's 500-spec project home and SPC-11's roadmap scroll, whose journeys also run in the stack jobs and only log their numbers there). CI runs them in Chromium in the security job, against the same built app (`--web=dist`), and keeps them out of the stack jobs, which open the development version of the app. Locally, run them against `cloud:dev --web=dist`. |
 | `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
 
 ## Flake policy
@@ -212,15 +238,15 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 `.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
 packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
 push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
-development-runner suite in the three browsers; `stack` runs once per browser and twelfth of the suite
-(`--project=<browser> --shard=<n>/12`, 36 jobs): `cloud:dev --detach`, the `@smoke` tests, then the rest without
-`@nightly`, `@quarantine` and `@security`. The suite has about 1,040 tests in each browser. On 24 December 2026 a quarter
-of it no longer fitted in 45 minutes in any of the three browsers (#1106); a twelfth takes up to about 51 in WebKit, the
-slowest, and a job has 60. Each job then scans its reports, traces and stack logs for the job's
+development-runner suite in the three browsers; `stack` runs once per browser and sixteenth of the suite
+(`--project=<browser> --shard=<n>/16`, 48 jobs): `cloud:dev --detach --web=tests`, the `@smoke` tests, then the rest
+without `@nightly`, `@quarantine` and `@security`. The suite has about 4,080 tests in each browser (1 January 2027), and a
+job has 80 minutes. It runs three tests at a time on the [build for the tests](#the-build-for-the-tests) and records a
+video and a trace only of a second try; the error of a failed test stands in the log of the job at once. Each job then scans its reports, traces and stack logs for the job's
 secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
 `web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
-job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/12`. On a pull request a newer push cancels the older run; on `main` a run is never
+job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/16`. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 

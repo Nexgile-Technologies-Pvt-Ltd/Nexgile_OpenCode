@@ -15,7 +15,7 @@
  *   shared app's lazy chunk group, in bytes and gzip bytes (WEB-12 enforces budgets on it).
  */
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Plugin, Rolldown } from 'vite'
 
@@ -212,8 +212,25 @@ export interface WebBuildGuardOptions {
   reportFileName?: string
 }
 
+/** `vite build --mode tests` (`bun run web:build:tests`): the development version of the app in a few files, for the browser tests. */
+export const TESTS_MODE = 'tests'
+/** Where that build goes: never to `dist`, which a deployment takes. */
+export const TESTS_DIST = 'dist-tests'
+/** What its page says of itself in `<meta name="nexgile-build">` (e2e/support/perf.ts). */
+export const TESTS_MARK = 'tests'
+
+/** Why a build may not be made: a development version only as the one for the tests, in its own folder and for no environment that people use. */
+export function developmentBuildProblem(build: { isProduction: boolean; mode: string; outDir: string; environment: string | undefined }): string | null {
+  const isForTests = build.mode === TESTS_MODE && basename(build.outDir) === TESTS_DIST
+  if (build.isProduction) return build.mode === TESTS_MODE || basename(build.outDir) === TESTS_DIST ? `The build for the tests is the development version: run \`bun run web:build:tests\`, which sets NODE_ENV=development.` : null
+  if (!isForTests) return `NODE_ENV is not "production": only the build for the tests may be the development version (\`bun run web:build:tests\`, into ${TESTS_DIST}).`
+  if (build.environment && DEPLOYED_ENVIRONMENTS.has(build.environment)) return `The build for the tests is the development version and may not go to ${build.environment} (NEXGILE_ENV=${build.environment}).`
+  return null
+}
+
 export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
   let envProblem: string | null = null
+  let isProduction = true
   return {
     name: 'nexgile:web-build-guards',
     apply: 'build',
@@ -223,10 +240,14 @@ export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
       envProblem = devEndpointHostsProblem({
         NEXGILE_ENV: process.env.NEXGILE_ENV,
         NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: (config.env as Record<string, string | undefined>).NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS ?? process.env.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS,
-      })
+      }) ?? developmentBuildProblem({ isProduction: config.isProduction, mode: config.mode, outDir: config.build.outDir, environment: process.env.NEXGILE_ENV })
+      isProduction = config.isProduction
     },
     buildStart() {
       if (envProblem) this.error(envProblem)
+    },
+    transformIndexHtml() {
+      return isProduction ? [] : [{ tag: 'meta', attrs: { name: 'nexgile-build', content: TESTS_MARK }, injectTo: 'head' as const }]
     },
     generateBundle(_outputOptions, bundle) {
       const forbidden = findForbiddenWebModules(this.getModuleIds())
@@ -237,17 +258,20 @@ export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
             + '\nImport from packages/app-ui, packages/shared or @nexgile/agent-resources (the shared resources, FND-05) instead.',
         )
       }
-      const marked = chunksWithDevRunnerMarker(bundle)
-      if (marked.length > 0) {
-        this.error(`The development runner connection is in a production chunk (${marked.join(', ')}): import it only inside \`if (import.meta.env.DEV)\`.`)
-      }
-      const counted = chunksWithDevRunnerMarker(bundle, PENDING_CALLS_GLOBAL_TEXT)
-      if (counted.length > 0) {
-        this.error(`The call counter of development builds is in a production chunk (${counted.join(', ')}): keep it behind \`import.meta.env.DEV\` (src/host/call-counter.ts).`)
-      }
-      const frameReports = chunksWithDevRunnerMarker(bundle, FRAME_REPORTS_GLOBAL_TEXT)
-      if (frameReports.length > 0) {
-        this.error(`The frame reports of development builds are in a production chunk (${frameReports.join(', ')}): keep them behind \`import.meta.env.DEV\` (src/host/frames.ts).`)
+      // what only a development version has: the build for the tests has it on purpose
+      if (isProduction) {
+        const marked = chunksWithDevRunnerMarker(bundle)
+        if (marked.length > 0) {
+          this.error(`The development runner connection is in a production chunk (${marked.join(', ')}): import it only inside \`if (import.meta.env.DEV)\`.`)
+        }
+        const counted = chunksWithDevRunnerMarker(bundle, PENDING_CALLS_GLOBAL_TEXT)
+        if (counted.length > 0) {
+          this.error(`The call counter of development builds is in a production chunk (${counted.join(', ')}): keep it behind \`import.meta.env.DEV\` (src/host/call-counter.ts).`)
+        }
+        const frameReports = chunksWithDevRunnerMarker(bundle, FRAME_REPORTS_GLOBAL_TEXT)
+        if (frameReports.length > 0) {
+          this.error(`The frame reports of development builds are in a production chunk (${frameReports.join(', ')}): keep them behind \`import.meta.env.DEV\` (src/host/frames.ts).`)
+        }
       }
       const early = studioAtStart(bundle)
       if (early.length > 0) {

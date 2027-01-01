@@ -26,7 +26,7 @@
  *   unless the test allows it. `consoleGuard`'s page also loads again by itself when a runner's network
  *   change cut its app short (`rescueCutLoads`, `load.ts`), as each `specsTeam` member's page does.
  *
- * Tests never write to the seeded "Acme Dev" organisation, so two workers never share data.
+ * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'

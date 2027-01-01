@@ -20,6 +20,7 @@ import type { Page, Request } from '@playwright/test'
 import type { Spec, SpecContract, SpecProjectDetail } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu, ownApproval, pressStep } from './support/document-actions.ts'
@@ -378,8 +379,7 @@ test('@perf a file of 100 routes opens in under 2 seconds', async ({ browser, sp
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const page = team.people[EDITOR]!.page
-  const development = (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
-  test.skip(development || browserName !== 'chromium', 'the budget is the built app\'s, in Chromium (cloud:dev --web=dist)')
+  test.skip((await isDevelopmentVersion(page)) || browserName !== 'chromium', 'the budget is the built app\'s, in Chromium (cloud:dev --web=dist)')
   const { spec } = await aSpec(team)
   await addContract(team, spec, largeContract(100))
   await openSpec(page, team, KEY, spec.slug)

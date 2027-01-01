@@ -10,7 +10,7 @@
  *   `NEXGILE_E2E_REUSE_STACK=1`, after `.github/workflows/web-e2e.yml` started it) and waits
  *   for the web app; `support/global-setup.ts` then waits for platform-api, the seeds and a healthy
  *   `cloud:status`. Stopping sends SIGTERM, so cloud:dev stops its host services.
- * - Tests isolate by organisation (the `org` fixture), so two workers in CI share one stack.
+ * - Tests isolate by organisation (the `org` fixture), so three workers in CI share one stack.
  * - Tags: `@smoke` (runs first), `@nightly` (real GitHub and a real model only), `@slow`,
  *   `@phase4` (SPC-18's journey), `@quarantine` (flaky, kept out of the required job), `@perf` (a runtime
  *   budget: CI runs these on the built app in Chromium, in the security job's built-app stack, not on the stack
@@ -59,10 +59,11 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 15_000 },
   retries: isCI ? 1 : 0,
-  workers: isCI ? 2 : 1,
+  workers: isCI ? 3 : 1,
   forbidOnly: isCI,
   reporter: [
-    ['list'],
+    // In CI each failure is printed when it happens: a job that is cut off says why its tests failed, too
+    ['list', { printFailuresInline: isCI }],
     ['html', { open: 'never', outputFolder: join(here, 'playwright-report', step) }],
     // includeRetries: a test that passed on its retry keeps its failed attempt (`<flakyFailure>`), which
     // scripts/flaky-summary.ts counts; the project name tells the three browsers apart
@@ -71,8 +72,9 @@ export default defineConfig({
   ],
   use: {
     baseURL: stack.web,
-    trace: 'retain-on-failure',
-    video: 'retain-on-failure',
+    // In CI only the second try is recorded: the recording of every test takes a fifth of the processor's time there
+    trace: isCI ? 'on-first-retry' : 'retain-on-failure',
+    video: isCI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [

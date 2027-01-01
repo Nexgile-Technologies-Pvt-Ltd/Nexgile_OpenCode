@@ -16,7 +16,7 @@ import type { Browser, Page } from '@playwright/test'
 import { PlatformApiError, type FeatureTreeNode } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { keystrokeToPaintP95, onDevelopmentServer, percentile, pressToShown } from '../support/perf.ts'
+import { keystrokeToPaintP95, isDevelopmentVersion, percentile, pressToShown } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { belowOf, largeProduct, treeNow } from './support/large-product.ts'
 import { openedIn, openingLine, watchOpening, type Opened } from './support/page-opens.ts'
@@ -403,7 +403,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
 test.describe('@perf BIG-1: 1,000 features and 1,000 designs (Chromium, built app)', () => {
   test.beforeEach(async ({ browserName, page }) => {
     test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-    test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+    test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   })
 
   test('each page that is opened by its address is there in a second and a half, with the start of the whole app', async ({ browser, page, specsTeam }) => {

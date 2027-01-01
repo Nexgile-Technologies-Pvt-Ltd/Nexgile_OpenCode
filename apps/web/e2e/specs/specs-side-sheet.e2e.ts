@@ -16,13 +16,11 @@
  * - Words that are not stored yet: closing asks once, by the button, Escape and Back alike; without them it never asks.
  * - axe finds nothing serious, light and dark, beside the list, over it and as a page.
  */
-import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { tabOpenedBy } from '../support/new-tab.ts'
 import { PAGE_SCROLLER, pageScroller } from '../support/page-scroller.ts'
-import { REPO_ROOT } from '../support/people.ts'
-import { budgetCounts, onDevelopmentServer } from '../support/perf.ts'
+import { budgetCounts, isDevelopmentVersion, moduleForPage } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -562,15 +560,16 @@ test.describe('the side sheet', () => {
     test.setTimeout(180_000)
     const { team, list } = await shop(await specsTeam(browser, TEAM), 2)
     const { page } = team.people[EDDIE]!
-    test.skip(!(await onDevelopmentServer(page)), 'the sheet with a text comes from the development server, until a screen has one (WRK-1)')
+    test.skip(!(await isDevelopmentVersion(page)), 'the sheet with a text is only in a development version, until a screen has one (WRK-1)')
     await page.setViewportSize({ width: 1440, height: 900 })
     const words = page.getByRole('textbox', { name: 'Text' })
     const asks = page.locator('dialog, [role="dialog"], [role="alertdialog"]').filter({ hasText: en('specs.sheet.leave.title') })
     const leave = page.locator('[data-sheet-leave]')
     const stay = asks.getByRole('button', { name: en('specs.sheet.leave.stay') })
+    const part = await moduleForPage(page, 'e2e/specs/support/sheet-with-text.tsx')
     const start = async (keepsText: boolean) => {
       await openShown(page, team, list, row(page, 'SHOP-2'))
-      await page.evaluate(async ({ from, keeps }) => ((await import(/* @vite-ignore */ from)) as { show(keepsText: boolean): void }).show(keeps), { from: `/@fs${join(REPO_ROOT, 'apps/web/e2e/specs/support/sheet-with-text.tsx')}`, keeps: keepsText })
+      await page.evaluate(async ({ from, keeps }) => ((await import(/* @vite-ignore */ from)) as { show(keepsText: boolean): void }).show(keeps), { from: part, keeps: keepsText })
     }
     const open = async () => {
       await page.evaluate(() => {

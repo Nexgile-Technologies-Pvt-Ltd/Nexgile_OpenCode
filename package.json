@@ -87,6 +87,7 @@
     "validate:dev": "bun run typecheck:all && bun run test:shared:all && bun run test:doc-tools",
     "validate:ci": "bun run validate:dev && bun run lint:i18n:parity && bun run lint:i18n:sorted && bun run lint:i18n:coverage && bun run lint:i18n:prefixes && bun run lint:i18n:translations",
     "web:build": "cd apps/web && bun run build && bun run build:frames",
+    "web:build:tests": "cd apps/web && bun run build:tests && bun run build:frames",
     "web:preview": "cd apps/web && bun run preview",
     "web:serve": "bun run apps/web/scripts/serve-dist.ts",
     "test:e2e:web": "playwright test --config apps/web/e2e/playwright.config.ts",

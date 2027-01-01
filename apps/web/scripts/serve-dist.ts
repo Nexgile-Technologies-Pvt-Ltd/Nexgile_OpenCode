@@ -17,6 +17,9 @@
  *   NEXGILE_FRAMES_PORT         5181
  *   NEXGILE_WEB_PLATFORM_URL    http://127.0.0.1:4100   platform-api, as the Vite config reads it
  *
+ * `bun run web:serve --tests` serves `apps/web/dist-tests` in place of `dist`: the build for the browser tests
+ * (`bun run web:build:tests`, build/guards.ts).
+ *
  * Build files, the bundle report, source maps and dot files (but /.well-known/security.txt, as the
  * CDN) are never served. Nothing here sets a cookie: only platform-api does, through the proxy.
  */
@@ -24,6 +27,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { Server, ServerWebSocket } from 'bun'
 import { isPlatformPath } from '../build/dev-proxy'
+import { TESTS_DIST } from '../build/guards'
 import { FEEDBACK_BUTTON_PATH, headersForPath, webCommonHeaders, type HeadersTable } from '../build/security-headers'
 
 export const DIST_DIR = resolve(import.meta.dir, '..', 'dist')
@@ -307,18 +311,28 @@ export function builtFramesOrigin(table: HeadersTable): string | null {
   return /(?:^|;\s*)frame-src\s+([^\s;]+)/.exec(csp)?.[1] ?? null
 }
 
+/** The build to serve: `dist`, or with `--tests` the one for the browser tests. Throws with the command to run when it was not built yet. */
+export function servedFolder(args: string[], app = resolve(DIST_DIR, '..')): { folder: string; distDir: string } {
+  const isForTests = args.includes('--tests')
+  const folder = isForTests ? TESTS_DIST : 'dist'
+  const distDir = join(app, folder)
+  if (!existsSync(distDir)) throw new Error(`apps/web/${folder} is missing: run \`bun run ${isForTests ? 'web:build:tests' : 'web:build'}\` first`)
+  return { folder, distDir }
+}
+
 if (import.meta.main) {
   const port = Number(process.env.NEXGILE_WEB_PORT || 5180)
   const framesPort = Number(process.env.NEXGILE_FRAMES_PORT || 5181)
   const platformUrl = process.env.NEXGILE_WEB_PLATFORM_URL || 'http://127.0.0.1:4100'
   try {
-    const built = builtFramesOrigin(loadSite(DIST_DIR, true).table)
+    const { folder, distDir } = servedFolder(process.argv.slice(2))
+    const built = builtFramesOrigin(loadSite(distDir, true).table)
     const served = `http://127.0.0.1:${framesPort}`
     if (existsSync(DIST_FRAMES_DIR) && built && built.startsWith('http://127.0.0.1:') && built !== served) {
-      throw new Error(`apps/web/dist was built for the frames origin ${built}, and the frames are served on ${served}: build again with NEXGILE_FRAMES_PORT=${framesPort} (or NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN=${served})`)
+      throw new Error(`apps/web/${folder} was built for the frames origin ${built}, and the frames are served on ${served}: build again with NEXGILE_FRAMES_PORT=${framesPort} (or NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN=${served})`)
     }
-    const running = startServeDist({ port, framesPort, platformUrl })
-    console.log(`✓ web:serve: ${running.url.replace('127.0.0.1', 'localhost')} (apps/web/dist, platform ${platformUrl})${running.framesUrl ? `, frames ${running.framesUrl} (apps/web/dist-frames)` : ', no frames site (apps/web/dist-frames is missing)'}`)
+    const running = startServeDist({ port, framesPort, platformUrl, distDir })
+    console.log(`✓ web:serve: ${running.url.replace('127.0.0.1', 'localhost')} (apps/web/${folder}, platform ${platformUrl})${running.framesUrl ? `, frames ${running.framesUrl} (apps/web/dist-frames)` : ', no frames site (apps/web/dist-frames is missing)'}`)
     const stop = () => void running.stop().then(() => process.exit(0))
     process.on('SIGINT', stop)
     process.on('SIGTERM', stop)

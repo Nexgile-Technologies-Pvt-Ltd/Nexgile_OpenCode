@@ -89,7 +89,7 @@ test.describe('a chat works with a folder of the own computer', () => {
     await Promise.all(computers.splice(0).map((one) => one.end()))
     if (test.info().status === 'skipped') return
     await page.goto('about:blank').catch(() => {})
-    await signInAs(page, org.owner.email, '/account')
+    await signInAs(page, org.owner.email, '/unsubscribe')
     await letComputers(page.request, org, false)
     await deleteWorkspaces(org)
   })

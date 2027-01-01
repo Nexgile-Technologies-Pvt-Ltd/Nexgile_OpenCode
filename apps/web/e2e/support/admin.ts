@@ -21,7 +21,7 @@ const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
 const ENV_FILE = '--env-file=../../infra/.env.local'
 
 // A small database pool: Bun's pool opens its connections eagerly (20 by default), and with platform-api's own
-// pools and two workers' scripts at once the stack's PostgreSQL (100 connections) answered "too many clients"
+// pools and the scripts of two workers at once the stack's PostgreSQL (100 connections) answered "too many clients"
 const platformEnv = (): NodeJS.ProcessEnv => ({ ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '4' })
 
 export async function platformScript(args: string[], { timeout = 60_000 }: { timeout?: number } = {}): Promise<string> {

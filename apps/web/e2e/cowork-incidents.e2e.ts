@@ -26,7 +26,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setIncidents(page.request, org, false)
   await setFlag('cloud.bitbucket', '--remove-allow-org', org.slug)
 })
@@ -225,7 +225,7 @@ test('a Viewer reads and changes nothing, and another organisation finds nothing
   const { id: agentId } = await agentOf(page.request, world, { note: 'Only for those who set it up.', readCommands: ['kubectl logs'] })
   const [id, waits] = await madeUpIncidents(world, agentId, [reported(world), { title: 'Nobody looked', state: 'not_looked', why: 'day_full' }])
   await addMember(org, 'viewer@acme.test', 'viewer')
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await open(page, org)
   await expect(rows(page)).toHaveCount(2)
   for (const name of ['[data-add-agent]', '[data-change-agent]', '[data-turn-agent]', '[data-test-message]']) await expect(page.locator(name)).toHaveCount(0)

@@ -34,7 +34,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setSearches(page.request, org, false)
   for (const flag of FLAGS) await setFlag(flag, '--remove-allow-org', org.slug)
   await deleteWorkspaces(org)

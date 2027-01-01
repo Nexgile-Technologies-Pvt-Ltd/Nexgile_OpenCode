@@ -22,6 +22,7 @@ import type { Page } from '@playwright/test'
 import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { stack } from '../support/stack.ts'
@@ -344,7 +345,7 @@ test('a page with 60 requirements and 600 criteria opens within a second, and th
   await seedDocument(team, small.id, `# Small one\n\n## Requirements\n\n${deep('REQ-SO-001', 'One', 'It is small.')}`)
   const page = team.people[EDITOR]!.page
   await page.setViewportSize({ width: 1440, height: 900 })
-  const isBuilt = !(await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
+  const isBuilt = !(await isDevelopmentVersion(page))
   const smallPath = at.path.replace('cancel-an-order', 'small-one')
   await openShown(page, team, smallPath, page.locator('.document-tree').getByRole('link', { name: 'Cancel an order' }))
 
