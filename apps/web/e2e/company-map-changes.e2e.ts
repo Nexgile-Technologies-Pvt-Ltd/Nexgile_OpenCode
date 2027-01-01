@@ -8,16 +8,18 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
+import { COMPANY_MAP_LIMITS as L } from '@nexgile/platform-client'
 import { closeShop, setDatabases } from './support/databases.ts'
-import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
-import { card, done as mapDone, field } from './support/company-map.ts'
+import { inBothThemes, recordOf, shot, WIDE } from './support/databases-page.ts'
+import { card, done as mapDone, field, readEntry, sendDrafts } from './support/company-map.ts'
 import { answer, approved, box, connectErp, CUSTOMER, customerOf, type Erp, inErp, INVOICE, line, numberOf, readAgain, said, stateOf, wide, words } from './support/company-map-changes.ts'
 import { setCompanyMap } from './support/company-map-ask.ts'
 import { pathOf, row, sourcesOf } from './support/company-sources.ts'
-import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { said as inLanguage, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -318,3 +320,91 @@ async function emptied(page: Page, space: TestOrg): Promise<void> {
   for (const { id } of (await client.call('data.list', { params })).items) await client.call('data.delete', { params: { ...params, connectionId: id } })
   for (const { key } of await sourcesOf(page.request, space)) await client.call('companySources.delete', { params: { ...params, source: key } })
 }
+
+test('an ERP that writes its numbers in another way: no column is gone, and the page says how many keys find a partner now', async ({ page, org, addMember, browser }) => {
+  // the service counts by itself, at the next minute of its clock: once before the change and once after it
+  test.setTimeout(420_000)
+  await addMember(org, 'admin@acme.test', 'admin')
+  const crm = await connectErp(page, org, { name: 'CRM' })
+  try {
+    erp = await connectErp(page, org)
+    const [account, debtor] = [{ ...customerOf('crm', 'crm-customer'), title: 'Account' }, { ...customerOf('erp', 'erp-customer'), title: 'Debtor' }]
+    const inThing = (source: string) => ({ source, object: `${source}-customer`, key: 'number', zeros: 'none' })
+    await approved(page, org, [
+      ['object', account], ['object', debtor],
+      ['thing', { id: 'buyer', title: 'Buyer', description: 'Who buys from us, in both systems.', leading: 'crm', in: { crm: inThing('crm'), erp: inThing('erp') }, source: { kind: 'person', ref: 'someone' }, owner: 'role:finance-lead', valid: { from: '2026-12-01', until: null } } as never],
+    ])
+    for (const source of ['crm', 'erp']) await readAgain(page, org, source)
+    const titles = async () => (await recordOf(page, org, erp!.connectionId)).map(({ title }) => title)
+    await expect.poll(titles, { timeout: 150_000, intervals: [2_000] }).toContain('The map counts which keys find their partner')
+    await open(page, org, 'erp')
+    await expect(box(page)).toBeHidden()
+
+    await inErp(erp, `update dbo."KNA1" set "KUNNR" = 'K-' || "KUNNR" where "KUNNR" like '%2' or "KUNNR" like '%5' or "KUNNR" like '%7' or "KUNNR" like '%8'`)
+    await readAgain(page, org)
+    const sentence = 'Only 60% of the keys in dbo.KNA1.KUNNR find a partner in CRM. It was 100%'
+    await expect.poll(() => stateOf(page, org, 'thing/buyer'), { timeout: 150_000, intervals: [2_000] }).toContain('outdated')
+    await open(page, org, 'erp')
+    await expect(line(page, sentence)).toBeVisible()
+    expect(await stateOf(page, org, 'thing/buyer')).toBe('outdated: Many of its keys find no partner in another source any more.')
+    await expect(line(page, sentence)).toContainText('60 keys were looked at')
+    await expect(line(page, sentence)).toContainText('Buyer')
+    await inBothThemes(page)
+    expect(await layoutProblems(page)).toEqual([])
+    await shot(page, 'cmp8-partners')
+    // for somebody else who may ask both it is the same number, and their word counts for it
+    await asPerson(browser, 'admin@acme.test', async (other) => {
+      await open(other, org, 'erp')
+      await expect(line(other, 'find a partner')).toContainText('60%')
+      await answer(other, sentence, 'right').click()
+      await expect(said(other)).toBeFocused()
+      await expect(box(other)).toBeHidden()
+    })
+    expect(await stateOf(page, org, 'thing/buyer')).toBe('approved')
+  } finally { await closeShop(crm.shop) }
+})
+
+test('@speed 1,000 entries rest on one column that is gone: the page stands within a second, and one press brings them all back', async ({ page, org, addMember }) => {
+  test.setTimeout(420_000)
+  await addMember(org, 'admin@acme.test', 'admin')
+  erp = await connectErp(page, org)
+  await approved(page, org, [['object', CUSTOMER]])
+  const { request } = await signedInRequestContext('admin@acme.test')
+  try {
+    const COUNTRIES = ['DE', 'FR', 'US']
+    const ids = Array.from({ length: 1_000 }, (_, n) => `customers-${n}`)
+    for (let from = 0; from < ids.length; from += 250) {
+      const some = ids.slice(from, from + 250)
+      await sendDrafts(page, org, some.map((id, n) => ({ kind: 'number', content: numberOf(id, `Customers ${from + n}`, 'customer', `count(country = '${COUNTRIES[n % 3]!}')`) })))
+      for (let at = 0; at < some.length; at += L.together) {
+        const entries = await Promise.all(some.slice(at, at + L.together).map(async (id) => { const { digest: seen, revision } = await readEntry(page, org, `number/${id}`); return { kind: 'number' as const, id, seen, revision } }))
+        await platformClient(request).call('companyMap.decideMany', { params: { orgId: org.id }, body: { decision: 'approve', entries } })
+      }
+    }
+  } finally { await request.dispose() }
+  await readAgain(page, org)
+  await inErp(erp, RENAME)
+  const changedAt = Date.now()
+  await readAgain(page, org)
+  const look = Date.now() - changedAt
+  expect(await stateOf(page, org, 'number/customers-999')).toContain('outdated')
+  const times: number[] = []
+  for (let n = 0; n < 20; n++) {
+    await page.goto('about:blank')
+    await page.goto(pathOf(org, 'erp'), { waitUntil: 'commit' })
+    // by the clock of the page: how often Playwright looks is no part of it
+    times.push(await page.evaluate(async () => {
+      while (!document.querySelector('[data-change] [data-answer="same"]')?.checkVisibility()) await new Promise(requestAnimationFrame)
+      return Math.round(performance.now())
+    }))
+  }
+  await expect(box(page).locator('[data-hits]')).toHaveAttribute('data-hits', '1001')
+  const pressed = Date.now()
+  await box(page).locator('[data-answer="same"]').click()
+  await expect(said(page)).toBeFocused({ timeout: 60_000 })
+  const p95 = { page: percentile(times, 0.95), look, press: Date.now() - pressed }
+  expect(await stateOf(page, org, 'number/customers-999')).toBe('approved')
+  test.info().annotations.push({ type: 'p95 in ms', description: JSON.stringify(p95) })
+  console.log('p95 in ms', JSON.stringify(p95))
+  if (await budgetCounts(page)) expect(p95.page).toBeLessThan(1_000)
+})

@@ -23992,7 +23992,8 @@
                                   "enum": [
                                     "gone",
                                     "other_sort",
-                                    "type"
+                                    "type",
+                                    "partners"
                                   ]
                                 },
                                 "table": {
@@ -24103,6 +24104,50 @@
                                 "isForbidden": {
                                   "type": "boolean"
                                 },
+                                "partners": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "source": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 300
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "is": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        "was": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        "keys": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "source",
+                                        "name",
+                                        "is",
+                                        "was",
+                                        "keys"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "state": {
                                   "type": "string",
                                   "enum": [
@@ -24172,6 +24217,11 @@
                                       }
                                     },
                                     "others": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "byHand": {
                                       "type": "integer",
                                       "minimum": 0,
                                       "maximum": 9007199254740991
@@ -24250,6 +24300,7 @@
                                     "total",
                                     "entries",
                                     "others",
+                                    "byHand",
                                     "kinds",
                                     "uses"
                                   ],
@@ -24278,6 +24329,7 @@
                                 "fits",
                                 "isLikely",
                                 "isForbidden",
+                                "partners",
                                 "state",
                                 "until",
                                 "hits",

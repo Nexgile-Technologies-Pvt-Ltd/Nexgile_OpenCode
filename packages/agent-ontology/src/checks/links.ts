@@ -18,6 +18,8 @@ export interface LinkNumbers {
 export interface LinkLook {
   results: Checked[]
   numbers: LinkNumbers
+  /** Across two sources: which side of it holds the key. Missing when nobody could count. */
+  holds?: 'from' | 'to'
 }
 
 export interface LinkEnd {

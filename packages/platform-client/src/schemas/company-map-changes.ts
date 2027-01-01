@@ -35,8 +35,11 @@ const SourceKey = z.string().min(1).max(300)
 export const CompanyMapTableName = z.strictObject({ schema: Name, name: Name })
 export type CompanyMapTableName = z.infer<typeof CompanyMapTableName>
 
-/** `gone`: it is not there any more. `other_sort`: it holds something else now, such as a text where a number was. `type`: a type that means something else, or that nobody knows. */
-export const COMPANY_MAP_CHANGE_CODES = ['gone', 'other_sort', 'type'] as const
+/**
+ * `gone`: it is not there any more. `other_sort`: it holds something else now, such as a text where a number was. `type`: a type that means something else, or that nobody knows. `partners`: fewer of
+ * its keys than before find their partner in another source.
+ */
+export const COMPANY_MAP_CHANGE_CODES = ['gone', 'other_sort', 'type', 'partners'] as const
 /**
  * `waiting`: a whole table is missing, and a second look decides. `asked`: nobody knows whether the entries are still right; they stay in use until `until`. `stopped`: nobody gets an answer out of
  * them. `back`: the source is as it was, and one press makes them count again.
@@ -66,14 +69,20 @@ export const CompanyMapSourceChange = z.strictObject({
   isLikely: z.boolean(),
   /** It is there, and the account of the connection may not read it. */
   isForbidden: z.boolean(),
+  /**
+   * For `partners`: the other source, which share of the keys finds a partner there now and did when the entry was right, from 0 to 1, and how many keys were looked at. Null for every other change,
+   * and for somebody who may not ask both sources or gets only some of their rows.
+   */
+  partners: z.strictObject({ source: SourceKey, name: z.string().max(200), is: z.number().min(0).max(1), was: z.number().min(0).max(1), keys: Count }).nullable(),
   state: z.enum(COMPANY_MAP_CHANGE_STATES),
   until: Timestamp.nullable(),
   /**
    * The entries that need it, the tables first. `others`: how many more name one of these, and give no answer while it is stopped. `kinds`: how many there are of each kind, both together.
-   * `uses`: the places that the caller sees and that work with one of them, such as two agents and a kept answer.
+   * `uses`: the places that the caller sees and that work with one of them, such as two agents and a kept answer. `byHand`: how many rest on a query that a person wrote, in which nobody but a
+   * person changes a name.
    */
   hits: z.strictObject({
-    total: Count, entries: z.array(CompanyMapKey.extend({ title: z.string().max(400) })).max(L.hits), others: Count,
+    total: Count, entries: z.array(CompanyMapKey.extend({ title: z.string().max(400) })).max(L.hits), others: Count, byHand: Count,
     kinds: z.array(z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), count: Count })).max(COMPANY_MAP_KINDS.length),
     uses: z.array(z.strictObject({ part: z.enum(COMPANY_MAP_USE_PARTS), count: Count })).max(COMPANY_MAP_USE_PARTS.length),
   }),

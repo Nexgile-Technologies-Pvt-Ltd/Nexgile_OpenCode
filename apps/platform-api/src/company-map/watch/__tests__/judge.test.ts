@@ -1,9 +1,10 @@
 /** What the changes of a source mean for the entries that rest on it, by the clock and without a database (CMP-8). */
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { SourceTable } from '@nexgile/agent-ontology/evidence'
 import type { CompanyMapKind } from '@nexgile/platform-client'
-import { ASK_FOR_MS, judge, type Judged, knownTables, placeKey, type WatchedText } from '../judge.ts'
+import { readyToRead } from '../../../data-connections/statement/reads.ts'
+import { ASK_FOR_MS, judge, type Judged, knownTables, placeKey, type SourceLook, type WatchedText } from '../judge.ts'
 import { printsNow } from '../look.ts'
 import type { KnownTable, Watched } from '../store.ts'
 
@@ -24,17 +25,19 @@ const INVOICE = {
 const TURNOVER = { id: 'turnover', title: 'Turnover', description: 'All invoices.', object: 'invoice', formula: 'sum(amount)', unit: 'EUR', day: 'day' } as unknown as EntryContent
 const text = (kind: CompanyMapKind, content: EntryContent, more: Partial<WatchedText> = {}): WatchedText => ({ key: { kind, id: content.id }, title: content.title ?? content.id, content, digest: `sha256:${content.id}`, state: 'approved', approvedAt: new Date(START - DAY), ...more })
 
+beforeAll(readyToRead)
+
 /** The looks at one source, one after the other, as they are kept between two of them. */
 function world(texts: WatchedText[] = [text('object', INVOICE), text('number', TURNOVER)]) {
   let known: KnownTable[] | null = null
   let watched: Watched[] = []
   const prints = new Map<string, SourceTable>()
-  const look = (tables: SourceTable[], at: number, { isCut }: { isCut?: boolean } = {}): Judged[] => {
+  const look = (tables: SourceTable[], at: number, { isCut, counts = new Map() }: { isCut?: boolean; counts?: SourceLook['counts'] } = {}): Judged[] => {
     const now = { engine: 'postgresql' as const, tables, ...(isCut && { isCut }) }
     const readAt = new Date(START + at)
     known = knownTables(known, now, readAt)
     const since = new Map(known.map(([schema, name, when]) => [placeKey({ schema, name }), when]))
-    const seen = { now, readAt, lookedAt: new Date(START + at + LATER), prints, since: (one: { schema: string; name: string }) => since.get(placeKey(one)) }
+    const seen: SourceLook = { counts, now, readAt, lookedAt: new Date(START + at + LATER), prints, since: (one: { schema: string; name: string }) => since.get(placeKey(one)) }
     const { judged } = judge(texts, watched, ['erp'], seen)
     watched = judged.map((one) => ({ ...one, tables: one.finding ? one.tables : printsNow({ needs: one.needs, look: seen }, prints) }))
     texts = texts.map((one) => (judged.some(({ key, stops }) => stops && key.kind === one.key.kind && key.id === one.key.id) ? { ...one, state: 'outdated' } : one))
@@ -174,5 +177,65 @@ describe('after a change', () => {
     const [left] = w.look(two, 2 * DAY)
     expect(left!.finding!.changes.map(({ column }) => column)).toEqual(['customer'])
     expect((left!.content as unknown as { fields: Record<string, { column?: string }> }).fields.amount).toMatchObject({ column: 'total' })
+  })
+})
+
+describe('a query that a person wrote by hand', () => {
+  const byHand = (query: string, fields: Record<string, object> = { total: { type: 'string', format: 'decimal' } }) => text('read', {
+    id: 'open', title: 'Open invoices', object: 'invoice', connection: 'erp', call: { query, limit: 100 }, input: { type: 'object', properties: { country: { type: 'string' } } }, output: { type: 'array', items: { type: 'object', properties: fields } }, source: { kind: 'person', ref: 'anna' },
+  } as unknown as EntryContent)
+  const QUERY = 'select sum(i.amount) as total from public.invoices i join customers on customers.id = i.customer where country = :country and i.booked < current_date'
+  const BUYERS: Columns = { id: 'varchar(20)', country: 'varchar(3)', city: 'text' }
+  const both = (invoices: Columns = INVOICES, buyers: Columns = BUYERS) => [table('invoices', invoices), table('customers', buyers)]
+  const gone = (found: Judged[]) => found.flatMap(({ finding }) => finding?.changes.map(({ table: { name }, column, code, fits, isLikely }) => [`${name}.${column}`, code, ...(isLikely ? [fits[0]!.column] : [])]) ?? [])
+
+  test('each column that it reads is missed when it goes, with its new name, and no other one', () => {
+    for (const [tables, what] of [
+      [both(renamed(INVOICES, { amount: 'sum_net' })), ['invoices.amount', 'gone', 'sum_net']],
+      [both(without(INVOICES, 'booked')), ['invoices.booked', 'gone']],
+      // it stands there without its table
+      [both(INVOICES, renamed(BUYERS, { country: 'land' })), ['customers.country', 'gone', 'land']],
+      [both({ ...INVOICES, country: 'varchar(3)' }, without(BUYERS, 'country')), ['customers.country', 'gone']],
+      [both({ ...INVOICES, amount: 'text' }), ['invoices.amount', 'other_sort']],
+    ] as const) {
+      const w = world([byHand(QUERY)])
+      expect(w.said(both(), 0)).toEqual(['read right'])
+      const found = w.look(tables, DAY)
+      expect(gone(found), String(what)).toEqual([[...what]])
+      expect(found[0]!.stops).toBe(true)
+    }
+    const w = world([byHand(QUERY)])
+    w.look(both(), 0)
+    expect(w.said(both(without(INVOICES, 'paid'), without({ ...BUYERS, street: 'text' }, 'city')), DAY)).toEqual(['read right'])
+  })
+  test('a table that it reads is gone: the same as for an object', () => {
+    const w = world([byHand(QUERY)])
+    w.look(both(), 0)
+    const left = [table('invoices', INVOICES)]
+    expect(w.said(left, DAY)).toEqual(['read waiting'])
+    expect(w.said(left, DAY + 31 * 60_000)).toEqual(['read stopped stops'])
+  })
+  test('of everything in a table it needs what the read makes of a row', () => {
+    const w = world([byHand('select * from invoices', { id: { type: 'integer' }, customer: { type: 'string' } })])
+    w.look(both(), 0)
+    expect(w.said(both(without(INVOICES, 'amount')), DAY)).toEqual(['read right'])
+    expect(gone(w.look(both(without(INVOICES, 'customer')), 2 * DAY))).toEqual([['invoices.customer', 'gone']])
+  })
+  test('what the source never had says nothing: a word of the language, a table of another database, a statement that nobody can read', () => {
+    for (const query of ['select localtime, amount from invoices', 'select x.total from warehouse.public.totals x join invoices on true', 'select relname from pg_catalog.pg_class', 'select amount from invoices where where amount']) {
+      const w = world([byHand(query)])
+      for (const at of [0, DAY, 2 * DAY]) expect(w.said(both(), at), query).toEqual(['read right'])
+    }
+  })
+  test('nobody but a person changes it: a new name that is confirmed leaves it as it is, and with the name in the query it is right', () => {
+    const w = world([byHand(QUERY)])
+    w.look(both(), 0)
+    const now = both(renamed(INVOICES, { amount: 'sum_net' }))
+    w.look(now, DAY)
+    w.answer((one) => ({ ...one, same: [{ from: { table: { schema: 'public', name: 'invoices' }, column: 'amount' }, to: { table: { schema: 'public', name: 'invoices' }, column: 'sum_net' } } as never] }))
+    const [still] = w.look(now, 2 * DAY)
+    expect([still!.finding!.state, (still!.content as unknown as { call: { query: string } }).call.query]).toEqual(['stopped', QUERY])
+    w.set((one) => ({ ...byHand(QUERY.replace('i.amount', 'i.sum_net')), state: 'approved', digest: 'sha256:new', approvedAt: new Date(START + 2 * DAY + 60_000), key: one.key }))
+    expect(w.said(now, 3 * DAY)).toEqual(['read right'])
   })
 })

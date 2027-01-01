@@ -13,10 +13,10 @@ afterAll(() => { process.env.TZ = zone })
 const KNA1 = { schema: 'dbo', name: 'KNA1' }
 const fit = (column: string | null, more: Partial<CompanyMapSourceChange['fits'][number]> = {}): CompanyMapSourceChange['fits'][number] => ({ table: KNA1, column, isAtSamePlace: true, isSameType: true, ...more })
 const change = (more: Partial<CompanyMapSourceChange> = {}): CompanyMapSourceChange => ({
-  id: 'a', code: 'gone', table: KNA1, column: 'LAND1', was: 'varchar(3)', is: null, fits: [fit('COUNTRY')], isLikely: true, isForbidden: false, state: 'stopped', until: null,
-  hits: { total: 1, others: 0, entries: [{ kind: 'object', id: 'customer', title: 'Customer' }], kinds: [{ kind: 'object', count: 1 }], uses: [] }, answers: ['same'], ...more,
+  id: 'a', code: 'gone', table: KNA1, column: 'LAND1', was: 'varchar(3)', is: null, fits: [fit('COUNTRY')], isLikely: true, isForbidden: false, partners: null, state: 'stopped', until: null,
+  hits: { total: 1, others: 0, byHand: 0, entries: [{ kind: 'object', id: 'customer', title: 'Customer' }], kinds: [{ kind: 'object', count: 1 }], uses: [] }, answers: ['same'], ...more,
 })
-const says = (more: Partial<CompanyMapSourceChange>): string => { const { key, names } = whatHappened(change(more)); return t(key, names) }
+const says = (more: Partial<CompanyMapSourceChange>): string => { const { key, names, values } = whatHappened(change(more)); return t(key, { ...names, ...values }) }
 
 describe('what happened', () => {
   test.each([
@@ -38,6 +38,14 @@ describe('what happened', () => {
     expect(new Set(all).size).toBe(all.length)
     for (const one of all) { expect(one).toContain('dbo.KNA1'); expect(one).not.toContain('{{') }
   })
+  test('how many keys find a partner, and without the number and the other source for somebody who may not ask it', () => {
+    const partners = { source: 'crm', name: 'CRM', is: 0.61, was: 0.989, keys: 1_000 }
+    const fell = (more: Partial<CompanyMapSourceChange> = {}) => says({ code: 'partners', column: 'KUNNR', is: null, was: null, fits: [], isLikely: false, partners, ...more })
+    expect(fell()).toBe('Only 61% of the keys in dbo.KNA1.KUNNR find a partner in CRM. It was 98.9%')
+    expect(fell({ column: null, partners: { ...partners, is: 0 } })).toBe('No key in dbo.KNA1 finds a partner in CRM now. It was 98.9%')
+    expect(fell({ partners: null })).toBe('Fewer keys in dbo.KNA1.KUNNR find a partner in another source than before')
+    expect([fell({ state: 'back' }), fell({ state: 'back', partners: null })]).toEqual(Array(2).fill('The keys in dbo.KNA1.KUNNR find their partners again'))
+  })
   test('the new name alone while it stays in its table', () => {
     expect([fitText(change(), fit('COUNTRY')), fitText(change(), fit('COUNTRY', { table: { schema: 'dbo', name: 'ADRC' } })), placeText(KNA1, null)]).toEqual(['COUNTRY', 'dbo.ADRC.COUNTRY', 'dbo.KNA1'])
   })
@@ -52,7 +60,7 @@ describe('what happened', () => {
 describe('what it hits', () => {
   test('the first by its name, the others as numbers, and what uses them', () => {
     const hits: CompanyMapSourceChange['hits'] = {
-      total: 2, others: 1, entries: [{ kind: 'object', id: 'customer', title: 'Customer' }, { kind: 'number', id: 'a', title: 'A' }], kinds: [{ kind: 'object', count: 1 }, { kind: 'number', count: 2 }],
+      total: 2, others: 1, byHand: 0, entries: [{ kind: 'object', id: 'customer', title: 'Customer' }, { kind: 'number', id: 'a', title: 'A' }], kinds: [{ kind: 'object', count: 1 }, { kind: 'number', count: 2 }],
       uses: [{ part: 'studio', count: 1 }, { part: 'answer', count: 1_234 }],
     }
     const [numbers, agents, answers] = countsOf({ hits }, 1, t)
@@ -62,8 +70,8 @@ describe('what it hits', () => {
   })
   test('there are words for every kind, every place and every state, for one and for several', () => {
     const missing = [
-      ...COMPANY_MAP_KINDS.flatMap((kind) => [1, 2].map((count) => countsOf({ hits: { total: count, others: 0, entries: [], kinds: [{ kind, count }], uses: [] } }, 0, t)[0]!)),
-      ...COMPANY_MAP_USE_PARTS.flatMap((part) => [1, 2].map((count) => countsOf({ hits: { total: 0, others: 0, entries: [], kinds: [], uses: [{ part, count }] } }, 0, t)[0]!)),
+      ...COMPANY_MAP_KINDS.flatMap((kind) => [1, 2].map((count) => countsOf({ hits: { total: count, others: 0, byHand: 0, entries: [], kinds: [{ kind, count }], uses: [] } }, 0, t)[0]!)),
+      ...COMPANY_MAP_USE_PARTS.flatMap((part) => [1, 2].map((count) => countsOf({ hits: { total: 0, others: 0, byHand: 0, entries: [], kinds: [], uses: [{ part, count }] } }, 0, t)[0]!)),
       ...COMPANY_MAP_CHANGE_STATES.flatMap((state) => [1, 2].map((count) => { const { key, until } = meansNow({ state, until: '2027-01-08T10:00:00.000Z' }); return t(key, { count, ...(until && { until: 'on Friday' }) }) })),
     ].filter((words) => words.startsWith('companyMap.') || words.includes('{{'))
     expect(missing).toEqual([])

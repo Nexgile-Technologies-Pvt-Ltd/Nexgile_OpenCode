@@ -4,10 +4,13 @@ import type { AppDeps } from '../../http/deps.ts'
 import { sourcesEnv, type SourcesEnv } from '../sources/env.ts'
 import type { MapEnv } from '../service.ts'
 
-export interface WatchEnv extends MapEnv, Pick<SourcesEnv, 'db' | 'isOn' | 'isDataOn' | 'log'>, Pick<DataEnv, 'queue' | 'notifier'> {}
+export interface WatchEnv extends MapEnv, Pick<SourcesEnv, 'db' | 'isOn' | 'isDataOn' | 'log'>, Pick<DataEnv, 'queue' | 'notifier'> {
+  /** For the questions that count keys, in the name of a person. */
+  data: DataEnv
+}
 
 export function watchEnv(deps: AppDeps): WatchEnv {
   const { db, now, log, audit, isOn, isDataOn } = sourcesEnv(deps)
-  const { queue, notifier } = dataEnv(deps)
-  return { db, now, log, audit, isOn, isDataOn, queue, notifier }
+  const data = dataEnv(deps)
+  return { db, now, log, audit, isOn, isDataOn, queue: data.queue, notifier: data.notifier, data }
 }

@@ -21,10 +21,10 @@ export interface CommonKeyQuestions extends KeyQuestions {
 /** Each one is a place beside the query, and SQL Server takes 2,100 of them. */
 export const ASKED_AT_ONCE = 500
 
-export function commonKeyQuestions(connection: SqlConnection, engine: AskedEngine): CommonKeyQuestions {
+export function commonKeyQuestions(connection: SqlConnection, engine: AskedEngine, options: Parameters<typeof keyQuestions>[2] = {}): CommonKeyQuestions {
   const sql = QUESTION_SQL[engine]
   return {
-    ...keyQuestions(connection, engine),
+    ...keyQuestions(connection, engine, options),
     have: ({ table, fields, reading }, wanted) => answered(async () => {
       if (wanted.length === 0) return new Set()
       const values: string[] = []
@@ -32,6 +32,6 @@ export function commonKeyQuestions(connection: SqlConnection, engine: AskedEngin
       const key = commonKeySql(engine, fields.map(({ field, column }) => ({ field, name: `f.${sql.quoted(column)}`, sort: columnOf(table, column) ?? UNKNOWN_SORT })), reading, put)
       const rows = await connection.query(`select distinct k as ${sql.quoted('k')} from (select ${key} as k from ${sql.quoted(table.schema)}.${sql.quoted(table.name)} f) each_key where ${keyIsOneOf(engine, 'k', wanted.slice(0, ASKED_AT_ONCE), put)}`, values)
       return new Set(rows.map(({ k }) => String(k)))
-    }, whyOfEngine(engine)),
+    }, options.whyOf ?? whyOfEngine(engine)),
   }
 }

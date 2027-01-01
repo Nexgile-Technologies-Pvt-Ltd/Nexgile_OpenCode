@@ -71,6 +71,14 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
         and (${at(after, 'kind')}::text is null or (kind, entry_id, source) > (${at(after, 'kind')}::text, ${at(after, 'entry_id')}::text collate "C", ${at(after, 'source')}::text))
       order by kind, entry_id, source limit ${limit}`,
   },
+  // and how many keys of an entry find their partner in another source: numbers, and the names of tables
+  company_map_key_counts: {
+    columns: COLUMNS.company_map_key_counts,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_map_key_counts')<Row>`
+      select org_id, kind, entry_id, digest, pairs, counted_at from company_map_key_counts where org_id = ${tx.orgId}
+        and (${at(after, 'kind')}::text is null or (kind, entry_id) > (${at(after, 'kind')}::text, ${at(after, 'entry_id')}::text collate "C"))
+      order by kind, entry_id limit ${limit}`,
+  },
   api_token_numbers: {
     columns: COLUMNS.api_token_numbers,
     page: (tx, after, limit) => tx.named('privacy.export_t_api_token_numbers')<Row>`

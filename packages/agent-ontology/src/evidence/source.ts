@@ -51,6 +51,9 @@ export interface Fit {
   /** Its type is written as the other one's was. */
   isSameType: boolean
 }
+/** `to`: the source as the map calls it, over which connection it was asked, and the table in it. `from`: the connection of the own one. */
+export interface PartnerShare { was: number; is: number; keys: number; from: { connectionId: string }; to: { source: string; connectionId: string; table: TableName } }
+
 export interface SourceChange extends Change {
   /** What happened, without a guess at a new name. `text` has both. */
   fact: string
@@ -64,6 +67,8 @@ export interface SourceChange extends Change {
   isLikely: boolean
   /** It is there, and the account may not read it. */
   isForbidden?: true
+  /** For `partners`: which share of its keys had and has a partner, from 0 to 1, of how many that were looked at, and where the others are. */
+  partners?: PartnerShare
 }
 
 /** More of them are a guess and no help. */

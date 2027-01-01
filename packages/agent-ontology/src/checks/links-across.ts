@@ -13,7 +13,7 @@ import { HOLDS, type LinkLook } from './links.ts'
 import { count, percent } from './say.ts'
 
 /** Where one side of it lies now, or why nobody can look at it. */
-export type PlaceNow = { ok: true; end: KeyEnd } | { ok: false; why: Checked }
+export type PlaceNow = { ok: true; end: KeyEnd; /** What the map calls the source. */ at?: string } | { ok: false; why: Checked }
 
 /** A rule as a file says it, with the place of a field where the file has its name. */
 export function ruleAt(fields: readonly string[], { capitals, strip, strip_end, after, before, only, zeros, values, join, by_field }: KeyReading): SideRule {
@@ -56,5 +56,6 @@ export async function checkLinkAcross({ many }: EntryContent, from: PlaceNow, to
       findings.length > 0 && many !== 'both' ? failed('how many', findings, 'This entry says that there is only one.') : passed('how many', findings),
     ],
     numbers: { rows: own.looked, found, several: own.several },
+    holds: many === 'to' ? 'to' : 'from',
   }
 }

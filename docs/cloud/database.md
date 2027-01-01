@@ -2816,6 +2816,9 @@ The base tables:
 - `0816_api_token_numbers.sql` (USE-9, [the company map for programs](company-map-as-code.md)) adds `api_token_numbers`, on the tenant convention with `guest_limit`: which numbers of the company map an API token may
   ask, by which fields it may split them, what each was made of when it was chosen, and in whose name the token asks. Its rows go with the token, and when that person leaves the organisation. Expand only: a
   new table.
+- `0817_company_map_key_counts.sql` (CMP-8, [when a source changes](company-map-changes.md#when-keys-find-no-partner-any-more)) adds `company_map_key_counts`, on the tenant convention with
+  `guest_limit`: how many keys of a thing, of a link to a thing or of a match found their partner in another source when they were counted last, and when they are counted again. Gone with the
+  entry. `company_map_watched` gets `partners`, the best share since the entry was right last. Numbers and names of tables, never a key. Expand only: a new table, and a column that is null.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

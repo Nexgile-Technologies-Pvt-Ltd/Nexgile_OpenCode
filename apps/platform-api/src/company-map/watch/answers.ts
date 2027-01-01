@@ -10,8 +10,8 @@ import { nameOf } from '../needs.ts'
 import { countAgain, type Decider, MapRefused, record } from '../service.ts'
 import type { WatchEnv } from './env.ts'
 import { type Judged, reasonOf, withAnswers } from './judge.ts'
-import { engineOf, judgeSource, keepJudged, readSource } from './look.ts'
-import { dropPrints, forgetWatched, lockWatch, putWatched, readLook, type StillRight, type Watched, watchedOf } from './store.ts'
+import { engineOf, judgeSource, keepJudged, keysOfSource, readSource } from './look.ts'
+import { dropPrints, forgetWatched, lockWatch, putWatched, readLook, type StillRight, wantCountsOf, type Watched, watchedOf } from './store.ts'
 import { tellOfRepair } from './tell.ts'
 import { type SeenSource, seenChanges } from './view.ts'
 
@@ -89,6 +89,8 @@ export async function answerChanges(env: WatchEnv, tx: OrgTx, act: Decider, key:
   await forgetWatched(tx, there.filter((row) => !isAsked(row)))
   await putWatched(tx, there.filter(isAsked).map((row) => ({ ...row, digest: digests.get(nameOf(row.key))!, finding: { ...row.finding!, foundAt: new Date(version!.at) } })))
   await dropPrints(tx)
+  // while an object was outdated nobody could count over it. What gives answers again through it is not left alone until the night
+  if (isRight.size > 0) await wantCountsOf(tx, keysOfSource(seen.source), new Date(env.now()))
   const count = (is: string) => answers.filter((answer) => answer.is === is).length
   await record(env, tx, act, 'company_map.changes_answered', { source: seen.source.key, same: count('same'), right: count('right'), again: count('again'), entries: isRight.size, version: version?.number ?? null })
   // whoever heard that an entry gives no answer hears that it does again

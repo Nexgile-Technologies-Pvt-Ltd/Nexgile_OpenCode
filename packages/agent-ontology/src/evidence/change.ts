@@ -22,6 +22,8 @@ export type ChangeCode =
   | 'new_input'
   /** Two columns of a query have one name now, so that each read is refused. */
   | 'twice'
+  /** Fewer of its keys than before find their partner in another source. Counted for the company map alone (CMP-8). */
+  | 'partners'
   /** Something else about it is another one: see `Saying`. */
   | Saying
 

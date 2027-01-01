@@ -165,9 +165,9 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
   const id = useId()
   const [fit, setFit] = useState('')
   const { id: of, answers, fits, hits, isLikely, state } = change
-  const { key, names } = whatHappened(change)
+  const { key, names, values } = whatHappened(change)
   const marks = Object.fromEntries(Object.entries(names).map(([name]) => [name, mark(name)]))
-  const sentence = t(key, names)
+  const sentence = t(key, { ...names, ...values })
   const why = whyFits(change)
   const isChoice = answers.includes('same') && !isLikely
   const named = hits.entries.slice(0, hits.total + hits.others <= NAMED ? NAMED : 1)
@@ -177,7 +177,8 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
   return (
     <tr className="@max-[44rem]:block @max-[44rem]:py-2" data-change={of} data-change-state={state} data-change-code={change.code}>
       <td className={CELL} id={`${id}-what`}>
-        <span className="wrap-anywhere">{marked(t(key, marks), Object.fromEntries(Object.entries(names).map(([name, value]) => [name, <code key={name} className={CODE} dir="auto">{value}</code>])))}</span>
+        <span className="wrap-anywhere">{marked(t(key, { ...marks, ...values }), Object.fromEntries(Object.entries(names).map(([name, value]) => [name, <code key={name} className={CODE} dir="auto">{value}</code>])))}</span>
+        {change.partners !== null && state !== 'back' && <span className="block text-label-sm text-secondary" data-keys-looked-at={change.partners.keys}>{t('companyMap.changes.partners.looked', { count: change.partners.keys, number: formatNumber(change.partners.keys) })}</span>}
         {why !== null && state !== 'back' && <span className="block text-label-sm text-secondary">{t(why)}</span>}
         {isChoice && (
           <span className="mt-1.5 flex min-w-0 flex-col gap-1">
@@ -195,6 +196,7 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
           {counts.length > 0 && <Comma isFirst={named.length === 0}>{counts.join(', ')}</Comma>}
         </span>
         <span className="block text-label-sm text-secondary" data-means={state}>{t(means, { count: hits.total + hits.others, ...(until !== null && { until: formatDateTime(until) }) })}</span>
+        {hits.byHand > 0 && change.code === 'gone' && state !== 'back' && <span className="block text-label-sm text-secondary" data-by-hand={hits.byHand}>{t('companyMap.changes.byHand', { count: hits.byHand, number: formatNumber(hits.byHand) })}</span>}
       </td>
       <td className={CELL}>
         <span className="flex min-w-0 flex-wrap items-center gap-2">

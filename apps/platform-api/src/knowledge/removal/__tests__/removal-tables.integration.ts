@@ -175,7 +175,7 @@ const HOLDS_NONE: Record<string, string> = {
   'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
   'what became of a note or a term in the company map, and no knowledge file': `company_map_notes`,
   'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
-  'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_watched company_map_table_prints`,
+  'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_watched company_map_table_prints company_map_key_counts`,
   'which lists of two databases were compared, what came out in numbers, the keys of the pairs, encrypted, what people said about them, and no knowledge file': `company_match_answers company_match_keeps company_match_pairs company_match_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,

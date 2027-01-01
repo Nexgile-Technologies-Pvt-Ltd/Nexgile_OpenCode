@@ -45,6 +45,8 @@ These sentences can follow:
 
 Once a rule stands in the map, [`nexgile-agents map check`](../agents/map-checks.md#a-thing-in-several-sources) counts again with that rule, and writes "tested" with the day beside the thing, or what is wrong. It looks for no other rule then.
 
+Cowork counts it again each night by itself. When far fewer keys find their partner than before, the map says so: [when keys find no partner any more](company-map-changes.md#when-keys-find-no-partner-any-more).
+
 ## When no rule is proposed
 
 | What is said | What it means |

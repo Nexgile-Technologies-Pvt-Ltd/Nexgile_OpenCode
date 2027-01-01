@@ -10,8 +10,9 @@ import type { OrgTx } from '@nexgile/db'
 import type { SourceChange, SourceNow, SourceTable } from '@nexgile/agent-ontology/evidence'
 import { DATABASE_ENGINES, type DatabaseEngine } from '@nexgile/agent-ontology/from-sql'
 import { COMPANY_MAP_LIMITS as L } from '@nexgile/platform-client'
+import { readyToRead } from '../../data-connections/statement/reads.ts'
 import { allTables, connectionById } from '../../data-connections/store.ts'
-import { nameOf } from '../needs.ts'
+import { isGroup, nameOf, partsIn } from '../needs.ts'
 import { outdate, type Doer, type IsOutdated } from '../service.ts'
 import { readingWay } from '../sources/contents.ts'
 import { type Asker, sourceById, type SourceRow } from '../sources/store.ts'
@@ -20,7 +21,7 @@ import { type SourceWay, waysFor } from '../sources/ways.ts'
 import { readHead, readTexts, titleOf, type TextRow } from '../store.ts'
 import type { WatchEnv } from './env.ts'
 import { type Judged, judge, knownTables, placeKey, reasonOf, type SourceLook, toldAs, type WatchedText } from './judge.ts'
-import { dropPrints, forgetWatched, keepPrints, type KnownTable, lockWatch, type LookRow, newestRead, putLook, putWatched, readLook, readPrints, type Watched, watchedOf } from './store.ts'
+import { countsOf, dropPrints, forgetWatched, keepPrints, type KnownTable, lockWatch, type LookRow, newestRead, putLook, putWatched, readLook, readPrints, wantCounts, type Watched, watchedOf } from './store.ts'
 import { tellOfChanges } from './tell.ts'
 
 /** What a program sees that looks after the sources. Nothing of it goes to a person without being cut by what they may ask. */
@@ -83,6 +84,13 @@ export async function readSource(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: Or
 
 export const asWatched = ({ kind, content, digest, state, approved }: TextRow): WatchedText => ({ key: { kind, id: content.id }, title: titleOf(content), content, digest, state, approvedAt: new Date(approved.at) })
 
+/** Whether an entry holds keys of two places against each other, which are counted again each night (count.ts). */
+export function holdsKeys({ kind, content }: Pick<TextRow, 'kind' | 'content'>): boolean {
+  if (kind === 'match') return true
+  if (kind === 'thing') return partsIn(content).length > 1
+  return kind === 'link' && [content.from, content.to].some((side) => isGroup(side) && typeof side.thing === 'string')
+}
+
 /** What is known of a source and its entries, and how it is judged now. The caller holds the watch (`lockWatch`). */
 export interface Situation {
   read: ReadSource
@@ -99,7 +107,9 @@ export async function judgeSource(tx: OrgTx, read: ReadSource, before: LookRow |
   const watched = change(await watchedOf(tx, keys))
   const known = knownTables(before?.tables ?? null, read.now, read.readAt)
   const since = new Map(known.map(([schema, name, at]) => [placeKey({ schema, name }), at]))
-  const look: SourceLook = { now: read.now, readAt: read.readAt, lookedAt, prints: await readPrints(tx, [...new Set(watched.flatMap(({ tables }) => tables))]), since: (table) => since.get(placeKey(table)) }
+  const counts = await countsOf(tx, texts.filter(holdsKeys).map(({ kind, content: { id } }) => ({ kind, id })))
+  await readyToRead()
+  const look: SourceLook = { counts, now: read.now, readAt: read.readAt, lookedAt, prints: await readPrints(tx, [...new Set(watched.flatMap(({ tables }) => tables))]), since: (table) => since.get(placeKey(table)) }
   return { read, look, known, texts, watched, ...judge(texts.map(asWatched), watched, keys, look) }
 }
 
@@ -117,8 +127,8 @@ export function printsNow({ needs, look }: { needs: readonly string[]; look: Sou
 /** Writes down what was found: what each entry was right with, and what changed for it. */
 export async function keepJudged(tx: OrgTx, { look }: Pick<Situation, 'look'>, judged: readonly Judged[]): Promise<void> {
   const prints = new Map<string, SourceTable>()
-  const rows = judged.map(({ key, source, digest, tables, rightAt, finding, right, same, told, isNews, needs }): Watched => ({
-    key, source, digest, tables: finding === null ? printsNow({ needs, look }, prints) : tables, rightAt, finding, right, same, told: finding && isNews ? toldAs(finding) : told,
+  const rows = judged.map(({ key, source, digest, tables, rightAt, finding, right, same, told, isNews, needs, shares }): Watched => ({
+    shares, key, source, digest, tables: finding === null ? printsNow({ needs, look }, prints) : tables, rightAt, finding, right, same, told: finding && isNews ? toldAs(finding) : told,
   }))
   await keepPrints(tx, prints)
   await putWatched(tx, rows)
@@ -131,8 +141,8 @@ export interface Looked {
   stopped: number
 }
 
-/** Looks at a source as it was read last. Null: nothing to look at, or nothing is other than at the last look. */
-export async function lookAtSource(env: WatchEnv, tx: OrgTx, sourceId: string): Promise<Looked | null> {
+/** Looks at a source as it was read last. Null: nothing to look at, or nothing is other than at the last look. `isCounted`: the keys of its entries were counted since. */
+export async function lookAtSource(env: WatchEnv, tx: OrgTx, sourceId: string, { isCounted = false }: { isCounted?: boolean } = {}): Promise<Looked | null> {
   await lockWatch(tx)
   const before = await readLook(tx, sourceId)
   const read = await readSource(env, tx, sourceId, before)
@@ -141,7 +151,7 @@ export async function lookAtSource(env: WatchEnv, tx: OrgTx, sourceId: string): 
   const lookedAt = new Date(env.now())
   const row: LookRow = { sourceId, wayId: read.way.id, readAt: read.readAt, newestAt: read.newestAt, contents: read.contents, tables: [], changes, nextAt: null, lookedAt }
   // the same list and the same map: nothing can have changed, unless something waits for a second look
-  if (before && before.contents === read.contents && before.changes === changes && (before.nextAt === null || read.readAt <= before.readAt)) {
+  if (before && !isCounted && before.contents === read.contents && before.changes === changes && (before.nextAt === null || read.readAt <= before.readAt)) {
     await putLook(tx, { ...row, tables: before.tables, nextAt: before.nextAt })
     return null
   }
@@ -156,6 +166,8 @@ export async function lookAtSource(env: WatchEnv, tx: OrgTx, sourceId: string): 
   const kept = new Set(judged.map(({ key, source }) => `${nameOf(key)} ${source}`))
   await forgetWatched(tx, situation.watched.filter(({ key, source }) => !kept.has(`${nameOf(key)} ${source}`)))
   await dropPrints(tx)
+  const found = new Set(judged.flatMap(({ key, finding }) => (finding ? [nameOf(key)] : [])))
+  await wantCounts(tx, situation.texts.filter((text) => holdsKeys(text) && (text.state === 'approved' || found.has(nameOf({ kind: text.kind, id: text.content.id })))).map(({ kind, content: { id }, digest }) => ({ key: { kind, id }, digest })), lookedAt)
   const waits = judged.flatMap(({ finding }) => (finding && (finding.state === 'waiting' || finding.state === 'asked') && finding.until ? [finding.until.getTime()] : []))
   // what this look wrote into the map is no reason for another one
   await putLook(tx, { ...row, tables: known, changes: stopped.length > 0 ? (await readHead(tx)).changes : changes, nextAt: waits.length > 0 ? new Date(Math.min(...waits)) : null })

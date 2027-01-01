@@ -56,10 +56,10 @@ describe('it is the same', () => {
     const list = await now()
     expect(list).toMatchObject({ source: erp, name: `ERP ${count}`, total: 1, newTables: { total: 0 }, isBeingRead: false })
     expect(list.changes).toEqual([{
-      id: expect.any(String), code: 'gone', table: { schema: 'public', name: 'invoices' }, column: 'amount', was: 'numeric(12,2)', is: null, isLikely: true, isForbidden: false, state: 'stopped', until: null, answers: ['same'],
+      id: expect.any(String), code: 'gone', table: { schema: 'public', name: 'invoices' }, column: 'amount', was: 'numeric(12,2)', is: null, isLikely: true, isForbidden: false, partners: null, state: 'stopped', until: null, answers: ['same'],
       fits: [{ table: { schema: 'public', name: 'invoices' }, column: 'total', isAtSamePlace: true, isSameType: true }],
       hits: {
-        total: 2, others: 1, entries: [{ kind: 'object', id: `invoice-${count}`, title: 'Invoice' }, { kind: 'number', id: `turnover-${count}`, title: expect.any(String) }],
+        total: 2, others: 1, byHand: 0, entries: [{ kind: 'object', id: `invoice-${count}`, title: 'Invoice' }, { kind: 'number', id: `turnover-${count}`, title: expect.any(String) }],
         kinds: expect.arrayContaining([{ kind: 'object', count: 1 }, { kind: 'link', count: 1 }, { kind: 'number', count: 1 }]), uses: [],
       },
     }])
@@ -92,6 +92,33 @@ describe('it is the same', () => {
     expect(await usesFor(w.editor)).toEqual([{ part: 'term', count: 2 }])
     expect(await usesFor(w.viewer)).toEqual([{ part: 'term', count: 1 }])
     expect((await usesFor(w.owner)).find(({ part }) => part === 'program')).toEqual({ part: 'program', count: 1 })
+  })
+  test('a lookup with a statement of its own: the press puts back the object and not the lookup, and a person writes the new name into it', async () => {
+    const read = `read/open-${count}`
+    const lookup = (column: string) => ({
+      title: 'Open', object: `invoice-${count}`, connection: erp, call: { query: `select sum(${column}) as total from invoices where booked < :until`, limit: 10 }, input: { type: 'object', properties: { until: { type: 'string', format: 'date' } } },
+      output: { type: 'array', items: { type: 'object', properties: { total: { type: 'string', format: 'decimal', currency: 'EUR' } } } },
+    })
+    await w.addApproved(read, lookup('amount'))
+    await w.look()
+    expect(await w.states(read)).toEqual({ [read]: 'approved' })
+    w.pass(DAY)
+    await w.tells(erp, tables({ invoices: renamed(INVOICES, { amount: 'sum_net' }) }))
+    expect(await w.look()).toEqual({ looked: 1, stopped: 3 })
+    const why = 'The column "amount" of the table "public.invoices" is gone.'
+    expect(await w.states(read, invoice)).toEqual({ [read]: why, [invoice]: why })
+    const [change] = (await now()).changes
+    expect([change!.hits.total, change!.hits.byHand, change!.answers]).toEqual([3, 1, ['same']])
+    const left = await answered([same(change!)])
+    expect([left.right, left.open, left.source!.changes.map(({ hits, answers, fits }) => [hits.total, hits.byHand, answers, fits[0]!.column])]).toEqual([2, 1, [[1, 1, [], 'sum_net']]])
+    expect(await w.states(read, invoice, turnover)).toEqual({ [read]: why, [invoice]: 'approved', [turnover]: 'approved' })
+    const stopped = await w.entry(read)
+    await w.decide(read, { decision: 'change', revision: stopped.revision, content: { ...stopped.content, call: lookup('sum_net').call }, note: '' }, w.editor)
+    await w.approve(read)
+    w.pass(DAY)
+    await w.tells(erp, tables({ invoices: renamed(INVOICES, { amount: 'sum_net' }) }))
+    expect((await w.look()).stopped).toBe(0)
+    expect([(await changes()).items, await w.states(read)]).toEqual([[], { [read]: 'approved' }])
   })
   test('a whole table with another name, said before the second look: nothing ever stops', async () => {
     await w.tells(erp, tables({ invoices: {}, bills: INVOICES }))

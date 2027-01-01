@@ -7,14 +7,15 @@ import { ConnectionLost } from '../../from-sql/index.ts'
 import { memoryDatabase, table } from '../../from-sql/__tests__/memory-database.ts'
 import { keyBy, type RawKey } from '../../across/index.ts'
 import type { CommonKeyQuestions } from '../common-keys.ts'
-import { checkMap, sourcesOfThing, type Answer, type DatabaseToCheck, type RowQuestions } from '../index.ts'
+import { checkMap, sourcesOfThing, type Answer, type Found, type DatabaseToCheck, type RowQuestions } from '../index.ts'
 
-interface Source { keys: RawKey[]; empty?: number; isKey?: boolean; kind?: string; personal?: boolean; why?: 'too_slow' | 'no_right'; gone?: true; asked?: string[][]; notSql?: true }
+interface Source { keys: RawKey[]; empty?: number; isKey?: boolean; kind?: string; personal?: boolean; why?: 'too_slow' | 'no_right'; gone?: true; asked?: string[][]; most?: number; notSql?: true }
 const no = async (): Promise<never> => { throw new Error('No other question is asked.') }
 /** A source that answers as `keyQuestions` of a database does. */
-function keysOf({ keys, empty = 0, isKey = true, why, gone, asked }: Source): CommonKeyQuestions {
+function keysOf({ keys, empty = 0, isKey = true, why, gone, asked, most: fewest }: Source): CommonKeyQuestions {
   const say = async <T>(value: T): Promise<Answer<T>> => { if (gone) throw new ConnectionLost('The server is not there.'); return why ? { ok: false, why } : { ok: true, value } }
   return {
+    ...(fewest !== undefined && { most: fewest }),
     count: () => say({ rows: keys.length + empty, empty, long: 0, keys: keys.length, isKey }),
     keys: (_, most) => say({ keys: keys.slice(0, most).map((key) => ({ key, rows: 1 })), all: keys.length <= most }),
     look: (_, most) => say(keys.slice(0, most)),
@@ -40,8 +41,8 @@ async function look(sources: Record<string, Source>, rules: Record<string, objec
     const rows: RowQuestions = { fill: no, twice: no, partners: no, number: no, ...(source.notSql ? {} : { keys: keysOf(source) }) }
     return [name, { reader: memoryDatabase([table(`public.${name}`, Object.fromEntries(columns(source).map((column) => [column, source.kind ?? 'text'])))]), rows }]
   }))
-  const { results, thing: counted } = (await checkMap({ map: { entries: [...objects, thing], removed: [] }, databases, today: '2027-01-02', only: ({ kind }) => kind === 'thing', ...(options.examples === undefined ? {} : { examples: options.examples }) })).get('thing/customer')!
-  return { ...Object.fromEntries(results.map(({ name, outcome, note }) => [name, note === undefined ? outcome : `${outcome}: ${note}`])), numbers: counted } as Record<string, string> & { numbers: NonNullable<typeof counted> }
+  const { results, thing: counted, found } = (await checkMap({ map: { entries: [...objects, thing], removed: [] }, databases, today: '2027-01-02', only: ({ kind }) => kind === 'thing', ...(options.examples === undefined ? {} : { examples: options.examples }) })).get('thing/customer')!
+  return { ...Object.fromEntries(results.map(({ name, outcome, note }) => [name, note === undefined ? outcome : `${outcome}: ${note}`])), numbers: counted, found } as Record<string, string> & { found: Found[]; numbers: NonNullable<typeof counted> }
 }
 
 test('two keys that become one: never in the part that leads, and a few of them in another one', async () => {
@@ -100,7 +101,7 @@ test('the order of the rows changes nothing', async () => {
 
 test('one part, and ten', async () => {
   const one = await look({ crm: { keys: numbers(1, 3) } })
-  expect(one).toEqual({ 'common key': 'passed', numbers: { crm: { rows: 3, empty: 0, keys: 3, lost: 0, same: 0, asked: null, found: null } } } as never)
+  expect(one).toEqual({ 'common key': 'passed', found: [], numbers: { crm: { rows: 3, empty: 0, keys: 3, lost: 0, same: 0, asked: null, found: null } } } as never)
   const ten = await look(Object.fromEntries(Array.from({ length: 10 }, (_, at) => [`s${at}`, { keys: numbers(1, 3) }])))
   expect([ten['common key'], ten.partners, Object.keys(ten.numbers).length]).toEqual(['passed', 'passed', 10])
 })
@@ -181,4 +182,28 @@ test('one source that is away says so, and the others are looked at all the same
   expect(said['common key']).toBe('not_run: "erp": The database does not answer any more.')
   expect(said.partners).toBe('not_run: Nobody could look at "erp".')
   expect(said.numbers).toMatchObject({ crm: { keys: 200 }, erp: null, support: { asked: 60, found: 60 } })
+})
+
+test('the share of the keys that find a partner, for whoever counts them again (CMP-8)', async () => {
+  const at = (source: string, columns = ['k0']) => ({ source, table: { schema: 'public', name: source }, columns })
+  const two = async (erp: RawKey[], rules = {}) => (await look({ crm: { keys: numbers(1, 200) }, erp: { keys: erp } }, rules)).found
+  expect(await two(numbers(101, 200))).toEqual([{ part: 'erp', from: at('erp'), to: at('crm'), keys: 200, share: 0.5 }])
+  expect(await two(numbers(1, 200))).toMatchObject([{ share: 1 }])
+  expect(await two(numbers(900, 50))).toMatchObject([{ keys: 50, share: 0 }])
+  // a key of which the rule leaves nothing finds nobody, and it is no key less that was looked at
+  const words = Array.from({ length: 50 }, (_, n): RawKey => [`no number ${'x'.repeat(n)}`])
+  expect(await two([...numbers(1, 50), ...words], { erp: { only: 'digits' } })).toMatchObject([{ keys: 100, share: 0.5 }])
+  expect(await two(words, { erp: { only: 'digits' } })).toMatchObject([{ keys: 50, share: 0 }])
+  // whoever could not be looked at is not in it, and without the part that leads nobody is
+  expect((await look({ crm: { keys: numbers(1, 10) }, erp: { keys: numbers(1, 10), gone: true }, shop: { keys: numbers(1, 5) } })).found).toMatchObject([{ part: 'shop', share: 1 }])
+  expect((await look({ crm: { keys: numbers(1, 10), gone: true }, erp: { keys: numbers(1, 10) } })).found).toEqual([])
+  expect((await look({ crm: { keys: numbers(1, 10) }, erp: { keys: [] } })).found).toEqual([])
+  expect((await look({ crm: { keys: [['DE', '1'], ['AT', '2']] }, erp: { keys: [['DE', '1'], ['AT', '3']] } })).found).toEqual([{ part: 'erp', from: at('erp', ['k0', 'k1']), to: at('crm', ['k0', 'k1']), keys: 2, share: 0.5 }])
+})
+
+test('a source that gives few rows in one answer is asked for so many keys at most', async () => {
+  const asked: string[][] = []
+  const { found } = await look({ crm: { keys: numbers(1, ROWS + 10), asked, most: 100 }, erp: { keys: numbers(1, 1_000) } })
+  expect(asked.map((keys) => keys.length)).toEqual([100])
+  expect(found).toMatchObject([{ part: 'erp', keys: 1_000, share: 1 }])
 })

@@ -4,16 +4,18 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { type Fit, type SourceChange, tablesFor } from '@nexgile/agent-ontology/evidence'
-import { COMPANY_MAP_CHANGE_LIMITS as L, COMPANY_MAP_KINDS, COMPANY_MAP_USE_PARTS, type CompanyMapChangeAnswer, type CompanyMapSourceChanges, type CompanyMapUsePart } from '@nexgile/platform-client'
+import { COMPANY_MAP_CHANGE_LIMITS as L, COMPANY_MAP_KINDS, COMPANY_MAP_USE_PARTS, type CompanyMapChangeAnswer, type CompanyMapKey, type CompanyMapSourceChange, type CompanyMapSourceChanges, type CompanyMapUsePart } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
 import { connectionById } from '../../data-connections/store.ts'
 import { askerOf, mayApprove, mayWrite, type OpenSources, openSources, type Viewer } from '../access.ts'
 import { entriesOfSources } from '../counting.ts'
-import { nameOf } from '../needs.ts'
+import { closedFor } from '../matches/lists.ts'
+import { isGroup, nameOf } from '../needs.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { tablesOf } from '../sources/contents.ts'
-import { pageOfSources, type SourceRow } from '../sources/store.ts'
+import { pageOfSources, sourceByKey, type SourceRow } from '../sources/store.ts'
 import { namingThese, readEntries, readTexts, titleOf, type TextRow } from '../store.ts'
 import { usesOf } from '../versions/store.ts'
 import { seenPlaces } from '../versions/uses.ts'
@@ -26,7 +28,9 @@ import { type KnownTable, readLooks, type Watched, watchedOf, type WatchState } 
 const DAY = 86_400_000
 const shortDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22)
 /** What is the same change for several entries. One whose source is as it was again is another one. */
-const idOf = ({ code, table, column, is }: SourceChange, state: WatchState): string => shortDigest([code, table.schema, table.name, column, is, state === 'back'])
+const idOf = ({ code, table, column, is, place, partners }: SourceChange, state: WatchState, key: CompanyMapKey): string =>
+  // how many keys find a partner depends on the rule of an entry, so two entries never share such a change
+  shortDigest([code, table.schema, table.name, column, is, state === 'back', ...(partners ? [nameOf(key), place] : [])])
 
 /** A change with the entries that it hits. */
 export interface ChangeGroup {
@@ -55,7 +59,7 @@ function groupsOf(rows: readonly Watched[]): ChangeGroup[] {
   for (const row of rows) {
     const { state, until, foundAt, changes } = row.finding!
     for (const change of changes) {
-      const id = idOf(change, state)
+      const id = idOf(change, state, row.key)
       const known = groups.get(id)
       if (!known) groups.set(id, { id, change, state, until, foundAt, rows: [row] })
       else {
@@ -73,8 +77,11 @@ function groupsOf(rows: readonly Watched[]): ChangeGroup[] {
 const inOrder = new Intl.Collator('en', { numeric: true })
 const placeOfChange = ({ table, column }: SourceChange): string => `${placeKey(table)}\0${column ?? ''}`
 
+/** A read with a query that a person wrote. No press of a button writes another name into it. */
+const isByHand = ({ call }: EntryContent): boolean => isGroup(call) && typeof call.query === 'string'
+
 /** What somebody can say to a change. While a second look is waited for nothing was decided yet, but who knows the new name can say it. */
-const answersTo = ({ change, state }: ChangeGroup): CompanyMapChangeAnswer[] => (state === 'back' ? ['again'] : [...(change.fits.length > 0 ? ['same' as const] : []), ...(change.code === 'gone' ? [] : ['right' as const])])
+const answersTo = ({ change, state }: ChangeGroup, isAllByHand: boolean): CompanyMapChangeAnswer[] => (state === 'back' ? ['again'] : [...(change.fits.length > 0 && !isAllByHand ? ['same' as const] : []), ...(change.code === 'gone' ? [] : ['right' as const])])
 
 /** `of`: only this source, by one of its keys; it is there also when nothing changed. */
 export async function seenChanges(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: OrgTx, viewer: Viewer, of?: string): Promise<SeenChanges> {
@@ -110,30 +117,48 @@ export async function seenChanges(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: O
     const newTables = await newTablesOf(env, tx, viewer, source, look.newTables)
     if (groups.length === 0 && newTables.length === 0 && of === undefined) continue
     const shown = asker.manages ? groups : await withoutClosedFits(env, tx, viewer, source, groups)
+    const partners = await partnersSeen(tx, viewer, shown.slice(0, L.changes))
     sources.push({
       source, groups: shown,
       view: {
         source: source.key, name: source.name, foundAt: groups.length === 0 ? null : new Date(Math.min(...groups.map(({ foundAt }) => foundAt.getTime()))).toISOString(), readAt: look.readAt.toISOString(), isBeingRead: await isBeingRead(env, tx, source.id, look.wayId),
         changes: shown.slice(0, L.changes).map((group) => {
           const names = namesOf(group)
+          const byHand = names.filter((name) => isByHand(hits.get(name)!.text.content)).length
           const { change: { code, table, column, was, is, fits, isLikely, isForbidden }, id, state, until } = group
           return {
-            id, code: code as 'gone', table, column, was, is, fits, isLikely, isForbidden: isForbidden === true, state, until: until?.toISOString() ?? null,
+            id, code: code as CompanyMapSourceChange['code'], table, column, was, is, fits, isLikely, isForbidden: isForbidden === true, partners: partners.get(id) ?? null, state, until: until?.toISOString() ?? null,
             hits: {
               total: names.length, entries: names.slice(0, L.hits).map((name) => { const { kind, content } = hits.get(name)!.text; return { kind, id: content.id, title: titleOf(content) } }),
-              others: othersOf(names).length,
+              others: othersOf(names).length, byHand,
               kinds: COMPANY_MAP_KINDS.flatMap((kind) => { const count = [...names, ...othersOf(names)].filter((name) => name.startsWith(`${kind}/`)).length; return count > 0 ? [{ kind, count }] : [] }),
               uses: usesOfThese([...names, ...othersOf(names)]),
             },
-            answers: mayAnswer(viewer) ? answersTo(group) : [],
+            answers: mayAnswer(viewer) ? answersTo(group, byHand === names.length) : [],
           }
         }),
         total: shown.length, newTables: { total: newTables.length, tables: newTables.slice(0, L.tables) },
-        mark: shortDigest(shown.map(({ id, change: { fits }, state, rows: of_ }) => [id, state, fits, of_.map(({ key, digest, source: at }) => [nameOf(key), digest, at]).sort()])),
+        mark: shortDigest(shown.map(({ id, change: { fits, partners: share }, state, rows: of_ }) => [id, state, fits, share?.is, of_.map(({ key, digest, source: at }) => [nameOf(key), digest, at]).sort()])),
       },
     })
   }
   return { sources, hits }
+}
+
+/** Which share of the keys finds a partner, for whoever may ask both sources and gets every row there: the number is about all of them. */
+async function partnersSeen(tx: OrgTx, { userId, standing }: Viewer, groups: readonly ChangeGroup[]): Promise<Map<string, NonNullable<CompanyMapSourceChange['partners']>>> {
+  const seen = new Map<string, NonNullable<CompanyMapSourceChange['partners']>>()
+  if (userId === null || !memberAllows(standing, 'data.ask')) return seen
+  const reader = { orgId: tx.orgId, userId, manages: memberAllows(standing, 'data.manage') }
+  for (const { id, change: { partners } } of groups) {
+    if (!partners) continue
+    const { from, to, was, is, keys } = partners
+    const other = await sourceByKey(tx, to.source, reader)
+    if (!other) continue
+    const closed = [await closedFor(tx, reader, { ...from, table: null }), await closedFor(tx, reader, { connectionId: to.connectionId, table: null })]
+    if (closed.every((why) => why === null)) seen.set(id, { source: other.key, name: other.name, is, was, keys })
+  }
+  return seen
 }
 
 /** In how many places of each part these entries are used, as far as this person sees the places. To a program without a person nothing is said of them. */

@@ -2792,6 +2792,9 @@
   "company_map_entries": {
     "optional": true
   },
+  "company_map_key_counts": {
+    "optional": true
+  },
   "company_map_looks": {
     "optional": true
   },

@@ -6,7 +6,8 @@
  *
  * A question can have keys of customers as its values. They go to the source and not into the record, where the statement stands without them.
  */
-import { keyQuestions, type Source } from '@nexgile/agent-ontology/across'
+import type { Source } from '@nexgile/agent-ontology/across'
+import { commonKeyQuestions, type CommonKeyQuestions } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, type DatabaseReader, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
 import { ask } from '../../data-connections/ask.ts'
@@ -24,6 +25,7 @@ export interface Reader {
 }
 export interface PersonSource extends Source {
   connectionId: string
+  ask: CommonKeyQuestions
   /** For the drafts of its tables (DRF-1): what the catalogue says, and questions about values, which go the same way. */
   reader: DatabaseReader
 }
@@ -75,7 +77,7 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
   const described = tables.flatMap((table) => describeTable(table, row.system) ?? [])
   const firstRows = (table: TableName) => isHidden.has(tableKey(table))
   return {
-    connectionId, name: row.name, tables: described, firstRows, ask: keyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_much' : WHY[code as DataReason] ?? null) }),
+    connectionId, name: row.name, tables: described, firstRows, ask: commonKeyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_much' : WHY[code as DataReason] ?? null) }),
     reader: storedReader(connection, {
       name: row.name, engine: row.system, tables: described, firstRows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_slow' : WHY[code as DataReason] ?? null),
       // what the database itself said stays with it: two columns that it cannot compare as they are is one of the things that it can be

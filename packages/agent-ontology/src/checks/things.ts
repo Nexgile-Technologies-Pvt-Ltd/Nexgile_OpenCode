@@ -7,6 +7,7 @@
 import { commonKeyMaker, type KeyReading } from '@nexgile/agent-spec/key-rules'
 import type { EntryContent } from '../entry/entry.ts'
 import { heard } from '../across/heard.ts'
+import type { RawKey } from '../across/tried.ts'
 import { WHY_NOT_HEARD } from '../across/say.ts'
 import { columnOf, type TableDescription } from '../from-sql/describe.ts'
 import { ROWS } from '../from-sql/limits.ts'
@@ -16,7 +17,7 @@ import { HOLDS } from './links.ts'
 import { ruleAt } from './links-across.ts'
 import { failed, fieldsAt, namesIn, notRun, passed, WHY_NOT, type Checked, type FieldAt, type Finding } from './look.ts'
 import { noRows } from './objects.ts'
-import { EXAMPLES, type NoAnswer, type RowQuestions } from './rows.ts'
+import { type Answer, EXAMPLES, type NoAnswer, type RowQuestions } from './rows.ts'
 import { count, listed, percent, quote, shownValue } from './say.ts'
 
 /** What was counted in one part. Null: nobody could look. */
@@ -87,6 +88,9 @@ export async function checkThing(thing: EntryContent, parts: readonly PartEnd[])
   return { results, numbers: Object.fromEntries(parts.map(({ name }) => { const one = seen.find((look) => look.name === name); return [name, one ? { rows: one.rows, empty: one.empty, keys: one.keys, lost: one.lost, same: one.same, asked: one.asked, found: one.found } : null] })) }
 }
 
+/** Keys of a part, and whether they are all. */
+interface Some { keys: RawKey[]; all: boolean }
+
 /** `007 and 7`, or nothing when a part of the key is personal. */
 const shownKey = (key: readonly (string | null)[]): string => (key.length === 1 ? shownValue(key[0]!) : `(${key.map(shownValue).join(', ')})`)
 
@@ -106,16 +110,20 @@ async function lookAtPart({ name, part, object }: PartEnd, end: { table: TableDe
   const no = (why: keyof typeof WHY_NOT_HEARD) => ({ why: WHY_NOT_HEARD[why] })
   const counted = await heard(ask.count(place))
   if (!counted.ok) return no(counted.why)
-  const { rows, empty, long, isKey } = counted.value
+  const { rows, empty, long, isKey, keys: different } = counted.value
   if (rows === 0) return { why: noRows(end.table) }
-  const some = await heard(ask.keys(place, ROWS))
+  // one more than these is asked for, and tells whether they are all
+  const most = Math.max(1, Math.min(ROWS, (ask.most ?? Number.POSITIVE_INFINITY) - 1))
+  // the first ones of very many are the oldest ones, and a source can write its new keys in another way
+  const some = await heard(different > most ? ask.look(place, most).then((answer): Answer<Some> => (answer.ok ? { ok: true, value: { keys: answer.value, all: false } } : answer))
+    : ask.keys(place, most).then((answer): Answer<Some> => (answer.ok ? { ok: true, value: { keys: answer.value.keys.map(({ key }) => key), all: answer.value.all } } : answer)))
   if (!some.ok) return no(some.why)
 
   const reading = part as KeyReading
   const isNumber = (index: number) => ['integer', 'decimal'].includes(sorts[index]?.kind ?? '')
   const make = commonKeyMaker(all.map(({ field }) => field), reading, new Set(all.flatMap(({ field }, index) => (isNumber(index) ? [field] : []))))
   // a source gives them in any order, and the sentence is the same each time
-  const raw = some.value.keys.map(({ key }) => key).toSorted((a, b) => { const [left, right] = [a.join('\0'), b.join('\0')]; return left < right ? -1 : left > right ? 1 : 0 })
+  const raw = some.value.keys.toSorted((a, b) => { const [left, right] = [a.join('\0'), b.join('\0')]; return left < right ? -1 : left > right ? 1 : 0 })
   const made = Map.groupBy(raw, (key) => make(key))
   const gone = made.get(null) ?? []
   const together = [...made].filter(([common, keys]) => common !== null && keys.length > 1) as [string, (typeof raw)][]
@@ -176,8 +184,10 @@ async function partners(seen: readonly Seen[], unseen: readonly string[], leadin
 /** Which of these keys the leading part has. With very many there, it is asked for some of them, spread over all. */
 async function foundIn(lead: Seen, keys: readonly string[]): Promise<{ asked: readonly string[]; found: Set<string> } | { why: string }> {
   if (lead.all) return { asked: keys, found: new Set(keys.filter((key) => lead.common.has(key))) }
-  const step = Math.max(1, keys.length / ASKED_AT_ONCE)
-  const asked = Array.from({ length: Math.min(keys.length, ASKED_AT_ONCE) }, (_, index) => keys[Math.floor(index * step)]!)
+  // a source that gives fewer rows in one answer is asked for fewer
+  const most = Math.min(ASKED_AT_ONCE, lead.end.rows.keys!.most ?? ASKED_AT_ONCE)
+  const step = Math.max(1, keys.length / most)
+  const asked = Array.from({ length: Math.min(keys.length, most) }, (_, index) => keys[Math.floor(index * step)]!)
   const answer = await lead.end.rows.keys!.have({ table: lead.end.table, fields: lead.fields, reading: lead.reading }, asked)
   return answer.ok ? { asked, found: answer.value } : { why: WHY_NOT[answer.why] }
 }

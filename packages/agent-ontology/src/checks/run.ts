@@ -11,8 +11,9 @@ import { heard } from '../across/heard.ts'
 import { WHY_NOT_HEARD } from '../across/say.ts'
 import { commonNames, ownField, type KeyReading, type MapThing } from '@nexgile/agent-spec/schema'
 import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../entry/entry.ts'
-import { ConnectionLost } from '../from-sql/describe.ts'
+import { ConnectionLost, type TableName } from '../from-sql/describe.ts'
 import { askableMap, checkExampleEntry } from './examples.ts'
+import { foundInThing, type Found, type KeyAt } from './found.ts'
 import { checkLink, type LinkLook, type LinkNumbers } from './links.ts'
 import { checkLinkAcross, ruleAt, type PlaceNow } from './links-across.ts'
 import { failed, fieldsAt, namesThing, notRun, objectOfSide, passed, sideOf, type Checked } from './look.ts'
@@ -44,6 +45,8 @@ export interface EntryLook {
   number?: NumberNumbers
   /** By the name of each part of a thing. */
   thing?: Record<string, PartNumbers | null>
+  /** Of a thing, and of a link to one: how many keys find their partner in another source. Without what nobody could look at. */
+  found?: Found[]
 }
 /** What the checks said, by the key of the entry (`object/invoice`). */
 export type Looks = Map<string, EntryLook>
@@ -78,6 +81,8 @@ const NO_THING: EntryContent = { id: '', title: '' }
 const NO_DATABASE = 'Nobody said where its database is.'
 const NO_KEYS = 'Its keys cannot be looked at yet: it is not asked in SQL.'
 const ACROSS = 'It names a thing, whose parts lie in several sources. This check looks at one of them.'
+
+const keyAt = (source: string, { table: { schema, name }, columns }: { table: TableName; columns: readonly string[] }): KeyAt => ({ source, table: { schema, name }, columns: [...columns] })
 
 /** The answer of `work`, or `otherwise` after the time. The database ends its query by itself. */
 export async function within<T>(ms: number, work: () => Promise<T>, otherwise: T): Promise<T> {
@@ -147,7 +152,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     const columns = names.map((name) => fieldsAt(object).find(({ field }) => field === name)?.column)
     const missing = names.filter((_, place) => columns[place] === undefined)
     if (missing.length > 0) return why(failed('partner', [], `${listed(missing)} ${missing.length === 1 ? 'is no field' : 'are no fields'} of "${object.title}".`))
-    return { ok: true, end: { source: called, ask: database.rows.keys, table: at.table, columns: columns as string[], rule: ruleAt(names, rule) } }
+    return { ok: true, at: source, end: { source: called, ask: database.rows.keys, table: at.table, columns: columns as string[], rule: ruleAt(names, rule) } }
   }
   /** One side of a link that names a thing. */
   const placeOfSide = (link: EntryContent, side: 'from' | 'to'): PlaceNow => {
@@ -171,14 +176,19 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     const own = (name: string) => ownField(parts.get(part)!, name)
     return inPart(part, names.map(own), { ...rule, ...(rule.by_field === undefined ? {} : { by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [own(name), one])) }) })
   }
-  const lookAtLink = async ({ content }: MapEntry): Promise<LinkLook> => {
+  const lookAtLink = async ({ content }: MapEntry): Promise<LinkLook & { found?: Found[] }> => {
     const none = (result: Checked): LinkLook => ({ results: [result], numbers: { rows: null, found: 0, several: 0 } })
     if (namesThing(content)) {
       const from = placeOfSide(content, 'from')
       const when = content.when as { field?: unknown; equals?: unknown } | undefined
       const holds = when && from.ok ? fieldsAt(written.get(objectOfSide(content, 'from') ?? '') ?? NO_THING).find(({ field }) => field === when.field) : undefined
       if (when && from.ok && !holds) return none(failed('partner', [], 'The field after "when" is no field of its object any more.'))
-      return checkLinkAcross(content, holds && from.ok ? { ok: true, end: { ...from.end, when: { column: holds.column, equals: String(when!.equals) } } } : from, placeOfSide(content, 'to'))
+      const to = placeOfSide(content, 'to')
+      const look = await checkLinkAcross(content, holds && from.ok ? { ...from, end: { ...from.end, when: { column: holds.column, equals: String(when!.equals) } } } : from, to)
+      const { rows, found } = look.numbers
+      if (look.holds === undefined || !rows || !from.ok || !to.ok) return look
+      const [own, other] = look.holds === 'to' ? [to, from] : [from, to]
+      return { ...look, found: [{ part: null, from: keyAt(own.at!, own.end), to: keyAt(other.at!, other.end), keys: rows, share: found / rows }] }
     }
     const [from, to] = [objects.get(objectOfSide(content, 'from') ?? ''), objects.get(objectOfSide(content, 'to') ?? '')]
     if (!from || !to) return none(failed('partner', [], 'One of its two objects is not in the map.'))
@@ -205,8 +215,18 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     return checkNumberEntry(content, { object, personal, table, rows, zone }, today, options.examples)
   }
 
+  const lookAtThing = async ({ content }: MapEntry): Promise<ThingLook & { found: Found[] }> => {
+    const parts = partsIn(content).map(partAt)
+    const look = await checkThing(content, parts)
+    const places = new Map(parts.flatMap(({ name, part, object, at }) => {
+      if (!object || !('table' in at)) return []
+      const columns = new Map(fieldsAt(object).map(({ field, column }) => [field, column]))
+      return [[name, keyAt(typeof part.source === 'string' ? part.source : name, { table: at.table, columns: keyOfPart(part).map((field) => columns.get(field) ?? field) })] as const]
+    }))
+    return { ...look, found: foundInThing(look.numbers, leadOf(content), places) }
+  }
   /** One part lies in one source: the one that its name says, or the one that it names. */
-  const lookAtThing = ({ content }: MapEntry): Promise<ThingLook> => checkThing(content, partsIn(content).map(([name, part]): PartEnd => {
+  const partAt = ([name, part]: [string, Record<string, unknown>]): PartEnd => {
     const object = typeof part.object === 'string' ? (objects.get(part.object) ?? null) : null
     const source = typeof part.source === 'string' ? part.source : name
     const none = (why: string, isWrong?: true): PartEnd => ({ name, part, object, at: { why, ...(isWrong && { isWrong }) } })
@@ -215,7 +235,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     const at = tables.get(source)?.get(object.id)
     if (!at) return none(`Its object does not say that it lies in "${source}".`, true)
     return at.table ? { name, part, object, at: { table: at.table, rows: databases.get(source)!.rows } } : none(`"${object.title}" cannot be looked at. ${at.result.note ?? ''}`.trim(), ...(at.result.outcome === 'failed' ? [true as const] : []))
-  }))
+  }
 
   let asked: ReturnType<typeof askableMap> | undefined
   const lookAtRule = options.cases && ruleChecks(rules, pastCases(options.cases), today, options.examples)
@@ -239,9 +259,9 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
           look = await within(timeoutMs, async (): Promise<EntryLook> => {
             if (kind === 'object') { const { results, numbers } = await lookAtObject(content.id); return { digest, results, object: numbers } }
             if (kind === 'number') { const { results, numbers } = await lookAtNumber(entry); return { digest, results, number: numbers } }
-            if (kind === 'thing') { const { results, numbers } = await lookAtThing(entry); return { digest, results, thing: numbers } }
-            const { results, numbers } = await lookAtLink(entry)
-            return { digest, results, link: numbers }
+            if (kind === 'thing') { const { results, numbers, found } = await lookAtThing(entry); return { digest, results, thing: numbers, found } }
+            const { results, numbers, found } = await lookAtLink(entry)
+            return { digest, results, link: numbers, ...(found && { found }) }
           }, without(SLOW))
           lost = 0
         }

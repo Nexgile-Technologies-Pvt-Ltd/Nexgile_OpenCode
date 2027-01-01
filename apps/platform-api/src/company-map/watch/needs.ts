@@ -24,6 +24,8 @@ export interface EntryNeed {
   /** The key of the source, as the entry names it. */
   source: string
   need: DatabaseNeed
+  /** The query of a read that a person wrote by hand. What it needs depends on the tables that are there (query.ts). */
+  statement?: string
 }
 
 /**
@@ -41,9 +43,11 @@ export function needsOfEntries(entries: ReadonlyArray<{ kind: CompanyMapKind; co
     else unread.push(nameOf({ kind, id: content.id }))
   }
   const connections = { connections: Object.fromEntries(sources.map((key) => [key, { kind: 'sql' }])) }
-  const needs = needsOf({ ...parts, connections } as unknown as AgentPackage).flatMap(({ part, id, of, needs: all }) => all.flatMap((need): EntryNeed[] => (need.kind === 'database' ? [{ key: { kind: KIND_OF[part], id: of ?? id }, source: need.ref, need }] : [])))
+  const needs = needsOf({ ...parts, connections } as unknown as AgentPackage).flatMap(({ part, id, of, needs: all }) => all.flatMap((need): EntryNeed[] => (need.kind === 'database' ? [{ key: { kind: KIND_OF[part], id: of ?? id }, source: need.ref, need, ...(part === 'reads' && need.query && statementOf(parts.reads[id])) }] : [])))
   return { needs: joined(needs), unread }
 }
+
+const statementOf = (read: unknown): { statement: string } => ({ statement: (read as { call: { query: string } }).call.query })
 
 /** A rule whose variants rest on a source each is one entry. */
 function joined(needs: readonly EntryNeed[]): EntryNeed[] {

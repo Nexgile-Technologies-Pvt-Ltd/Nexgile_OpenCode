@@ -17,8 +17,8 @@ import { viewerOf } from '../viewer.ts'
 import { answerChanges } from './answers.ts'
 import { type WatchEnv, watchEnv } from './env.ts'
 import { readAgain } from './jobs.ts'
-import { wayToLookAt } from './look.ts'
-import { lockWatch, readLook } from './store.ts'
+import { keysOfSource, wayToLookAt } from './look.ts'
+import { lockWatch, readLook, wantCountsOf } from './store.ts'
 import { mayAnswer, mayLook, seenChanges } from './view.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
@@ -52,6 +52,7 @@ export function mapChangeHandlers(deps: AppDeps, env: WatchEnv = watchEnv(deps))
         await lockWatch(tx)
         const way = await wayToLookAt(env, tx, source.id, await readLook(tx, source.id))
         const isOrdered = way !== null && (await readAgain(env, tx, way))
+        if (isOrdered) await wantCountsOf(tx, keysOfSource(source), new Date(env.now()))
         if (isOrdered) await record(env, tx, act, 'company_map.source_looked_at', { source: source.key })
         return { isOrdered }
       },

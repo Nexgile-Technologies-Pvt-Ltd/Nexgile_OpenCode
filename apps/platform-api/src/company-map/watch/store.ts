@@ -1,12 +1,15 @@
 /**
- * What is kept of the looks at the sources (CMP-8; migration 0788_company_map_watch.sql says what the columns mean): names of tables and columns with their types, and what changed about them.
- * Never a row of a source.
+ * What is kept of the looks at the sources (CMP-8; the migrations 0800_company_map_watch.sql and 0817_company_map_key_counts.sql say what the columns mean): names of tables and columns with their
+ * types, what changed about them, and how many keys find a partner. Never a row or a key of a source.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { Renamed, SourceChange, SourceTable } from '@nexgile/agent-ontology/evidence'
 import type { FindingState } from '@nexgile/agent-ontology/watch'
 import type { CompanyMapKey } from '@nexgile/platform-client'
+import { textArray } from '../../modules/directory/store.ts'
 import { textList } from '../../studio/lists.ts'
+import { nameOf } from '../needs.ts'
+import type { PairCount, Shares } from './partners.ts'
 
 /** A table that was there at the last look, with the moment of the look that saw it first. 0: at the first look of all. */
 export type KnownTable = readonly [schema: string, name: string, since: number]
@@ -47,6 +50,8 @@ export interface Watched {
   same: Renamed[]
   /** The changes of which somebody has a message. */
   told: string | null
+  /** How many of its keys found a partner when it was right (partners.ts). Null: nobody has counted yet, or there is nothing to count. */
+  shares: Shares | null
 }
 
 // ── the looks ────────────────────────────────────────────────────────────────
@@ -87,10 +92,10 @@ interface WatchedRow extends Omit<Watched, 'key' | 'finding' | 'right' | 'same'>
   changes: SourceChange[] | null
   answers: Partial<Pick<Watched, 'right' | 'same'>> | null
 }
-const fromRow = ({ kind, id, source, digest, tables, rightAt, state, seen, until, foundAt, changes, answers, told }: WatchedRow): Watched => ({
-  key: { kind, id }, source, digest, tables, rightAt, finding: state === null ? null : { state, seen: seen!, until, foundAt: foundAt!, changes: changes! }, right: answers?.right ?? [], same: answers?.same ?? [], told,
+const fromRow = ({ kind, id, source, digest, tables, rightAt, state, seen, until, foundAt, changes, answers, told, shares }: WatchedRow): Watched => ({
+  key: { kind, id }, source, digest, tables, rightAt, finding: state === null ? null : { state, seen: seen!, until, foundAt: foundAt!, changes: changes! }, right: answers?.right ?? [], same: answers?.same ?? [], told, shares,
 })
-const watchedColumns = (tx: OrgTx) => tx.fragment`kind, entry_id as id, source, digest, to_jsonb(tables) as tables, right_at as "rightAt", state, seen, until, found_at as "foundAt", changes, answers, told`
+const watchedColumns = (tx: OrgTx) => tx.fragment`kind, entry_id as id, source, digest, to_jsonb(tables) as tables, right_at as "rightAt", state, seen, until, found_at as "foundAt", changes, answers, told, partners as shares`
 
 /** All that is known of the entries that rest on one of these sources. Null: on any. */
 export async function watchedOf(tx: OrgTx, sources: readonly string[] | null, { isFound = false }: { /** Only those of which something was found. */ isFound?: boolean } = {}): Promise<Watched[]> {
@@ -101,16 +106,16 @@ export async function watchedOf(tx: OrgTx, sources: readonly string[] | null, { 
 
 export async function putWatched(tx: OrgTx, rows: readonly Watched[]): Promise<void> {
   for (let from = 0; from < rows.length; from += 500) {
-    const values = rows.slice(from, from + 500).map(({ key: { kind, id }, source, digest, tables, rightAt, finding, right, same, told }) => ({
+    const values = rows.slice(from, from + 500).map(({ key: { kind, id }, source, digest, tables, rightAt, finding, right, same, told, shares }) => ({
       kind, entry_id: id, source, digest, tables, right_at: rightAt, state: finding?.state ?? null, seen: finding?.seen ?? null, until: finding?.until ?? null, found_at: finding?.foundAt ?? null, changes: finding?.changes ?? null,
-      answers: right.length + same.length > 0 ? { right, same } : null, told,
+      answers: right.length + same.length > 0 ? { right, same } : null, told, partners: shares,
     }))
     await tx.named('company_map.put_watched')`
-      insert into company_map_watched (org_id, kind, entry_id, source, digest, tables, right_at, state, seen, until, found_at, changes, answers, told)
-      select ${tx.orgId}, r.kind, r.entry_id, r.source, r.digest, array(select jsonb_array_elements_text(r.tables)), r.right_at, r.state, r.seen, r.until, r.found_at, nullif(r.changes::text, 'null')::json, nullif(r.answers::text, 'null')::json, r.told
-      from jsonb_to_recordset(${JSON.stringify(values)}::text::jsonb) as r(kind text, entry_id text, source text, digest text, tables jsonb, right_at timestamptz, state text, seen text, until timestamptz, found_at timestamptz, changes jsonb, answers jsonb, told text)
+      insert into company_map_watched (org_id, kind, entry_id, source, digest, tables, right_at, state, seen, until, found_at, changes, answers, told, partners)
+      select ${tx.orgId}, r.kind, r.entry_id, r.source, r.digest, array(select jsonb_array_elements_text(r.tables)), r.right_at, r.state, r.seen, r.until, r.found_at, nullif(r.changes::text, 'null')::json, nullif(r.answers::text, 'null')::json, r.told, nullif(r.partners::text, 'null')::json
+      from jsonb_to_recordset(${JSON.stringify(values)}::text::jsonb) as r(kind text, entry_id text, source text, digest text, tables jsonb, right_at timestamptz, state text, seen text, until timestamptz, found_at timestamptz, changes jsonb, answers jsonb, told text, partners jsonb)
       on conflict (org_id, kind, entry_id, source) do update set digest = excluded.digest, tables = excluded.tables, right_at = excluded.right_at, state = excluded.state, seen = excluded.seen, until = excluded.until,
-        found_at = excluded.found_at, changes = excluded.changes, answers = excluded.answers, told = excluded.told`
+        found_at = excluded.found_at, changes = excluded.changes, answers = excluded.answers, told = excluded.told, partners = excluded.partners`
   }
 }
 
@@ -140,7 +145,64 @@ export async function keepPrints(tx: OrgTx, tables: ReadonlyMap<string, SourceTa
 export const dropPrints = (tx: OrgTx) => tx.named('company_map.drop_prints')`
   delete from company_map_table_prints p where p.org_id = ${tx.orgId} and not exists (select 1 from company_map_watched w where w.org_id = p.org_id and p.print = any(w.tables))`
 
+// ── how many keys find a partner ─────────────────────────────────────────────
+
+/** `nobody`: who is responsible may not ask all of its sources. `runtime`: only a Runtime reaches one of them. `away`: a source did not answer. `nothing`: there was nothing to count. */
+export type WhyNotCounted = 'nobody' | 'runtime' | 'away' | 'nothing'
+export interface KeyCount {
+  key: CompanyMapKey
+  /** Of the text that it is about. */
+  digest: string
+  /** Null: nobody has counted yet. */
+  pairs: PairCount[] | null
+  countedAt: Date | null
+  why: WhyNotCounted | null
+  /** So often in a row there was no number. */
+  tries: number
+  nextAt: Date
+}
+
+const inKeys = (keys: readonly CompanyMapKey[]) => JSON.stringify(keys.map(({ kind, id }) => ({ kind, entry_id: id })))
+/** By the names of the entries (`thing/customer`). */
+export async function countsOf(tx: OrgTx, keys: readonly CompanyMapKey[]): Promise<Map<string, KeyCount>> {
+  if (keys.length === 0) return new Map()
+  const rows = await tx.named('company_map.key_counts')<Omit<KeyCount, 'key'> & { kind: CompanyMapKey['kind']; id: string }>`
+    select c.kind, c.entry_id as id, c.digest, c.pairs, c.counted_at as "countedAt", c.why, c.tries, c.next_at as "nextAt" from company_map_key_counts c
+      join jsonb_to_recordset(${inKeys(keys)}::text::jsonb) as r(kind text, entry_id text) on c.kind = r.kind and c.entry_id = r.entry_id
+    where c.org_id = ${tx.orgId}`
+  return new Map(rows.map(({ kind, id, ...row }) => [nameOf({ kind, id }), { key: { kind, id }, ...row }]))
+}
+/** Has these counted, each of them once. One that says something else since it was counted is counted anew, and what was counted before is about another text. */
+export async function wantCounts(tx: OrgTx, texts: ReadonlyArray<{ key: CompanyMapKey; digest: string }>, at: Date): Promise<void> {
+  if (texts.length === 0) return
+  const values = texts.map(({ key: { kind, id }, digest }) => ({ kind, entry_id: id, digest }))
+  await tx.named('company_map.want_counts')`
+    insert into company_map_key_counts (org_id, kind, entry_id, digest, next_at)
+    select ${tx.orgId}, r.kind, r.entry_id, r.digest, ${at} from jsonb_to_recordset(${JSON.stringify(values)}::text::jsonb) as r(kind text, entry_id text, digest text)
+    on conflict (org_id, kind, entry_id) do update set digest = excluded.digest, pairs = null, counted_at = null, why = null, tries = 0, next_at = excluded.next_at where company_map_key_counts.digest <> excluded.digest`
+}
+/** Somebody waits for the numbers of this source: its entries are counted before their night. */
+export const wantCountsOf = (tx: OrgTx, sources: readonly string[], at: Date) => tx.named('company_map.want_counts_of')`
+  update company_map_key_counts c set next_at = ${at} where c.org_id = ${tx.orgId} and c.next_at > ${at}
+    and exists (select 1 from company_map_watched w where w.org_id = c.org_id and w.kind = c.kind and w.entry_id = c.entry_id and w.source = any(${textList(tx, sources)}) and w.partners is not null)`
+/** One program at a time has the order to count an entry. It is due again after `until`, should that program be stopped. */
+export async function takeCount(tx: OrgTx, { kind, id }: CompanyMapKey, at: Date, until: Date): Promise<boolean> {
+  const [row] = await tx.named('company_map.take_count')`
+    update company_map_key_counts set next_at = ${until} where org_id = ${tx.orgId} and kind = ${kind} and entry_id = ${id} and next_at <= ${at} returning 1`
+  return row !== undefined
+}
+/** What came out, or why nothing did: then the numbers of before stay. Only for the text that was counted. Somebody who wanted it counted in the meantime (`next_at` is no time to come) still waits. */
+export async function keepCount(tx: OrgTx, { key: { kind, id }, digest, pairs, countedAt, why, tries, nextAt }: KeyCount, at: Date): Promise<void> {
+  await tx.named('company_map.keep_count')`
+    update company_map_key_counts set pairs = ${pairs === null ? null : JSON.stringify(pairs)}::text::json, counted_at = ${countedAt}, why = ${why}, tries = ${tries}, next_at = case when next_at <= ${at} then next_at else ${nextAt} end
+    where org_id = ${tx.orgId} and kind = ${kind} and entry_id = ${id} and digest = ${digest}`
+}
+export const dropCount = (tx: OrgTx, { kind, id }: CompanyMapKey) => tx.named('company_map.drop_count')`delete from company_map_key_counts where org_id = ${tx.orgId} and kind = ${kind} and entry_id = ${id}`
+
 // ── by the clock ─────────────────────────────────────────────────────────────
+
+/** Organisations with a map in which something counts, or did. Those with the switch off are left out before anything else is asked: else theirs would be due for ever, and in the way of others. */
+export const organisationsWithMaps = async (tx: Tx): Promise<string[]> => (await tx.named('company_map.watch_orgs')<{ id: string }>`select org_id as id from company_maps where version > 0`).map(({ id }) => id)
 
 /** When one of the ways of each source `s` was read last, whoever may use it: `newest.at`. */
 const newest = (tx: Pick<Tx, 'fragment'>) => tx.fragment`cross join lateral (
@@ -164,12 +226,18 @@ export async function sourceOfConnection(tx: OrgTx, connectionId: string): Promi
 }
 
 /** Sources of all organisations that somebody has to look at: one that was read since the last look, one whose entries changed, and one that waits for a second look. */
-export async function sourcesDue(tx: Tx, { at, mapSince, most }: { at: Date; /** After a change of the map alone it is looked again only when the last look is older than this. */ mapSince: Date; most: number }): Promise<Array<{ orgId: string; sourceId: string }>> {
+export async function sourcesDue(tx: Tx, orgIds: readonly string[], { at, mapSince, most }: { at: Date; /** After a change of the map alone it is looked again only when the last look is older than this. */ mapSince: Date; most: number }): Promise<Array<{ orgId: string; sourceId: string }>> {
   const rows = await tx.named('company_map.watch_due')<{ orgId: string; sourceId: string }>`
     select s.org_id as "orgId", s.id as "sourceId" from company_sources s join company_maps m on m.org_id = s.org_id left join company_map_looks l on l.org_id = s.org_id and l.source_id = s.id
     ${newest(tx)}
-    where s.into_id is null and m.version > 0 and newest.at is not null
+    where s.into_id is null and m.version > 0 and newest.at is not null and s.org_id = any(${textArray(orgIds)}::uuid[])
       and (l.source_id is null or newest.at > l.newest_at or l.next_at <= ${at} or (m.changes > l.changes and l.looked_at <= ${mapSince}))
     order by l.looked_at nulls first limit ${most}`
   return rows.map((row) => ({ ...row }))
+}
+/** Entries whose keys are to be counted now. */
+export async function countsDue(tx: Tx, orgIds: readonly string[], { at, most }: { at: Date; most: number }): Promise<Array<{ orgId: string; key: CompanyMapKey }>> {
+  const rows = await tx.named('company_map.counts_due')<{ orgId: string; kind: CompanyMapKey['kind']; id: string }>`
+    select org_id as "orgId", kind, entry_id as id from company_map_key_counts where next_at <= ${at} and org_id = any(${textArray(orgIds)}::uuid[]) order by next_at, org_id, kind, entry_id limit ${most}`
+  return rows.map(({ orgId, kind, id }) => ({ orgId, key: { kind, id } }))
 }

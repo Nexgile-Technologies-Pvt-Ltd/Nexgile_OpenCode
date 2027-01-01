@@ -5,6 +5,8 @@ import { written } from '@nexgile/agent-spec/signs'
 import { activeLanguage, dateTimeFormat, formatNumber } from '../../format'
 import type { DataProblem } from '../../cloud/data/words'
 import { reasonOf } from '../../shell/errors'
+import { apart, shortName } from '../../shell/display'
+import { percentWord } from '../graph/words'
 import { sourceProblem } from './words'
 
 type Table = CompanyMapSourceChange['table']
@@ -22,6 +24,8 @@ export interface Sentence {
   key: string
   /** The names and types in it, which are set in another type. */
   names: Readonly<Record<string, string>>
+  /** What else stands in it: a share, and how people call a source. */
+  values?: Readonly<Record<string, string>>
 }
 /** "30 December", and with its year when that is another one. */
 export function dayOf(at: string, now = new Date()): string {
@@ -34,6 +38,7 @@ export function whatHappened(change: CompanyMapSourceChange): Sentence {
   const { code, table, column, was, is, fits, isLikely, isForbidden, state } = change
   const what = column === null ? 'table' : 'column'
   const name = placeText(table, column)
+  if (code === 'partners') return { ...partnersOf(change), names: { name } }
   if (state === 'back') return { key: `companyMap.changes.${what}.back`, names: { name } }
   if (code !== 'gone') {
     const types = was !== null && is !== null ? { was: written(was), is: written(is) } : null
@@ -42,6 +47,14 @@ export function whatHappened(change: CompanyMapSourceChange): Sentence {
   if (isForbidden) return { key: `companyMap.changes.${what}.forbidden`, names: { name } }
   if (isLikely && fits[0]) return { key: `companyMap.changes.${what}.renamed`, names: { name, now: fitText(change, fits[0]) } }
   return { key: `companyMap.changes.${what}.gone`, names: { name } }
+}
+
+/** How many keys find their partner in another source. To somebody who may not ask that source, or not all of its rows, it is said without the number and without its name. */
+function partnersOf({ state, partners }: CompanyMapSourceChange): Omit<Sentence, 'names'> {
+  if (state === 'back') return { key: 'companyMap.changes.partners.back' }
+  if (partners === null) return { key: 'companyMap.changes.partners.fewer' }
+  const values = { now: percentWord(partners.is), was: percentWord(partners.was), other: apart(shortName(partners.name)) }
+  return { key: partners.is === 0 ? 'companyMap.changes.partners.none' : 'companyMap.changes.partners.only', values }
 }
 
 /** What speaks for the new name. Of a table "the same place" means that it has the same columns. */
