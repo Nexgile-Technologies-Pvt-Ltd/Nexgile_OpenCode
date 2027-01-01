@@ -242,6 +242,39 @@ test.describe('the work items by phase', () => {
     await expect(row(page, 'SHOP-7')).toHaveAttribute('data-shown', 'true')
   })
 
+  test('a double click on Move and on Undo does each of them once, and presses nothing that has moved there', async ({ browser, page, specsTeam }) => {
+    const all = await threePhases(await specsTeam(browser, []))
+    await openShown(page, all.team, all.path, row(page, 'SHOP-5'))
+    const before = await seen(page)
+    // What is pressed on the page, also what stands there when the dialog and the message are gone
+    await page.evaluate(() => {
+      const pressed: string[] = []
+      Object.assign(window, { pressed })
+      document.addEventListener('click', (event) => pressed.push((event.target as Element).closest('button, a')?.textContent?.trim() ?? ''), true)
+    })
+    const pressed = () => page.evaluate(() => (window as unknown as { pressed: string[] }).pressed.splice(0))
+    for (const key of ['SHOP-4', 'SHOP-5']) {
+      await row(page, key).hover()
+      await row(page, key).locator('[data-row-menu]').click()
+      await page.locator('[data-row-action="move-phase"]').click()
+      await page.locator('[data-move-phase]').selectOption({ label: 'No phase' })
+      await pressed()
+      await page.locator('[data-move-phase-submit]').dblclick()
+      await expect(moved(page)).toContainText(`Moved ${key} to No phase.`)
+      expect(new Set(await pressed())).toEqual(new Set([en('specs.views.board.move')]))
+      await undo(page).dblclick()
+      await expect.poll(() => seen(page)).toEqual(before)
+      expect(await pressed()).toEqual([en('specs.views.list.undo')])
+      await expect(title(page)).toHaveCount(0)
+      await expect(fold(page, all.payments.id)).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.locator('[data-work-item]')).toHaveCount(0)
+      await expect.poll(() => all.phaseOf(key)).toBe(all.baskets.id)
+    }
+    // Somebody who means it clicks there, and the field opens
+    await newIn(page, '∅').click()
+    await expect(title(page)).toBeFocused()
+  })
+
   test("today is the reader's: somebody whose day is not the one in UTC finds the phase of their own day first, and nothing late a day too early", async ({ browser, specsTeam }) => {
     const all = await shop(await specsTeam(browser, [TEAM[1]!]))
     // a day ahead (UTC+14) from 10:00 UTC, a day behind (UTC-11) before 11:00

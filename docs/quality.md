@@ -348,6 +348,9 @@ Conventions for web pages, on top of the desktop's above:
 - **A sentence about a press stands in `role="status"`.** The page gets it read out (`src/shell/voice.ts`). `aria-live` is only for what comes
   sentence by sentence.
 - **A button of `page-parts.tsx` keeps the focus when its press locks it.** A page that has something better gives the focus to that.
+- **The second click of a double click presses only what the first one pressed.** Many people double click everything. `src/shell/second-click.ts`
+  drops a second click where another button has come or moved to that place since the first (Undo goes, **New item** moves up), in the whole
+  application. What a button does when it is pressed twice itself (**Save**) stays the button's affair: it locks, or the second press finds it done.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the

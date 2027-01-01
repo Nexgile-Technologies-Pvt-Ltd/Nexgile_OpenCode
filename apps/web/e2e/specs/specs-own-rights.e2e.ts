@@ -9,7 +9,7 @@
  * - A page whose event stream is refused, because too many are open, finds out by itself.
  * - An approved document, whose text nobody can write in: it takes no more suggestions, and the tree beside it offers nothing that is refused.
  * - In the middle of writing the page stays as it is, says that nothing can be saved, and follows when the person says so: a comment on a
- *   work item and one on a test case.
+ *   work item and one on a test case. An answer of the page itself may know of the new role a moment sooner: that takes no words away either.
  * - A page that the role does not open says who opens it and whom to ask, and not that there is no such page. It opens by itself once the
  *   person has the role.
  * - The project is archived while it is open: the page says what happened, and opens again by itself once it is restored.
@@ -155,7 +155,7 @@ test('a page that is not told anything, because its event stream is refused, fol
 test('the role goes in the middle of a comment: the words stay to be copied until the person lets the page follow', async ({ browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
-  const { base, become, item, testCase } = await shop(team)
+  const { client, params, base, become, item, testCase } = await shop(team)
   const person = team.people[EDDIE]!
   const { page } = person
   // the press below is refused
@@ -189,6 +189,23 @@ test('the role goes in the middle of a comment: the words stay to be copied unti
   await become('editor')
   await expect(note(page)).toHaveCount(0)
   await expect(box).toHaveValue('Once more')
+
+  // a colleague changes the case, and the answer to that knows of the new role before the project does
+  const answers = page.waitForResponse((one) => one.request().method() === 'GET' && new URL(one.url()).pathname.endsWith(`/test-cases/${testCase.id}`))
+  await page.route(new RegExp(`/test-cases/${testCase.id}$`), async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), allowed: ['tests.read'] } })
+  })
+  await client.call('specs.testCases.update', { params: { orgId: params.orgId, caseId: testCase.id }, body: { version: testCase.version, title: 'The basket is kept for a week' } })
+  await answers
+  await expect(page.locator('h1')).toContainText('for a week')
+  await expect(box).toHaveValue('Once more')
+  // without words there is nothing to hold
+  await box.fill('')
+  await page.reload()
+  await expect(page.locator('h1')).toContainText('for a week')
+  await expect(box).toHaveCount(0)
 })
 
 test('an approved document is open when an Editor becomes a Viewer: it takes no more suggestions, and nothing beside it is offered that is refused', async ({ browser, specsTeam }) => {

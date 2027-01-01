@@ -10,8 +10,11 @@ const PLURAL = /_(?:zero|one|two|few|many|other)$/
 const CONTEXT = new RegExp(`_(?:${KEY_CONTEXTS.join('|')})$`)
 /** The key a piece of code names for `key`: without its plural form and its context (`a.b_personalSpace_one` is `a.b`'s). */
 export const namedAs = (key: string) => key.replace(PLURAL, '').replace(CONTEXT, '')
-/** A dotted name in code: `web.account.tabs.profile` (keys hold no `$`, so a template's `${` ends one). */
-const DOTTED = /[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+/g
+/**
+ * A dotted name in code: `web.account.tabs.profile` (keys hold no `$`, so a template's `${` ends one). It starts where a word starts: looked for
+ * from every letter on, a file with a long word (a program as base64) takes the square of its length.
+ */
+const DOTTED = /(?<!\w)[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+/g
 /**
  * A dotted string that a template's expression or a concatenation continues: `` `projectIcon.${ ``,
  * `` `web.notifications.unsubscribe.question.type${ `` or `'model.' +`. Every key that starts with it is named.
