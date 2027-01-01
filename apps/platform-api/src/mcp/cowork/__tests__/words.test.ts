@@ -87,6 +87,7 @@ describe('how it stands, and what to do next', () => {
   })
 
   test('at its end: the pull request is a person\'s to merge, and one that never started is started anew', () => {
+    for (const code of ['access_lost', 'person_gone'] as const) expect(nextWords(thread({ state: 'stopped', startedAt: thread().createdAt, error: { code, message: 'Why.' } }))).toBe('Nobody can go on with it from here. Tell the person why it ended.')
     expect(nextWords(thread({ state: 'finished', pullRequest: PR }))).toContain('A person reviews and merges')
     expect(nextWords(thread({ state: 'finished', pullRequest: { ...PR, state: 'merged' } }))).toBe('Its pull request is merged. Nothing is left to do.')
     expect(nextWords(thread({ state: 'finished' }))).toContain('read_code_thread_changes')

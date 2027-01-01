@@ -18,3 +18,5 @@ const FAILED: Partial<Record<CoworkThreadError, string>> = {
 }
 
 export const whyFailed = (code: CoworkThreadError | null): string => FAILED[code ?? 'thread_failed'] ?? 'something went wrong'
+/** Of one that stopped without a person who stopped it: why, or null when there is no more to say. */
+export const whyStopped = (code: CoworkThreadError | null): string | null => (code && FAILED[code]) ?? null
