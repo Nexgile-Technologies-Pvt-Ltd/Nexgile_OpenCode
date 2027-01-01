@@ -2867,6 +2867,8 @@ The base tables:
   that a number of the company map measures, for the page of that number. The goal with all its values is in its workspace. Gone with the workspace, and when the goal is over. Expand only: a new table.
 - `0841_ends_of_alarms.sql` (BTN-4, [../specs/feedback.md](../specs/feedback.md#alarms-from-production)) adds `ends_heard` to `feedback_alarm_addresses`: a digest and the sender's own time of the last 100 alarms that
   ended within two days, so that a beginning that arrives after its own end does not stay open. Expand only: one column with a default.
+- `0843_sso_client_secret_ends.sql` (END-5, [a new client secret](single-sign-on.md#a-new-client-secret)) adds the last day of an OpenID Connect client secret to `org_identity_providers`, and the next
+  secret while it waits for its first sign-in. Expand only: five columns that can be null, and a check that the next secret is whole or not there.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

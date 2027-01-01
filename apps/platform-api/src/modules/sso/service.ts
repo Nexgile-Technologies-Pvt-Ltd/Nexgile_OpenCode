@@ -55,8 +55,8 @@ function cachedClient<C extends OrgProviderClient>(sso: SsoServices, key: string
 export function oidcClientFor(
   sso: SsoServices,
   env: NexgileEnv,
-  row: Pick<ProviderRow, 'id' | 'configVersion' | 'oidcIssuer' | 'oidcClientId' | 'attributeMap' | 'groupRoles'>,
-  clientSecret: string,
+  row: Pick<ProviderRow, 'id' | 'configVersion' | 'oidcIssuer' | 'oidcClientId' | 'attributeMap' | 'groupRoles' | 'nextClientSecret'>,
+  secrets: ClientSecrets,
   now: () => number,
   /** An owner's test: it shows the owner their groups, so that they can choose from them which ones give a role. */
   test = false,
@@ -65,10 +65,10 @@ export function oidcClientFor(
   // the attribute map and the groups change without a new configuration version
   return cachedClient(
     sso,
-    `oidc:${row.id}:${row.configVersion}:${wantsGroups ? 'groups:' : ''}${JSON.stringify(row.attributeMap)}`,
+    `oidc:${row.id}:${row.configVersion}:${row.nextClientSecret?.since.getTime() ?? ''}:${wantsGroups ? 'groups:' : ''}${JSON.stringify(row.attributeMap)}`,
     () =>
       new OrgOidcProvider(
-        { providerId: row.id, issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', clientSecret, attributeMap: row.attributeMap, wantsGroups },
+        { providerId: row.id, issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', ...secrets, attributeMap: row.attributeMap, wantsGroups },
         { env, onOutcome: (outcome) => sso.metrics.issuerRequests.inc({ outcome }), ...sso.outbound },
         now,
       ),
@@ -103,9 +103,15 @@ export async function encryptClientSecret(keys: Pick<KeyServices, 'encryptForOrg
   return packEncrypted(await keys.encryptForOrg(tx, { label: IDP_SECRET_LABEL, id: providerId }, secret))
 }
 
-export async function decryptClientSecret(keys: Pick<KeyServices, 'decryptForOrg'>, tx: OrgTx, row: Pick<ProviderRow, 'id' | 'oidcClientSecretEnc'>): Promise<string> {
-  if (!row.oidcClientSecretEnc) return ''
-  return new TextDecoder().decode(await keys.decryptForOrg(tx, { label: IDP_SECRET_LABEL, id: row.id }, unpackEncrypted(row.oidcClientSecretEnc)))
+/** The secret of a client, and the one that takes its place as soon as it works (client-secret.ts). */
+export interface ClientSecrets {
+  clientSecret: string
+  nextClientSecret: string | null
+}
+
+export async function decryptClientSecrets(keys: Pick<KeyServices, 'decryptForOrg'>, tx: OrgTx, row: Pick<ProviderRow, 'id' | 'oidcClientSecretEnc' | 'nextClientSecret'>): Promise<ClientSecrets> {
+  const open = async (sealed: Uint8Array): Promise<string> => new TextDecoder().decode(await keys.decryptForOrg(tx, { label: IDP_SECRET_LABEL, id: row.id }, unpackEncrypted(sealed)))
+  return { clientSecret: row.oidcClientSecretEnc ? await open(row.oidcClientSecretEnc) : '', nextClientSecret: row.nextClientSecret ? await open(row.nextClientSecret.enc) : null }
 }
 
 /** The plan feature single sign-on needs (PLT-11 `features.sso`). */

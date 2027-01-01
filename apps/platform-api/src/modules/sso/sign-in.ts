@@ -16,7 +16,7 @@ import type { IdentityStore } from '../identity/store.ts'
 import { pkceChallenge, randomToken } from '../identity/tokens.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { getProvider, providerForDomain, type ProviderRef, type ProviderRow } from './providers-store.ts'
-import { decryptClientSecret, oidcClientFor, samlClientFor, type OrgProviderClient, type SsoServices } from './service.ts'
+import { decryptClientSecrets, oidcClientFor, samlClientFor, type OrgProviderClient, type SsoServices } from './service.ts'
 
 export function ssoCallbackUrl(publicUrl: string): string {
   return `${publicUrl}/api/v1/auth/sso/oidc/callback`
@@ -53,8 +53,8 @@ export async function loadOrgProvider(deps: OrgSignInDeps, orgId: string, provid
       const row = await getProvider(tx, providerId)
       if (!row) return null
       if (row.kind === 'saml') return { row, client: samlClientFor(deps.sso, deps.config.publicUrl, row) }
-      const secret = await decryptClientSecret(deps.keys, tx, row)
-      return { row, client: oidcClientFor(deps.sso, deps.config.env, row, secret, deps.now, purpose === 'test') }
+      const secrets = await decryptClientSecrets(deps.keys, tx, row)
+      return { row, client: oidcClientFor(deps.sso, deps.config.env, row, secrets, deps.now, purpose === 'test') }
     },
     { name: 'sso.provider_load' },
   )

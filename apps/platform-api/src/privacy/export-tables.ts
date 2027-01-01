@@ -190,6 +190,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'state',
       'oidc_issuer',
       'oidc_client_id',
+      'oidc_client_secret_ends_on',
       'saml_idp_entity_id',
       'saml_sso_url',
       'saml_certificates',
@@ -205,7 +206,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'updated_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_org_identity_providers')<Row>`
-      select id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, saml_idp_entity_id, saml_sso_url, saml_certificates,
+      select id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_ends_on, saml_idp_entity_id, saml_sso_url, saml_certificates,
         attribute_map, jit_enabled, default_role, enforced, session_max_hours, config_version, tested_at, created_by, created_at, updated_at
       from org_identity_providers where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,

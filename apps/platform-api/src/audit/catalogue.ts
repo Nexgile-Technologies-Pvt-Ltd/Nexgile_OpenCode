@@ -8185,10 +8185,16 @@ export const AUDIT_ACTIONS = {
   },
   'sso.provider.updated': {
     targetType: 'org_identity_provider',
-    details: z.strictObject({ fields: z.array(Code).max(10), reset: z.boolean() }),
+    details: z.strictObject({ fields: z.array(Code).max(12), reset: z.boolean() }),
     description:
       'An owner changed an identity provider: the names of the fields; `reset` when a new issuer, client id or secret, or SAML entity id, SSO URL or certificates, made it a draft again (PLT-18).',
     sample: { fields: ['oidc_client_secret'], reset: true },
+  },
+  'sso.provider.secret_changed': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({}),
+    description: 'The first sign-in worked with the new client secret that an owner had given to the identity provider that is on. It took the place of the one before, which was deleted (END-5).',
+    sample: {},
   },
   'sso.provider.tested': {
     targetType: 'org_identity_provider',

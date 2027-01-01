@@ -10,7 +10,7 @@
  * deleting a provider (its sessions revoked, default sessions untouched), the organisation's deletion, the cleanup
  * job, and the outbound rules with `NEXGILE_ENV=production`. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { SsoProvider } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
@@ -36,6 +36,7 @@ let w: OrgsWorld
 /** Acme's own provider. Its client secret is watched by the secret guard of the world (logs, answers, audit rows). */
 let idp: FakeOidcServer
 const IDP_SECRET = guardedValue()
+const NEXT_SECRET = guardedValue()
 const zone = new Map<string, string[][]>()
 const dns: DomainTxtResolver = {
   async resolveTxt(name) {
@@ -281,6 +282,102 @@ describe('a provider: created, tested, activated, and a sign-in routed to it (ac
       expect((await cleanupSso(w.t.db, new Date(w.clock.now))).tests).toBeGreaterThanOrEqual(1)
     })
     expect((await w.t.admin`select last_test, last_test_expires_at from org_identity_providers where id = ${p.id}`) as unknown).toEqual([{ last_test: null, last_test_expires_at: null }])
+  })
+})
+
+describe('a new client secret for the provider that is on (END-5)', () => {
+  const get = async (o: SsoOrg, id: string) => SsoProvider.parse((await app.call(o.owner, 'GET', `${providers(o)}/${id}`)).body).oidc!
+  const give = (o: SsoOrg, id: string, body: object) => app.call(o.owner, 'PATCH', `${providers(o)}/${id}`, body)
+  const dayIn = (days: number) => new Date(w.clock.now + days * 86_400_000).toISOString().slice(0, 10)
+  const sealed = async (id: string) => ((await w.t.admin`select (oidc_next_secret_enc is not null) as waits, config_version as version from org_identity_providers where id = ${id}`) as Array<{ waits: boolean; version: number }>)[0]
+  afterEach(() => idp.knowSecrets([IDP_SECRET]))
+
+  test('it is tried first from the next sign-in on, takes the place of the one before, and nobody is signed out', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, { oidcClientSecretEndsOn: dayIn(20) })
+    expect(await get(o, p.id)).toMatchObject({ clientSecretEndsOn: dayIn(20), nextClientSecret: null })
+    const before = await ssoSignIn(`before@${o.domain}`)
+    // both work at the identity provider for a while
+    idp.knowSecrets([IDP_SECRET, NEXT_SECRET])
+    const since = new Date(w.clock.now).toISOString()
+    const given = await give(o, p.id, { oidcClientSecret: NEXT_SECRET, oidcClientSecretEndsOn: dayIn(700) })
+    expect([given.status, given.body.state, given.body.enforced]).toEqual([200, 'active', false])
+    expect(given.body.oidc).toMatchObject({ clientSecretEndsOn: dayIn(20), nextClientSecret: { since, endsOn: dayIn(700), refusedAt: null } })
+    const asked = idp.tokenAuthorizations.length
+    await ssoSignIn(`after@${o.domain}`)
+    expect(idp.tokenAuthorizations.length - asked).toBe(1)
+    expect(await get(o, p.id)).toMatchObject({ clientSecretEndsOn: dayIn(700), nextClientSecret: null })
+    expect((await sealed(p.id))!.waits).toBe(false)
+    expect((await orgAudit(o.org.id, 'sso.provider.updated')).map((r) => r.details)).toEqual([{ fields: ['oidc_client_secret', 'oidc_client_secret_ends_on'], reset: false }])
+    expect((await orgAudit(o.org.id, 'sso.provider.secret_changed')).map((r) => [r.actor_type, r.target_id, r.details])).toEqual([['system', p.id, {}]])
+    // the one before ends, and everybody still signs in; whoever was signed in is
+    idp.knowSecrets([NEXT_SECRET])
+    await ssoSignIn(`later@${o.domain}`)
+    expect((await me(BASE, before.person!.cookie, { fetch: app.fetch })).status).toBe(200)
+  })
+
+  test('one that the identity provider does not know locks nobody out, is tried again a while later, and can be taken away', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    await give(o, p.id, { oidcClientSecret: NEXT_SECRET })
+    const asked = idp.tokenAuthorizations.length
+    await ssoSignIn(`one@${o.domain}`)
+    expect(idp.tokenAuthorizations.length - asked).toBe(2)
+    expect((await get(o, p.id)).nextClientSecret).toMatchObject({ endsOn: null, refusedAt: new Date(w.clock.now).toISOString() })
+    // for ten minutes it is left alone
+    await ssoSignIn(`two@${o.domain}`)
+    expect(idp.tokenAuthorizations.length - asked).toBe(3)
+    // by then the identity provider knows it
+    idp.knowSecrets([IDP_SECRET, NEXT_SECRET])
+    await later(11 * MINUTE, () => ssoSignIn(`three@${o.domain}`).then(() => undefined))
+    expect(idp.tokenAuthorizations.length - asked).toBe(4)
+    expect((await get(o, p.id)).nextClientSecret).toBeNull()
+
+    idp.knowSecrets([NEXT_SECRET])
+    await give(o, p.id, { oidcClientSecret: 'a-wrong-one' })
+    const gone = await give(o, p.id, { oidcClientSecret: null })
+    expect([gone.status, gone.body.oidc.nextClientSecret]).toEqual([200, null])
+    await ssoSignIn(`four@${o.domain}`)
+    expect((await give(o, p.id, { oidcClientSecret: null })).status).toBe(400)
+  })
+
+  test('a test tells of the new one alone, and with it everybody uses it', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    await give(o, p.id, { oidcClientSecret: NEXT_SECRET })
+    expect((await runTest(o, p.id)).location).toContain('test=failed&reason=token_invalid')
+    expect((await get(o, p.id)).nextClientSecret!.refusedAt).not.toBeNull()
+    await ssoSignIn(`one@${o.domain}`)
+    idp.knowSecrets([NEXT_SECRET])
+    // a test does not wait
+    expect((await runTest(o, p.id)).location).toContain('test=succeeded')
+    expect((await get(o, p.id)).nextClientSecret).toBeNull()
+    await ssoSignIn(`two@${o.domain}`)
+  })
+
+  test('the last day can be changed alone; another client, a day that is over and a field of SAML are refused', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    expect((await give(o, p.id, { oidcClientSecretEndsOn: dayIn(90) })).body.oidc).toMatchObject({ clientSecretEndsOn: dayIn(90), nextClientSecret: null })
+    await give(o, p.id, { oidcClientSecret: NEXT_SECRET, oidcClientSecretEndsOn: dayIn(300) })
+    // of the newest one
+    expect((await give(o, p.id, { oidcClientSecretEndsOn: dayIn(400) })).body.oidc).toMatchObject({ clientSecretEndsOn: dayIn(90), nextClientSecret: { endsOn: dayIn(400) } })
+    expect((await give(o, p.id, { oidcClientSecretEndsOn: dayIn(-1) })).status).toBe(400)
+    expect(error(await give(o, p.id, { oidcClientId: 'another', oidcClientSecret: NEXT_SECRET }))).toEqual([409, 'conflict', 'provider_active'])
+    expect((await get(o, p.id)).nextClientSecret).toMatchObject({ endsOn: dayIn(400) })
+    // of one that is not on, a new secret takes the place at once, with its own day or none
+    await app.call(o.owner, 'POST', `${providers(o)}/${p.id}/disable`, undefined)
+    const other = await created(o, { oidcClientSecretEndsOn: dayIn(5) })
+    expect((await give(o, other.id, { oidcClientSecret: NEXT_SECRET })).body).toMatchObject({ state: 'draft', oidc: { clientSecretEndsOn: null, nextClientSecret: null } })
+  })
+
+  test('two people who sign in at the same moment: both get in, and it changes once', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    idp.knowSecrets([IDP_SECRET, NEXT_SECRET])
+    await give(o, p.id, { oidcClientSecret: NEXT_SECRET })
+    await Promise.all([1, 2, 3, 4].map((n) => ssoSignIn(`same-${n}@${o.domain}`)))
+    expect((await orgAudit(o.org.id, 'sso.provider.secret_changed')).length).toBe(1)
   })
 })
 
