@@ -155,7 +155,7 @@ export function useBrowserPageView(): HostCapabilities['browserPageView'] {
 const ALWAYS_ON: HostFeatureFlags = { useOn: () => true }
 const ALWAYS_OFF: HostFeatureFlags = { useOn: () => false }
 /** New parts: on in the web app only once somebody turned them on, always there on the desktop. */
-export const OFF_UNTIL_SET: ReadonlySet<HostFeatureKey> = new Set(['cloud.prompt_hints', 'cloud.page_edits', 'cloud.code_completion', 'cloud.workstream_goal', 'cloud.memory_tidy', 'cloud.look_back'])
+export const OFF_UNTIL_SET: ReadonlySet<HostFeatureKey> = new Set(['cloud.prompt_hints', 'cloud.page_edits', 'cloud.code_completion', 'cloud.workstream_goal', 'cloud.memory_tidy', 'cloud.look_back', 'cloud.personal_secrets'])
 
 /**
  * Whether OPS-16's switch leaves `key` on for the person (WEB-08): the host's `featureFlags`, always on when it gives

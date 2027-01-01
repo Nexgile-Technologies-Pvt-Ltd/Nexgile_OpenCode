@@ -2,7 +2,7 @@
  * The shells that people reach from their own computer with SSH (CLI-4, docs/cloud/ssh.md), and the ports that they reach the same way.
  *
  * - **Where they run:** in the sandbox of a terminal, one for each person, like every command of the workspace: the same user, the workspace's variables, its Git
- *   sign-in (in the person's own name, where the organisation chose that), its network list and its process limit. `door.mjs` is the program that the sandbox was
+ *   sign-in (in the person's own name, where the organisation chose that), the secrets that are the person's own (CTL-8), its network list and its process limit. `door.mjs` is the program that the sandbox was
  *   made for; it hands each connection to OpenSSH's own server there.
  * - **What a person keeps** (`<data>/.nexgile-ssh/people/<holder>`, which no other command sees): the key by which their programs know the workspace again, the history
  *   of their shells, and the folders in which editors on their computer keep their part (`EDITOR_FOLDERS`).
@@ -26,6 +26,7 @@ import { connectThroughInbound, type InboundSocket, type PortRouterWithOutcome }
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { SANDBOX_SYSTEM_ENV, systemTree } from '@nexgile/shared/sandbox/system-tree'
 import { logEvent } from '../log.ts'
+import type { OwnSecrets } from '../own-secrets/index.ts'
 import { terminalEnv } from '../terminal.ts'
 import { shellsFolder } from './folder.ts'
 
@@ -73,6 +74,8 @@ export interface PersonShellsOptions {
   startFolder?: () => string
   isOn: () => boolean
   personGit?: { shellOpened(sessionId: string, personId: string | null): Promise<void> }
+  /** The secrets that are one person's own (CTL-8): their shells find them, and those of a service token nobody's. */
+  ownSecrets?: Pick<OwnSecrets, 'isOn' | 'shellOpens' | 'shellClosed'>
   ports: Pick<PortRouterWithOutcome, 'attempt'>
   /** What the workspace has on a port of its own: a database or a container. */
   whatIs?: (port: number) => TunnelWhat | null
@@ -359,9 +362,10 @@ export class PersonShells {
     }
     const sandbox = sandboxOf(shells.holder)
     await this.o.personGit?.shellOpened(sandbox, person)
+    if (person !== null) await this.o.ownSecrets?.shellOpens(sandbox, sandbox, person)
     const plan = await this.o.launch({
       command: this.o.node, args: [this.o.door ?? DOOR_SCRIPT], cwd: workspaceRoot, purpose: 'terminal', interactive: true, sessionId: sandbox,
-      env: { ...terminalEnv(this.o.env(), { homeDir, sessionId: sandbox }), HISTFILE: join(own, 'bash_history'), NEXGILE_SSH_HOST: host },
+      env: { ...terminalEnv(this.o.env(), { homeDir, sessionId: sandbox, hasOwnSecrets: person !== null && this.o.ownSecrets?.isOn === true }), HISTFILE: join(own, 'bash_history'), NEXGILE_SSH_HOST: host },
       writable: [join(configDir, 'worktrees'), own],
       mounts: [...mounts, ...Object.keys(files).flatMap((name) => (existsSync(join('/etc', name)) ? [{ source: join(system, name), target: join('/etc', name), isReadOnly: true }] : []))],
       inbound: { id: `sh-${randomBytes(6).toString('hex')}` },
@@ -432,7 +436,9 @@ export class PersonShells {
     shells.others = 0
     shells.ending = this.endOf(run).then(() => {
       run.socket = null
-      if (shells.run === null) this.o.launch.release?.({ purpose: 'terminal', sessionId: sandboxOf(shells.holder), interactive: true })
+      if (shells.run !== null) return
+      this.o.ownSecrets?.shellClosed(sandboxOf(shells.holder))
+      this.o.launch.release?.({ purpose: 'terminal', sessionId: sandboxOf(shells.holder), interactive: true })
     })
   }
 

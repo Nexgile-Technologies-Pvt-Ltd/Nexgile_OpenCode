@@ -3,7 +3,7 @@
  * with its shell tool, and what the command printed is what the model gets back. So a test sees what an agent sees, sandbox and all.
  */
 import type { Page } from '@playwright/test'
-import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expect, type StartScriptedModel } from './fixtures.ts'
 import { askedBy, hasTools } from './scripted.ts'
 
@@ -19,9 +19,12 @@ export class AgentShell {
   private readonly commands = new Map<string, { command: string; startedAt: number; done(ran: Ran): void }>()
   private count = 0
 
-  async start(scriptedModel: StartScriptedModel): Promise<void> {
+  /** `also` is asked first: what a thread in the same workspace does, for one. */
+  async start(scriptedModel: StartScriptedModel, also?: (body: unknown) => FakeTurn | undefined): Promise<void> {
     this.model = await scriptedModel(
       (body) => {
+        const other = also?.(body)
+        if (other) return other
         const who = askedBy(body)
         if (who === 'reviewer') return { content: autoModeVerdict('allow') }
         if (who === 'coordinator') return { content: 'NO_REPLY' }

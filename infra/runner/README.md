@@ -108,7 +108,8 @@ What the image carries for a project's own build, and what it leaves to the work
   (`apps/cloud-runner/src/tool-folders.ts`) without an administrator, in the version the project wants. ICU, a
   library that every .NET program looks for when it starts, is in the image, since it only comes as a Debian package.
 - **`/opt/nexgile/etc/commands.sh`**, which every bash of the agent's commands and of a terminal reads: the workspace's
-  helpers first on `PATH`, the tool folders' `bin` last.
+  helpers first on `PATH`, the tool folders' `bin` last, and the secrets of the person whose command it is, from the
+  folder that `NEXGILE_OWN_SECRETS` names ([personal secrets](../../docs/cloud/personal-secrets.md)).
 
 ### Docker
 

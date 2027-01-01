@@ -15,6 +15,7 @@ import { listProjectMemoryEntries } from '@nexgile/shared/memory'
 import { getProjectPath, loadProjectById, readProjectUsageRecords, keepOneProjectUsageRecord, saveProjectConfig, type LoadedProject } from '@nexgile/shared/projects'
 import { readProjectChat, readThreadsIndex, updateThreadsIndex, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import { readFileAttachment, type FileAttachment } from '@nexgile/shared/utils'
 import { ThreadReviewGit } from '../review'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
@@ -830,7 +831,7 @@ const SEND_MESSAGE = RPC_CHANNELS.sessions.SEND_MESSAGE
 function namedSend(note: Extract<Note, { do: 'call' }>): unknown[] {
   const [chat, text, files, stored, options] = note.args as [string, string, FileAttachment[] | null, unknown[] | null, SendMessageOptions | null]
   const attachments = files?.map((file) => {
-    const here = file.storedPath && !file.base64 && !file.text ? readFileAttachment(file.storedPath) : null
+    const here = file.storedPath && !file.base64 && !file.text && !isClosedInCloud(file.storedPath) ? readFileAttachment(file.storedPath) : null
     return here ? { ...here, ...file, base64: here.base64, text: here.text } : file
   })
   return [chat, text, attachments ?? undefined, stored ?? undefined, { ...options, sentAs: note.id, optimisticMessageId: options?.optimisticMessageId ?? note.id } satisfies SendMessageOptions]

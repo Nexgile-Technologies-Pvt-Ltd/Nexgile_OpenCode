@@ -85,7 +85,7 @@ A service token needs the role editor. Its shells are its own, and in nobody's n
 ## What is there
 
 A shell is the same as a terminal in the app: the user `nexgile`, the workspace's folders, variables, Git sign-in ([in your own name](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/personal-sign-ins.md), where the organisation chose that),
-network list and limits. The prompt says the workspace's name; `hostname` is the one of its container. Each person has shells of their own; other people of the workspace see your files, as always, and not your shells, your history or your editor's settings.
+[secrets of your own](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/personal-secrets.md), network list and limits. The prompt says the workspace's name; `hostname` is the one of its container. Each person has shells of their own; other people of the workspace see your files, as always, and not your shells, your history or your editor's settings.
 
 It is slower than a cable and as fast as the web terminal: every key goes through Nexgile Cloud once.
 

@@ -35,6 +35,8 @@ export interface LaunchRequest {
   writable?: string[]
   /** A shell on its own PTY (RUN-07's terminal): job control stays on. */
   interactive?: boolean
+  /** CTL-8: the shell is one person's own: its sandbox, its Git access, its sign-ins and its secrets are not those of the session's other shells. */
+  terminalId?: string
   /** The caller puts RUN-09's process limits in front of the plan itself (the stdio MCP transports): left out. */
   limitsApplied?: boolean
   /** RUN-17: an inbound socket for the command (a dev server), as `SessionSandbox.wrapSpawn` makes it. */
@@ -78,7 +80,7 @@ export interface CommandLauncher {
    * Removes the sandbox of a chat's commands of one purpose, with its /tmp, once nothing runs in it. The next such
    * command gets a new one.
    */
-  release?(of: Pick<LaunchRequest, 'purpose' | 'sessionId' | 'interactive'>): void
+  release?(of: Pick<LaunchRequest, 'purpose' | 'sessionId' | 'interactive' | 'terminalId'>): void
 }
 
 let current: CommandLauncher | null = null

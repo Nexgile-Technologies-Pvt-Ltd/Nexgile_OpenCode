@@ -28,6 +28,7 @@ import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { cgroupFreeMb, cgroupLimitMb } from '@nexgile/shared/utils/cgroup-memory'
 import { LayerError, type LayerDescription, type Layers } from '../layers/layer.ts'
 import { logEvent } from '../log.ts'
+import type { OwnSecrets } from '../own-secrets/index.ts'
 import { terminalEnv } from '../terminal.ts'
 import { editorFolder } from './folder.ts'
 import { EDITOR_KEY_HEADER, type WayToEditor } from './way.ts'
@@ -71,6 +72,8 @@ export interface WebEditorsOptions {
   /** Whether what lies in a folder may start by itself (RUN-05). */
   isTrusted?: (folder: string) => boolean
   personGit?: { shellOpened(sessionId: string, personId: string | null): Promise<void> }
+  /** The editor's person has secrets of their own (CTL-8): its terminals and tasks find them. */
+  ownSecrets?: Pick<OwnSecrets, 'isOn' | 'shellOpens' | 'shellClosed'>
   keep: KeepSettings
   /** The person at an editor did something: the workspace is in use. */
   used?: () => void
@@ -338,11 +341,12 @@ export class WebEditors {
     for (const { source, target } of mounts) for (const path of [source, target]) mkdirSync(path, { recursive: true, mode: 0o700 })
     const sandbox = sandboxOf(editor.person)
     await this.o.personGit?.shellOpened(sandbox, editor.person)
+    await this.o.ownSecrets?.shellOpens(sandbox, sandbox, editor.person)
     const [cwd, ...more] = this.roots()
     const folder = editor.folder ?? cwd!
     const plan = await this.o.launch({
       command: join(program, 'lib', 'node'), args: [this.o.front ?? FRONT_SCRIPT, 'run'], cwd: cwd!, purpose: TERMINAL, interactive: true, sessionId: sandbox,
-      env: { ...terminalEnv(this.o.env(), { homeDir, sessionId: sandbox }), HISTFILE: join(own.shell, 'bash_history') },
+      env: terminalEnv(this.o.env(), { homeDir, sessionId: sandbox, history: own.shell, hasOwnSecrets: this.o.ownSecrets?.isOn === true }),
       writable: [...more, editor.home], readable: [program], mounts, inbound: { id: `ed-${randomBytes(6).toString('hex')}` },
     })
     if (editor.run !== run) return
@@ -490,7 +494,9 @@ export class WebEditors {
     for (const id of [...editor.opening.keys()]) this.opened(editor, id, false)
     editor.ending = this.endOf(run).then(() => {
       run.socket = null
-      if (editor.run === null) this.o.launch.release?.({ purpose: TERMINAL, sessionId: sandboxOf(editor.person), interactive: true })
+      if (editor.run !== null) return
+      this.o.ownSecrets?.shellClosed(sandboxOf(editor.person))
+      this.o.launch.release?.({ purpose: TERMINAL, sessionId: sandboxOf(editor.person), interactive: true })
     })
   }
 

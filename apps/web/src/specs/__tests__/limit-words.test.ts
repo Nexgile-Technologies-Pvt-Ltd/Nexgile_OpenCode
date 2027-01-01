@@ -39,6 +39,7 @@ function limitsOfServer(): Map<string, string> {
 
 /** Pages with one limit alone: their model has the words of `limit_reached`, without the limit's name. */
 const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
+  'account/own-secrets/model.ts': ['personal_secrets', 'personal_secrets_bytes'],
   'budgets/groups-model.ts': ['group_budgets'],
   'cloud/data/words.ts': ['data_connections'],
   'cloud/previews/share-model.ts': ['previews_per_workspace'],
@@ -96,7 +97,6 @@ const NOT_FOR_PEOPLE: readonly string[] = [
 const NO_PAGE_YET: ReadonlyArray<{ routes: readonly string[]; names: readonly string[] }> = [
   { routes: ['companySources.create', 'companySources.takeIn'], names: ['company_sources'] },
   { routes: ['companySources.join'], names: ['company_source_ways'] },
-  { routes: ['me.secrets.'], names: ['personal_secrets', 'personal_secrets_bytes'] },
 ]
 /** Words that a page of Studio and one of the company map share. */
 const IN_STUDIO: Readonly<Record<string, string>> = { company_map_entries: 'studio/ontology/map-words.ts' }

@@ -25,6 +25,8 @@ import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { sessionIdentityEnv, sessionIdentityPlace } from './session-identity.ts';
+import { ownSecretsEnv, ownSecretsPlace } from './session-secrets.ts';
+import { engineTempFolder } from './engine-output.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
@@ -175,6 +177,11 @@ export interface SessionSandboxOptions {
   hasCaches?: boolean;
   /** Whose sign-in to the organisation's cloud accounts the commands get (MCH-13, `session-identity.ts`). Read on every command; null: none. Default: the session's. */
   identityOf?: () => string | null;
+  /**
+   * Whose own secrets the commands get, where people have some (CTL-8, `session-secrets.ts`): the session, or a shell of it (`shellOf`). Read on every command.
+   * Default: nobody's, because most of what starts here is no command of the person who asked: a tool server, a hook, a dev server that everybody sees.
+   */
+  ownSecretsOf?: () => string | null;
   /**
    * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
@@ -437,11 +444,18 @@ export class SessionSandbox {
     const binds = this.options.extraBinds ? this.options.extraBinds() : sandboxExtrasFromEnv().binds;
     const git = this.ownGit();
     const identity = this.identity();
+    const secrets = this.ownSecrets();
     return [
       ...binds.filter(b => b.path && existsSync(b.path) && b.path !== git?.sharedSocket).map(b => ({ path: resolve(b.path), writable: b.writable })),
       ...(git ? [{ path: git.folder, writable: false }] : []),
       ...(identity ? [{ path: identity, writable: false }] : []),
+      ...(secrets ? [{ path: secrets, writable: false }] : []),
     ];
+  }
+
+  private ownSecrets(): string | null {
+    const of = this.options.ownSecretsOf?.() ?? null;
+    return of === null ? null : ownSecretsPlace(of);
   }
 
   private identity(): string | null {
@@ -683,6 +697,7 @@ export class SessionSandbox {
     if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
     const identity = this.identity();
     if (identity) Object.assign(plan.env, sessionIdentityEnv(identity));
+    Object.assign(plan.env, ownSecretsEnv(this.ownSecrets()));
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {
@@ -719,6 +734,8 @@ export class SessionSandbox {
   pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable: string[] } {
     const writable = [resolve(cwd), ...this.additionalWritable()];
     if (this.options.sessionPath) writable.push(resolve(this.options.sessionPath));
+    const ofEngine = engineTempFolder(this.options.sessionId);
+    if (ofEngine) writable.push(ofEngine);
     for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
     const readable: string[] = [];
     for (const bind of this.extraBinds()) {

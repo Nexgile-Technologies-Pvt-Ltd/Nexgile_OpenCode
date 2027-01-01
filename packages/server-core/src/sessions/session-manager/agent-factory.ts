@@ -108,6 +108,7 @@ import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
 import { moveNoteOf, moveNoteTold } from './moves'
 import { agentCloudEnv } from './cloud-sign-in'
+import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
 
@@ -275,7 +276,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // use the correct model for summarization (instead of hardcoded Haiku)
       ...(miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: miniModel } : {}),
     }
-    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides), agentCloudEnv.call(this, managed))
+    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides), agentCloudEnv.call(this, managed), agentSecretsEnv.call(this, managed))
     managed.envOverrides = envOverrides
 
     // ============================================================

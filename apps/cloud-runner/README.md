@@ -712,6 +712,27 @@ time, `env.json` with the variables that the clouds' tools read, and `identity.s
 and cannot write into it. Language servers, scripts that run in every permission mode, the engines and the runner's own Git get none. The folder goes an hour after
 the last command of its work. The guide is [cloud-sign-in.md](../../docs/cloud/cloud-sign-in.md).
 
+### The own secrets of people (CTL-8)
+
+While the heartbeat has a `personalSecretsVersion`, the commands of a chat or thread have the secrets of the one person who asked for the work of its turn, and the
+shell of a person has theirs (`src/own-secrets/`). They come from `POST personal-secrets`, which names one person, and lie in files below `/tmp/.nexgile-own/`, never in
+the environment of an agent's program: one folder for each session and shell, in it one for each person, and only that of the person of now is shown to a command, as
+`NEXGILE_OWN_SECRETS`. A bash reads `env.sh` there when it starts (`infra/runner/etc/commands.sh`), a shell at each prompt.
+
+- **Whose it is** says the session (`ownSecretsPersonOf`, `packages/server-core`): nobody's when a schedule, an event, a door or a token of the organisation started the
+  work, or as soon as a second person writes into the turn. 20 seconds after a turn the file has no values: a command that was started in the background at its very end still gets them, and
+  a program that goes on keeps what it has. With a second person the file is deleted in the step that hands the words to the agent, and the agent's program starts anew with the next turn of
+  another person.
+- **A terminal of one's own:** while they are on, each person has a shell of their own in a session, which nobody else can open, read or write into, with a history of
+  its own (`/data/home/.terminal/people/`). The app names it by the session's id, as before (`terminal.ts`). A shell that everybody used goes on until it ends or somebody restarts it, and has
+  nobody's secrets. Neither have dev servers, hooks, setup commands, tool servers and checks.
+- **When the platform does not answer,** what is known stays only as long as heartbeats say that nothing changed. After that, or 75 seconds without a heartbeat, the
+  commands start without, and say on their standard error which name is missing.
+- **In what tools answer** the values are replaced by `[secret NAME]`, in every chat of the workspace: `known.json` in the same folder has everything that was handed out since the start. The app opens no file there for anybody (`isClosedInCloud`).
+- **What the engines write down of a command's output:** the one for all models hides the values while the command prints, before it cuts the text or keeps it in a file
+  (`hidden-values.ts` in `packages/pi-agent-server`). The Claude engine writes them as they are, so each chat has a folder of its own for that, `/tmp/.nexgile-claude/<session>`, which the
+  commands and file tools of other chats do not see; a file tool that reads there, or in `~/.claude/projects`, answers with the values hidden (`showsSecrets`), and no page of the app opens either.
+
 ### GitLab and other Git hosts (RUN-19)
 
 A workspace's repositories can also come from a GitLab connection or a generic Git server (PLT-06,
@@ -1247,7 +1268,8 @@ override whose channel the engine never registered.
   `#folder` context, Library copies, artifact exports to a folder and shared-artifact imports, and every settings channel
   that takes a working folder: skills, specs, steering, agents, modes, hooks, design systems, plugin commands) accept only
   paths inside the workspace's folders (its root, its working folder, its sessions' working and extra folders) or the
-  temporary folder, by real path. Anything else answers `This path is outside the workspace's folders. …` and
+  temporary folder, by real path, and there nothing that is or holds what an agent's file tools may not read either
+  (`isClosedInCloud`: what the runner keeps for itself or for one person). Anything else answers `This path is outside the workspace's folders. …` and
   logs `rpc.path_refused` (the channel only). The full list is `CONFINED_PATH_CHANNELS`. A session's, project's
   or task's working folder and the workspace's default are confined to the checkouts folder (RUN-03,
   `WORKING_FOLDER_CHANNELS`, "Working folders" above).
@@ -1979,7 +2001,7 @@ or a lost pty host keeps it). The history may hold anything a member typed, a pa
 is deleted with the workspace's volume (OPS-07's data inventory lists it). The runner keeps no terminal output beyond
 each terminal's screen in memory. `git status` and `git push` work as in any command, through the credential socket.
 
-**Who sees what.** `terminal:list`, `terminal:getOutput` and the pushes need `viewer`; `open`, `write`, `resize`,
+**Who sees what** (but for terminals of one's own, [above](#the-own-secrets-of-people-ctl-8)). `terminal:list`, `terminal:getOutput` and the pushes need `viewer`; `open`, `write`, `resize`,
 `restart`, `close` and `stop` need `editor` (RUN-10's rows). A terminal belongs to the workspace, so any editor may
 open and type into any terminal; `terminal:data` and `terminal:exit` go only to the clients that opened or restarted
 that terminal (a client that disconnects is detached), while `terminal:listChanged` goes to every client. A write

@@ -91,6 +91,25 @@ describe('a person\'s shells', () => {
     expect(shells.inboundSockets().map(({ owner, except }) => [owner, except])).toEqual([EDDIE, MIA, TOKEN].map(({ holder }) => [`ssh-${holder}`, [SSH_DOOR_PORT]]))
   })
 
+  it('find the secrets of their person, and a service token\'s nobody\'s (CTL-8)', async () => {
+    const heard: string[] = []
+    const ownSecrets = { isOn: true, shellOpens: async (key: string, sandbox: string, person: string) => { heard.push(`opens ${key} ${sandbox} ${person}`) }, shellClosed: (key: string) => { heard.push(`closed ${key}`) } }
+    const { shells, launched } = place({ ownSecrets })
+    const { stream, line } = there(await shells.ssh(EDDIE, KEY))
+    there(await shells.ssh(TOKEN, KEY))
+    const his = sandboxOf(EDDIE.holder)
+    expect(heard).toEqual([`opens ${his} ${his} ${EDDIE.person}`])
+    expect(launched.map(({ env }) => String(env!.PROMPT_COMMAND).includes('NEXGILE_OWN_SECRETS'))).toEqual([true, false])
+    stream.destroy()
+    // the platform says that they may not be there any more
+    line.over(true)
+    await until(() => heard.length === 2, 'the end of the shell')
+    expect(heard[1]).toBe(`closed ${his}`)
+    const off = place({ ownSecrets: { ...ownSecrets, isOn: false } })
+    there(await off.shells.ssh(EDDIE, KEY))
+    expect(JSON.stringify(off.launched[0]!.env)).not.toContain('OWN_SECRETS')
+  })
+
   it('say why when they cannot start, and start at the next try', async () => {
     const env: Record<string, string> = { FAKE_DOOR_FAILS: '1' }
     const { shells, launched } = place({}, env)

@@ -454,10 +454,10 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Who may come:** each person who works in workspaces, for their own secrets alone. Whoever manages the secrets of an organisation sees names and people, never a value. The runner of a workspace asks for the secrets of one person.
 - **What is behind it:** passwords and keys of single people, as variables of their commands.
 - **The worst:** somebody else in the workspace, an administrator, or a runner that was taken over gets a value.
-- **What holds it:** no route answers a value but the one for runners. The platform reads the workspace from the runner's token and looks at each question whether the person works there now, or did in the last 24 hours, and what the organisation allows. Each value is bound to its row.
-- **Tests:** [`delivery.integration.ts`](../../apps/platform-api/src/modules/personal-secrets/__tests__/delivery.integration.ts), [`personal-secrets.integration.ts`](../../apps/platform-api/src/modules/personal-secrets/__tests__/personal-secrets.integration.ts)
-- **Tried:** nobody yet
-- **Open:** the workspace's part is not built yet (#2388)
+- **What holds it:** no route answers a value but the one for runners. The platform reads the workspace from the runner's token and looks at each question whether the person works there now, or did in the last 24 hours, and what the organisation allows. Each value is bound to its row. In the workspace they lie in files that only the sandbox of that person's commands shows, never in the environment of an agent's program; a terminal with them is that person's alone; and nobody's are there as soon as a second person writes into a turn, or an event started it. The folder is closed to the file tools of every agent and to every page of the app that opens, searches or attaches files by their place, and so is what the Claude engine writes down of the commands of another chat.
+- **Tests:** [`delivery.integration.ts`](../../apps/platform-api/src/modules/personal-secrets/__tests__/delivery.integration.ts), [`personal-secrets.integration.ts`](../../apps/platform-api/src/modules/personal-secrets/__tests__/personal-secrets.integration.ts), [`own-secrets.test.ts`](../../apps/cloud-runner/src/own-secrets/__tests__/own-secrets.test.ts), [`own-secrets-in-a-workspace.e2e.ts`](../../apps/web/e2e/own-secrets-in-a-workspace.e2e.ts)
+- **Tried:** dev18, 1 January 2027: with #2388, in a real workspace, 27 ways by the agent of a second person, the same 27 in their terminal, and 21 through the app and its routes. One of them gave the value, at first: the app opened a file in the temporary folder of the runner by its name. That is closed for every file and folder that the file tools of an agent may not read, so for the cloud sign-ins too (#2338); none gives a value now.
+- **Open:** nothing
 
 ### Machines of threads
 

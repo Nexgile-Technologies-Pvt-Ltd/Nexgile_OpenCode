@@ -788,6 +788,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.people.column.signed_in.more': 'team',
   'web.settings.people.person.gone': 'team',
   'web.settings.people.shown.isOn': 'team',
+  // CTL-8 (#2388): what an organisation says to secrets of one person; the card is not in a personal space
+  'web.settings.ownSecrets.state.organizationWins': 'team',
+  'web.settings.ownSecrets.wins': 'team',
+  'web.settings.ownSecrets.winsOrganisation': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space

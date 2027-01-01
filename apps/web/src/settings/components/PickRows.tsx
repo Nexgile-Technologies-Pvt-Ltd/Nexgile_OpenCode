@@ -16,7 +16,7 @@ export function PickedChips<T extends Named>({ items, disabled, onTakeOut }: { i
       {items.map((one) => (
         <li key={one.id} className="flex min-w-0 items-center gap-1 rounded-md border border-border bg-sunken ps-2.5 text-label-sm">
           <bdi className="min-w-0 wrap-anywhere">{one.name}</bdi>
-          <button type="button" disabled={disabled} className="grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:text-foreground pointer-coarse:size-11" aria-label={t('web.settings.pick.remove', { name: one.name })} onClick={() => onTakeOut(one)} data-unpick={one.id}>
+          <button type="button" disabled={disabled} className="grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:text-foreground max-sm:size-11 pointer-coarse:size-11" aria-label={t('web.settings.pick.remove', { name: one.name })} onClick={() => onTakeOut(one)} data-unpick={one.id}>
             <X aria-hidden="true" className="size-3.5" />
           </button>
         </li>

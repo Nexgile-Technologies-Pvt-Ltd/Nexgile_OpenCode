@@ -551,7 +551,7 @@ const [
   { installRunnerHosts },
   { ensureEngineWorkspace },
   { installRunnerCredentials },
-  { getExtraCommandEnv, setExtraCommandEnv, setPlainCommandEnv },
+  { getExtraCommandEnv, ruledOutSecrets, setExtraCommandEnv, setPlainCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
@@ -566,7 +566,7 @@ const [
   { createHeadlessBrowserHost },
   { commandDevServerRoute, createRunnerPortRouter, refusalLog },
   { createRunnerSealedPages, installRunnerArtifactHosts, setRunnerSealedPages },
-  { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
+  { createRunnerTerminals, exportTerminalMetrics, sessionOfShell, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient, defaultNodePath },
   { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
   { createRunnerCodeCompletion },
@@ -606,14 +606,15 @@ const [
   { bringGuest, createHome },
   { WorkspaceRules },
   { createAsks, createMessageRules },
-  { setRulesOfSessions },
+  { setRulesOfSessions, underRules },
   { noteRefusedWork, onRefusedWork },
   { refusedMerge, tellRefusedWork },
   { setAskAboutTexts, setMessageRules },
   { JwksCache },
   { CloudSignIns },
   { createWorkOf },
-  { sessionIdentityDirOf },
+  { ownSecretsDirOf, sessionIdentityDirOf },
+  { OwnSecrets },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -689,6 +690,7 @@ const [
   import('./cloud-sign-in/index.ts'),
   import('./cloud-sign-in/work.ts'),
   import('./sandbox-launcher.ts'),
+  import('./own-secrets/index.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // CWK-1: the specs of the workspace's repositories in its chats (none without a platform). A turn waits for the answer, so
@@ -717,6 +719,8 @@ setPersonRights({
   approvals: neverApproves,
 })
 let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null // RUN-20, started below
+// CTL-8: the commands of each person have the secrets of that person, and nobody else's. Before the rules, which say something as soon as they begin
+let ownSecrets: import('./own-secrets/index.ts').OwnSecrets | null = null
 // CTL-6: the named sets of rules of the organisation, for each chat and thread by whom and what it works for. They hold before anything goes on here
 const rules = platformApi && session ? new WorkspaceRules({
   api: platformApi,
@@ -728,7 +732,10 @@ const rules = platformApi && session ? new WorkspaceRules({
   repositories: () => (github?.checkouts.connected() ?? session!.registration.workspace.repositories).map(repository => repository.cloneUrl),
   comesFrom: sessionId => browserSessions?.comesFrom(sessionId) ?? [],
   looksAtMessages: () => keyProxy !== null,
-  changed: async () => { await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged()]) },
+  changed: async () => {
+    ownSecrets?.rulesChanged()
+    await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged()])
+  },
 }) : null
 if (rules) {
   setRulesOfSessions(rules.ofSession, rules.ofWork)
@@ -790,6 +797,19 @@ const peopleAtShells = (sessionId: string): string[] => {
   const own = personOfOwnSandbox(sessionId)
   return own ? [own] : terminals.peopleAt(sessionId)
 }
+if (platformApi && session && !building && process.env.NEXGILE_GIT_CREDENTIAL_SOCKET) {
+  ownSecrets = new OwnSecrets({
+    root: ownSecretsDirOf(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET),
+    api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 8_000 }),
+    token: session.token,
+    personOf: id => browserSessions?.ownSecretsPerson(id) ?? null,
+    everybodys: () => getExtraCommandEnv(),
+    ruledOut: (names, sessionId, atShell) => (atShell && rules ? underRules(rules.atTerminal(sessionId, atShell), () => ruledOutSecrets(names, null)) : ruledOutSecrets(names, sessionId)),
+    changed: place => cloudSignIns?.savedChanged(place),
+    left: person => terminals.endThoseOf(person),
+    timeScale: cfg.timeScale,
+  })
+}
 // MCH-13: the commands of each chat and thread sign in to the organisation's own cloud accounts with tokens that last minutes
 const cloudSignIns = platformApi && session && github && !building && process.env.NEXGILE_GIT_CREDENTIAL_SOCKET
   ? new CloudSignIns({
@@ -797,7 +817,7 @@ const cloudSignIns = platformApi && session && github && !building && process.en
     api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 8_000 }),
     token: session.token,
     workOf: createWorkOf({
-      session: id => browserSessions?.signInWork(id) ?? null,
+      session: id => browserSessions?.signInWork(sessionOfShell(id)) ?? null,
       thread: chat => threadsBackground.beginningOfChat(chat),
       editorOf: personOfOwnSandbox,
       repositoryAt: async folder => (await github!.checkouts.repositoryAt(folder))?.repo ?? null,
@@ -805,11 +825,12 @@ const cloudSignIns = platformApi && session && github && !building && process.en
     }),
     peopleAt: peopleAtShells,
     runsStill: id => terminals.runs(id) || personOfOwnSandbox(id) !== null,
-    saved: () => getExtraCommandEnv(),
+    saved: place => ({ ...getExtraCommandEnv(), ...ownSecrets?.valuesOf(place) }),
     timeScale: cfg.timeScale,
   })
   : null
 cloudSignIns?.onHeartbeat(session?.registration.cloudSignInsVersion)
+ownSecrets?.onHeartbeat(session?.registration.personalSecretsVersion)
 // SCN-7: new lines are compared with public code before there is a pull request, and at each new commit of one
 const publicCode = platformApi && session && github && !building
   ? startPublicCodeCheck({ github, configDir: cfg.configDir, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, isThread: isThreadSession, timeScale: cfg.timeScale })
@@ -1138,10 +1159,10 @@ let personShells: import('./tunnels/shells.ts').PersonShells | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
-    { createSandboxLauncher, sandboxEnv },
+    { createSandboxLauncher, ownHistoryFolder, sandboxEnv },
     { setCommandLauncher },
     { setCommandEnvRule },
-    { getSandboxBackend },
+    { engineTempRoot, getSandboxBackend },
     { cloudDenyList, setCloudDenyList, setCloudPathGuardObserver },
     { browsersFolder, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders, COMMANDS_BASH_ENV },
     { setHostHomeFolders },
@@ -1186,6 +1207,8 @@ if (sandboxForced) {
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
+  // Before the first command: a sandbox hides what is there when it is made
+  mkdirSync(engineTempRoot(), { recursive: true, mode: 0o700 })
   if (process.env.PLAYWRIGHT_BROWSERS_PATH) linkImageBrowsers(cfg.homeDir, process.env.PLAYWRIGHT_BROWSERS_PATH, folderFailed)
   if (process.env.UV_PYTHON_INSTALL_DIR) linkImagePythons(cfg.homeDir, process.env.UV_PYTHON_INSTALL_DIR, folderFailed)
   linkNodeHeaders(cfg.homeDir, undefined, folderFailed)
@@ -1201,6 +1224,7 @@ if (sandboxForced) {
     ...(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
     ...(personGit ? { sessionGitDir: personGit.root } : {}),
     ...(cloudSignIns ? { sessionIdentityDir: cloudSignIns.root } : {}),
+    ...(ownSecrets ? { ownSecretsDir: ownSecrets.root } : {}),
     tokenFiles,
     toolFolders: toolFolders(cfg.homeDir),
     ...(existsSync(COMMANDS_BASH_ENV) ? { bashEnvFile: COMMANDS_BASH_ENV } : {}),
@@ -1238,8 +1262,8 @@ if (sandboxForced) {
     limitRun: () => wrapper.argv ?? [],
     // `portRouter` is made below; a command asks only once the runner serves
     // CTL-6: whoever sits there brings the sets of rules of their groups
-    ...(rules ? { terminalRules: (sessionId) => rules.atTerminal(sessionId, peopleAtShells(sessionId)) } : {}),
-    ...(cloudSignIns ? { signsIn: (sessionId, isShell) => cloudSignIns.commandBegins(sessionId, isShell) } : {}),
+    ...(rules ? { terminalRules: (sessionId, terminalId) => rules.atTerminal(sessionId, peopleAtShells(terminalId ?? sessionId)) } : {}),
+    ...(cloudSignIns ? { signsIn: (id, isShell) => cloudSignIns.commandBegins(id, isShell) } : {}),
     devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports: portRouter, sessionId, ownSockets, refused: refusedDevServers }),
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
@@ -1252,6 +1276,9 @@ if (sandboxForced) {
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
     ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir), RUNNER_PHONES_FOLDER, phonesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
+    // What the runner keeps for the commands of one person or one chat (MCH-12, MCH-13, CTL-8): no agent reads it for another one
+    ...[paths.systemsFolder, paths.sessionIdentityDir, paths.ownSecretsDir].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
+    { path: ownHistoryFolder(cfg.homeDir), pathClass: 'home', kind: 'tree' },
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -1350,6 +1377,7 @@ if (sandboxForced) {
       workspaceSettings: () => loadEditorSettingsState().values,
       isTrusted: isFolderTrusted,
       ...(personGit ? { personGit } : {}),
+      ...(ownSecrets ? { ownSecrets } : {}),
       keep: async (person, change) => (await platformApi!.call({ method: 'POST', route: RUNNER_WEB_EDITOR_ROUTE, token: session!.token(), body: { person, change }, schema: RunnerWebEditorKept })).result,
       used: () => activity.touch('person_active'),
     })
@@ -1366,6 +1394,7 @@ if (sandboxForced) {
       },
       isOn: tunnelsAreOn,
       ...(personGit ? { personGit } : {}),
+      ...(ownSecrets ? { ownSecrets } : {}),
       ports: { attempt: (port, order) => portRouter.attempt(port, order) },
       whatIs: port => sideServices?.running()?.find(one => one.port === port)?.kind ?? (machine?.state().docker.ports.includes(port) ? 'container' : null),
     })
@@ -1660,7 +1689,8 @@ const terminals = createRunnerTerminals({
   },
   portAnswers: port => portRouter.answers(port),
   ...(personGit ? { personGit } : {}),
-  ...(cloudSignIns ? { onJoined: id => cloudSignIns.shellChanged(id) } : {}),
+  ...(cloudSignIns ? { onJoined: id => cloudSignIns.shellChanged(id), onOwnClosed: id => cloudSignIns.forget(id) } : {}),
+  ...(ownSecrets ? { ownSecrets } : {}),
   appVersion: version,
   inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
 })
@@ -2207,6 +2237,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)
     if (personGit) sessionManager.setPersonGitHost(personGit)
     if (cloudSignIns) sessionManager.setCloudSignInHost(cloudSignIns)
+    if (ownSecrets) sessionManager.setOwnSecretsHost(ownSecrets)
     if (repositoryWiki) sessionManager.setRepositoryWikiHost(repositoryWiki)
     if (databases) sessionManager.setDatabasesHost(databases)
     if (computers) sessionManager.setComputersHost(computers)
@@ -2352,6 +2383,7 @@ const shutdown = createShutdown({
         taskStarts?.stop()
         personGit?.stop()
         cloudSignIns?.stop()
+        ownSecrets?.stop()
         publicCode?.stop()
         personSources?.stop()
         rules?.stop()
@@ -2510,6 +2542,7 @@ if (platformApi && session) {
       await innerSystems?.onHeartbeat(answer.systemsVersion)
       await personSources?.onHeartbeat(answer.personSourcesVersion)
       cloudSignIns?.onHeartbeat(answer.cloudSignInsVersion)
+      ownSecrets?.onHeartbeat(answer.personalSecretsVersion)
       void sharedBrowserSignIns?.onHeartbeat(answer.browserSignInsVersion)
       // WEB-17: the organisation changed its shared connections or policies
       await orgAi?.onHeartbeat(answer.aiSettingsVersion)

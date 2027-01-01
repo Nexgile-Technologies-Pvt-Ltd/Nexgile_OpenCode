@@ -1912,6 +1912,8 @@ export interface TerminalSummary {
   startedAt: number
   /** Runs in the session sandbox (tasks, when Settings > App > Sandbox is on) */
   sandboxed: boolean
+  /** As in `TerminalInfo` */
+  secrets?: TerminalInfo['secrets']
 }
 
 /** A session's terminal as the renderer sees it when it opens or reattaches */
@@ -1932,6 +1934,11 @@ export interface TerminalInfo {
   exitCode: number | null
   /** Output so far (raw, with escape sequences), replayed into a freshly mounted view */
   buffer: string
+  /**
+   * CTL-8, in a workspace where people have secrets of their own: `own` when only this person can open the terminal, so that it has theirs; `shared` when others see
+   * and use it too, so that it has nobody's. Absent everywhere else
+   */
+  secrets?: 'own' | 'shared'
 }
 
 /** Recent terminal output as plain text, for the #terminal prompt context */

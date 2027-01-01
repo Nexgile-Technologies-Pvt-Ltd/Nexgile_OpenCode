@@ -77,8 +77,9 @@ import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait
 import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
-import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import type { CloudSignInHost, OwnSecretsHost } from '@nexgile/shared/sandbox'
 import * as cloudSignIn from './session-manager/cloud-sign-in'
+import * as ownSecrets from './session-manager/own-secrets'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
@@ -309,6 +310,7 @@ export class SessionManager implements ISessionManager {
   private stopPersonGit: (() => void) | null = null
   /** Which cloud accounts of the organisation the commands are signed in to (MCH-13): the cloud runner sets it. */
   cloudSignInHost: CloudSignInHost | null = null
+  ownSecretsHost: OwnSecretsHost | null = null
   /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
   ownSignInsHost: OwnSignInsHost | null = null
   private stopOwnSignIns: (() => void) | null = null
@@ -545,6 +547,16 @@ export class SessionManager implements ISessionManager {
 
   setCloudSignInHost(host: CloudSignInHost | null): void {
     this.cloudSignInHost = host
+  }
+
+  setOwnSecretsHost(host: OwnSecretsHost | null): void {
+    this.ownSecretsHost = host
+  }
+
+  /** The one person whose own secrets a session's commands may have now, for `OwnSecretsHost`; null: nobody's. */
+  ownSecretsPerson(sessionId: string): string | null {
+    const managed = this.sessions.get(sessionId)
+    return managed ? ownSecrets.ownSecretsPersonOf(managed) : null
   }
 
   /** What a session works at now, for `CloudSignInHost`; null for one that is not here. */
