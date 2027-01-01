@@ -48,6 +48,8 @@ export interface AllWorkProps {
   headingLook: string
   /** What to do first, while there is nothing. */
   start: ReactNode
+  /** Beside the title. */
+  actions?: ReactNode
   /** Above the list, such as the way to sign in. */
   notice?: ReactNode
   /** Counts up each time the person asks for the next one that waits, by its key or with it in the address. */
@@ -104,7 +106,7 @@ function useFound(host: AllWorkHost, words: string) {
   return { isSearching: wanted !== '' && !isReady, answer: wanted && isReady ? found.answer : null }
 }
 
-export function AllWork({ items, sources, hasComputer, host, heading, headingLook, start, notice, nextAsked, nextHotkey }: AllWorkProps) {
+export function AllWork({ items, sources, hasComputer, host, heading, headingLook, start, actions, notice, nextAsked, nextHotkey }: AllWorkProps) {
   const { t } = useTranslation()
   const id = useId()
   const now = useNow()
@@ -218,10 +220,11 @@ export function AllWork({ items, sources, hasComputer, host, heading, headingLoo
   return (
     <div ref={page} className="@container flex min-w-0 flex-col gap-4" data-testid="all-work" data-shown={rows.length}>
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className={cn('flex min-w-0 flex-col gap-1', actions && 'flex-1')}>
           <h1 ref={heading} tabIndex={-1} className={cn('outline-none', headingLook)}>{t('allWork.title')}</h1>
           <p className="text-label text-secondary">{t(hasComputer ? 'allWork.about' : 'allWork.aboutCloud')}</p>
         </div>
+        {actions}
         <div role="search" className="relative w-full @3xl:w-64">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-tertiary" />
           <Input

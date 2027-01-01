@@ -63,6 +63,7 @@ import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { DictationPanel } from './DictationPanel'
+import { TalkPanel } from './TalkPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
 import { AcceptOneByOnePanel } from './AcceptOneByOnePanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
@@ -312,6 +313,7 @@ function AiSettings() {
       <ModelWordsPanel reads={hostedReads + policyReads} />
 
       <DictationPanel reads={connections.length} />
+      <TalkPanel reads={connections.length} />
 
       {controls.editPolicy && <AgentLimitsPanel />}
 

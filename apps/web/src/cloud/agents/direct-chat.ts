@@ -267,6 +267,14 @@ export class ChatBook {
     await this.save({ ...last, answer, needsApproval: false }, true)
   }
 
+  /** EVR-4: what was said in a talk stands with the chats. The chat that is open stays open. */
+  async keepTalk(id: string, turns: readonly Turn[]) {
+    await this.ready
+    const thread: Thread = { id, updated: Date.now(), turns: [...turns] }
+    this.set({ threads: [thread, ...this.state.threads.filter(item => item.id !== id)] })
+    await history(this.owner, thread).catch(() => this.set({ storageFailed: true }))
+  }
+
   private remember(id?: string | null) {
     const key = 'cowork-active/' + this.owner
     try {

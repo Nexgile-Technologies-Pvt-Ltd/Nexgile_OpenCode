@@ -13,7 +13,7 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostChatShares, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostOwnComputers, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostChatShares, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostOwnComputers, HostSourceSignIns, HostTalk, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
@@ -276,6 +276,13 @@ export function chatSharesOfHost(): HostChatShares | undefined {
 export function useChatShareOffered(chatId: string | undefined): boolean {
   const useIsOffered = chatSharesOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered(chatId)
+}
+
+/** EVR-4: a talk with the agent; null where it is not offered to this person. */
+export function useTalkOfHost(): HostTalk | null {
+  const talk = peekAppHost()?.talk
+  const useIsOffered = talk?.useIsOffered ?? neverOffered
+  return useIsOffered() && talk ? talk : null
 }
 
 /** SHW-6: the editor in the browser; null where it is not offered to this person. The host is set once, before the app mounts. */

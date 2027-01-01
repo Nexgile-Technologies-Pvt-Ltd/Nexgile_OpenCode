@@ -93,6 +93,17 @@ test('an answer that reached the greatest length is kept, and is known not to be
   expect(contextFor(book.current())).toEqual([{ question: 'tell me everything', answer: 'The first half' }])
 })
 
+test('a talk stands with the chats, once however often it grows, and the chat that is open stays open (EVR-4)', async () => {
+  const book = new ChatBook('a/talks', async () => ok())
+  await book.ask(draft('hi'))
+  const open = book.snapshot().active
+  await book.keepTalk('talk-1', [{ question: 'What waits for me?', answer: 'Two things.' }])
+  await book.keepTalk('talk-1', [{ question: 'What waits for me?', answer: 'Two things.' }, { question: 'Yes.', answer: 'Done.' }])
+  const { threads } = book.snapshot()
+  expect(threads.map(({ id, turns }) => [id === 'talk-1', turns.length])).toEqual([[true, 2], [false, 1]])
+  expect(book.snapshot().active).toBe(open!)
+})
+
 describe('questions about code (WIS-2)', () => {
   const place = { at: 'shop/src/a.ts:5', repositoryId: '1', provider: 'github', repository: 'acme/shop', path: 'src/a.ts', line: 5, commit: 'c'.repeat(40), branch: 'main', url: null, from: 1, text: 'x' }
   const code = { pieces: 1, repositories: 1, seconds: 1, usd: null, places: [place], lost: [], missing: [], missingCount: 0, gone: [], old: [], heldBack: 0, problem: null }

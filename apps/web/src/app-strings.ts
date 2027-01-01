@@ -121,6 +121,12 @@ export const withMapStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => a
 /** The same for the settings of an organisation, with every page in them, and for the account (`SETTINGS_BOUNDARIES`). */
 export const withSettingsStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadSettingsStrings(i18n)]))[0]
 
+/** EVR-4: the texts of Cowork's late pages in a language that somebody speaks there, beside the one that is shown. Without them its sentences are in English. */
+export const loadCoworkLanguage = (i18n: I18n, code: string, source: LanguagesSource = languagesBuild): Promise<void> => {
+  languages = source
+  return code === 'en' ? Promise.resolve() : loadTranslated(code, 'cowork', i18n)
+}
+
 /** Forgets the loads (tests). */
 export function resetAppStrings(): void {
   loading.clear()

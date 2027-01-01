@@ -488,6 +488,29 @@ describe('a sentence as sound', () => {
   })
 })
 
+test('nothing of a talk is kept: what was said, answered and read aloud stands in no table and no log', async () => {
+  const { dana } = T.P
+  const [said, answered, read] = ['the heron waits by the water', 'the badger went home early', 'the lynx counts to seven']
+  says = () => ({ text: `Nothing waits, and ${answered}.` })
+  const talk = await begin(dana)
+  expect((await say(dana, `Is it true that ${said}?`, { turns: [{ question: `And ${said}?`, answer: `Yes, ${answered}.` }] }, talk)).text).toContain(answered)
+  const sound = await on.fetch(`${BASE}${path(`/calls/${talk}/speech`)}`, {
+    method: 'POST', headers: { cookie: dana.cookie, origin: BASE, 'x-csrf-token': dana.csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ text: `I see: ${read}.`, language: 'en' }),
+  })
+  expect(sound.status).toBe(200)
+  await sound.arrayBuffer()
+  await beat(dana, talk, true)
+  const tables = (await T.w.t.admin`select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname not in ('pg_catalog', 'information_schema')`) as Array<{ name: string }>
+  expect(tables.length).toBeGreaterThan(100)
+  const found: string[] = []
+  for (const { name } of tables) {
+    const [row] = (await T.w.t.admin.unsafe(`select count(*)::int as n from ${name} t where t::text ~ '${said}|${answered}|${read}'`)) as Array<{ n: number }>
+    if (row!.n > 0) found.push(name)
+  }
+  expect(found).toEqual([])
+  expect([...T.w.lines, ...on.lines].join('\n')).not.toMatch(new RegExp(`${said}|${answered}|${read}`))
+})
+
 describe('what holds a talk too', () => {
   test('a budget that is used up ends the answer and the voice, and what was used counts for the person', async () => {
     const { dana, owner } = T.P

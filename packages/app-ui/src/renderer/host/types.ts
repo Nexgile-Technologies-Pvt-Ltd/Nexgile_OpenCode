@@ -399,6 +399,14 @@ export interface HostAllWork {
   open(goesToNext: boolean): void
 }
 
+/** EVR-4: a talk with the agent by voice (docs/cloud/talk-with-the-agent.md), where the host has a page for it. */
+export interface HostTalk {
+  /** Whether this person may talk here now. */
+  useIsOffered(): boolean
+  /** Goes to the page, where the talk begins at once. It is about this chat or thread. */
+  open(about: { kind: 'chat' | 'thread'; id: string }): void
+}
+
 /** How far a file is on its way into the workspace (SHW-8). */
 export interface FileUpload {
   id: string
@@ -565,6 +573,8 @@ export interface AppHost {
   ownComputers?: HostOwnComputers
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */
   allWork?: HostAllWork
+  /** EVR-4: a talk with the agent, by voice. Not set on desktop. */
+  talk?: HostTalk
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

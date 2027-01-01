@@ -70,6 +70,7 @@ export type ShellRouteName =
   | 'dataAnswers'
   | 'pullRequests'
   | 'allWork'
+  | 'talk'
   | 'published'
   | 'sharedChats'
   | 'ownComputers'
@@ -142,6 +143,7 @@ const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPa
 const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/AnswersPage')))
 const ConnectChatPage = lazy(withCoworkStrings(i18n, () => import('../cloud/chat-programs/ConnectChatPage')))
 const AllWorkPage = lazy(withCoworkStrings(i18n, () => import('../cloud/all-work/AllWorkPage')))
+const TalkPage = lazy(withCoworkStrings(i18n, () => import('../talk/TalkPage')))
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
 const ComputersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/computers/ComputersPage')))
 const PublishedPagesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedPagesPage')))
@@ -301,6 +303,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'pullRequests', pattern: '/o/:orgSlug/agents/pull-requests/*', page: PullRequestsPage, signIn: true, area: 'agents', flag: 'cloud.pull_request_page', flagOffByDefault: true },
   // CLI-8: every chat and thread of all workspaces that the person may open (docs/cloud/all-work.md)
   { name: 'allWork', pattern: '/o/:orgSlug/agents/work', page: AllWorkPage, signIn: true, area: 'agents', flag: 'cloud.handoff', flagOffByDefault: true },
+  // EVR-4: a talk with the agent, by voice (docs/cloud/talk-with-the-agent.md)
+  { name: 'talk', pattern: '/o/:orgSlug/agents/talk', page: TalkPage, signIn: true, area: 'agents', flag: 'cloud.voice_talk', flagOffByDefault: true },
   // SHW-3: the creations with an address, and one of them for who looks after it (docs/cloud/published-creations.md)
   { name: 'published', pattern: '/o/:orgSlug/agents/published/*', page: PublishedPagesPage, signIn: true, area: 'agents', flag: 'cloud.published_creations', flagOffByDefault: true },
   // SHW-4: the chats that are shared alone, and one of them for whom it is shared with (docs/cloud/share-a-chat.md)

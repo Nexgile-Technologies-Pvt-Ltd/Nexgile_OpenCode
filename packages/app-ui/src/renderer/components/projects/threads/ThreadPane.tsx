@@ -29,7 +29,7 @@ import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import * as React from 'react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, Footprints, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, UserPlus, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, AudioLines, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, Footprints, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
@@ -41,7 +41,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, useOptionalAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
-import { chatSharesOfHost, ownUseOfHost, threadMachinesOfHost, useChatShareOffered, useFeatureOn, useRightsAllow } from '@/host'
+import { chatSharesOfHost, ownUseOfHost, threadMachinesOfHost, useChatShareOffered, useFeatureOn, useRightsAllow, useTalkOfHost } from '@/host'
 import { useShowStep } from '@/hooks/useLookBackPane'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
@@ -168,6 +168,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const looksOnly = useLooksOnly(thread)
   // Sharing its chat (SHW-4): a cloud workspace only
   const canShare = useChatShareOffered(thread.sessionId)
+  const talk = useTalkOfHost()
   const SharePanel = chatSharesOfHost()?.Panel
   const canLookBack = useFeatureOn('cloud.look_back') && !!thread.sessionId && started
   const showStep = useShowStep()
@@ -317,6 +318,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
           <StyledDropdownMenuItem onClick={() => toggle('steps')} data-testid="thread-pane-steps">
             <ListOrdered className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.pane.steps')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        {talk && (
+          <StyledDropdownMenuItem onClick={() => talk.open({ kind: 'thread', id: thread.id })} data-testid="thread-pane-talk">
+            <AudioLines className="size-3.5" />
+            <span>{t('talk.button')}</span>
           </StyledDropdownMenuItem>
         )}
         {canShare && (

@@ -30,11 +30,11 @@ const PHRASES: Readonly<Record<YesNoLanguage, Phrases>> = {
   },
   de: {
     yes: [
-      'ja', 'jawohl', 'jep', 'jup', 'gern', 'gerne', 'klar', 'na klar', 'natürlich', 'selbstverständlich', 'auf jeden fall', 'mach das', 'mach es', 'mach', 'mach mal', 'tu das', 'tu es', 'leg los', 'schick es', 'schick es ab',
+      'ja', 'jawohl', 'jep', 'jup', 'gern', 'gerne', 'klar', 'na klar', 'natürlich', 'selbstverständlich', 'auf jeden fall', 'mach das', 'macht das', 'mach es', 'mach', 'mach mal', 'tu das', 'tu es', 'leg los', 'schick es', 'schick es ab',
       'starte es', 'sag ihm das', 'sag es ihm', 'einverstanden', 'bestätigt', 'ich bestätige',
     ],
     no: [
-      'nein', 'nee', 'nö', 'ne', 'lieber nicht', 'besser nicht', 'bloß nicht', 'mach das nicht', 'mach es nicht', 'tu das nicht', 'tu es nicht', 'auf keinen fall', 'nicht', 'noch nicht', 'jetzt nicht', 'nicht jetzt',
+      'nein', 'nee', 'nö', 'ne', 'lieber nicht', 'liebe nicht', 'besser nicht', 'bloß nicht', 'mach das nicht', 'mach es nicht', 'tu das nicht', 'tu es nicht', 'auf keinen fall', 'nicht', 'noch nicht', 'jetzt nicht', 'nicht jetzt',
       'stopp', 'stop', 'halt', 'abbrechen', 'brich ab', 'brich das ab', 'lass es', 'lass das', 'lass mal', 'vergiss es',
     ],
     beside: ['bitte', 'danke', 'danke schön', 'dankeschön', 'vielen dank', 'gut', 'ok', 'okay', 'genau', 'in ordnung', 'alles klar', 'sofort', 'jetzt', 'so'],

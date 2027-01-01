@@ -36,6 +36,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   adminApproval: 'shared',
   agents: 'shared',
   allWork: 'shared',
+  // A talk with the agent (EVR-4): the web app's page, and the button that the shared app shows there
+  talk: 'shared',
   apiSetup: 'shared',
   appNotices: 'shared',
   appShell: 'shared',

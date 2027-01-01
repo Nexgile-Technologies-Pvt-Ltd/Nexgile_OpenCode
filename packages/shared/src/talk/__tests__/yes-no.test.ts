@@ -11,8 +11,8 @@ const SAID: Record<string, { yes: string[]; no: string[]; unclear: string[] }> =
     ],
   },
   de: {
-    yes: ['Ja.', 'Ja, bitte.', 'Ja gerne!', 'Na klar, mach das.', 'Okay, leg los.', 'Ja, natürlich.', 'Natu\u0308rlich', 'Auf jeden Fall'],
-    no: ['Nein.', 'Nein, danke.', 'Lieber nicht.', 'Nö', 'Mach das nicht.', 'Auf keinen Fall!', 'Bitte nicht.', 'Stopp'],
+    yes: ['Ja.', 'Ja, bitte.', 'Ja gerne!', 'Na klar, mach das.', 'Okay, leg los.', 'Ja, natürlich.', 'Natu\u0308rlich', 'Auf jeden Fall', 'Okay, macht das.'],
+    no: ['Nein.', 'Nein, danke.', 'Lieber nicht.', 'Nö', 'Mach das nicht.', 'Auf keinen Fall!', 'Bitte nicht.', 'Stopp', 'Liebe nicht.'],
     unclear: ['Ja?', 'Ja, aber nur die neuen.', 'Ich glaube ja.', 'Okay.', 'Genau.', 'Jein', 'Ja nein', 'Vielleicht', 'Ja, lösch das.', 'Jahr', 'Na ja', 'Eher ja', 'Ja, wenn die Tests durchlaufen', 'Ja ne'],
   },
   fr: { yes: ['Oui.', 'Oui, s’il te plaît.', 'Vas-y !', 'Bien sûr, merci.'], no: ['Non.', 'Non merci.', 'Surtout pas !', 'Laisse tomber.'], unclear: ['Oui ?', 'D’accord.', 'Oui, mais pas maintenant.', 'Je crois que oui', 'Peut-être'] },

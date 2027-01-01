@@ -9,14 +9,15 @@ the real ones or on a real phone (#2294).
 ## How to use it
 
 - Press **Talk** on **All work**, on the first page of Cowork, or in a chat of a workspace. The browser asks once for the microphone. Then just talk: it
-  notices by itself when you have finished.
-- **Interrupt it** whenever you like: it stops and listens.
+  notices by itself when you have finished. From a chat of a workspace the page is loaded anew, so press **Start talking** there.
+- **Interrupt it** whenever you like: speak, or press **Interrupt**. It stops and listens.
 - Ask for the state of one thing ("how far is the export?") or of everything ("what waits for me?"). It knows all chats and threads of the workspaces that
   you may open, also of those that sleep.
 - Tell it what to do: answer what an agent asks, give a chat or a thread a message, or start a task in a repository. It reads to you what it is about to do and
   asks **Shall I?** Nothing happens before you say a clear yes.
 - **"Yes" is not always enough.** What cannot be undone, or where nobody can tell, needs a tap on the button: deleting, publishing, sending to production,
-  paying, merging, a command that does more than look or test, and every use of a connected program. A voice from a video cannot do it for you.
+  paying, merging, a command that does more than look or test, and every use of a connected program. A voice from a video cannot do it for you. So does a
+  message that cannot be read to you as a whole: one with code, an address or a table in it, or with more than 400 signs. Look at it first.
 - "Hmm", "maybe" and "yes, but" are no yes. It asks once more.
 - **Silence** (or the key **M**) turns the microphone off, **End** ends the talk, and so does "goodbye". After two quiet minutes it ends by itself.
 - Everything that was said stands on the page as text, and stays in this browser under your chats without a workspace.
@@ -96,6 +97,8 @@ flowchart LR
   that hangs in the air ("and tell it to …") after 2.2 seconds (`turn.ts`).
 - **An answer** is one line of NDJSON for each piece. The page speaks the first sentence while the model still writes the second. The model gets what waits and what
   works now with the question, so that "what waits for me?" needs one question to it.
+- **A short answer** (three seconds at most) to "Shall I?" is heard in the language of the question, unless the person chose one for dictation. Of "Ja, bitte" alone
+  a small model makes a name.
 - **The model only proposes.** What it proposes ends its answer. The page asks for the yes in its own words, looks at what was said with a program (`yes-no.ts`,
   ten languages) and calls `talk.do`. There everything is looked at once more: whether it still waits for this, whether you may, and whether a spoken yes is enough
   (409 `needs_tap`).
@@ -113,4 +116,5 @@ flowchart LR
 | The answers come in the voice of the phone | `talk_voice_failed` in the log of platform-api: the provider and the status of its answer. The connection may have no voice for this language (Groq speaks English only) |
 | "The model did not answer" | `talk_model_failed` in the same log, with the code and the status |
 | It never notices that they have finished | Music or many voices: the page says that it is loud, and offers to press a button to send |
+| It asks again after a short yes | The small model on the phone hears "Yes." as "Next." now and then. "Yes, please" is heard better, and a connection that turns speech into text hears short words best |
 | It answers its own voice | A loudspeaker far from the microphone. A headset helps |

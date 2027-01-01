@@ -66,6 +66,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   dataAnswers: 'web.titles.dataPages',
   pullRequests: 'web.titles.pullRequests',
   allWork: 'web.titles.allWork',
+  talk: 'web.titles.talk',
   published: 'web.titles.published',
   sharedChats: 'web.titles.sharedChats',
   ownComputers: 'web.titles.ownComputers',

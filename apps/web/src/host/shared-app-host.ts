@@ -74,6 +74,8 @@ export interface SharedAppHostExtras {
   ownComputers?: AppHost['ownComputers']
   /** CLI-8: the way to the list of all work (`cloud/all-work/waiting.ts`). */
   allWork?: AppHost['allWork']
+  /** EVR-4: a talk with the agent about one of its chats (`talk/host.ts`). */
+  talk?: AppHost['talk']
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uploads'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -110,6 +112,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uplo
     ...(extras.rules ? { rules: extras.rules } : {}),
     ...(extras.ownComputers ? { ownComputers: extras.ownComputers } : {}),
     ...(extras.allWork ? { allWork: extras.allWork } : {}),
+    ...(extras.talk ? { talk: extras.talk } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

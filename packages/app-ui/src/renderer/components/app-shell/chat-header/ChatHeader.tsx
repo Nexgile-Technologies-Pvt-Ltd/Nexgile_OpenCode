@@ -41,6 +41,7 @@ import { ChatHeaderStatusButton } from './ChatHeaderStatusButton'
 import { ChatHeaderLabels } from './ChatHeaderLabels'
 import { ChatExportMenu } from './ChatExportMenu'
 import { ShareChatButton } from '@/components/chat-share/ShareChatButton'
+import { TalkButton } from './TalkButton'
 import { ChatToCloudButton } from '@/components/chat-to-cloud/ChatToCloudButton'
 import { ChatToComputerButton } from '@/components/chat-to-computer/ChatToComputerButton'
 import { useOpenChatToCloud } from '@/hooks/useChatsToCloud'
@@ -381,6 +382,7 @@ export const ChatHeader = React.memo(function ChatHeader({
     <div className="flex items-center gap-1">
       {item && !compact && <ChatToCloudButton item={item} onToggle={toggleToCloud} />}
       {item && !compact && <ChatToComputerButton item={item} />}
+      {item && <TalkButton chatId={item.id} />}
       {item && <ShareChatButton item={item} onToggle={toggleShare} />}
       {isTaskOrchestrator && (
         <PanelHeaderCenterButton
