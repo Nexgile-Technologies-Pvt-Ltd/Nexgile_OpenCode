@@ -1,5 +1,6 @@
 /** The parts of the walk with many at once (LST-4) that need no program: sizes, troubles, the way in front of a program, plans, and the page. */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { tidied } from '../cowork/compare.ts'
 import { PARTS } from '../cowork/load.ts'
 import { linesOf, pageOf } from '../cowork/page.ts'
 import { isSentence, Platform } from '../cowork/platform.ts'
@@ -29,6 +30,20 @@ test('each trouble comes alone, and then two and three together', () => {
   expect(troublesOf('none')).toEqual([])
   expect(troublesOf('database;api,git')).toEqual([['database'], ['api', 'git']])
   expect(() => troublesOf('databse')).toThrow('COWORK_TROUBLES names databse')
+})
+
+test('a message that a limit skipped and that is older than the hundred that stay is not lost; each other one that is missing is', () => {
+  const at = { workspaceId: 'w', taskId: 't' }
+  const kept = (n: number, state = 'skipped', reason: string | null = 'limit_hour') => Array.from({ length: n }, (_, i) => ({ workspace: 'w', task: 't', number: 200 + i, state, reason }))
+  expect(tidied(kept(100))(at, 199)).toBe(true)
+  // the list has room, so nothing was tidied away
+  expect(tidied(kept(99))(at, 199)).toBe(false)
+  // runs that ended, or that the task did not want for another reason, do not push one out
+  expect(tidied(kept(100, 'finished', null))(at, 199)).toBe(false)
+  expect(tidied(kept(100, 'skipped', 'task_off'))(at, 199)).toBe(false)
+  // one in the middle of those that stay, and one of another address
+  expect(tidied(kept(100))(at, 250)).toBe(false)
+  expect(tidied(kept(100))({ workspaceId: 'w', taskId: 'another' }, 199)).toBe(false)
 })
 
 test('the steps of a run are named by their part, and one says what gave way first', () => {
