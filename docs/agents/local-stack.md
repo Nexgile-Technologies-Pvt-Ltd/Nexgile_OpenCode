@@ -592,6 +592,8 @@ Stockly is one database. For a question over several systems, `bun run company:d
 | 4180 | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
+| 5446 | `NEXGILE_DEV_COMPANY_PG_PORT` |
+| 5447 | `NEXGILE_DEV_COMPANY_ERP_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 

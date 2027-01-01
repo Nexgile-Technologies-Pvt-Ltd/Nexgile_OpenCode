@@ -51,7 +51,7 @@ export function sayMeeting(meeting: Meeting, names: { lead: string; other: strin
   if (meeting.ok) {
     const { proof, byChance } = meeting
     return [...bothWays(proof), ...samples(proof), ...parts(proof), ...without(proof), ...split,
-      ...(byChance >= BY_CHANCE ? [`The numbers of both sides follow one another without gaps: ${Math.round(100 * byChance)} of 100 made-up keys would find a partner too. So this says little about whether they mean the same.`] : [])]
+      ...(byChance >= BY_CHANCE ? [`The numbers of both sides follow one another without gaps: ${Math.round(100 * byChance)} of 100 made-up keys would find a partner too, so this alone does not show that they mean the same.`] : [])]
   }
   switch (meeting.why) {
     case 'joins': {

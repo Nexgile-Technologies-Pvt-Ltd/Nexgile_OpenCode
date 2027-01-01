@@ -273,7 +273,8 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
 const MANY: Partial<Record<SqlEngine, (place: string, rows: number, of?: number) => string>> = {
   postgresql: (place, rows, of = rows) => `create table ${place} as select lpad(((n % ${of} + 1) * 3)::text, 10, '0') as no from generate_series(0, ${rows - 1}) n where (n::bigint * 7919) % 101 >= 10; analyze ${place}`,
   mysql: (place, rows, of = rows) => `set session cte_max_recursion_depth = 2000; create table ${place} (no varchar(10)) as with recursive d as (select 0 as i union all select i + 1 from d where i < 1499) select lpad(((a.i * 1500 + b.i) % ${of} + 1) * 3, 10, '0') as no from d a cross join d b where a.i * 1500 + b.i < ${rows} and ((a.i * 1500 + b.i) * 7919) % 101 >= 10; analyze table ${place}`,
-  sqlserver: (place, rows, of = rows) => `select right('0000000000' + cast((value % ${of} + 1) * 3 as varchar(10)), 10) as no into ${place} from generate_series(0, ${rows - 1}) where (cast(value as bigint) * 7919) % 101 >= 10`,
+  // its version of 2017 has no series of numbers
+  sqlserver: (place, rows, of = rows) => `with d as (select top (1500) row_number() over (order by (select null)) - 1 as i from sys.all_columns), n as (select cast(a.i as bigint) * 1500 + b.i as value from d a cross join d b) select right('0000000000' + cast((value % ${of} + 1) * 3 as varchar(10)), 10) as no into ${place} from n where value < ${rows} and (value * 7919) % 101 >= 10`,
 }
 
 /** An account that may sign in and read one table, and nothing else. */
