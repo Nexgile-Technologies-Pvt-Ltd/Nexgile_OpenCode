@@ -261,6 +261,8 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     try {
       const colleague = await context.newPage()
       await signInAs(colleague, 'member@acme.test')
+      // A button that never comes is said at once, and not when the quarter of an hour is over
+      for (const who of [page, second, colleague]) who.setDefaultTimeout(30_000)
       for (const who of [second, colleague]) await loadUntilShown(who, () => who.goto(address), who.getByTestId('project-chat-input'), { timeout: 120_000 })
       const worksOn = (who: Page, words = de) => who.getByTestId('project-settings-works-on').getByRole('button', { name: words('projectSettings.worksOn.label') })
       const pressed = async (who: Page, choice: string) => {
@@ -283,23 +285,26 @@ test.describe('threads on machines of their own (MCH-2)', () => {
       expect(await englishOfThePage(page)).toEqual([])
       await expectNoSeriousViolations(page)
 
-      // The settings are the owner's: a colleague who works there is told so, and nothing changes. The first answer about the machines gets lost
-      // on its way to them: the page asks again by itself
+      // The settings are the owner's: a colleague who works there reads them and cannot press them, and one sent by hand is refused. The first
+      // answer about the machines gets lost on its way to them: the page asks again by itself
       await colleague.evaluate(() => {
-        const { threads } = (window as unknown as { electronAPI: { threads: { getSettingsInfo(...of: unknown[]): Promise<unknown> } } }).electronAPI
+        const page = window as unknown as { asked?: unknown[]; electronAPI: { threads: { getSettingsInfo(...of: unknown[]): Promise<unknown> } } }
+        const { threads } = page.electronAPI
         const read = threads.getSettingsInfo
-        let isLost = false
         threads.getSettingsInfo = (...of) => {
-          if (isLost) return read(...of)
-          isLost = true
+          if (page.asked) return read(...of)
+          page.asked = of
           return Promise.reject(new Error('The connection was lost.'))
         }
       })
       await openSettings(colleague)
-      await worksOn(colleague, en).click()
-      await pressed(colleague, ownMachine('medium'))
-      await expect(colleague.locator('[data-sonner-toast]')).toContainText('Only the workspace\'s owner can change this')
       await expect(worksOn(colleague, en)).toContainText(ownMachine('small'))
+      await expect(worksOn(colleague, en)).toBeDisabled()
+      expect(await colleague.evaluate(() => {
+        const page = window as unknown as { asked: [string, string]; electronAPI: { threads: { updateProjectSettings(workspaceId: string, slug: string, patch: unknown): Promise<unknown> } } }
+        return page.electronAPI.threads.updateProjectSettings(...page.asked, { worksOn: { own: true, size: 'medium' } }).then(() => 'changed', () => 'refused')
+      })).toBe('refused')
+      await expect(worksOn(page)).toContainText(own('small'))
       await closeSettings(colleague)
       await closeSettings(page)
       await closeSettings(second)

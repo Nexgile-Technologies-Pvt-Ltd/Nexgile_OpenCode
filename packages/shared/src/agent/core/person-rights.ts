@@ -122,6 +122,11 @@ const apiMerges = (words: readonly string[], sent: string): boolean => {
 /** What GitLab is asked with a push: to merge as soon as the checks pass (https://docs.gitlab.com/topics/git/commit/#push-options). */
 const PUSH_MERGES = /\bmerge_request\.(?:merge_when_pipeline_succeeds|auto_merge)\b/i;
 
+/** The text of a merge request that a push opens, where GitLab looks for orders. */
+const DESCRIBES = /\bmerge_request\.description=/i;
+/** The same from a variable that Git reads its settings from. */
+const SET_IN_LINE = /\bGIT_CONFIG_(?:VALUE_\d+|PARAMETERS)=[^\n;&|]*\bmerge_request\.(?:merge_when_pipeline_succeeds|auto_merge)\b/i;
+
 /** A call of an API that changes a branch without Git: a file, a commit, or where the branch stands. */
 const API_BRANCH = /(?:^|\/)(?:git\/refs(?:$|[/?])|contents\/|repository\/(?:commits|files)(?:$|[/?])|pushes(?:$|\?)|refs(?:$|\?)|src(?:$|\?))|\b(?:createCommitOnBranch|updateRefs?)\b/;
 const WRITES = /^(?:-X|--request=|--method=)?(?:POST|PUT|PATCH|DELETE)$/i;
@@ -178,7 +183,8 @@ export function mergesRequest({ name, args }: { name: string; args: readonly str
     return group === 'repos' && verb === 'pr' && args.some((arg, i) => /^--status=completed$/i.test(arg) || (/^completed$/i.test(arg) && args[i - 1] === '--status') || /^--auto-complete=true$/i.test(arg) || (arg === '--auto-complete' && !/^false$/i.test(args[i + 1] ?? '')));
   }
   if (WEB.has(name)) return asksApi();
-  return name === 'git' && args.includes('push') && args.some((arg) => PUSH_MERGES.test(arg));
+  // `git config push.pushOption …` sends it along with every push after it, a variable of the line (`GIT_CONFIG_VALUE_0=…`) with this one, and a description can order it
+  return name === 'git' && ((args.includes('push') && (args.some((arg) => PUSH_MERGES.test(arg) || (DESCRIBES.test(arg) && ordersMerge(arg))) || SET_IN_LINE.test(line))) || (args.includes('config') && args.some((arg) => PUSH_MERGES.test(arg))));
 }
 
 /** Whether a command line merges a pull request at the Git server: `mergesChange` without what goes to the main branch directly. */
@@ -233,6 +239,7 @@ export function approvesChange(command: string): boolean {
     if (name === 'gh') return (args.includes('pr') && args.includes('review') && args.some((arg) => /^--approve(?:$|=(?!false))/.test(arg) || /^-[a-z]*a/.test(arg))) || (group === 'api' && asksApi(args));
     if (name === 'glab') return (args.includes('mr') && (args.includes('approve') || ordered(args))) || (group === 'api' && asksApi(args));
     if (name === 'az') return group === 'repos' && verb === 'pr' && args.includes('set-vote') && args.some((arg) => /^(?:--vote=)?approve/i.test(arg));
+    if (name === 'git') return args.includes('push') && args.some((arg) => DESCRIBES.test(arg) && ordersApproval(arg));
     return WEB.has(name) && asksApi(args);
   });
 }
