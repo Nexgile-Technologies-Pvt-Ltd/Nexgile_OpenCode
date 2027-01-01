@@ -2,7 +2,7 @@
  * The picture of the company map (GRF-1, ADR 0055): a canvas, and over what can be read a transparent button for each box, so that the keyboard and a screen
  * reader go through the same boxes. The mouse and fingers are heard by the canvas alone.
  */
-import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { heightAt, type MapMark, MapStage, OPENS, type Place, type Scene } from '@nexgile/agent-picture/map'
 import { type Direction, nextIn, type Point } from '@nexgile/agent-picture/stage'
@@ -69,6 +69,8 @@ const NO_WAY: ReadonlySet<string> = new Set()
 const ANY = ''
 /** A little before a box opens, so that what is in it is there then. */
 const NEAR = OPENS * 0.75
+/** A smaller box is not much more than its name: the faces stand above it. */
+const SMALL = 0.5
 const ARROWS: Readonly<Record<string, Direction>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
 /** How far a box goes with one press, in the picture: with Shift it goes to the next place of the grid. */
 const MOVES = { near: { x: 32, y: 32 }, far: { x: 288, y: 128 } } as const
@@ -278,7 +280,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
           {[...seen].map(([key, people]) => {
             const { spot, width, height } = stops.get(key)!
             return (
-              <div key={key} aria-hidden="true" className="absolute flex w-max gap-0.5 [transform:translate(-100%,-50%)_scale(calc(1/var(--near,1)))] origin-right" style={{ left: spot.x + width / 2, top: spot.y - height / 2 }} data-faces-at={key}>
+              <div key={key} aria-hidden="true" className="absolute flex w-max gap-0.5 [transform:translate(-100%,calc(-50%-var(--lift)/var(--near,1)))_scale(calc(1/var(--near,1)))] origin-right" style={{ left: spot.x + width / 2, top: spot.y - height / 2, '--lift': zoom < SMALL && !drawn.isFar ? '16px' : '0px' } as CSSProperties} data-faces-at={key}>
                 {people.slice(0, people.length > MOST_FACES ? MOST_FACES - 1 : MOST_FACES).map((person) => <span key={person.id} className="rounded-full bg-raised shadow-lift-1"><Face person={person} className="size-6" /></span>)}
                 {people.length > MOST_FACES && <span className="rounded-full bg-raised shadow-lift-1"><span className="grid size-6 place-items-center rounded-full bg-fill-hover text-[0.625rem] font-semibold">+{people.length - MOST_FACES + 1}</span></span>}
               </div>
