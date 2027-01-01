@@ -140,7 +140,7 @@ function OnePicture({ name, label, design, set, problem }: { name: string; label
     <div className="flex min-w-0 flex-col gap-2" data-design-picture={name}>
       <Labelled id={id} label={label} {...(isLogo && { hint: t('studio.mailDesigns.picture.hint') })} problem={said}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {picture && <img src={addressOfPicture(picture)} alt="" className="h-9 max-w-32 rounded border border-border object-contain p-1" style={{ backgroundColor: design.colours.header }} />}
+          {picture && <img src={addressOfPicture(picture)} alt="" className="h-9 max-w-32 rounded border border-border object-contain p-1 forced-color-adjust-none" style={{ backgroundColor: design.colours.header }} />}
           <input {...saidOf(id, isLogo, said)} type="file" accept={CHOSEN_TYPES} disabled={!set} onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = '' }} className={`min-w-0 flex-1 basis-40 text-label-sm file:me-2 file:h-8 file:rounded-md file:border file:border-solid file:border-border file:bg-background file:px-3 file:text-label-sm file:font-medium ${FOCUS}`} />
           {picture && set && <SecondaryButton className={SMALL} aria-label={t('studio.mailDesigns.picture.removeName', { name: label })} onClick={() => { setWhy(null); put(undefined) }}>{t('studio.mailDesigns.picture.remove')}</SecondaryButton>}
         </div>

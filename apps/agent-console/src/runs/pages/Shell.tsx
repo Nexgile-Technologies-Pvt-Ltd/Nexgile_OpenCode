@@ -50,7 +50,7 @@ export function Shell({ title, acts, running, isOpen, place }: ShellProps) {
           ))}
         </ol>
       )}
-      {isWaiting && <p aria-hidden className="mt-1"><span className={DIM}>{visible(place)} $ </span><span className="inline-block h-[1.1em] w-[1ch] bg-[#7fd6c2] align-text-bottom motion-safe:animate-pulse" /></p>}
+      {isWaiting && <p aria-hidden className="mt-1"><span className={DIM}>{visible(place)} $ </span><span className="inline-block h-[1.1em] w-[1ch] bg-[#7fd6c2] align-text-bottom forced-colors:bg-[CanvasText] motion-safe:animate-pulse" /></p>}
     </div>
   )
 }

@@ -3,6 +3,7 @@
  * server: whoever decides sees what would go out, line by line, beside the work and on the page of the question, says yes there, and sees what the server says.
  */
 import type { BrowserContext, Page } from '@playwright/test'
+import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -22,6 +23,8 @@ async function looksRight(page: Page): Promise<void> {
       await fits(page)
       await expectAccessible(page)
     }
+    // on the smallest phone, where the table of the repositories made the whole page wider
+    expect(await lostWithWideText(page)).toEqual([])
     await page.setViewportSize(size)
   }
   await page.emulateMedia({ colorScheme: 'light' })

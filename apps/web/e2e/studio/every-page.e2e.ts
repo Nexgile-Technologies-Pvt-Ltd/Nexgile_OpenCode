@@ -3,6 +3,8 @@
  * somebody looked for stay in the address, nothing slides or turns for somebody who wants less movement, and a phone shows all of it with room for a thumb.
  */
 import type { Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { makeJudge } from './support/judges.ts'
@@ -186,6 +188,27 @@ for (const part of PARTS) {
       }
     }
     expect(wrong).toEqual([])
+  })
+}
+
+// WCAG 1.4.12, and the colours that somebody chose for the whole system
+for (const part of PARTS) {
+  test(`${part}: no page loses anything with wider spaces between letters and lines, or in a contrast theme`, async ({ page, org, browserName }) => {
+    test.skip(browserName !== 'chromium', 'one browser says it for all')
+    test.setTimeout(900_000)
+    const lost: string[] = []
+    for (const path of await pagesOf(page, org, part)) {
+      // so high that the whole page is in the window, where both look
+      await page.setViewportSize({ width: 1280, height: 2600 })
+      await page.goto(path)
+      await isThere(page, path)
+      lost.push(...(await lostInHighContrast(page, { stops: 0 })).map((what) => `${path}, in a contrast theme: ${what}`))
+      for (const width of [1280, 320]) {
+        await page.setViewportSize({ width, height: 2600 })
+        lost.push(...(await lostWithWideText(page)).map((what) => `${path} at ${width}, with wider spaces: ${what}`))
+      }
+    }
+    expect(lost).toEqual([])
   })
 }
 

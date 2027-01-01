@@ -155,7 +155,7 @@ function One({ design: one, isUsed, onLate, ...part }: DesignsPart & { design: D
 const Colours = ({ look: { colours } }: { look: NonNullable<Design['look']> }) => (
   <span aria-hidden className="mt-0.5 flex shrink-0 overflow-hidden rounded-md border border-subtle">
     {[colours.header, colours.button].map((colour, index) => (
-      <span key={index} className="block size-6" style={{ background: colour }} />
+      <span key={index} className="block size-6 forced-color-adjust-none" style={{ background: colour }} />
     ))}
   </span>
 )

@@ -362,10 +362,14 @@ Conventions for web pages, on top of the desktop's above:
   and `label` values. Dates, numbers and money come from `apps/web/src/format.ts`.
 - **Text fields are 16 px below 768 px**, so phones do not zoom into them, and
   every target is at least 24 × 24 px.
+- **Nothing is lost with wider spaces** between lines, letters and words (WCAG
+  1.4.12), **or in a contrast theme of the system**: `every-page.e2e.ts` of
+  Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and
+  320 px. Every other test can ask too (`apps/web/e2e/README.md`).
 
-Screen readers, real phones, the shortcut table, text spacing and contrast in
-custom themes are checked by hand before each release (the checklist in
-`docs/cloud/supported-browsers.md`).
+Screen readers, real phones, the shortcut table, text spacing outside Studio and
+the Console, and contrast in custom themes are checked by hand before each
+release (the checklist in `docs/cloud/supported-browsers.md`).
 
 ### Bundle budgets (`bun run perf:bundle:web`)
 

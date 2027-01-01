@@ -100,7 +100,7 @@ function Designs({ designs, slug }: { designs: readonly StudioMailDesignInfo[]; 
               <tr key={id} className="border-b border-border last:border-b-0" data-design-row={name} data-state={state}>
                 <th scope="row" className={`${CELL} font-medium`}>
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <span aria-hidden="true" className="inline-flex shrink-0 overflow-hidden rounded border border-border"><span className="size-4" style={{ backgroundColor: colours.header }} /><span className="size-4" style={{ backgroundColor: colours.button }} /></span>
+                    <span aria-hidden="true" className="inline-flex shrink-0 overflow-hidden rounded border border-border forced-color-adjust-none"><span className="size-4" style={{ backgroundColor: colours.header }} /><span className="size-4" style={{ backgroundColor: colours.button }} /></span>
                     <ShellLink href={mailDesignPath(slug, id)} className={`${LINK} min-w-0 wrap-anywhere max-md:py-2.5`}><span dir="auto">{title}</span></ShellLink>
                   </span>
                 </th>

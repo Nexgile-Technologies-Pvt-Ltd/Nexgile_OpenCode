@@ -180,7 +180,8 @@ above the keyboard and the page does not zoom. Then rotate the phone: the compos
 - A contrast theme of Windows (Settings > Accessibility > Contrast themes): open the shell pages, Studio and the Console. The
   automated tests ask Chromium and Firefox to draw as if there was one.
 - Text spacing: apply the text spacing bookmarklet's rules (line height 1.5, paragraph spacing 2, letter spacing 0.12,
-  word spacing 0.16) on the shell pages. No text is cut off or overlaps.
+  word spacing 0.16) on the shell pages. No text is cut off or overlaps. For Studio and the Console
+  a test does it on every page (`packages/ui/src/lib/wide-text.ts`).
 
 **Contrast.** In light and in dark mode, open the custom themes (Settings > Appearance) and check text, icons and focus
 rings against their backgrounds. axe judges colours as they are drawn, but not every theme a person can pick.

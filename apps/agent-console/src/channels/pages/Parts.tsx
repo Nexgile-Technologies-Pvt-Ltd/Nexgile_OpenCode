@@ -42,7 +42,7 @@ export function TextFields({ fields, draft, isLocked, wrong, set }: TextFieldsPr
             {(shared) => (
               <span className="flex items-center gap-2">
                 <input {...shared} value={text} maxLength={longest} readOnly={isLocked} required={isRequired} spellCheck={false} autoComplete="off" autoCapitalize="none" onChange={(event) => set(name, event.target.value)} />
-                {isColour && /^#[0-9a-f]{6}$/i.test(text.trim()) && <span aria-hidden className="size-6 shrink-0 rounded-md border" style={{ background: text.trim() }} />}
+                {isColour && /^#[0-9a-f]{6}$/i.test(text.trim()) && <span aria-hidden className="size-6 shrink-0 rounded-md border forced-color-adjust-none" style={{ background: text.trim() }} />}
               </span>
             )}
           </Field>

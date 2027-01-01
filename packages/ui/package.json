@@ -89,6 +89,8 @@
     "./late-drawing": "./src/lib/late-drawing.ts",
     "./wrong-clock": "./src/lib/wrong-clock.ts",
     "./high-contrast": "./src/lib/high-contrast.ts",
+    "./contrast-at-end": "./src/lib/contrast-at-end.ts",
+    "./wide-text": "./src/lib/wide-text.ts",
     "./translator": "./src/lib/translator.ts",
     "./on-paper": "./src/lib/on-paper.ts",
     "./sanitize-inline-svg": "./src/lib/sanitize-inline-svg.ts",
