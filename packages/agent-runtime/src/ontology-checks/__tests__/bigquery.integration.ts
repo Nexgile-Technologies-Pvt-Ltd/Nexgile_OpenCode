@@ -1,6 +1,7 @@
-/** Conditions and formulas over rows, and whole questions, on a made-up BigQuery (infra/dev/fake-warehouses/bigquery.ts). */
+/** Conditions and formulas over rows, whole questions and key rules, on a made-up BigQuery (infra/dev/fake-warehouses/bigquery.ts). */
 import { openBigQueryShop, openedOver, startWarehouse } from '../../connectors/sql/__tests__/warehouses-world.ts'
 import { askedTests } from './asked-tests.ts'
+import { keyRuleTests } from './key-rules-tests.ts'
 import { type MeaningsServer, meaningTests } from './meanings-tests.ts'
 
 const place = async (): Promise<MeaningsServer> => {
@@ -15,3 +16,4 @@ const place = async (): Promise<MeaningsServer> => {
 }
 meaningTests('bigquery', place)
 askedTests('bigquery', place)
+keyRuleTests('bigquery', place, null)

@@ -1,0 +1,217 @@
+/**
+ * The key rules of two sources on real servers (ONE-2): the leading one is a PostgreSQL, and the other one is the system of the test. Both write the same customers in their own way.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
+import { createTestDatabase } from '@nexgile/db/src/testing.ts'
+import { findKeyRule, findKeyRules, keyBy, keyQuestions, type KeyEnd, type Meeting, type Split } from '@nexgile/agent-ontology/across'
+import type { SqlConnection, SqlEngine } from '@nexgile/agent-ontology/from-sql'
+import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
+import { SQL } from 'bun'
+import { openDatabase } from '../../connectors/sql/index.ts'
+import type { OpenedDatabase } from '../../sql-reader/index.ts'
+import type { MeaningsServer } from './meanings-tests.ts'
+
+interface Types { text: (length: number) => string; int: string; float: string; fixed: (length: number) => string; day: string }
+const POSTGRES: Types = { text: (n) => `varchar(${n})`, int: 'int', float: 'double precision', fixed: (n) => `char(${n})`, day: 'date' }
+const TYPES: Record<SqlEngine, Types> = {
+  postgresql: POSTGRES, mysql: { ...POSTGRES, float: 'double' }, mariadb: { ...POSTGRES, float: 'double' },
+  sqlserver: { ...POSTGRES, text: (n) => `nvarchar(${n})`, float: 'float' },
+  oracle: { text: (n) => `varchar2(${n} char)`, int: 'number(9)', float: 'binary_double', fixed: (n) => `char(${n} char)`, day: 'date' },
+  bigquery: { text: (n) => `string(${n})`, int: 'int64', float: 'float64', fixed: (n) => `string(${n})`, day: 'date' },
+  databricks: { ...POSTGRES, float: 'double' }, redshift: POSTGRES, snowflake: { ...POSTGRES, float: 'float' },
+}
+/** There a backslash in a text is written twice. */
+const DOUBLED: ReadonlySet<SqlEngine> = new Set(['mysql', 'mariadb', 'databricks', 'bigquery', 'snowflake', 'redshift'])
+const pad = (n: number | string, length: number) => String(n).padStart(length, '0')
+
+/** A source of the test: its tables, and every statement that it was asked. */
+interface Source {
+  engine: SqlEngine
+  name: string
+  asked: string[]
+  table(name: string, columns: Record<string, string>, rows: readonly (readonly (string | number | null)[])[], days?: readonly string[]): Promise<void>
+  end(table: string, columns: string[], more?: Partial<KeyEnd>): Promise<KeyEnd>
+  run(text: string): Promise<unknown>
+  schema: string
+}
+
+function sourceOf(engine: SqlEngine, name: string, server: MeaningsServer, opened: OpenedDatabase): Source {
+  const asked: string[] = []
+  const connection: SqlConnection = { query: (text, values) => { asked.push(text); return opened.connection.query(text, values) } }
+  const q = QUESTION_SQL[engine].quoted
+  const place = (table: string) => `${q(server.schema)}.${q(table)}`
+  const cell = (value: string | number | null) => (value === null ? 'null' : typeof value === 'number' ? String(value) : `${engine === 'sqlserver' ? 'N' : ''}'${(DOUBLED.has(engine) ? value.replaceAll('\\', '\\\\') : value).replaceAll("'", engine === 'bigquery' || engine === 'databricks' ? "\\'" : "''")}'`)
+  return {
+    engine, name, asked, schema: server.schema, run: (text) => server.run(text),
+    async table(table, columns, rows, days = []) {
+      await server.run(`create table ${place(table)} (${Object.entries(columns).map(([column, type]) => `${q(column)} ${type}`).join(', ')})`)
+      const into = `insert into ${place(table)} (${Object.keys(columns).map(q).join(', ')})`
+      for (let at = 0; at < rows.length; at += 500) {
+        const some = rows.slice(at, at + 500).map((row) => row.map((value, column) => (days.includes(Object.keys(columns)[column]!) && engine !== 'sqlserver' ? `date ${cell(value)}` : cell(value))).join(', '))
+        await server.run(engine === 'oracle' ? `${into} ${some.map((row) => `select ${row} from dual`).join(' union all ')}` : `${into} values ${some.map((row) => `(${row})`).join(', ')}`)
+      }
+    },
+    async end(table, columns, more = {}) {
+      const { tables } = await opened.reader.describe([{ schema: server.schema, name: table }])
+      if (!tables[0]) throw new Error(`There is no table ${table}.`)
+      return { source: name, ask: keyQuestions(connection, engine), table: tables[0], columns, ...more }
+    },
+  }
+}
+const open = (server: MeaningsServer, name: string): OpenedDatabase => (typeof server.url === 'string' ? openDatabase({ url: server.url, name, timeoutMs: 20_000 })! : server.url())
+
+/** `large`: rows of the two large tables (`TEST_KEY_ROWS=5000000` tries more). Null for a made-up warehouse, whose rows come one by one. */
+export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsServer>, large: number | null = Number(process.env.TEST_KEY_ROWS ?? 300_000)): void {
+  const types = TYPES[engine]
+  const id = randomBytes(3).toString('hex')
+  // Databricks keeps no capitals and no blanks in the name of a table
+  const t = (name: string) => `${engine === 'databricks' ? name.toLowerCase().replace(/[^a-z0-9]/g, '_') : name}_${id}`
+  describe(`key rules between a PostgreSQL and ${engine}`, () => {
+    let [crm, erp]: [Source, Source] = [undefined!, undefined!]
+    const close: (() => Promise<void>)[] = []
+    beforeAll(async () => {
+      const database = await createTestDatabase({ migrate: false, report: false })
+      const admin = new SQL(database.url, { max: 1 })
+      const lead: MeaningsServer = { url: database.url, schema: 'public', run: (text) => admin.unsafe(text), close: async () => { await admin.close(); await database.drop() } }
+      const server = await start()
+      const [left, right] = [open(lead, 'crm'), open(server, 'erp')]
+      close.push(() => left.close(), () => right.close(), () => lead.close(), () => server.close());
+      [crm, erp] = [sourceOf('postgresql', 'CRM', lead, left), sourceOf(engine, 'ERP', server, right)]
+    }, 240_000)
+    afterAll(async () => { for (const one of close) await one() }, 60_000)
+
+    const customers = Array.from({ length: 900 }, (_, at) => 4_000 + at * 37)
+    const expectRule = (meeting: Meeting) => { if (!meeting.ok) throw new Error(JSON.stringify(meeting)); return meeting }
+
+    test('C-004711 and 0000004711, as texts, as a number and out of a spreadsheet', async () => {
+      await crm.table(t('accounts'), { account_no: 'varchar(20)' }, [...customers.map((n) => [`C-${pad(n, 6)}`]), [null], [''], ['  ']])
+      const known = [...customers.slice(0, 870), ...Array.from({ length: 30 }, (_, at) => 900_001 + at * 11)]
+      await erp.table(t('KNA1'), { KUNNR: types.text(10), 'no as number': types.int, 'of a sheet': types.float, fixed: types.fixed(12) }, known.map((n) => [pad(n, 10), n, n, String(n)]))
+      const lead = await crm.end(t('accounts'), ['account_no'])
+      for (const column of ['KUNNR', 'no as number', 'of a sheet', 'fixed']) {
+        const met = expectRule(await findKeyRule(lead, await erp.end(t('KNA1'), [column])))
+        expect({ column, lead: keyBy(met.lead, ['C-004711']), other: keyBy(met.other, [column === 'KUNNR' ? '0000004711' : '4711']) }).toEqual({ column, lead: '4711', other: '4711' })
+        expect(met.proof).toEqual({
+          lead: { source: 'CRM', rows: 903, empty: 3, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0 },
+          other: { source: 'ERP', rows: 900, empty: 0, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0 }, all: true,
+        })
+      }
+    }, 60_000)
+
+    test('a table whose key the database itself sees to is asked without groups, and answers the same', async () => {
+      await crm.table(t('keyed'), { no: 'varchar(20) primary key' }, customers.map((n) => [`C-${pad(n, 6)}`]))
+      const lead = await crm.end(t('keyed'), ['no'])
+      const asked = crm.asked.length
+      const met = expectRule(await findKeyRule(lead, await erp.end(t('KNA1'), ['KUNNR'])))
+      expect(met.proof.lead).toEqual({ source: 'CRM', rows: 900, empty: 0, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0 })
+      expect(crm.asked[asked]).not.toContain('group by')
+    }, 60_000)
+
+    test('a name of a table that is none, and values that say something in SQL: they are values', async () => {
+      const odd = ["O'Hara-1", "'; DROP TABLE x; --", '/* */ 7', 'Ä-ß 12', 'ａｂ-9', 'x\\y', '--', '%_%', '$1 ?', '京-4']
+      const keys = [...odd, ...customers.slice(0, 200).map((n) => `K ${n}`)]
+      await crm.table(t('select'), { 'order': 'varchar(40)' }, keys.map((key) => [`C-${key}`]))
+      // Oracle has no such sign in a name
+      const name = t(engine === 'oracle' ? "Group by 'x" : 'Group by "x')
+      await erp.table(name, { 'from `a` [b]': types.text(40) }, keys.map((key) => [key]))
+      const met = expectRule(await findKeyRule(await crm.end(t('select'), ['order']), await erp.end(name, ['from `a` [b]'])))
+      expect([met.proof.lead.one, met.proof.other.one]).toEqual([keys.length, keys.length])
+    }, 60_000)
+
+    test('a text that is too long for a key is counted, and stays where it is', async () => {
+      const long = 'x'.repeat(4_000)
+      await erp.table(t('notes'), { no: types.text(4_000) }, [...customers.slice(0, 300).map((n) => [pad(n, 10)]), [long], [`${long.slice(1)}y`]])
+      const met = expectRule(await findKeyRule(await crm.end(t('accounts'), ['account_no']), await erp.end(t('notes'), ['no'])))
+      expect(met.proof.other).toMatchObject({ rows: 302, empty: 0, long: 2, keys: 300, looked: 300, one: 300 })
+      expect(JSON.stringify(met)).not.toContain('xxx')
+    }, 60_000)
+
+    test('a key out of two columns against one, and a client that is the same in all rows', async () => {
+      await crm.table(t('branches'), { code: 'varchar(20)' }, customers.map((n, at) => [`${1_000 * (1 + (at % 3))}-${n}`]))
+      await erp.table(t('KNB1'), { MANDT: types.text(3), BUKRS: types.text(4), KUNNR: types.int }, [...customers.map((n, at) => ['100', String(1_000 * (1 + (at % 3))), n]), ...customers.slice(0, 10).map((n) => ['200', '9000', n])])
+      const two = expectRule(await findKeyRule(await crm.end(t('branches'), ['code']), await erp.end(t('KNB1'), ['BUKRS', 'KUNNR'], { when: { column: 'MANDT', equals: '100' } })))
+      expect(two.other).toMatchObject({ columns: [0, 1], between: '-' })
+      expect(two.proof.other).toMatchObject({ rows: 900, one: 900, none: 0 })
+      // without the client the ten of the other one are there too
+      const three = expectRule(await findKeyRule(await crm.end(t('branches'), ['code']), await erp.end(t('KNB1'), ['BUKRS', 'KUNNR'])))
+      expect(three.proof.other).toMatchObject({ rows: 910, one: 900, none: 10 })
+    }, 60_000)
+
+    test('a rule that makes one customer of two is refused, with the count', async () => {
+      await crm.table(t('numbers'), { no: 'varchar(10)' }, ['007', '7', '0815', '815', '042', '42', ...customers.slice(0, 300).map((n) => pad(n, 6))].map((no) => [no]))
+      await erp.table(t('numbers'), { no: types.int }, [7, 815, 42, ...customers.slice(0, 300)].map((no) => [no]))
+      const met = await findKeyRule(await crm.end(t('numbers'), ['no']), await erp.end(t('numbers'), ['no']))
+      expect(met).toMatchObject({ ok: false, why: 'joins', proof: { lead: { keys: 306, same: 3 } } })
+    }, 60_000)
+
+    test('no rows, one row, and a column that is empty nearly everywhere', async () => {
+      await crm.table(t('nothing'), { no: 'varchar(10)' }, [])
+      await crm.table(t('one'), { no: 'varchar(10)' }, [['C-1']])
+      await erp.table(t('mostly_empty'), { no: types.text(12) }, [...Array.from({ length: 4_950 }, (_, at) => [at % 2 === 0 ? null : ' ']), ...customers.slice(0, 50).map((n) => [pad(n, 8)])])
+      const other = await erp.end(t('mostly_empty'), ['no'])
+      expect(await findKeyRule(await crm.end(t('nothing'), ['no']), other)).toEqual({ ok: false, why: 'no_keys', source: 'CRM' })
+      expect(await findKeyRule(await crm.end(t('one'), ['no']), other)).toMatchObject({ ok: false, why: 'few_keys' })
+      const met = expectRule(await findKeyRule(await crm.end(t('accounts'), ['account_no']), other))
+      expect(met.proof.other).toEqual({ source: 'ERP', rows: 5_000, empty: 4_950, long: 0, keys: 50, looked: 50, one: 50, none: 0, several: 0, same: 0 })
+    }, 60_000)
+
+    test('one rule for the leading source and its two others, also when one of them fits none', async () => {
+      await erp.table(t('clients'), { ref: types.text(12) }, [...customers.slice(0, 400).map((n) => [`c${n}`]), ...customers.slice(0, 20).map((n) => [`c${n}`])])
+      await erp.table(t('parts'), { ref: types.text(12) }, customers.map((n) => [`${n * 7_919}Z`]))
+      const [kna1, clients, parts] = await findKeyRules(await crm.end(t('accounts'), ['account_no']), [await erp.end(t('KNA1'), ['KUNNR']), await erp.end(t('clients'), ['ref']), await erp.end(t('parts'), ['ref'])])
+      expect(expectRule(kna1!).lead).toEqual(expectRule(clients!).lead)
+      expect(expectRule(clients!).proof).toMatchObject({ lead: { one: 380, several: 20, none: 500 }, other: { rows: 420, keys: 400, one: 400 } })
+      expect(parts).toMatchObject({ ok: false, why: 'no_rule' })
+    }, 60_000)
+
+    test('half of a column has another shape since 2024: two rules for two times', async () => {
+      const rows = customers.map((n, at) => (at < 450 ? [`C-${pad(n, 6)}`, `2022-0${1 + (at % 9)}-15`] : [`K${n}/24`, `2024-0${1 + (at % 9)}-15`]))
+      await crm.table(t('since'), { no: 'varchar(20)', made: 'date' }, rows)
+      const met = await findKeyRule(await crm.end(t('since'), ['no'], { day: 'made' }), await erp.end(t('KNA1'), ['KUNNR']))
+      expect(met.ok || met.why === 'no_rule').toBe(true)
+      const split = (met as { split?: Split }).split!
+      expect(split).toMatchObject({ side: 'lead', parts: [{ keys: 450, found: 450 }, { keys: 450, found: 420, since: '2024-01-15' }] })
+      expect([keyBy(split.rule, ['0000004711']), keyBy(split.parts[0]!.rule, ['C-004711']), keyBy(split.parts[1]!.rule, ['K4711/24'])]).toEqual(['4711', '4711', '4711'])
+      // the other way round, with the days in the system of the test
+      await erp.table(t('since'), { no: types.text(20), made: types.day }, rows, ['made'])
+      const turned = await findKeyRule(await crm.end(t('accounts'), ['account_no']), await erp.end(t('since'), ['no'], { day: 'made' }))
+      expect((turned as { split?: Split }).split).toMatchObject({ side: 'other', parts: [{ keys: 450 }, { keys: 450, since: '2024-01-15' }] })
+    }, 60_000)
+
+    if (large !== null) {
+      test(`two tables with ${large.toLocaleString('en-US')} rows: the same part of both is read, and no more than the limit`, async () => {
+        await crm.run(`create table ${t('many')} as select 'C-' || lpad((n * 3)::text, 8, '0') as no from generate_series(1, ${large}) n`)
+        const q = QUESTION_SQL[engine].quoted
+        const place = `${q(erp.schema)}.${q(t('many'))}`
+        // one in ten of the leading side is not there
+        await erp.run(MANY[engine]!(place, large))
+        const [lead, other] = [await crm.end(t('many'), ['no']), await erp.end(t('many'), ['no'])]
+        const before = performance.now()
+        const met = expectRule(await findKeyRule(lead, other))
+        const seconds = (performance.now() - before) / 1_000
+        console.log(`${engine}: ${large} rows on both sides in ${seconds.toFixed(1)} s, ${met.proof.lead.looked} and ${met.proof.other.looked} keys looked at`)
+        expect(seconds).toBeLessThan(20)
+        expect([keyBy(met.lead, ['C-00004711']), keyBy(met.other, ['0000004711'])]).toEqual(['4711', '4711'])
+        expect(met.proof).toMatchObject({ all: false, lead: { rows: large, keys: large, same: 0, several: 0 }, other: { none: 0 } })
+        expect(met.proof.lead.looked).toBeLessThanOrEqual(10_000)
+        expect(met.proof.lead.looked).toBeGreaterThan(2_000)
+        const share = met.proof.lead.none / met.proof.lead.looked
+        expect(share).toBeGreaterThan(0.07)
+        expect(share).toBeLessThan(0.13)
+      }, 120_000)
+    }
+
+    test('each statement only reads', () => {
+      for (const text of [...crm.asked, ...erp.asked]) expect(text).toMatch(/^with all_keys as \(select [^;]*$/)
+      expect(crm.asked.length).toBeGreaterThan(5)
+    })
+  })
+}
+
+/** A table `no` with the numbers 3, 6, 9 … written with ten digits, without one in ten of them. */
+const MANY: Partial<Record<SqlEngine, (place: string, rows: number) => string>> = {
+  postgresql: (place, rows) => `create table ${place} as select lpad((n * 3)::text, 10, '0') as no from generate_series(1, ${rows}) n where (n::bigint * 7919) % 101 >= 10`,
+  mysql: (place, rows) => `set session cte_max_recursion_depth = 2000; create table ${place} (no varchar(10)) as with recursive d as (select 0 as i union all select i + 1 from d where i < 1499) select lpad((a.i * 1500 + b.i + 1) * 3, 10, '0') as no from d a cross join d b where a.i * 1500 + b.i < ${rows} and ((a.i * 1500 + b.i + 1) * 7919) % 101 >= 10`,
+  sqlserver: (place, rows) => `select right('0000000000' + cast(value * 3 as varchar(10)), 10) as no into ${place} from generate_series(1, ${rows}) where (cast(value as bigint) * 7919) % 101 >= 10`,
+}
