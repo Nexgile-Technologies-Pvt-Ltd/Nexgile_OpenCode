@@ -5,7 +5,7 @@
 import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
 import { VISITORS_ROLE } from '@nexgile/agent-runtime/people'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { type AreaTx, changedAt, countRoles, type EndedRole, endSignInsOfLeaver, findPeople, forgetUsagePerson, getArea, getPerson, getPersonInArea, giveRole, hasOtherEverywhere, holdLeaver, listAreaPeople, listLeavers, listRoleTimes, pageOf, ROLE_ENDS, ROLES, rolesOf, rolesOfOthers, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
+import { type AreaTx, changedAt, countRoles, type EndedRole, endSignInsOfLeaver, findPeople, forgetUsagePerson, getArea, getPerson, giveRole, hasOtherEverywhere, holdLeaver, listAreaPeople, listLeavers, listRoleTimes, namesOfIds, pageOf, ROLE_ENDS, ROLES, rolesOf, rolesOfOthers, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
 import { forgetRunsOfLeavers } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import type { Caller, PersonCaller } from '../http/caller.ts'
@@ -37,14 +37,9 @@ export const ChangedBy = z.object({ id: z.string(), /** Null: it was no person. 
 
 /** The names of the people behind these ids, for whoever changed something. */
 export async function namesIn({ store }: Pick<Runtime, 'store'>, area: string, ids: readonly string[]): Promise<Map<string, string>> {
-  const names = new Map<string, string>()
-  await store.inArea(area, async (tx) => {
-    for (const id of new Set(ids)) {
-      const person = await getPersonInArea(tx, id)
-      if (person) names.set(id, person.name)
-    }
-  }, 'people.names')
-  return names
+  if (ids.length === 0) return new Map()
+  const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids)] }), 'people.names')
+  return new Map(Object.entries(people))
 }
 
 /** Who gave a role that has ended, for the record: a role that has gone stands nowhere else. */
@@ -101,7 +96,7 @@ export const peopleRoutes = [
       limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
     }),
     answer: z.object({
-      people: z.array(z.object({ id: Id, name: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable(), roles: z.array(z.object({ role: RoleName, since: Time, ...RoleReason })) })),
+      people: z.array(z.object({ id: Id, name: z.string(), /** The name, and behind it the address when somebody else has the same name: for a sentence with nothing else beside it. */ shownName: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable(), roles: z.array(z.object({ role: RoleName, since: Time, ...RoleReason })) })),
       /** There are more people than this list has. */
       more: z.boolean(),
       next: Id.nullable(),
@@ -139,7 +134,7 @@ export const peopleRoutes = [
     who: { kind: 'roles', roles: ['administrator'], people: true },
     summary: 'Those who have signed in here with an email address, to give them a role.',
     query: z.object({ email: z.string().trim().min(3).max(320) }),
-    answer: z.object({ people: z.array(z.object({ id: Id, name: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable() })) }),
+    answer: z.object({ people: z.array(z.object({ id: Id, name: z.string(), shownName: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable() })) }),
     handle: async ({ runtime, query }) => ({ people: await runtime.store.asAdministrator((tx) => findPeople(tx, query.email)) }),
   }),
   route({
@@ -308,7 +303,7 @@ export const peopleRoutes = [
     }),
     answer: z.object({
       people: z.array(z.object({
-        id: Id, name: z.string(), email: z.string().nullable(), leftAt: Time, saidBy: ChangedBy.nullable(),
+        id: Id, name: z.string(), shownName: z.string(), email: z.string().nullable(), leftAt: Time, saidBy: ChangedBy.nullable(),
         /** When they were here for the last time, if that was later: their account at the sign-in service is still open. */
         seenSince: Time.nullable(),
       })),
@@ -317,7 +312,7 @@ export const peopleRoutes = [
     handle: async ({ runtime, area, query: { search, before, limit } }) => {
       const found = await runtime.store.inArea(area, (tx) => listLeavers(tx, { ...(search !== undefined && { search }), ...(before !== undefined && { before }), limit: limit + 1 }), 'people.leavers')
       const { page, last } = pageOf(found, limit)
-      return { people: page.map(({ personId, name, email, leftAt, saidBy, saidByName, seenSince }) => ({ id: personId, name, email, leftAt, saidBy: whoIs(saidBy, saidByName), seenSince })), next: last?.number ?? null }
+      return { people: page.map(({ personId, name, shownName, email, leftAt, saidBy, saidByName, seenSince }) => ({ id: personId, name, shownName, email, leftAt, saidBy: whoIs(saidBy, saidByName), seenSince })), next: last?.number ?? null }
     },
   }),
   route({

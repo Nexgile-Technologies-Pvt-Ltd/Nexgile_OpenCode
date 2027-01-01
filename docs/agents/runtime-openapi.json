@@ -31909,6 +31909,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "shownName": {
+                            "type": "string"
+                          },
                           "email": {
                             "type": [
                               "string",
@@ -32002,6 +32005,7 @@
                         "required": [
                           "id",
                           "name",
+                          "shownName",
                           "email",
                           "lastSeenAt",
                           "roles"
@@ -32274,6 +32278,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "shownName": {
+                            "type": "string"
+                          },
                           "email": {
                             "type": [
                               "string",
@@ -32296,6 +32303,7 @@
                         "required": [
                           "id",
                           "name",
+                          "shownName",
                           "email",
                           "lastSeenAt"
                         ],
@@ -33516,6 +33524,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "shownName": {
+                            "type": "string"
+                          },
                           "email": {
                             "type": [
                               "string",
@@ -33569,6 +33580,7 @@
                         "required": [
                           "id",
                           "name",
+                          "shownName",
                           "email",
                           "leftAt",
                           "saidBy",

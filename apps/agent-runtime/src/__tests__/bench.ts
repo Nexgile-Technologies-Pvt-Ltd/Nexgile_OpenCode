@@ -304,8 +304,8 @@ SETTING_AREAS.moat = '    locked: [checks]\n    checks: { content-safety: { plac
 const RULES_AREA = 'assembly'
 SETTING_AREAS[RULES_AREA] = "    content: { places: { input: { email: hide, birth_date: note } }, own: [{ name: Project names, words: [Bluebird], then: note }], readable: [Rose & Partner, Ada Lovelace], shownToPeople: [birth_date, email] }\n"
 SETTING_AREAS.parish = ''
-// and those of what the record shows for the rules of a standard (#2179): two where nothing has happened yet, and one for a long list
-const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit']
+// and those of what the record shows for the rules of a standard (#2179): two where nothing has happened yet, one for a long list, and one with two people of the same name (#2215)
+const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit', 'namesake']
 for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
 // and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything
 const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation']
@@ -1764,7 +1764,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async design({ name = 'suppliers', number = 1, look = 'green', more = {}, title, isHere = true, fromStudio = false, area, other = false }) {
     const file = await designFile(rulesKey.signer, name, number, { ...(look === 'green' ? GREEN : RED), ...more }, { ...(title && { title }), ...(other && { organization: { id: 'org-globex', name: 'Globex' } }) })
     const { mailDesigns } = program!.runtime
-    const by = { kind: 'person' as const, id: (await addPerson(program!, 'Adam Admin')).id }
+    const by = { kind: 'person' as const, id: (await addPerson(program!, 'Dana Design')).id }
     if (isHere) {
       const result = await mailDesigns.take(area ?? 'finance', file, by)
       if (result.kind === 'refused') throw new Error(result.message)
@@ -1792,7 +1792,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** An address that is called, or with `host` one at which a start may name one: `{ area, address, events, workflows, withOutput }`. */
   async hook({ area, address: to, host = false, events = ['run.done', 'run.failed'], workflows = null, withOutput = false }) {
-    const by = { secret: null, reason: 'The ERP books what is paid back.', actor: { kind: 'person' as const, id: (await addPerson(program!, 'Adam Admin')).id } }
+    const by = { secret: null, reason: 'The ERP books what is paid back.', actor: { kind: 'person' as const, id: (await addPerson(program!, 'Hanna Hook')).id } }
     const { webhooks } = program!.runtime.programs
     const added = await (host ? webhooks.allowHost(area, { host: to, ...by }) : webhooks.add(area, { address: to, events, workflows, withOutput, ...by }))
     if (added.kind !== 'done') throw new Error(added.message)

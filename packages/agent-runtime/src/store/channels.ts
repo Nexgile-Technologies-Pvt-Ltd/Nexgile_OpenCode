@@ -53,7 +53,7 @@ export interface ChannelAgreement {
 
 export async function listChannelAgreements(tx: AreaTx): Promise<ChannelAgreement[]> {
   return all(await sqlOf(tx)<ChannelAgreement>`
-    select c.kind, c.agreed_by as by, p.name as "byName", c.agreed_at as at from channels c join people p on p.id = c.agreed_by where c.area_id = ${tx.area} and c.gone_at is null order by c.kind`)
+    select c.kind, c.agreed_by as by, shown_name(p) as "byName", c.agreed_at as at from channels c join people p on p.id = c.agreed_by where c.area_id = ${tx.area} and c.gone_at is null order by c.kind`)
 }
 
 /** `by`: null takes the yes back. False: it is so already, or the settings name no such channel. */
@@ -587,7 +587,7 @@ export async function getChannelSecret(tx: AreaTx, kind: string, name: string): 
 /** Who gave which one, and when. Never the secret itself. */
 export async function listChannelSecrets(tx: AreaTx): Promise<ChannelSecretRow[]> {
   return all(await sqlOf(tx)<ChannelSecretRow>`
-    select s.kind, s.name, s.changed_by as "changedBy", coalesce(p.name, s.changed_by) as "changedByName", s.changed_at as "changedAt"
+    select s.kind, s.name, s.changed_by as "changedBy", coalesce(shown_name(p), s.changed_by) as "changedByName", s.changed_at as "changedAt"
     from channel_secrets s left join people p on p.id = s.changed_by where s.area_id = ${tx.area} order by s.kind, s.name`)
 }
 

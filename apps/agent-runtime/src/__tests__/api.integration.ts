@@ -105,11 +105,11 @@ describe('people and roles', () => {
   test('an administrator finds somebody by their address, and gives and takes a role; it counts at the next request', async () => {
     const bo = await addPerson(program, 'Bo')
     const found = await call(program, admin, 'GET', `/api/v1/areas/finance/find-person?email=${encodeURIComponent(`${bo.id}@ACME.test`)}`)
-    expect(found.body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String) }] })
+    expect(found.body).toEqual({ people: [{ id: bo.id, name: 'Bo', shownName: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String) }] })
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance')).status).toBe(404)
     for (const name of ['auditor', 'finance-lead', 'auditor']) expect((await call(program, admin, 'PUT', role(bo.id, name))).status).toBe(204)
     expect((await call(program, bo, 'GET', '/api/v1/me')).body.areas).toEqual([{ id: 'finance', name: 'Finance', roles: ['auditor', 'finance-lead'], ...PARTS, sees: { starts: true, runs: true, ...(ALL_ON && { alerts: true, bases: true }) } }])
-    expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people?role=finance-lead')).body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String), roles: ['auditor', 'finance-lead'].map((role) => ({ role, source: 'hand', since: expect.any(String), givenBy: { id: admin.id, name: expect.any(String) }, reason: null, through: null })) }], more: false, next: null })
+    expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people?role=finance-lead')).body).toEqual({ people: [{ id: bo.id, name: 'Bo', shownName: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String), roles: ['auditor', 'finance-lead'].map((role) => ({ role, source: 'hand', since: expect.any(String), givenBy: { id: admin.id, name: expect.any(String) }, reason: null, through: null })) }], more: false, next: null })
     expect((await call(program, admin, 'DELETE', role(bo.id, 'auditor'))).body).toEqual({ staysThroughSettings: false })
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people')).status).toBe(403)
     expect((await call(program, admin, 'DELETE', role(bo.id, 'auditor'))).status).toBe(404)

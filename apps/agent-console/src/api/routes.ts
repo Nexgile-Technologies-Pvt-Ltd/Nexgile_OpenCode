@@ -3563,6 +3563,7 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
         lastSeenAt: string | null
         roles: Array<{
@@ -3606,6 +3607,7 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
         lastSeenAt: string | null
       }>
@@ -3738,6 +3740,7 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
         leftAt: string
         saidBy: {

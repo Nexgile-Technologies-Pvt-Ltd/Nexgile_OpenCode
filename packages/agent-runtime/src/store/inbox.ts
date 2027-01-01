@@ -453,8 +453,8 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
   const rows = await sqlOf(tx)<RawQuestion>`
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
       q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
-      q.about_approval as "aboutApproval", q.asked_by as "askedBy", asker.name as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
-      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", answerer.name as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
+      q.about_approval as "aboutApproval", q.asked_by as "askedBy", shown_name(asker) as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
+      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", shown_name(answerer) as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
       q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue"
     from questions q
@@ -575,7 +575,7 @@ export const listQuestionFilesOfCase = (tx: AreaTx, caseId: string): Promise<Ans
 async function answerFiles(tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<AnswerFile[]> {
   return all(await sqlOf(tx)<AnswerFile>`
     select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.reading, f.added_at as "addedAt",
-      q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
+      q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select shown_name(p) from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     where f.area_id = ${tx.area} and f.state <> 'gone' and ${which} order by f.added_at, f.id`)
 }
@@ -671,7 +671,7 @@ export async function addDecision(tx: AreaTx, d: NewDecision): Promise<void> {
 /** Everything that was said about an approval, in the order of time. */
 export async function listDecisions(tx: AreaTx, approvalId: string): Promise<DecisionRow[]> {
   return all(await sqlOf(tx)<DecisionRow>`
-    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.channel, d.goes_at as "goesAt", d.turn, d.at
+    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, shown_name(p) as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.channel, d.goes_at as "goesAt", d.turn, d.at
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.turn, d.id`)
 }
 
@@ -714,7 +714,7 @@ export async function listWantedInstead(tx: AreaTx, runId: string): Promise<Arra
 export async function listVotes(tx: AreaTx, approvalIds: readonly string[]): Promise<Array<{ approvalId: string; person: string; personName: string; answer: 'yes' | 'no'; at: Date }>> {
   if (approvalIds.length === 0) return []
   return all(await sqlOf(tx)<{ approvalId: string; person: string; personName: string; answer: 'yes' | 'no'; at: Date }>`
-    select d.approval_id as "approvalId", coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.at from decisions d join people p on p.id = d.person_id
+    select d.approval_id as "approvalId", coalesce('outside:' || d.outside_id, d.person_id) as person, shown_name(p) as "personName", d.answer, d.at from decisions d join people p on p.id = d.person_id
     where d.area_id = ${tx.area} and d.approval_id = any(array(select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))) and d.answer in ('yes', 'no')
       and not exists (select 1 from decisions later where later.area_id = d.area_id and later.approval_id = d.approval_id and later.person_id = d.person_id and later.answer in ('yes', 'no') and later.turn > d.turn)
     order by d.at, d.id`)

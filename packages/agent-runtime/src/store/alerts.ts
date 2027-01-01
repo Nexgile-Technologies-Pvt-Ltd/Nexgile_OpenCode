@@ -253,8 +253,8 @@ export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, befo
   const nothing = part``
   const looked = lookedForIn(search ?? '')
   const rows = await sqlOf(tx)<RawTime & { takenByName: string | null; messages: string }>`
-    select ${timeColumns(tx)}, p.name as "takenByName", coalesce((
-      select json_agg(json_build_object('kind', m.kind, 'telling', m.telling, 'way', m.way, 'place', m.place, 'by', m.by, 'target', m.target, 'personId', m.person_id, 'personName', w.name, 'state', m.state,
+    select ${timeColumns(tx)}, shown_name(p) as "takenByName", coalesce((
+      select json_agg(json_build_object('kind', m.kind, 'telling', m.telling, 'way', m.way, 'place', m.place, 'by', m.by, 'target', m.target, 'personId', m.person_id, 'personName', shown_name(w), 'state', m.state,
         'tries', m.tries, 'status', m.status, 'code', m.code, 'at', m.created_at, 'endedAt', m.ended_at) order by m.telling, m.place, m.created_at, m.id)
       from alert_messages m left join people w on w.id = m.person_id where m.area_id = t.area_id and m.time_id = t.id), '[]')::text as messages
     from alert_times t left join people p on p.id = t.taken_by
@@ -326,7 +326,7 @@ export async function getAlertSecrets(tx: AreaTx, alert: string, way: string, no
 /** Which ways have one, and who gave it. Never the secret. */
 export async function listAlertSecrets(tx: AreaTx, now: Date): Promise<AlertSecretRow[]> {
   return all(await sqlOf(tx)<AlertSecretRow>`
-    select s.alert, s.way, s.changed_by as "changedBy", p.name as "changedByName", s.changed_at as "changedAt",
+    select s.alert, s.way, s.changed_by as "changedBy", shown_name(p) as "changedByName", s.changed_at as "changedAt",
       (select max(o.good_until) from alert_secrets o where o.area_id = s.area_id and o.alert = s.alert and o.way = s.way and o.good_until > ${now}) as "oldUntil"
     from alert_secrets s join people p on p.id = s.changed_by where s.area_id = ${tx.area} and s.good_until is null order by s.alert, s.way`)
 }

@@ -43,7 +43,7 @@ const happened = (bench: Bench, context: BrowserContext): Promise<void> =>
 test('an auditor sees how often something happened, goes to the run of an exception, and reads who changed what', async ({ browser, bench }) => {
   const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   await happened(bench, context)
-  await bench.signInAs(context, 'Max Bauer', { [AREA!]: ['auditor'] })
+  await bench.signInAs(context, 'Rita Reader', { [AREA!]: ['auditor'] })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${AREA}/overview`)
   await page.getByRole('navigation').getByRole('link', { name: 'Evidence', exact: true }).first().click()
@@ -96,7 +96,7 @@ test('an auditor sees how often something happened, goes to the run of an except
 test('the files for an auditor: an archive in which each file has its digest', async ({ browser, bench }) => {
   const context = await browser.newContext({ locale: 'en-GB', acceptDownloads: true })
   await happened(bench, context)
-  await bench.signInAs(context, 'Max Bauer', { [AREA!]: ['auditor'] })
+  await bench.signInAs(context, 'Rita Reader', { [AREA!]: ['auditor'] })
   const page = await context.newPage()
   await open(page, bench, AREA!)
   const run = await main(page).getByRole('link', { name: 'Run INV-2041' }).getAttribute('href')
@@ -108,7 +108,7 @@ test('the files for an auditor: an archive in which each file has its digest', a
     const [digest, name] = line.split('  ') as [string, string]
     expect(createHash('sha256').update(files[name]!).digest('hex'), name).toBe(digest)
   }
-  expect(text('README.txt')).toContain('by Max Bauer')
+  expect(text('README.txt')).toContain('by Rita Reader')
   expect(text('exceptions.csv')).toContain(new URL(run!, bench.address).href)
   expect(text('changes.csv')).toContain('Role given,Max Bauer,operator,Ada Okoro,Stands in for Lea')
   await context.close()
@@ -149,7 +149,7 @@ test('on a phone, in German and in the dark: another time, a wrong one, and an a
 test('a long list goes on page by page with the keyboard alone, and a screen reader hears what is there', async ({ browser, bench }) => {
   const context = await browser.newContext({ locale: 'en-GB', reducedMotion: 'reduce' })
   await listen(context)
-  const { id: ada } = await bench.signInAs(context, 'Ada Okoro', { [FULL!]: ['administrator'] })
+  const { id: ada } = await bench.signInAs(context, 'Ada Busy', { [FULL!]: ['administrator'] })
   await bench.tell('areaEvents', { area: FULL, events: Array.from({ length: 120 }, (_, i) => ({ type: 'connection.secret_stored', by: ada, details: { connection: `system-${i + 1}`, version: 1 } })) })
   const page = await context.newPage()
   await open(page, bench, FULL!)
@@ -185,7 +185,7 @@ test('whoever has another role has no such page, neither in the navigation nor b
 test('while the Runtime takes five seconds, gives no answer or makes a mistake, the page says so, and the days that somebody chose stay', async ({ browser, bench }) => {
   const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
   await happened(bench, context)
-  await bench.signInAs(context, 'Max Bauer', { [AREA!]: ['auditor'] })
+  await bench.signInAs(context, 'Rita Reader', { [AREA!]: ['auditor'] })
   const page = await context.newPage()
   const evidence = new RegExp(`/api/v1/areas/${AREA}/evidence(?:\\?|$)`)
   let does: 'slow' | 'broken' | 'gone' | 'work' = 'slow'

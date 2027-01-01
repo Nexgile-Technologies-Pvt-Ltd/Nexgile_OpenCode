@@ -122,7 +122,7 @@ export async function isUseSendLeft(tx: AreaTx, { report, dueAt }: Pick<UseSendR
 /** To whom each report went the last time. */
 export async function listLastUseSends(tx: AreaTx): Promise<Array<UseSendRow & { personName: string | null }>> {
   return all(await sqlOf(tx)<RawSend & { personName: string | null }>`
-    select ${sendColumns(tx)}, p.name as "personName"
+    select ${sendColumns(tx)}, shown_name(p) as "personName"
     from (select report, max(due_at) as due_at from use_report_sends where area_id = ${tx.area} group by report) l
       join use_report_sends s on s.area_id = ${tx.area} and s.report = l.report and s.due_at = l.due_at
       left join people p on p.id = s.person_id

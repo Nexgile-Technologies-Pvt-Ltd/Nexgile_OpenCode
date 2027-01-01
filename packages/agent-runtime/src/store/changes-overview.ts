@@ -183,7 +183,7 @@ export async function listEventsFrom(tx: AreaTx, from: Date, types: readonly str
 export async function namesOfActors(tx: AreaTx, actors: readonly RefusedCaller[]): Promise<Map<string, string>> {
   const idsOf = (kind: RefusedCaller['kind']) => JSON.stringify([...new Set(actors.filter((one) => one.kind === kind).map(({ id }) => id))])
   const rows = await sqlOf(tx)<{ key: string; name: string }>`
-    select 'person:' || p.id as key, p.name from people p where p.id = any(array(select jsonb_array_elements_text(${idsOf('person')}::text::jsonb))) and p.name <> ''
+    select 'person:' || p.id as key, shown_name(p) as name from people p where p.id = any(array(select jsonb_array_elements_text(${idsOf('person')}::text::jsonb))) and p.name <> ''
     union all select 'access_key:' || k.id, k.name from access_keys k where k.area_id = ${tx.area} and k.id = any(array(select jsonb_array_elements_text(${idsOf('access_key')}::text::jsonb)))`
   return new Map(all(rows).map(({ key, name }) => [key, name]))
 }

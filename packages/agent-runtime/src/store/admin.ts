@@ -180,10 +180,10 @@ export async function hasOtherEverywhere(tx: AdminTx, { personId, role, areas }:
 }
 
 /** Those who signed in with this address, the last one first: somebody can have an account at two sign-in services. */
-export async function findPeople(tx: AdminTx, email: string): Promise<PersonRow[]> {
+export async function findPeople(tx: AdminTx, email: string): Promise<Array<PersonRow & { shownName: string }>> {
   return all(
-    await sqlOf(tx)<PersonRow>`
-      select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
+    await sqlOf(tx)<PersonRow & { shownName: string }>`
+      select id, issuer, subject, email, name, shown_name(p) as "shownName", created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people p
       where lower(email) = lower(${email}) and deactivated_at is null order by last_seen_at desc nulls last, id limit 20`,
   )
 }

@@ -4,7 +4,7 @@
  */
 import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, OF_CALLS, OF_LIMIT, OF_TRIES, reasonOf } from '@nexgile/agent-runtime/alerts'
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
+import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, namesOfIds, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { addressProblems } from '../alert-problems.ts'
 import { hasFeature } from '../features.ts'
@@ -371,7 +371,7 @@ export const alertRoutes = [
       assertMayTake(context, row)
       const taken = await runtime.alerts.take(area, id, person)
       if (!taken) throw new HttpError('conflict', 'It is over already, so nobody has to take it.', { reason: 'over' })
-      const name = taken.by === person.id ? person.name : (await runtime.store.inArea(area, (tx) => getPersonInArea(tx, taken.by), 'alerts.taker'))?.name ?? null
+      const name = (await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [taken.by] }), 'alerts.taker')).people[taken.by] ?? null
       if (taken.isNew) runtime.log.info('alert_taken', { area, alert: row.alert, by: person.id })
       return { by: { id: taken.by, name }, isYou: taken.by === person.id }
     },

@@ -86,7 +86,7 @@ test('each way of looking at an address, and what an administrator does with it'
   await open(page, bench, 'beacon')
   await row(page, flows).getByRole('link').click()
   await expect(page.getByRole('heading', { level: 1, name: `${flows}/hook` })).toBeFocused()
-  for (const text of ['run.done, run.failed', 'refunds.refund', 'Nothing of the case', 'Encrypted in the Runtime', 'Adam Admin']) await expect(main(page)).toContainText(text)
+  for (const text of ['run.done, run.failed', 'refunds.refund', 'Nothing of the case', 'Encrypted in the Runtime', 'Hanna Hook']) await expect(main(page)).toContainText(text)
   await expectAccessible(page)
 
   await press(page, 'Change')
