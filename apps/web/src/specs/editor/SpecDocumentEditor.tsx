@@ -60,7 +60,7 @@ import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
 import { PageCasesProvider } from '../depth/use-page-cases'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
-import { followPlace } from './follow-place'
+import { followPlace, tellGonePlace } from './follow-place'
 import { usePlaceAsked } from './place-asked'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
@@ -1043,6 +1043,10 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
     // on a phone the focus would bring up the keyboard over the place
     return followPlace(editor, { kind, hash, isOpening, takesFocus: !isOpening && !window.matchMedia('(pointer: coarse)').matches })
   }, [asked, ctx.documentId, editor, hash, kind])
+  useEffect(() => {
+    if (!editor || !synced) return
+    return tellGonePlace(editor, { kind, hash, onGone: ({ number, isCriterion }) => toast.info(t(isCriterion ? 'specs.editor.placeGone.criterion' : 'specs.editor.placeGone.requirement', { number }), { id: 'document-place-gone' }) })
+  }, [asked, ctx.documentId, editor, hash, kind, synced, t])
 
   // `?block=<n>` of a search result: the document opens at that block once its text arrives, with the words marked
   // for 3 s; so does a result of this document chosen while it is open (SPC-14)

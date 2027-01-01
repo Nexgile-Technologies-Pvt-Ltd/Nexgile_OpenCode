@@ -67,13 +67,17 @@ export function statusKey(kind: MentionTargetKind, status: string | null): strin
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+/** A document's title with its spec's before it: "Requirements" alone does not say of what. An item's title as it is. */
+const titleOfSpecPart = (title: string, specTitle: string | null | undefined): string => (specTitle ? `${specTitle}: ${title}` : title)
+const mentionTitle = (m: DocumentMention): string | null => (m.title === null ? null : titleOfSpecPart(m.title, m.specTitle))
+
 /** What a chip shows after the link's text: the title now and the status, or why the mention is broken. */
 export function chipText(m: DocumentMention, t: Translate): string {
   if (m.notShared) return t('specs.knowledge.notShared.title')
   if (m.closed) return t(m.target === 'document' ? 'specs.areas.closed.document' : 'specs.areas.closed.item')
-  if (!m.found) return m.target === 'document' ? t('specs.mentions.chip.headingMissing') : t('specs.mentions.chip.notFound')
+  if (!m.found) return t(m.target === 'document' && m.heading !== null ? 'specs.mentions.chip.headingMissing' : 'specs.mentions.chip.notFound')
   const status = statusKey(m.target, m.status)
-  const parts = [m.title, status ? t(status) : m.status].filter((p): p is string => Boolean(p))
+  const parts = [mentionTitle(m), status ? t(status) : m.status].filter((p): p is string => Boolean(p))
   return parts.join(' · ')
 }
 
@@ -119,7 +123,7 @@ export function mentionLink(target: MentionTarget, at: { origin: string; orgSlug
   if (target.kind === 'document') {
     if (!target.path) return null
     const href = `${relativeLink(at.filePath, target.path)}${heading ? `#${encodeURIComponent(heading.slug)}` : ''}`
-    const text = heading ? heading.text : target.specTitle ? `${target.specTitle}: ${target.title}` : target.title
+    const text = heading ? heading.text : titleOfSpecPart(target.title, target.specTitle)
     return { href, text: mentionLinkText(text) }
   }
   if (!target.ref) return null
@@ -142,6 +146,7 @@ export function chipOfTarget(target: MentionTarget, link: { href: string }, head
     specSlug: target.specSlug,
     heading: heading?.slug ?? null,
     title: component ? (target.specTitle ?? target.title) : target.title,
+    ...(target.kind === 'document' && target.specTitle ? { specTitle: target.specTitle } : {}),
     status: target.status,
     found: true,
   }

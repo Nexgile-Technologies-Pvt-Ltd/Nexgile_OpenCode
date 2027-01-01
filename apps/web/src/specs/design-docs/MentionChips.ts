@@ -16,6 +16,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import type { DocumentMention } from '@nexgile/platform-client'
+import { mentionLinkText } from '@nexgile/spec-editor/mentions'
 import { findAgain, linkRanges } from './LinkStatusDecorations'
 import { chipText, TARGET_KIND_KEYS } from './mentions-model'
 
@@ -72,7 +73,8 @@ export function mentionDecorations(doc: ProseMirrorNode, kind: SpecDocumentKind,
     decos.push(Decoration.inline(range.from, range.to, { class: `spec-mention spec-mention-${m.found ? 'found' : 'broken'}`, 'data-mention': m.target }))
     // Keep the app navigation target without repeating the adjacent title. A renamed or broken link still explains why.
     const text = chipText(m, t)
-    const compact = !!path && m.target === 'document' && m.found && doc.textBetween(range.from, range.to).trim() === text
+    const written = doc.textBetween(range.from, range.to).trim()
+    const compact = !!path && m.target === 'document' && m.found && (written === mentionLinkText(text) || written === m.title)
     const key = `mention-${m.target}-${m.found}-${text}-${path ?? ''}-${compact}`
     // beside its link, outside the link's own element: what is typed after the mention goes after the chip too
     decos.push(Decoration.widget(range.to, () => chipElement(m, path, text, compact, t, navigate), { side: -1, marks: [], key, ignoreSelection: true, stopEvent: () => true }))

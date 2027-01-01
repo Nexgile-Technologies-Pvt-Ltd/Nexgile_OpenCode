@@ -383,10 +383,12 @@ it as one, and export and import keep it byte for byte:
 | A component or data model (`#` and a letter, DOC-3) | Its page in the web app with `#` and its name as text: `[#BillingService](https://<host>/o/<org>/specs/NEX/design/components/BillingService)` |
 
 In the editor a mention shows as a chip: the link's text, then what it names now, such as "Store the card token · In
-progress" for a work item or the document's title for a document. A chip leads to the item's or document's page. A
-mention whose item is gone says **Not found**, and a heading link whose heading was renamed or removed says **Heading
-not found** (the link is by the heading's slug); the document still lists the link under **Linked from**. The chips
-are drawn beside the text and never change it.
+progress" for a work item or the document's title for a document. For a document of a feature the title stands with the
+feature's name before it, such as "Checkout: Design", so a feature that was renamed after the mention shows its new name
+beside the old one in the text. Where the link's text says the same already, the chip is only an arrow. A chip leads to
+the item's or document's page. A mention whose item or document is gone says **Not found**, and a heading link whose
+heading was renamed or removed says **Heading not found** (the link is by the heading's slug); the document still lists
+the link under **Linked from**. The chips are drawn beside the text and never change it.
 
 Only items of the document's own organisation and project are mentions; a link to another organisation's or
 project's item is an ordinary outside link. A work item, feedback item or theme lists the documents that mention it

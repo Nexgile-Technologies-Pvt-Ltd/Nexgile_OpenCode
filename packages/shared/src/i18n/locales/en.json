@@ -22786,6 +22786,8 @@
   "specs.editor.pasteHidden": "The pasted text had parts that its program hides, such as comments, deleted words or hidden columns. They were left out.",
   "specs.editor.pasteTooLarge": "That paste is too large. A paste can add at most 256 KB, and a document can hold at most 512 KB.",
   "specs.editor.pictureInText": "[picture or reference]",
+  "specs.editor.placeGone.criterion": "Criterion {{number}} is not on this page any more.",
+  "specs.editor.placeGone.requirement": "Requirement {{number}} is not on this page any more.",
   "specs.editor.presence.count_one": "{{count}} person here",
   "specs.editor.presence.count_other": "{{count}} people here",
   "specs.editor.presence.editingIn": "{{name}} is editing {{section}}",

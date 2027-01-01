@@ -114,7 +114,8 @@ last, below one another.
   specs that change it. The page of a feature says what it does. A change says what will be different. While a feature has [a second
   page](features.md#features-with-a-second-page) with the same name, that one is marked **second page**, below the feature too.
 - **To a requirement.** A press on it moves the text there and marks the place for two seconds. The page is not loaded again, and the address then
-  names the requirement (`…/requirements#REQ-SAV-002`; `#AC-SAV-002.1` is a single criterion): whoever gets the link sees that place.
+  names the requirement (`…/requirements#REQ-SAV-002`; `#AC-SAV-002.1` is a single criterion): whoever gets the link sees that place. When
+  it was taken out of the text since, the page says so: "Requirement REQ-SAV-002 is not on this page any more."
 - **A name that goes on where another one ends** ("Returns" and "Returns on one page") is cut off before what tells the two apart.
 - **Two documents of one name** differ in their short name, the last part of the address. The row shows what it has more than the name says,
   "Basket" and "Basket (…-2)"; all of it stands in the hint of the row and is read out by a screen reader.

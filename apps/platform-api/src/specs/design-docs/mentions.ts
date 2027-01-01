@@ -166,8 +166,14 @@ interface DocumentLinkRow {
   title: string
   name: string | null
   specSlug: string | null
+  specTitle: string | null
   markdown: string | null
+  /** The document or its spec was deleted. */
+  isGone: boolean
 }
+
+/** A link to a document that is deleted, or closed to the reader: nothing of it but the address, which the text has anyway. */
+const goneDocument = (href: string): DocumentMention => ({ href, target: 'document', ref: null, documentId: null, documentKind: null, documentName: null, specSlug: null, heading: null, title: null, status: null, found: false })
 
 /** Whether the transaction's person has no role on the whole project: only on a part of it, or on this document (SGN-7). */
 async function seesPart(tx: OrgTx, projectId: string): Promise<boolean> {
@@ -213,18 +219,19 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
     where m.org_id = ${tx.orgId} and m.document_id = ${documentId}
     order by m.position`
   const documents = await tx.named('specs.mentions.documents')<DocumentLinkRow>`
-    select l.href, t.id as "documentId", t.kind, t.title, t.name, s.slug as "specSlug",
-           case when position('#' in l.href) > 0 then t.markdown end as markdown
+    select l.href, t.id as "documentId", t.kind, t.title, t.name, s.slug as "specSlug", s.title as "specTitle",
+           case when position('#' in l.href) > 0 then t.markdown end as markdown,
+           (t.deleted_at is not null or s.deleted_at is not null) as "isGone"
     from spec_document_links l
-    join spec_documents t on t.org_id = l.org_id and t.id = l.target_document_id and t.deleted_at is null
+    join spec_documents t on t.org_id = l.org_id and t.id = l.target_document_id
     left join specs s on s.org_id = t.org_id and s.id = t.spec_id
-    where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and (t.spec_id is null or s.deleted_at is null)
+    where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document'
     order by l.position
     limit ${MENTION_LIMITS.documentChips}`
   const headings = new Map<string, Set<string>>()
   // SRC-8: files that are shared with other projects now, not with this one
   const notShared = await filesNotSharedWith(tx, doc.projectId, items.flatMap((r) => (r.kind === 'knowledge' && r.title === null && UUID.test(r.ref) ? [r.ref] : [])))
-  const part = items.some((r) => r.title === null) && (await seesPart(tx, doc.projectId))
+  const part = (items.some((r) => r.title === null) || documents.some((d) => d.isGone)) && (await seesPart(tx, doc.projectId))
   const out: DocumentMention[] = items.map((r) => ({
     href: r.href,
     target: r.kind,
@@ -244,12 +251,15 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
     const closed = await tx.named('specs.mentions.closed')<{ href: string }>`
       select l.href from spec_document_links l
       where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and l.target_document_id is not null
-        and not exists (select 1 from spec_documents t where t.org_id = l.org_id and t.id = l.target_document_id and t.deleted_at is null)
+        and not exists (select 1 from spec_documents t where t.org_id = l.org_id and t.id = l.target_document_id)
       order by l.position limit ${MENTION_LIMITS.documentChips}`
-    for (const { href } of closed)
-      out.push({ href, target: 'document', ref: null, documentId: null, documentKind: null, documentName: null, specSlug: null, heading: null, title: null, status: null, found: false, closed: true })
+    for (const { href } of closed) out.push({ ...goneDocument(href), closed: true })
   }
   for (const d of documents) {
+    if (d.isGone) {
+      out.push({ ...goneDocument(d.href), ...(part ? { closed: true as const } : {}) })
+      continue
+    }
     const heading = headingOfHref(d.href)
     let found = true
     if (heading !== null) {
@@ -270,6 +280,7 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
       specSlug: d.specSlug,
       heading,
       title: d.title,
+      ...(d.specTitle === null ? {} : { specTitle: d.specTitle }),
       status: null,
       found,
     })
