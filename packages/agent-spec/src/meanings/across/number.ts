@@ -9,10 +9,10 @@
  */
 import { closest, parseExpression, type Expr, type ExprProblem, type ExprType } from '../../expr/index.ts'
 import type { PackageNumber } from '../../schema/numbers.ts'
-import type { BusinessObject, ObjectField, Rates } from '../../schema/objects.ts'
+import type { ObjectField, Rates } from '../../schema/objects.ts'
 import { isSeveralRows, keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
 import { checkFormulaTree, checkNumber, type NumberProblem } from '../number.ts'
-import { checkRowsTree, columnOf, columnsIn, currencyOf, fixedIn, isNever, partsOf } from '../rows.ts'
+import { checkRowsTree, columnOf, columnsIn, fixedIn, isNever, partsOf } from '../rows.ts'
 import { whyNoDays } from './days.ts'
 import { fieldOfThing, isObjectPlace, isWay, placeId, Reach, thingPlace, whyIn, type MapForReach, type Place, type Step } from './reach.ts'
 

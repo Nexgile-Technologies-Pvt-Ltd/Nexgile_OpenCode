@@ -173,7 +173,7 @@ rates: { object: rate }                                     # an amount in dolla
 - **Each sum is worked out at its own table, and only the results are put together.** `sum(net_amount) - sum(order_line.pieces * order_line.cost)` goes through the
   orders for the first sum and through their lines for the second. Nothing is joined before it is added up where one side has several, so an order with three
   lines never counts three times.
-- **`count()` counts things.** A claim with three letters is one claim.
+- **`count()` counts things.** A claim with three letters is one claim, and a letter without the number of a claim is none. A sum and an average have what stands in such a row all the same, so that nothing is missing in them.
 - **Who did something counts once.** `count_different(customer_no)` over the customer, with `where: order.state != "cancelled"` or with `day: order.ordered_on`, counts the customers
   with such an order: each of them once, however many orders there are, and also when a customer has an old and a new number. The same holds for `min` and `max`. A sum of a field
   of the customer is refused there, because it would count once for each order. A condition that somebody without any order fulfils too, such as `is_missing(order.order_no)` or
