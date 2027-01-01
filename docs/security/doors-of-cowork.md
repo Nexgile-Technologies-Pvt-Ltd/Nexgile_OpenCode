@@ -632,10 +632,10 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Switch:** none
 - **Who may come:** people who may connect something: a Git server, a tracker, a model, a source, an identity provider, a page for the knowledge, the address of a script.
 - **What is behind it:** our own network: the database, the metadata of the cloud, the inner listener.
-- **The worst:** an address leads inside, by its number, by its name, by a redirect or by a name that changes between two looks.
-- **What holds it:** one function calls all of them: HTTPS only, every address behind the name must be public, no redirect without another look, an end to size and time.
-- **Tests:** [`safe-fetch.test.ts`](../../apps/platform-api/src/http/__tests__/safe-fetch.test.ts), [`ssrf.isolation.ts`](../../infra/tests/isolation/ssrf.isolation.ts)
-- **Tried:** dev223, 31 December 2026: `bun run test:isolation` (`ssrf`) and `safe-fetch.test.ts` (23 pass) — the metadata address, platform-api's internal listener, a private-range address, a name that resolves to loopback and a redirect to the metadata address are each refused, and a Git base URL to any of them too. 0 failed.
+- **The worst:** an address leads inside, by its number, by its name, by a redirect or by a name that changes between two looks; or a name whose server never answers holds up the calls of everybody.
+- **What holds it:** one function calls all of them: HTTPS only, every address behind the name must be public, no redirect without another look, an end to size and time. The connection goes to the addresses that were looked at, and no name is asked for in the threads that all calls share.
+- **Tests:** [`safe-fetch.test.ts`](../../apps/platform-api/src/http/__tests__/safe-fetch.test.ts), [`name-addresses.test.ts`](../../apps/platform-api/src/http/__tests__/name-addresses.test.ts), [`ssrf.isolation.ts`](../../infra/tests/isolation/ssrf.isolation.ts)
+- **Tried:** dev223, 31 December 2026: `bun run test:isolation` (`ssrf`) and `safe-fetch.test.ts` (23 pass) — the metadata address, platform-api's internal listener, a private-range address, a name that resolves to loopback and a redirect to the metadata address are each refused, and a Git base URL to any of them too. 0 failed. dev200, 1 January 2027, with a name server of its own that stays silent: 12 names at once, and no other name of the process was found for 10 seconds; 40 at once, and a call to a server that works took 20 seconds, for every customer. Repaired: 0.1 seconds beside the same 40, which end after the time of their own call. Every call now goes to the address that was checked, where before only the calls of webhooks and attack tests did.
 - **Open:** nothing
 
 ### Calls that the platform makes for itself

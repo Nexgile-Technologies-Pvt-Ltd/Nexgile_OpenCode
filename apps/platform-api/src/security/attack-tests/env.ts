@@ -2,6 +2,7 @@
 import type { Db } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { addressesOfName } from '../../http/name-addresses.ts'
 import type { KeyServices } from '../../modules/keys/index.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { DomainTxtResolver } from '../../modules/sso/dns.ts'
@@ -62,7 +63,7 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
     keys: deps.keys,
     enabled: (orgId) => deps.flags.isEnabled(ATTACK_TESTS_FLAG, { orgId }) && deps.flags.isEnabled(FINDINGS_FLAG, { orgId }),
     reach: {
-      resolve: reach?.resolve ?? rules.resolve ?? (async (host) => (await import('node:dns')).promises.lookup(host, { all: true }).then((rs) => rs.map((r) => r.address))),
+      resolve: reach?.resolve ?? rules.resolve ?? addressesOfName,
       readText:
         reach?.readText ??
         (async (url) => {
