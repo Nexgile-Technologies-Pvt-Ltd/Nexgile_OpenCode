@@ -373,7 +373,8 @@ What is refused, each time with a sentence that says what to write instead:
    MariaDB and SQL Server an index on the column of the address is enough, when its order of letters takes capitals and small letters as the same, as most of them do. In PostgreSQL and Oracle
    make the index on the small letters: `create index on orders (lower(sales_person))`.
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
-   for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
+   for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. When a query with a number of the company
+   chooses no time at all, a sentence says that it counts all days, so that a model that was asked for a quarter and forgot it notices. Of an answer with many lines the model reads the first
    100, and the person sees them all.
 6. **An answer without a query names no figure that nobody has said.** Asked "And yesterday?" after an answer about last week, two models of a vendor made up a sum in 7 of 48
    tries, and said it as if they had looked. So a program goes through each answer for which the tables were not asked. A figure in it has to stand in what the agent was told: the

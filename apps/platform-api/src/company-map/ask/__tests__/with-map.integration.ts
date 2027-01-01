@@ -127,6 +127,19 @@ describe('a question over two systems', () => {
     // nobody asks for the old copy of a thing, and what the map has no word for stays what it is called
     expect(await closest(at('sales.old_customers'), at('sales.carriers'))).toEqual(['table Customer', 'table sales.carriers'])
   })
+  test('of two words that stand for the same only the one in the words of the person is offered', async () => {
+    for (const [id, title, more] of [['buyer', 'Customer of ours', {}], ['kunde', 'Kunde', { language: 'de', also: ['Kunden'] }]] as const) {
+      await w.write(`word/${id}`, { title, description: 'Somebody who buys from us.', stands_for: { thing: 'customer' }, ...more })
+      await w.approve(`word/${id}`)
+    }
+    const offers = async (question: string) => {
+      model.reset(first([['cannot_answer', { reasons: [{ why: 'future' }], closest: [] }]]))
+      await ask(question)
+      return [.../WHAT CAN BE ANSWERED[\s\S]*/.exec(model.asked[0]!.instructions)![0].matchAll(/^\d+\. (Customer of ours|Kunde) \(/gm)].map(([, word]) => word)
+    }
+    expect(await offers('How many customers will leave us next year?')).toEqual(['Customer of ours'])
+    expect(await offers('Wie viele Kunden werden uns verlassen?')).toEqual(['Kunde'])
+  })
   test('two numbers in one question: the card has one of them, and says which one and what is not on it', async () => {
     const query = 'SELECT c.region, turnover, count(DISTINCT i.customer_no) AS buyers FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region'
     model.reset(first([withMap({ query, row: 'all', value_column: 'turnover' })]))
@@ -429,6 +442,16 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([unknown('loyal customers')]))
     expect((await ask('What did our loyal customers buy?')).answer).toMatchObject({ result: 'none', reasons: [{ why: 'list' }, { why: 'meaning', of: 'loyal customers' }] })
     expect(model.asked).toHaveLength(1)
+  })
+  test('a question that names a table of the map is about what stands there, and a greeting is not', async () => {
+    model.reset(first([cannot('other')], [withMap()]))
+    expect((await ask('How much did customers with an open complaint pay?')).answer!.card).toMatchObject({ kind: 'number' })
+    expect(told()).toMatch(/The question names what stands in the sources: (customer|complaint) is in the map/)
+    for (const [question, rounds] of [['Write a poem about our customers', 2], ['Hello', 1]] as const) {
+      model.reset(first([cannot('other')], [cannot('other')]))
+      expect((await ask(question)).answer).toMatchObject({ result: 'none', reasons: [{ why: 'other' }], closest: [] })
+      expect(model.asked).toHaveLength(rounds)
+    }
   })
   test('hears once that the query never looks at what the question chooses', async () => {
     const withoutThem = withMap({ query: 'SELECT turnover FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no' })

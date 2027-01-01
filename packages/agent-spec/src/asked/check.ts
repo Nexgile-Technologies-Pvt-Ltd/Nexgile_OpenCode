@@ -15,7 +15,7 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
-import { changedIn, chosenByNothing, oneCurrency, slipsIn } from './slips.ts'
+import { changedIn, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
 import { columnsNamed, sayUnusual } from './usual.ts'
 import { wordsFor } from './words.ts'
 
@@ -111,6 +111,8 @@ export interface CheckedQuestion {
   today: string
   /** `partly`: the tables of which the person who asks may see only some rows. */
   used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[] }
+  /** The titles of its numbers that count every day there is, because nothing in it chooses a time. */
+  allDays?: string[]
   /** For whoever reads the answer, and for the model. */
   notes: string[]
   /**
@@ -153,7 +155,8 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   if (slip !== null) return { ok: false, problems: [slip] }
   const checked = checkParsed(text, withTablesBeside(parsed.query, askable), askable, options)
   if (!checked.ok) return checked
-  return { ok: true, question: { ...checked.question, notes: [...checked.question.notes, ...slipsIn(text, checked.question, askable)] } }
+  const allDays = ofAllDays(checked.question, askable)
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {

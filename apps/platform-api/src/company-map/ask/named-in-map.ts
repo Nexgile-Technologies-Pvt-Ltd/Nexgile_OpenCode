@@ -21,6 +21,12 @@ export function namedInMap(told: string, words: string): { name: string; title: 
   return null
 }
 
+/** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
+export function askedAbout(tables: readonly TableNames[], question: string): string | null {
+  const said = wordsOf(question)
+  return tables.find(({ words }) => words.some((own) => { const all = wordsOf(own); return all.length > 0 && all.every((one) => said.some((word) => isSame(one, word))) }))?.name ?? null
+}
+
 /** "customers with an open claim", "Kunden, die …": whom the question chooses. */
 const CHOSEN = /([\p{L}\p{N}]+),?\s+(?:with|without|who|that|which|whose|having|mit|ohne|die|deren|avec|sans|qui|dont|con|sin|senza|que|che)\s/giu
 const TABLES = /\b(?:from|join)\s+"?([\p{L}\p{N}_]+)/giu

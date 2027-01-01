@@ -41,7 +41,7 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
 import { beginOf, dayIn as firstDayOf, notKnownBefore } from './since.ts'
-import { namedInMap, notChosen, otherLanguage } from './named-in-map.ts'
+import { askedAbout, namedInMap, notChosen, otherLanguage } from './named-in-map.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn, yearOverIn } from '@nexgile/shared/databases/model-words'
@@ -490,7 +490,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (stopped) return { ending: endingOf(stopped) }
         const first = map && !isLast && !isToldToTry ? once.map(({ why, of }) => {
           const named = why === 'meaning' && of !== null ? namedInMap(map.text, of) : null
-          return named ? `The map says what "${of}" is: ${named.name} (${named.title}). Go by it.` : TRY_FIRST[why]
+          if (named) return `The map says what "${of}" is: ${named.name} (${named.title}). Go by it.`
+          const table = why === 'other' ? askedAbout(map.names, question) : null
+          return table === null ? TRY_FIRST[why] : `The question names what stands in the sources: ${table} is in the map. When it asks how many, how much, which or when, count it. Only an order, a greeting or something to write is no question about it.`
         }) : []
         if (first.length > 0 && first.every((one) => one !== undefined)) {
           isToldToTry = true

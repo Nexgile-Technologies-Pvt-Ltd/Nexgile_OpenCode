@@ -105,6 +105,8 @@ export interface Offer extends MapAskExample {
   near?: string | null
   /** Of a word of the map: one source of each of these lists has to answer, by their names. Without it the offer is of its own source alone. */
   needs?: string[][]
+  /** What the word stands for in the map. */
+  stands?: string | undefined
 }
 /** Whether it has an answer while this source gives none. */
 export const isWithout = (source: string, { connection, needs = [] }: Offer): boolean => connection !== source && !needs.some((names) => names.every((name) => name === source))
@@ -123,12 +125,12 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
   const offers: Offer[] = pages.map(({ title, connection }) => ({ kind: 'page', text: title, connection: connection.name, score: score(title) }))
   for (const { row, notes, tables } of sources) {
     const named = tables.map(({ schema, name, columns }) => ({ table: `${schema}.${name}`, own: wordsOf(name), columns: columns.flatMap((column) => wordsOf(column.name)) }))
-    for (const { term, scope, stopped, needs } of notes) {
+    for (const { term, scope, stopped, needs, stands } of notes) {
       // a word of the whole company says nothing of what this source can count, and one that is stopped gives no answer now
       if (term === null || scope !== undefined || stopped !== undefined) continue
       const own = wordsOf(term)
       const near = named.find((table) => own.some((word) => isShared(word, table.own))) ?? named.find((table) => own.some((word) => isShared(word, table.columns)))
-      offers.push({ kind: 'term', text: term, connection: row.name, score: score(term), near: near?.table ?? null, ...(needs && { needs: needs.map((keys) => keys.flatMap((key) => names.get(key) ?? [])).filter((of) => of.length > 0) }) })
+      offers.push({ kind: 'term', text: term, connection: row.name, score: score(term), near: near?.table ?? null, stands, ...(needs && { needs: needs.map((keys) => keys.flatMap((key) => names.get(key) ?? [])).filter((of) => of.length > 0) }) })
     }
   }
   for (const { row, tables, notes } of sources) {
@@ -142,7 +144,11 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
   }
   const seen = new Set<string>()
   const once = offers.filter(({ kind, text }) => { const key = `${kind} ${text.toLowerCase()}`; return !seen.has(key) && seen.add(key) })
-  return once.map((offer, at) => ({ offer, at })).sort((a, b) => b.offer.score - a.offer.score || a.at - b.at).map(({ offer }) => offer)
+  const sorted = once.map((offer, at) => ({ offer, at })).sort((a, b) => b.offer.score - a.offer.score || a.at - b.at).map(({ offer }) => offer)
+  if (words.length === 0) return sorted
+  // "Customer" and "Kunde" say the same: whoever asks gets the one that is nearer to their own words
+  const said = new Set<string>()
+  return sorted.filter(({ stands }) => stands === undefined || (!said.has(stands) && said.add(stands)))
 }
 /** What the map calls the tables of these sources, by the name of the source and the table, and what its things are called. */
 async function namesInMap(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row'>>, now: Date): Promise<{ tables: Map<string, string>; things: string[] }> {
