@@ -251,7 +251,7 @@ async function runtime(): Promise<Place> {
       const { parts } = await ina.answer(talk, undefined, 40_000)
       const tool = parts.findLast(({ kind, id }: { kind: string; id: string | null }) => kind === 'tool' && id !== null)
       const { body } = await ina.ask('GET', `/conversations/${talk.conversation}/tools/${tool.id}`)
-      return body.data?.rows ? asPeopleSay({ values: valuesOf(body.data.rows, label !== undefined), says: body.data.notes ?? [] }, body.data.facts ?? []) : { no: JSON.stringify(body).slice(0, 500) }
+      return body.data?.rows ? asPeopleSay({ values: valuesOf(body.data.rows, label !== undefined), says: body.query?.notes ?? [] }, body.data.facts ?? []) : { no: JSON.stringify(body).slice(0, 500) }
     },
     async close() { await t.drop(); await world.stop() },
   }
