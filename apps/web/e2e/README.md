@@ -123,6 +123,22 @@ something are left alone.
 
 A test that counts requests, or that holds or refuses an answer itself, can fail with it, and that says nothing.
 
+### With every part on
+
+```bash
+NEXGILE_TEST_PARTS=cowork bun run test:e2e:web -- keyboard.e2e.ts tasks.e2e.ts --project=chromium
+```
+
+Each test turns on its own part and no other one, because that is how a part is delivered. An owner who turns on everything sees more: two parts that
+want the same place, a page with one line more, a request that comes earlier than another one. So with `NEXGILE_TEST_PARTS=cowork` each switch
+`cloud.…` that is delivered off is on for everybody while the run goes on (`support/parts.ts`), and off again after it.
+
+A test that is about a part says first how it is without it. So each switch that the file of a test names, or a helper that it imports, is off for the
+organisation of that test until the test turns it on. Nothing has to be written for that. But a test that says "there is no link to
+this page" can find the link of another part: it asks `partsOn()` whether others are on, and then
+looks for the part itself and not for the page, or it says which parts have to be off for it: `test.use({ partsOff: ['cloud.terminal_program'] })`.
+The tests of Studio have a word of their own, `all` ([new-parts.md](../../../docs/agents/new-parts.md#tests-with-every-part-on)).
+
 ### What stands out
 
 ```bash

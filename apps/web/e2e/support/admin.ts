@@ -37,7 +37,13 @@ const ask = (...args: string[]): Promise<string> => {
   return program(args)
 }
 
-export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test')
+/** With every part on for everybody (`parts.ts`), an organisation that is only taken off the list would have the part all the same. */
+const asMeant = (option: string): string => (option === '--remove-allow-org' && process.env.NEXGILE_TEST_PARTS_ON ? '--deny-org' : option)
+
+export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options.map(asMeant), '--reason', 'e2e', '--operator', 'e2e@example.test')
+
+/** Every switch of Cowork and Settings that is delivered off is on for everybody, or for nobody but the organisations that are named in it. Answers their names. */
+export const everyPart = async (to: 'on' | 'off'): Promise<string[]> => (await ask('parts', to)).split('\n').filter(Boolean)
 
 /** The file of weaknesses of one system of packages is read now, and not tomorrow, and every repository of the organisation is compared with it (SCN-4). */
 export async function readWeaknesses(orgId: string, system = 'npm'): Promise<void> {

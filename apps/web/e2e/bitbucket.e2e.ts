@@ -29,6 +29,9 @@ import { platformClient } from './support/platform.ts'
 import { browserStorageText, en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 
+// each of them is one more line under what a connection can do
+test.use({ partsOff: ['cloud.auto_review', 'cloud.comment_commands'] })
+
 const FLAG = 'cloud.bitbucket'
 /** The made-up server of the local stack, below a path of its host. */
 const SERVER = 'https://bitbucket.contoso.test/git'

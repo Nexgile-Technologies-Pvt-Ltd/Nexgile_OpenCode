@@ -29,7 +29,7 @@
  * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page, type Request } from '@playwright/test'
-import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
+import { isPlatformApiError, type FlagKey, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
 import { withJumps } from '@nexgile/ui/jumps'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
@@ -50,6 +50,7 @@ import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './fir
 import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
+import { leaveToTheTest } from './parts.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
@@ -226,6 +227,8 @@ interface Fixtures {
   signInAs: typeof signInAs
   signInNew: typeof signInNew
   orgOwner: string
+  /** Parts that have to be off for this test also while every other one is on (support/parts.ts): it says how something is without them. */
+  partsOff: readonly FlagKey[]
   org: TestOrg
   addMember: AddMember
   fakeGithub: FakeGithubHelpers
@@ -574,8 +577,9 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   signInNew: async ({}, use) => use(signInNew),
 
   orgOwner: ['owner@acme.test', { option: true }],
+  partsOff: [[], { option: true }],
 
-  org: async ({ page, orgOwner }, use, testInfo) => {
+  org: async ({ page, orgOwner, partsOff }, use, testInfo) => {
     // Sign in to a page that asks nothing of any organisation: the run shares one cached session per person, so "/"
     // would open the organisation that session last used, which may be another worker's test organisation; its
     // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test. Neither /account:
@@ -587,6 +591,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     const { org } = await platformClient(page.request).call('orgs.create', { body: { name, slug } })
     const created: TestOrg = { id: org.id, slug: org.slug, name: org.name, owner: { email: owner.email, userId: owner.id } }
     recordOrg(created)
+    const asBefore = await leaveToTheTest(created, testInfo.file, partsOff)
     await use(created)
     if (STAGING_DIR()) {
       console.log(`[web-e2e] staging: organisation ${created.id} (${created.slug}) is kept; delete it by hand`)
@@ -595,6 +600,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     // Leave the organisation's pages first: their polls (the workspace list, the unread count) would get 404 for the
     // deleted organisation while the other fixtures close, and consoleGuard, checked last, would fail the test on them
     await pageEnds(page)
+    await asBefore()
     await deleteOrg(created)
   },
 
