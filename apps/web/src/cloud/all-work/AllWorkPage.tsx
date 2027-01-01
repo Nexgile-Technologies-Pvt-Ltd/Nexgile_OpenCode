@@ -16,7 +16,7 @@ import { orgHomePath, useKnownSession, type Membership } from '../../shell/sessi
 import { ShellLink } from '../../shell/ShellLink'
 import { useMayTalk } from '../../talk/host'
 import { TalkLink } from '../../talk/TalkLink'
-import { coworkPath } from '../agents/agents-model'
+import { canCreateWorkspace, coworkPath } from '../agents/agents-model'
 import { refusalOf, useAppBadge, useCloudWork, type WorkClient } from './cloud-work'
 import { allWorkPath } from './waiting'
 import './all-work.css'
@@ -51,7 +51,8 @@ function useNextAsked(orgSlug: string): number {
 
 export default function AllWorkPage({ client = platform }: ShellPageProps & { client?: WorkClient }) {
   const { t } = useTranslation()
-  const { orgId, slug } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
   const heading = usePageHeadingFocus()
   const memberships = useKnownSession().session?.memberships ?? NONE
   const nextAsked = useNextAsked(slug)
@@ -75,7 +76,7 @@ export default function AllWorkPage({ client = platform }: ShellPageProps & { cl
     <div className="mx-auto w-full max-w-[100rem] min-w-0 px-4 pt-4 pb-8 font-sans text-foreground sm:px-8 sm:pt-6" data-all-work-area="">
       <AllWork
         items={items} sources={sources} hasComputer={false} host={host} heading={heading} headingLook={PAGE_TITLE} nextAsked={nextAsked} nextHotkey={formatHotkeyDisplay(NEXT_HOTKEY)}
-        start={<ShellLink href={coworkPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-11`} data-new-chat="">{t('allWork.newChat')}</ShellLink>}
+        start={canCreateWorkspace(org) ? <ShellLink href={coworkPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-11`} data-new-chat="">{t('allWork.newChat')}</ShellLink> : null}
         actions={mayTalk && <TalkLink slug={slug} className={`${SECONDARY_BUTTON_CLASS} min-h-11 shrink-0 gap-2`} />}
       />
     </div>

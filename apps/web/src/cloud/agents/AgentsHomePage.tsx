@@ -273,7 +273,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>
                 {t('cloud.agents.title')}
               </h1>
-              <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
+              <p className={PAGE_DESCRIPTION}>{t(mayCreate ? 'cloud.agents.description' : 'cloud.agents.descriptionReader')}</p>
             </div>
             <div className="flex flex-wrap items-start gap-3">
               {waitingWork !== null && (

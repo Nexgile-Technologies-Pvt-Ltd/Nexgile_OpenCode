@@ -14,7 +14,7 @@ import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
-import { coworkPath } from '../agents/agents-model'
+import { canCreateWorkspace, coworkPath } from '../agents/agents-model'
 import { LINK } from '../looks'
 import { publishedPath } from './paths'
 import { AUDIENCE_KEYS, dayWords, isHeldBack, publishProblem, visitWords } from './published-model'
@@ -99,7 +99,7 @@ export function PublishedList({ client }: { client: VisitClient }) {
       {notice && <Notice tone="info">{notice}</Notice>}
       <SettingsTable
         name="published" caption={t('cloud.published.list.caption')} columns={columns} snapshot={pages} rowKey={(one: ListedPublication) => one.id} rowLabel={(one) => one.title}
-        emptyText={search ? t('web.settings.table.noMatch') : <ListEmpty icon={Globe} title={t('cloud.published.list.empty')}>{t('cloud.published.list.emptyHint')}</ListEmpty>}
+        emptyText={search ? t('web.settings.table.noMatch') : <ListEmpty icon={Globe} title={t('cloud.published.list.empty')}>{t(canCreateWorkspace(org) ? 'cloud.published.list.emptyHint' : 'cloud.published.list.emptyHintReader')}</ListEmpty>}
         onLoadMore={() => void list.loadMore()} onRetry={() => void (pages.status === 'error' ? list.load() : list.loadMore())}
       />
       {ending && (

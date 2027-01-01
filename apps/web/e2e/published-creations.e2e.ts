@@ -260,6 +260,10 @@ test.describe('in a workspace', () => {
     await expect(victor.getByTestId('artifact-put-online')).toHaveCount(0)
     await gotoReady(victor, publishPage(org, workspace.id, id), () => expect(victor.locator('[data-published-one]')).toHaveAttribute('data-published-one', 'gone'))
     await expect(card(victor)).toHaveCount(0)
+    // Their own list is empty, and does not tell them to publish something
+    await victor.goto(`/o/${org.slug}/agents/published`)
+    await expect(victor.getByText(en('cloud.published.list.emptyHintReader'), { exact: true })).toBeVisible()
+    await expect(victor.getByText(en('cloud.published.list.emptyHint'), { exact: true })).toHaveCount(0)
 
     // Everybody with the link: an administrator allows it, here the owner themselves
     await card(page).locator('[data-publish-refused="link"] a').click()
