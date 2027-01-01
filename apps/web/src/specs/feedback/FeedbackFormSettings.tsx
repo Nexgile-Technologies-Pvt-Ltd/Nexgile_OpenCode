@@ -18,6 +18,7 @@ import { copyText } from '../components/copy-text'
 import { SkeletonRows } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { BothChanged } from '../components/SavedMeanwhile'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
@@ -153,6 +154,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
 export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellNotAllowed, onChanged, isPart = false }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void; /** What the server has now. */ onChanged?(settings: FormSettings): void; isPart?: boolean }) {
   const onNotAllowed = useStable(tellNotAllowed)
   const [settings, setSettings] = useState<FormSettings | null>(null)
+  const order = useAnswerOrder()
   const [loadProblem, setLoadProblem] = useState<FeedbackProblem | null>(null)
   const [intro, setIntro] = useState('')
   const [isIntroOfBoth, setIntroOfBoth] = useState(false)
@@ -165,9 +167,11 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
   useUnsavedSettings(settings !== null && intro !== (settings.intro ?? '') && busy !== 'intro')
 
   const load = useCallback(async () => {
+    const counts = order.ask()
     setLoadProblem(null)
     try {
       const answer = await client.call('specs.feedback.form', { params: { orgId: org.orgId, projectId: project.id } })
+      if (!counts()) return
       setSettings(answer)
       setIntro(answer.intro ?? '')
     } catch (error) {
@@ -175,7 +179,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
       if (found.notAllowed) onNotAllowed()
       setLoadProblem(found)
     }
-  }, [client, onNotAllowed, org.orgId, project.id])
+  }, [client, onNotAllowed, order, org.orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -184,9 +188,12 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
   // somebody else changed it: the switches and the link follow, and an intro that this person is writing stays
   useChangedSettings(org.orgId, project.id, ['specs.feedback.form_changed', 'specs.feedback.form_rotated'], () => {
     const before = settings
-    if (!before) return
+    // the first answer is still on its way, and can be from before the change
+    if (!before) return void load()
+    const counts = order.ask()
     client.call('specs.feedback.form', { params }).then(
       (now) => {
+        if (!counts()) return
         setSettings(now)
         onChanged?.(now)
         const was = before.intro ?? ''
@@ -210,6 +217,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
     setSaved(false)
     try {
       const answer = await call()
+      order.changed()
       setSettings(answer)
       onChanged?.(answer)
       if (what === 'intro') {

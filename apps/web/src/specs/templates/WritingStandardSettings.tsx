@@ -31,6 +31,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { BothChanged } from '../components/SavedMeanwhile'
 import { fieldsOfBoth, withTheirs } from '../edit-version'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
@@ -72,6 +73,7 @@ export function WritingStandardSettings({
   const sourcesOn = useFlag('specs.requirement_sources', orgId)
   const coverageOn = useFlag('specs.source_coverage', orgId) && sourcesOn
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
+  const order = useAnswerOrder()
   /** Unsaved choices; null while they are the saved ones. */
   const [draft, setDraft] = useState<WritingStandard | null>(null)
   /** This person and somebody else chose another language since. */
@@ -105,13 +107,16 @@ export function WritingStandardSettings({
   )
 
   const load = useCallback(async () => {
+    const counts = order.ask()
     setLoaded({ status: 'loading' })
     try {
-      setLoaded({ status: 'ready', value: await client.call('specs.writingStandard.get', { params: { orgId, projectId: project.id } }) })
+      const value = await client.call('specs.writingStandard.get', { params: { orgId, projectId: project.id } })
+      if (counts()) setLoaded({ status: 'ready', value })
     } catch (error) {
-      setLoaded({ status: 'error', problem: failed(error) })
+      const problem = failed(error)
+      setLoaded((now) => (now.status === 'ready' ? now : { status: 'error', problem }))
     }
-  }, [client, failed, orgId, project.id])
+  }, [client, failed, order, orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -119,8 +124,10 @@ export function WritingStandardSettings({
 
   /** Somebody else saved it: it is shown, with what this person chose and has not saved. */
   const follow = async () => {
+    const counts = order.ask()
     try {
       const now = await client.call('specs.writingStandard.get', { params: { orgId, projectId: project.id } })
+      if (!counts()) return
       setLoaded({ status: 'ready', value: now })
       rememberStandard(project.id, now)
       if (draft && loaded.status === 'ready' && fieldsOfBoth(loaded.value, now, draft).includes('language')) setBothLanguages(true)
@@ -162,6 +169,7 @@ export function WritingStandardSettings({
     setSaved(false)
     try {
       const answer = await saveSettings(body, value, (standard, expected) => client.call('specs.writingStandard.put', { params: { orgId, projectId: project.id }, body: { ...standard, expected } }))
+      order.changed()
       setLoaded({ status: 'ready', value: answer })
       rememberStandard(project.id, answer)
       // a choice changed while the save ran stays unsaved
