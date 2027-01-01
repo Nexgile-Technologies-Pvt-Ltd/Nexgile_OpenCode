@@ -1,4 +1,4 @@
-# 243 tries to get around the walls of the company map
+# 247 tries to get around the walls of the company map
 
 Each line is something that somebody tried against a part of the [company map](company-map.md), what happened, and the test that tries it again with each change of the code. The list belongs to
 PRV-3 ([#2478](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2478)) of the plan
@@ -292,3 +292,7 @@ PRV-3 ([#2478](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/
 | 241 | P4 | The same with 9,000 wrong names | Less than a second and a half. Repaired: 22 seconds | [grows](../../packages/agent-spec/src/check/__tests__/grows.test.ts) "900 links with 9,000 wrong names, and 4,000 names that could be meant" |
 | 242 | C5 | SQL in each word of a key rule: what is taken off, what stands between two fields, a table of values, for ten kinds of database | Each word stands beside the statement, which is the same as with harmless ones | [key-sql](../../packages/agent-ontology/src/questions/__tests__/key-sql.test.ts) "each text of a rule stands beside the statement, and not one letter of it inside" |
 | 243 | C5 | A rule for a field that is called `constructor` or `__proto__` | It does nothing | [key-sql](../../packages/agent-ontology/src/questions/__tests__/key-sql.test.ts) "a rule for a field that the key does not have, or that is called like a part of our program, does nothing" |
+| 244 | P4 | A beginning of 1 MB to take off, a table with 100,000 values, a thing with 10,000 parts, a key of 10,000 fields | One sentence, in less than half a second | [things-tries](../../packages/agent-spec/src/check/__tests__/things-tries.test.ts) "too much of something is refused with one sentence, before anything is worked out" |
+| 245 | P4 | 1,000 things and 1,000 words in one file | Checked within a few seconds | [things-tries](../../packages/agent-spec/src/check/__tests__/things-tries.test.ts) "1,000 things and 1,000 words in one package are checked within a few seconds" |
+| 246 | C5 | `constructor` and `toString` as the name of a part, a field, a key and a value of a table | Words like any other, and none is taken for a part that is there | [things-tries](../../packages/agent-spec/src/check/__tests__/things-tries.test.ts) "no part has one, and none is taken for a part that is there" |
+| 247 | P4 | A pattern such as `(a+)+$` in the rule of a key | It is a text that is taken off as it stands there: no pattern is made out of an entry | [things-tries](../../packages/agent-spec/src/check/__tests__/things-tries.test.ts) "no regular expression is made out of a text of an entry" |

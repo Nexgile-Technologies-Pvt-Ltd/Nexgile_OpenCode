@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { Glob } from 'bun'
 import { readPackage } from '../../files/index.ts'
 import { commonKeyMaker } from '../../key-rules/index.ts'
-import { commonField, MapThingSchema, ownField, PACKAGE_LIMITS, readPart } from '../../schema/index.ts'
+import { commonNames, MapThingSchema, ownField, PACKAGE_LIMITS, readPart } from '../../schema/index.ts'
 import { checkPackage } from '../index.ts'
 import { good } from './helpers.ts'
 
@@ -72,7 +72,7 @@ describe('names that every object of JavaScript has', () => {
   })
   test('a field with such a name is a field like any other, and one that nobody wrote is not there', () => {
     for (const name of NAMES) {
-      expect([name, ownField({ fields: {} }, name), commonField({ fields: {} }, name)]).toEqual([name, name, name])
+      expect([name, ownField({ fields: {} }, name), commonNames({ fields: {} })(name)]).toEqual([name, name, name])
       expect([name, ownField({ fields: { [name === '__proto__' ? 'proto' : name]: 'a' } }, name)]).toEqual([name, name === '__proto__' ? name : 'a'])
     }
   })
