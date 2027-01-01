@@ -37,7 +37,7 @@ import { startFakePlatform, type FakePlatform } from '../../apps/cloud-runner/sr
 import { CliRpcClient } from '../../apps/test-client/src/client.ts'
 import { kvmArgs } from '../../apps/platform-api/src/modules/runners/providers/docker-kvm.ts'
 import { ANDROID_PRESET, BUILD_PRESETS } from '../../apps/web/src/settings/pages/network-model.ts'
-import { PHONE_FEATURE, PHONE_SYSTEMS, type BrowserPanelFrame, type PhonesState, type PhoneState, type PhoneSystem } from '../../packages/protocol/src/index.ts'
+import { isAndroid, PHONE_FEATURE, PHONE_SYSTEMS, type BrowserPanelFrame, type PhonesState, type PhoneState, type PhoneSystem } from '../../packages/protocol/src/index.ts'
 import { LAYERS_PATH, layerFiles } from '../dev/layer-files.ts'
 import { commandOutput } from './breakout/driver.ts'
 
@@ -373,7 +373,7 @@ async function main(): Promise<number> {
         await served.close()
       }
 
-      for (const system of (Object.keys(PHONE_SYSTEMS) as PhoneSystem[]).filter(one => !only || one === only)) {
+      for (const system of (Object.keys(PHONE_SYSTEMS) as PhoneSystem[]).filter(one => isAndroid(one) && (!only || one === only))) {
         const first = await startOf(system)
         measured[`${system} first start, seconds`] = first.seconds
         shoot(`${system}-start`)
@@ -385,6 +385,9 @@ async function main(): Promise<number> {
         measured[`${system} start to first touch, seconds`] = next.seconds
         check(isSlow || next.seconds < START_SECONDS, `${PHONE_SYSTEMS[system].name}: from the start to the first touch under ${START_SECONDS} s`, `${next.seconds} s; with the tools fetched and a new phone ${first.seconds} s`)
 
+        // Words for whoever reads why one of the later checks failed
+        const wayOfThePhone = async (when: string) => console.log(`     its network ${when}: ${(await olivia.run(terminal, 'adb shell "ip route show table all | grep -v fe80 | head -n 8; dumpsys connectivity | grep -i \'default network:\' | head -n 2; cmd wifi status | head -n 4"', 60_000 * patience)).replace(/\s+/g, ' ').slice(0, 900)}`)
+        await wayOfThePhone('after its start')
         console.log(`4. an agent walks through the app on ${PHONE_SYSTEMS[system].name}`)
         await walk(system, next.id)
 
@@ -398,6 +401,9 @@ async function main(): Promise<number> {
           check(builtProject ? /OK \(2 tests\)/.test(tested) : /rc 0/.test(tested) && /tests="2"[^>]*failures="0"|tests="2" failures="0"/.test(tested),
             `${builtProject ? 'the runner of the tests on the phone' : 'connectedDebugAndroidTest'} finds the app, and both tests pass`, tested.replace(/\s+/g, ' ').slice(0, 500))
           await olivia.run(terminal, 'mkdir -p /tmp/served && echo from-the-workspace > /tmp/served/note && (cd /tmp/served && python3 -m http.server 8787 > /dev/null 2>&1 &); sleep 4')
+          await wayOfThePhone('after the walk')
+          // At localhost it is the phone's own, until somebody leads a port of it here
+          await olivia.run(terminal, 'adb reverse tcp:8787 tcp:8787', 30_000 * patience)
           for (const host of ['10.0.2.2', 'localhost']) {
             const heard = await olivia.run(terminal, `adb shell "printf 'GET /note HTTP/1.0\\r\\n\\r\\n' | nc -w 5 ${host} 8787" | tail -n 1`, 30_000 * patience)
             check(heard.includes('from-the-workspace'), `the phone reaches a server of the workspace at ${host}`, heard.slice(0, 200))
@@ -414,7 +420,7 @@ async function main(): Promise<number> {
     const apk = isMadeUp ? '/data/workspace/notes.apk' : APK
     if (isMadeUp) docker('cp', join(work, 'notes.apk'), `${container}:${apk}`)
     /** The parts of its screen, by their id or their words; the middle of each. */
-    const partsOf = async (terminal: string) => [...(await olivia.run(terminal, "adb shell uiautomator dump /dev/tty 2> /dev/null | sed 's/<node/\\n<node/g' | grep -o ' text=.*'", 60_000 * patience)).matchAll(/ text="([^"]*)" resource-id="([^"]*)".*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
+    const partsOf = async (terminal: string) => [...(await olivia.run(terminal, "adb shell 'uiautomator dump /data/local/tmp/smoke.xml > /dev/null; cat /data/local/tmp/smoke.xml' 2> /dev/null | sed 's/<node/\\n<node/g' | grep -o ' text=.*'", 60_000 * patience)).matchAll(/ text="([^"]*)" resource-id="([^"]*)".*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
       .map(([, text = '', id = '', ...box]) => { const [left, top, right, bottom] = box.map(Number) as [number, number, number, number]; return { text, id: id.split('/').at(-1)!, x: (left + right) / 2, y: (top + bottom) / 2 } })
     const partOf = (terminal: string, name: string) => waitFor(`"${name}" on the phone`, async () => (await partsOf(terminal)).find(({ id, text }) => id === name || text === name), 60_000 * patience, 300)
     const tap = async (terminal: string, name: string, before = () => undefined as void) => {

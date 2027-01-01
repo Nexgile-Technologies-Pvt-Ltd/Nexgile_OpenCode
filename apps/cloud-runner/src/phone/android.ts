@@ -2,6 +2,7 @@
  * One Android phone (MCH-8), as the panel and the agents use it. Its picture, touches, keys, clipboard and place go through the emulator's own service
  * (`grpc.ts`), and the rest through the Android Debug Bridge (`adb.ts`).
  */
+import { randomUUID } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { BrowserPanelInput, PhoneAction } from '@nexgile/shared/protocol'
 import { openReal } from '@nexgile/shared/utils/open-real'
@@ -313,11 +314,14 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
 
   async screen(): Promise<PhoneScreen> {
     let said = ''
+    // It writes to a file alone: without a terminal Android has no /dev/tty
+    const file = `/data/local/tmp/nexgile-screen-${randomUUID()}.xml`
     // It says no while something still moves
     for (let tries = 0; tries < 3; tries++) {
-      said = (await this.adb.shell('uiautomator dump /dev/tty', { limitMs: 60_000 })).out
-      if (said.includes('<hierarchy')) {
-        const screen = screenOf(said)
+      const { out, error } = await this.adb.shell(`uiautomator dump ${file}; cat ${file}; rm -f ${file}`, { limitMs: 60_000 })
+      said = `${error} ${out}`
+      if (out.includes('<hierarchy')) {
+        const screen = screenOf(out)
         this.noteTurn(screen.quarters % 2 !== 0)
         return screen
       }
