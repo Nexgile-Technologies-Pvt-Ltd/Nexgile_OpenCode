@@ -67,6 +67,8 @@ A Runtime asks its databases every 30 seconds whether they are there, and tells 
 | Which keys somebody may see, for a list of entries | `openSources(tx, asker)` there, or `isSourceOpen` in a statement |
 | What is in a source | `tablesOf` and `tableOf` in `contents.ts` |
 | What waits for a word | `findSources` in `found.ts` |
+| The real program is killed while somebody works on the list, and its database goes away (`KILLS=30`, `AWAY_SECONDS=30` for the long run) | `apps/platform-api/src/company-map/sources/__tests__/sources-killed.integration.ts` |
+| What a Runtime tells of a real MySQL, MariaDB, Oracle, SQL Server and MongoDB | `bun run test:databases`, in `packages/agent-runtime/src/connectors/sql/__tests__` |
 | Browser tests, with a real Runtime beside Cowork | `apps/web/e2e/company-map-sources.e2e.ts`, helpers in `e2e/support/company-sources.ts` |
 
 - Reading needs the right to ask databases (`data.ask`) and, for a token, the scope `data:read`. Every change needs the right to look after them (`data.manage`) and a person: no token and no agent says that two systems are one.
