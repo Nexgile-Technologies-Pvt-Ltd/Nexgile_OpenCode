@@ -63,7 +63,7 @@ async function measureJson(tx: OrgTx, { viewer, open }: Looking, { id, why, stat
 export async function qualityView(env: QualityEnv, tx: OrgTx, looking: Looking): Promise<MapQuality> {
   const { viewer, open } = looking
   const counts = await store.countQuestions(tx, open)
-  const proposals = await countProposals(tx, open)
+  const proposals = await countProposals(tx, viewer, open)
   const [running, last] = [await store.newestMeasure(tx, open, 'waiting'), await store.newestMeasure(tx, open, 'ended')]
   const model = (await chatConnection(tx, undefined, { userId: viewer.userId }))?.model ?? null
   const { questions } = counts

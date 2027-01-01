@@ -92,7 +92,7 @@ export async function qualityWorld() {
     for (const table of ['company_map_questions', 'company_map_measures', 'company_map_asked', 'data_pages', 'data_notes']) await w.w.t.admin.unsafe(`delete from ${table}`)
   }
   return {
-    ...w, w, fiona, finance, second, at, send, ok, env, quality, questions, add, order, work, answers, clean, map, clock: (at?: Date) => lookForMeasures({ ...env(), ...(at && { now: () => at.getTime() }) }),
+    ...w, w, fiona, finance, second, at, send, ok, env, quality, questions, add, order, work, answers, clean, map, onMap, entry, clock: (at?: Date) => lookForMeasures({ ...env(), ...(at && { now: () => at.getTime() }) }),
     table: async (name: 'company_map_questions' | 'company_map_measures' | 'company_map_measured' | 'company_map_asked' | 'company_map_gates') => (await w.w.t.admin.unsafe(`select * from ${name}`)).map((row: Record<string, unknown>) => ({ ...row })) as Array<Record<string, any>>,
     close: async () => { await w.close(); await second.close() },
   }
