@@ -164,7 +164,7 @@ export interface BroadcastEventMap {
 
   // Browser pane events (global)
   [RPC_CHANNELS.browserPane.STATE_CHANGED]: [info: BrowserInstanceInfo]
-  [RPC_CHANNELS.browserPane.REMOVED]: [id: string]
+  [RPC_CHANNELS.browserPane.REMOVED]: [id: string, end?: 'lost']
   [RPC_CHANNELS.browserPane.INTERACTED]: [id: string]
   // The cloud browser's live view (RUN-14), to one watching client
   [RPC_CHANNELS.browserPane.FRAME]: [instanceId: string, frame: BrowserPanelFrame]

@@ -39,12 +39,12 @@ function fakeHost(results: Record<string, unknown> = {}) {
   const calls: HostCall[] = []
   const listeners = {
     state: [] as Array<(info: BrowserInstanceInfo) => void>,
-    removed: [] as Array<(id: string) => void>,
+    removed: [] as Array<(id: string, end?: 'lost') => void>,
     interacted: [] as Array<(id: string) => void>,
   }
   const own: Record<string, unknown> = {
     onStateChange: (cb: (info: BrowserInstanceInfo) => void) => { listeners.state.push(cb) },
-    onRemoved: (cb: (id: string) => void) => { listeners.removed.push(cb) },
+    onRemoved: (cb: (id: string, end?: 'lost') => void) => { listeners.removed.push(cb) },
     onInteracted: (cb: (id: string) => void) => { listeners.interacted.push(cb) },
   }
   const host = new Proxy(own, {
@@ -303,6 +303,12 @@ describe('registerBrowserPaneHandlers', () => {
       { method: 'handleEmptyStateLaunchFromRenderer', args: [7, { route: 'https://example.com' }, localCaller] },
       { method: 'handleEmptyStateLaunchFromRenderer', args: [null, { route: 'settings' }, localCaller] },
     ])
+  })
+
+  it('says to every client when a browser ended by itself', () => {
+    const { listeners, pushed } = setup()
+    for (const cb of listeners.removed) cb('b1', 'lost')
+    expect(pushed).toEqual([{ channel: ch.REMOVED, target: { to: 'all' }, args: ['b1', 'lost'] }])
   })
 
   it('pushes state, removed and interacted to every client', () => {

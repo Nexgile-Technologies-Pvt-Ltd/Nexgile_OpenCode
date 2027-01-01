@@ -1525,7 +1525,8 @@ export interface ElectronAPI {
     undock(id: string): Promise<void>
     emptyStateLaunch(payload: BrowserEmptyStateLaunchPayload): Promise<BrowserEmptyStateLaunchResult>
     onStateChanged(callback: (info: BrowserInstanceInfo) => void): () => void
-    onRemoved(callback: (id: string) => void): () => void
+    /** `lost`: nobody closed it, its page or the browser process ended by itself (the web app's runner says so) */
+    onRemoved(callback: (id: string, end?: 'lost') => void): () => void
     onInteracted(callback: (id: string) => void): () => void
     /**
      * The live view of a cloud browser (RUN-14), which the web app's Browser panel draws (WEB-08, `LiveBrowserView`).
