@@ -6,13 +6,15 @@ import { AgentTile } from '../../chat/pages/AgentTile.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { workPath } from '../../state/address.ts'
+import type { Known } from '../../state/answers.ts'
 import { EVERY_MS, useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { KnownPart, MayCome } from '../../ui/Page.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { groupOf } from '../groups.ts'
 import { FEW } from '../useFound.tsx'
@@ -29,7 +31,7 @@ const OLDER_EVERY_MS = 10 * EVERY_MS
 
 export interface TalkListProps {
   area: AreaOfMe
-  agents: readonly Agent[]
+  agents: Pick<Known<Answer<'conversations.agents'>>, 'data' | 'error'>
   /** The conversation that is open. */
   open: string | null
   /** The agent with whom the person talks now, or is about to. */
@@ -42,8 +44,8 @@ export interface TalkListProps {
 export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkListProps) {
   const { t } = useTexts()
   const id = useId()
-  const [text, setText] = useState('')
-  const [search, setSearch] = useState('')
+  const [text, setText] = useOpened('find a talk', '')
+  const [search, setSearch] = useState(text.trim().slice(0, 200))
   useEffect(() => {
     const timer = setTimeout(() => setSearch(text.trim().slice(0, 200)), REST_MS)
     return () => clearTimeout(timer)
@@ -64,7 +66,7 @@ export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkLi
         <Icon name="search" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-secondary" />
         <input id={`${id}-search`} type="search" maxLength={200} value={text} placeholder={t('work.talks.search')} onChange={(event) => setText(event.target.value)} className={`${FIELD} ps-9`} />
       </form>
-      {isWide && search === '' && agents.length > 0 && <Agents area={area} agents={agents} chosen={chosen} />}
+      {isWide && search === '' && (agents.data ? agents.data.agents.length > 0 && <Agents area={area} agents={agents.data.agents} chosen={chosen} /> : <MayCome known={agents} />)}
       <Pages key={search} area={area} search={search} open={open} changes={changes} />
     </>
   )
@@ -92,7 +94,7 @@ export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkLi
 const HEADING = 'px-2 pt-2 pb-1 text-label font-semibold text-secondary'
 const LINE = 'rounded-lg px-2 py-1.5 hover:bg-fill-hover aria-[current]:bg-accent-tint pointer-coarse:min-h-11'
 
-function Agents({ area, agents, chosen }: Pick<TalkListProps, 'area' | 'agents' | 'chosen'>) {
+function Agents({ area, agents, chosen }: Pick<TalkListProps, 'area' | 'chosen'> & { agents: readonly Agent[] }) {
   const { t } = useTexts()
   const id = useId()
   const isLong = agents.length > FEW

@@ -1,14 +1,13 @@
 /**
  * What the host can do with the answers to questions about data (WIS-5, docs/cloud/data-questions.md), for every place of the app that shows a text: the buttons of a
- * card in a chat, and the pages that somebody kept. On desktop there is nothing of it: the card has its statement and its file, and a kept page says where it is.
+ * card in a chat, and the pages that somebody kept. On desktop there is little of it: the card has its statement and its file, a kept page says where it is, and an answer of the company map is asked again (USE-2).
  */
 import * as React from 'react'
-import { type AnswerPlace, DataAnswerActionsContext, type DataAnswerActionsProps, DataAnswerEntryContext, DataPageContext } from '@nexgile/ui'
+import { type AnswerPlace, DataAnswerActionsContext, type DataAnswerActionsProps, DataAnswerEntryContext, DataAskedContext, DataPageContext } from '@nexgile/ui'
 import { pageBlock } from '@nexgile/shared/databases/answer'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { databasesOfHost, useDatabasesOffered } from '@/host'
+import { databasesOfHost, peekAppHost, useDatabasesOffered } from '@/host'
 import { useArtifactRights } from '@/hooks/useArtifactRights'
-import { useShowWorkedOut } from './WorkedOutPlace'
 
 /** The page as a creation. One that is there already for this answer stays as it is: nobody gets a second version of the same. */
 async function keepAsCreation(workspaceId: string, at: AnswerPlace, { id, title }: { id: string; title: string }): Promise<void> {
@@ -28,7 +27,7 @@ function AnswerActions({ card, first, onCard, at }: DataAnswerActionsProps) {
   const onKept = React.useMemo(() => (activeWorkspaceId && at && mayMake
     ? (page: { id: string; title: string }) => keepAsCreation(activeWorkspaceId, at, page)
     : null), [activeWorkspaceId, at, mayMake])
-  return <Actions card={card} first={first} onCard={onCard} chat={at?.sessionId ?? null} onKept={onKept} onWorkedOut={useShowWorkedOut()} />
+  return <Actions card={card} first={first} onCard={onCard} chat={at?.sessionId ?? null} onKept={onKept} />
 }
 
 export function DatabaseAnswers({ children }: { children: React.ReactNode }) {
@@ -37,7 +36,9 @@ export function DatabaseAnswers({ children }: { children: React.ReactNode }) {
   return (
     <DataAnswerActionsContext.Provider value={isOffered && databases ? AnswerActions : null}>
       <DataAnswerEntryContext.Provider value={databases?.useMapEntry() ?? null}>
-        <DataPageContext.Provider value={databases?.KeptPage ?? null}>{children}</DataPageContext.Provider>
+        <DataAskedContext.Provider value={peekAppHost()?.companyMap?.Asked ?? null}>
+          <DataPageContext.Provider value={databases?.KeptPage ?? null}>{children}</DataPageContext.Provider>
+        </DataAskedContext.Provider>
       </DataAnswerEntryContext.Provider>
     </DataAnswerActionsContext.Provider>
   )

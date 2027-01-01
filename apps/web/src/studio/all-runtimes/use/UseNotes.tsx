@@ -59,7 +59,7 @@ export function TellsLess({ tellsLess, moreTellsLess }: Pick<StudioUseReport, 't
 /** Below the table: what the numbers count. */
 export function UseNotes({ report, columns, seesAll }: { report: StudioUseReport; columns: readonly StudioUseColumn[]; seesAll: boolean }) {
   const { t } = useTranslation()
-  const { by, then, total, lines, moreLines } = report
+  const { by, then, total, lines, moreLines, tellsLess } = report
   const isApart = [by, then].some((one) => one !== null && STUDIO_USE_APART.includes(one) && one !== 'workflow' && one !== 'release')
   const missing = moreLines + lines.reduce((sum, line) => sum + line.moreLines, 0)
   const unpriced = total.callsWithoutPrice ?? 0
@@ -69,6 +69,7 @@ export function UseNotes({ report, columns, seesAll }: { report: StudioUseReport
     ['both', isApart && t('studio.use.note.both')],
     ['people', columns.includes('people') && by !== 'person' && t('studio.use.note.people')],
     ['counted', t('studio.use.note.counted')],
+    ['countedLess', tellsLess.some(({ tells }) => tells === 'no' || tells === 'old') && t('studio.use.note.countedLess')],
     ['kept', t('studio.use.note.kept', { number: formatNumber(L.days) })],
     ['seen', !seesAll && t('studio.use.note.seen')],
   ]

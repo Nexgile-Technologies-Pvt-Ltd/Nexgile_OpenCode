@@ -111,6 +111,8 @@ describe('a translation that is refused', () => {
 
   it('Latin letters in a language that has its own', () => {
     for (const language of ['ja', 'ko', 'zh-Hans'] as const) expect(problems('Choose one more file here', 'Eine weitere Datei hier', { language }).join(' ')).toContain('not written in this language')
+    // names of tags are no words: this one has none to write in another language
+    expect(problems('<name>{{name}}</name>, {{time}}: “<said>{{said}}</said>”', '<name>{{name}}</name>, {{time}}: “<said>{{said}}</said>”', { language: 'ko' })).toEqual([])
   })
 
   it('says another role than the one that somebody has, or shows the note of the list of terms', () => {

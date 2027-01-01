@@ -13,8 +13,8 @@ export class NoNumber extends Error {
 }
 
 export function WhyNot({ no }: { no: DataNoAnswer }) {
-  const { t } = useTranslation()
-  const { said, more } = noAnswerWords(no, t)
+  const { t, i18n } = useTranslation()
+  const { said, more } = noAnswerWords(no, t, i18n.resolvedLanguage ?? i18n.language)
   return <div role="alert" className="text-label-sm wrap-anywhere" data-no-number={no.why}>{said}{more !== null && <span className="block text-secondary">{more}</span>}</div>
 }
 

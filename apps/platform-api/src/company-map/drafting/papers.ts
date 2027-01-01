@@ -13,9 +13,8 @@
 import { addedOf, type Against, againstQuestions, checkMeanings, type DocumentPart, type FromPaper, groupsOf, halves, holdsFromOf, joinReadings, type Meaning, otherNumbers, type PaperGroup, type PaperOrigin, paperParts, type PaperReading, type PaperSentence, type PlaceEntry, placeQuestions, readAgainst, readPlaces, standsIn, wordFind } from '@nexgile/agent-ontology/papers'
 import { type Added, type EntryContent, entryKey, textDigest } from '@nexgile/agent-ontology/entry'
 import { QuoteBook, readDocument } from '@nexgile/agent-ontology/from-documents'
-import { type DraftModelRequest, jsonIn } from '@nexgile/agent-ontology/from-sql'
+import type { DraftModelRequest } from '@nexgile/agent-ontology/from-sql'
 import type { OrgTx } from '@nexgile/db'
-import type { CompanyMapDraftWhy } from '@nexgile/platform-client'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { type CitedPassage, keepPassages, passageKey } from '../../knowledge/passages/store.ts'
 import { validityMarksOf } from '../../knowledge/validity/store.ts'
@@ -25,7 +24,7 @@ import { withoutPapers } from '../papers/hide.ts'
 import { closedPapers, filesNamed, papersAreRead } from '../papers/store.ts'
 import { paperText } from '../papers/text.ts'
 import { lockMap } from '../store.ts'
-import { askModel, type Ready, readerOf, type Words, wordsOf } from './model.ts'
+import { asReader, askForJson, ENDS_ASKING, type Ready, readerOf, type Words, wordsOf } from './model.ts'
 import { type DraftWork, NoDraft } from './run.ts'
 import * as store from './store.ts'
 
@@ -37,8 +36,6 @@ const MOST_HALVES = 4
 const MOST_QUOTES = 4
 /** As the table of passages takes it. */
 const LONGEST_PASSAGE = 1_000
-/** The reading ends, and the rest of the run goes on. */
-const ENDS_READING: ReadonlySet<CompanyMapDraftWhy> = new Set(['money', 'budget', 'model', 'no_model', 'rules'])
 
 /** What a document said, until the run ends. */
 interface Found {
@@ -57,6 +54,9 @@ const PLACED = 'papers placed'
 
 /** The person may not open it any more, or its label keeps it from the model now. */
 class Closed extends Error { constructor(readonly state: 'closed' | 'kept') { super(state) } }
+
+/** `meaning`: what stands together in a document. */
+export interface PaperLine { key: string; meaning: string; fileId: string; paper: string; dated: string | null; word: string; text: string }
 
 export class DraftPapers {
   private rows: store.PaperRow[] = []
@@ -81,7 +81,7 @@ export class DraftPapers {
       this.words = await wordsOf(work)
       await this.sideBySide(waiting, this.ready, this.words)
     } catch (error) {
-      if (!(error instanceof NoDraft) || !ENDS_READING.has(error.why)) throw error
+      if (!(error instanceof NoDraft) || !ENDS_ASKING.has(error.why)) throw error
       for (const row of waiting) if (row.state === 'waiting') row.state = 'later'
       this.says(true)
       await work.save('papers_later', async (tx) => {
@@ -194,12 +194,7 @@ export class DraftPapers {
     return [...await this.piece(smaller[0], `${name}.0`, book, of, depth + 1), ...await this.piece(smaller[1], `${name}.1`, book, of, depth + 1)]
   }
 
-  private async ask(request: DraftModelRequest, { ready, words }: { ready: Ready; words: Words }, mostUsd = this.mostUsd) {
-    const instructions = `${request.instructions}\n\nThe schema of your answer:\n${JSON.stringify(request.answer)}`
-    const { said, cut, counted } = await askModel(this.work, ready, { instructions, messages: [{ role: 'user', content: await words.clean(request.text), timestamp: this.work.env.now() }], maxTokens: request.maxOutputTokens }, mostUsd)
-    const answer = said.content.flatMap((one) => (one.type === 'text' ? [one.text] : [])).join('')
-    return { json: cut ? null : jsonIn(await words.putBack(answer)), counted }
-  }
+  private ask(request: DraftModelRequest, { ready, words }: { ready: Ready; words: Words }, mostUsd = this.mostUsd) { return askForJson(this.work, ready, words, request, mostUsd) }
   private get mostUsd(): number { const { mostUsd, sources } = this.work.run; return sources.length > 0 ? mostUsd / 2 : mostUsd }
 
   private says(isDone: boolean): void {
@@ -218,6 +213,15 @@ export class DraftPapers {
     return papers.filter(([fileId]) => open.has(fileId)).flatMap(([fileId, { meanings }]) => [...new Map(meanings.flatMap(({ sentences }) => sentences).filter(({ text }) => isNamed(text)).map((one) => [one.text, one])).values()].map(({ text, place }) => ({ fileId, quote: text, place }))).slice(0, MOST_QUOTES)
   }
 
+  /** Every sentence that this person may open and this model may read now, the newest document first, each under the name by which `place` knows it. */
+  async sentences(): Promise<PaperLine[]> {
+    const { work, ready } = this
+    const papers = this.newest()
+    if (!ready || papers.length === 0) return []
+    const open = await work.read('paper_sentences', (tx) => asReader(tx, ready, work.userId, () => readableKnowledgeFiles(tx, work.userId, papers.map(([fileId]) => fileId))))
+    return papers.filter(([fileId]) => open.has(fileId)).flatMap(([fileId, { meanings, name, dated }]) => meanings.flatMap(({ word, sentences }, index) => sentences.map(({ text }, at) => ({ meaning: `${fileId} ${index}`, key: `${fileId} ${index} ${at}`, fileId, paper: name, dated, word, text }))))
+  }
+
   // ── placing ────────────────────────────────────────────────────────────────
 
   /** What was read, the newest document first. One of which nobody knows the day is the oldest. */
@@ -226,8 +230,10 @@ export class DraftPapers {
     return [...this.found].filter(([fileId]) => place.has(fileId)).sort(([a, { dated: one }], [b, { dated: two }]) => (one === two ? place.get(a)! - place.get(b)! : (one ?? '') < (two ?? '') ? 1 : -1))
   }
 
-  /** Puts the sentences into the map, all in one step. How many are about tables that the map does not have. Until the last time only those that belong to an entry which is there. */
-  async place({ isLast }: { isLast: boolean }): Promise<number> {
+  /**
+   * Puts the sentences into the map, all in one step. How many are about tables that the map does not have. Until the last time only those that belong to an entry which is there. `belongs`: what
+   * is known already, because a number was read out of this sentence. */
+  async place({ isLast, belongs }: { isLast: boolean; belongs: ReadonlyMap<string, string> }): Promise<number> {
     const { work, ready } = this
     const papers = this.newest()
     const before = new Set((work.kept(PLACED) as string[] | undefined) ?? [])
@@ -250,7 +256,8 @@ export class DraftPapers {
         await work.save('papers_asked', () => Promise.resolve(), counted)
         if (json) against.push(...readAgainst(json, all, asked))
       }
-    } catch (error) { if (!(error instanceof NoDraft) || !ENDS_READING.has(error.why)) throw error }
+    } catch (error) { if (!(error instanceof NoDraft) || !ENDS_ASKING.has(error.why)) throw error }
+    for (const [index, name] of names.entries()) { const entry = belongs.get(name); if (entry !== undefined && entries.some((one) => one.name === entry)) places.set(index, entry) }
     const { groups: every, withoutPlace } = groupsOf(all, entries, places)
     const groups = isLast ? every : every.filter(({ entry }) => entry !== null)
     against.push(...otherNumbers(all, groups).filter(({ newer, older }) => !against.some((one) => one.newer === newer && one.older === older)))
@@ -311,8 +318,6 @@ async function inTurn<Item, Result>(items: readonly Item[], atOnce: number, work
 
 /** After everything that came out of the sources. */
 const PLACE_OF_WORDS = 1_000_000
-
-const asReader = <T>(tx: OrgTx, ready: Ready, userId: string, read: () => Promise<T>): Promise<T> => tx.readForModel(readerOf(ready), () => tx.readFilesAs({ userId }, read))
 
 /** The entries to which a sentence can belong, without what the model may not read of them. */
 async function placesIn(tx: OrgTx, viewer: Viewer, ready: Ready, userId: string): Promise<PlaceEntry[]> {

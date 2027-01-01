@@ -36,7 +36,7 @@ function DisabledForNow({ flag }: { flag: FlagKey }) {
   const heading = usePageHeadingFocus()
   const org = useOptionalCurrentOrg()
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center" data-feature-flag={flag}>
+    <div className="flex h-full flex-col items-center justify-center gap-2 px-4 py-8 text-center" data-feature-flag={flag}>
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.flags.disabled')}</h1>
       {org && flag.startsWith(NEW_PARTS) && (
         <>

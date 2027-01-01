@@ -2,6 +2,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { type Bench, expect, test } from './support/bench.ts'
 import { expectAccessible } from './support/axe.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
@@ -299,13 +300,13 @@ test('a strange name is shown as it was typed, and does no harm in any language'
   const name = `<b>Größe</b> 📦 مرحبا "x" ${'Donaudampfschifffahrt'.repeat(6)}`
   const { path } = await own(bench, parcel(), { name })
   const page = await open(bench, context, path)
-  await expect(main(page)).toContainText(`The workflow “${name}”`)
+  await expect(main(page)).toContainText(`The workflow “${inItsPlace(name)}”`)
   await fits(page)
   await page.setViewportSize({ width: 320, height: 700 })
   await fits(page)
   await read(page)
   await press(page, 'Make it')
-  await expect(main(page).getByRole('heading', { name: /^The key of “<b>Größe<\/b>/ })).toBeVisible()
+  await expect(main(page).getByRole('heading', { name: /^The key of “\u2068<b>Größe<\/b>/ })).toBeVisible()
   await fits(page)
 })
 

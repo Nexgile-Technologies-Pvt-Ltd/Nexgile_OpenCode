@@ -10,6 +10,7 @@ import { BY_SEVERITY, type Follow, FOLLOWS, SEVERITIES, type Severity, severityO
 import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import type { JudgeSeverity } from '../schema/judges.ts'
+import { bordersOf, type Missing } from '../schema/missing.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_SCRIPT_LIMITS } from '../schema/script-words.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
@@ -199,6 +200,9 @@ const HOLDING_ENTRY: Shape = {
   },
 }
 
+/** Since when this text counts in the company map, for a kind that a project can take from there (#2437). The text itself says what the entry does. */
+const copied = <S extends Shape>(shape: S): S => ({ ...shape, fields: { ...shape.fields, company_map: value(neutral, optional) } })
+
 /** Days of the form 2027-01-31 have the order of their texts. Null is no last day. */
 function day(a: Json | undefined, b: Json | undefined): number {
   const [x, y] = [a ?? '9999-99-99', b ?? '9999-99-99'] as [string, string]
@@ -261,7 +265,7 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       question: { name: 'call', fields: { question: { as: 'set', one: gives() }, things: { as: 'set', one: gives(), optional: true }, across: { as: 'set', one: gives(), optional: true }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
-      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, age: value(unclear, { covers: ['counts', 'half_after_days', 'never_below', 'day', 'field'], ...optional }), limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
+      search: { name: 'call', fields: { search: value(unclear), things: { as: 'set', one: gives(), optional: true }, across: { as: 'set', one: gives(), optional: true }, about: value(unclear, optional), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, age: value(unclear, { covers: ['counts', 'half_after_days', 'never_below', 'day', 'field'], ...optional }), limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
@@ -480,7 +484,7 @@ const QUESTIONS: Shape = {
     time_zone: value(neutral, optional),
   },
 }
-const OBJECT: Shape = {
+const OBJECT: Shape = copied({
   name: 'object',
   and: HOLDING_ENTRY,
   fields: {
@@ -491,7 +495,7 @@ const OBJECT: Shape = {
     rates: value(unclear, { ...optional, covers: ['currency', 'since', 'rate', 'into', 'where'] }),
     questions: { as: 'group', optional: true, risk: gives(), shape: QUESTIONS },
   },
-}
+})
 /** How the key of a source becomes the common one (#2434). With another rule other rows belong together, and nobody can tell from the file which ones. */
 const KEY_RULE: Shape = {
   name: 'key_rule',
@@ -508,29 +512,35 @@ const KEY_RULE: Shape = {
     by_field: value(unclear, { ...optional, covers: ['capitals', 'strip', 'strip_end', 'after', 'before', 'only', 'zeros', 'values', 'values.from', 'values.to'] }),
   },
 }
+/** From which share of rows without a partner on an answer says so beside its number, and from which on there is none (#2461). With higher ones a number shows that misses more. */
+const missing: Field = {
+  as: 'group',
+  absent: () => ({}),
+  shape: { name: 'missing', fields: { beside: value(more(count), { absent: (of) => bordersOf(of as Missing).beside }), no_number: value(more(count), { absent: (of) => bordersOf(of as Missing).no_number }) } },
+}
 const linkEnd = (side: string): Field => ({ as: 'group', shape: { name: `link.${side}`, fields: { object: value(neutral, optional), thing: value(neutral, optional), fields: value(neutral, optional), key_rule: { as: 'group', shape: KEY_RULE, optional: true } } } })
-const LINK: Shape = {
+const LINK: Shape = copied({
   name: 'link',
   and: ENTRY,
-  fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }) },
-}
+  fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }), missing },
+})
 const PART_OF_THING: NamedShape = {
   name: 'thing_part',
   what: 'source',
   and: KEY_RULE,
-  fields: { source: value(unclear, optional), object: value(unclear), key: value(unclear), match: value(unclear, optional), fields: { as: 'values', one: unclear, optional: true } },
+  fields: { source: value(unclear, optional), object: value(unclear), key: value(unclear), moved_to: value(unclear, optional), first_by: value(unclear, optional), match: value(unclear, optional), missing, fields: { as: 'values', one: unclear, optional: true } },
 }
-const MAP_THING: Shape = {
+const MAP_THING: Shape = copied({
   name: 'map_thing',
   and: ENTRY,
   fields: { in: { as: 'things', by: 'name', shape: PART_OF_THING, one: unclear }, leading: value(unclear, optional), leads: { as: 'values', one: unclear, optional: true } },
-}
-const MAP_WORD: Shape = {
+})
+const MAP_WORD: Shape = copied({
   name: 'map_word',
   and: ENTRY,
   fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }) },
-}
-const NUMBER: Shape = {
+})
+const NUMBER: Shape = copied({
   name: 'number',
   and: HOLDING_ENTRY,
   fields: {
@@ -541,11 +551,12 @@ const NUMBER: Shape = {
     unit: value(unclear, optional),
     rates: value(unclear, { ...optional, covers: ['object', 'day'] }),
     day: value(unclear, optional),
+    looks_back: value(unclear, optional),
     also: { as: 'set', one: neutral, optional: true },
     // without it nobody notices that the number is worked out in a wrong way
     known: value(guards(), { ...optional, covers: ['from', 'to', 'where', 'is'] }),
   },
-}
+})
 /** A pattern for later questions. The map holds its query as it holds every other one, so it opens nothing that was closed. */
 const EXAMPLE: Shape = {
   name: 'example',

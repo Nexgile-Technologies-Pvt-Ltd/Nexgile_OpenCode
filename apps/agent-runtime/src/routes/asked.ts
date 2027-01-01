@@ -87,7 +87,11 @@ export const askedRoutes = [
     body: z.strictObject({ on: z.boolean(), seen: Seen, reason: Why }),
     answer: z.object({ version: z.int() }),
     errors: ['conflict'],
-    handle: async ({ runtime, area, caller, body }) => ({ version: await switchArea(runtime, area, { ...body, actor: personOf(caller) }) }),
+    handle: async ({ runtime, area, caller, body }) => {
+      const version = await switchArea(runtime, area, { ...body, actor: personOf(caller) })
+      runtime.namesGone.soon(area)
+      return { version }
+    },
   }),
   route({
     id: 'asked.change',
@@ -99,7 +103,11 @@ export const askedRoutes = [
     body: z.strictObject({ ...Name, on: z.boolean(), callers: z.array(Id).max(500), seen: Seen, reason: Why }),
     answer: z.object({ version: z.int(), card: z.string() }),
     errors: ['conflict'],
-    handle: ({ runtime, area, caller, body: { kind, package: pack, name, ...change } }) => changeOffered(runtime, area, { kind, package: pack, name }, { ...change, actor: personOf(caller) }),
+    handle: async ({ runtime, area, caller, body: { kind, package: pack, name, ...change } }) => {
+      const changed = await changeOffered(runtime, area, { kind, package: pack, name }, { ...change, actor: personOf(caller) })
+      runtime.namesGone.soon(area)
+      return changed
+    },
   }),
   route({
     id: 'asked.card',

@@ -420,6 +420,45 @@ describe('analyze requirements', () => {
     expect(lines(after).filter((line, i) => line !== lines(before)[i])).toEqual([`2. ${findings[0]!.rewrite}`])
   })
 
+  test('USE-5: the agent is given what the company map says of the words in the document, and of what it answers only what holds reaches the report', async () => {
+    await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.company_map', ${{ enabled: true, percent: 100 }}, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+    await w.deps.flags.refresh()
+    const map = `/api/v1/orgs/${A}/company-map/entries`
+    const meaning = 'A customer with at least one paid order in the last 90 days.'
+    const made = await api.call(P.editor, 'POST', map, { kind: 'word', content: { id: 'active-customer', title: 'Active customer', description: meaning, source: { kind: 'person', ref: 'Olivia' } } })
+    expect(made.status, made.text).toBe(201)
+    const markdown = '# Requirements Document\n\n## Requirements\n\n### Requirement 1\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL call an active customer whoever bought something since last winter.\n2. WHEN an active customer sends something back THEN THE SYSTEM SHALL pay within 5 days.\n'
+    const other = { category: 'company-map', severity: 'warning', criterionId: '1.1', entry: 'word/active-customer', words: 'whoever bought something since last winter', verdict: 'other', message: 'Since last winter, and the map says 90 days.' }
+    script = () => ({
+      reply: fenced({
+        findings: [
+          other,
+          // an entry that nobody gave it, words that stand nowhere, a number that it made up, and one that it does not stand by itself
+          { ...other, criterionId: '1.2', entry: 'word/best-customer' },
+          { ...other, criterionId: '1.2', words: 'whoever bought something in 2019' },
+          { ...other, criterionId: '1.2', words: 'within 5 days', message: '5 days, and the map says 45 days.' },
+          { ...other, criterionId: '1.2', words: 'within 5 days', verdict: 'same' },
+        ],
+      }),
+    })
+    const report = async () => {
+      const spec = await newSpec({ markdown: { requirements: markdown } })
+      const id = await created(P.editor, { kind: 'analyze_requirements', specId: spec.specId })
+      expect((await dispatchAll()).filter(Boolean).map((e) => e!.message)).toEqual([])
+      const { result: said } = (await api.call(P.viewer, 'GET', jobPath(id))).body.job
+      return { prompt: requestOf(id)!.prompt, findings: said.agent.findings as Array<Record<string, unknown>> }
+    }
+    // a draft says nothing to an agent
+    const before = await report()
+    expect([before.prompt.includes('90 days'), before.findings]).toEqual([false, []])
+    const { digest: seen, revision } = (await api.call(P.owner, 'GET', `${map}/word/active-customer`)).body
+    const approved = await api.call(P.owner, 'POST', `${map}/word/active-customer`, { decision: 'approve', seen, revision })
+    expect(approved.status, approved.text).toBe(200)
+    const after = await report()
+    expect(after.prompt).toContain(meaning)
+    expect(after.findings).toEqual([expect.objectContaining({ category: 'company-map', criterionId: '1.1', entry: 'word/active-customer', message: other.message })])
+  })
+
   test('C3: a reply with no findings block fails no_verdict; the deterministic findings stay', async () => {
     const spec = await newSpec()
     script = () => ({ reply: kept(`I could not decide ${Bun.randomUUIDv7()}.`) })

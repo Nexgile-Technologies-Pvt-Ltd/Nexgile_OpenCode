@@ -4,16 +4,11 @@
  * Excel in one single column. A page cannot read the region, so the language of the browser says which one it is.
  */
 import type { SpreadsheetSeparator } from '@nexgile/platform-client'
-import { csvFile, csvNumber } from '@nexgile/shared/audit/csv'
-import { numberFormat } from '../format'
-
-/** Where a number is written 1.5 and a list has semicolons all the same. */
-const POINT_AND_SEMICOLON = /-(?:CH|LI)\b/i
+import { csvFile, csvNumber, separatorOf } from '@nexgile/shared/audit/csv'
 
 /** A language that the browser does not know is read as English. */
 export function spreadsheetSeparator(language: string = navigator.language): SpreadsheetSeparator {
-  const decimal = numberFormat(language).formatToParts(1.5).find(part => part.type === 'decimal')?.value
-  return decimal === ',' ? 'semicolon' : POINT_AND_SEMICOLON.test(language) ? 'semicolon_point' : 'comma'
+  return separatorOf(language)
 }
 
 /** What a request for such a table adds to its address: nothing where the usual comma is right. */

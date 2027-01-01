@@ -55,7 +55,10 @@ export function ReasonsTable({ rows, caption, orgSlug, projectKey, openId, onOpe
         <tr>
           {canChoose && (
             <th scope="col" className="reasons-tick">
-              <input type="checkbox" checked={all === 'checked'} ref={(box) => { if (box) box.indeterminate = all === 'mixed' }} onChange={tickAll} aria-label={t('specs.ruleReasons.chosen.all')} data-reasons-tick-all="" />
+              <label className="inline-flex items-center gap-2">
+                <input type="checkbox" checked={all === 'checked'} ref={(box) => { if (box) box.indeterminate = all === 'mixed' }} onChange={tickAll} aria-label={t('specs.ruleReasons.chosen.all')} data-reasons-tick-all="" />
+                <span aria-hidden="true" className="reasons-all">{t('specs.ruleReasons.chosen.all')}</span>
+              </label>
             </th>
           )}
           <th scope="col" className="reasons-rule">{t('specs.ruleReasons.column.rule')}</th>

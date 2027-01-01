@@ -3,7 +3,8 @@ import { expect, test } from 'bun:test'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { askedAbout, countedIn, titleOfPress } from '@nexgile/agent-spec/own-questions'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
-import { answerInWords, deedOf, nameOfEntry, titleOfQuestion, wordsOfQuestion } from '../own-question.ts'
+import { wordsOfQuestion } from '../own-question.ts'
+import { answerInWords, deedOf, nameOfEntry, titleOfQuestion } from '../own-title.ts'
 
 type Asked = Parameters<typeof wordsOfQuestion>[1]
 const plain = (text: string): string => text.replace(/\u00a0/g, ' ')

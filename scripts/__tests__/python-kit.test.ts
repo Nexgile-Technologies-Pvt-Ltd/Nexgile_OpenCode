@@ -11,11 +11,11 @@ import * as sets from '../../packages/agent-spec/src/signs/sets.ts'
 import { SIGNS_FILE, signsFile } from '../python-kit-signs.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../sdks/python')
-const VERSIONS = ['3.11', '3.12', '3.13']
+const VERSIONS = ['3.11', '3.12', '3.13', '3.14', '3.15']
 const uv = Bun.which('uv')
 if (!uv) console.warn('python-kit.test.ts: uv is not installed, so nothing of sdks/python was tested. See https://docs.astral.sh/uv/.')
 
-// the first run on a machine loads three versions of Python
+// the first run on a machine loads five versions of Python
 setDefaultTimeout(300_000)
 
 const run = (version: string, ...command: string[]) => runWith('', version, ...command)

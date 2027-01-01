@@ -67,6 +67,7 @@ export function checkQuestions(known: Known, add: Add): void {
   }
 
   for (const read of Object.values(pkg.reads)) {
+    if ('search' in read.call) checkThingsOfSearch(known, read, add)
     if (!('question' in read.call)) continue
     const file = filePath('reads', read.id)
     const sources = connectionsOfRead(read)
@@ -122,6 +123,55 @@ export function checkQuestions(known: Known, add: Add): void {
       })
       break
     }
+  }
+}
+
+/** Whether the map says of each thing of a search who knows it: the table of its leading part, which has to lie in a connection of this read. */
+function checkThingsOfSearch(known: Known, read: Read, add: Add): void {
+  if (!('search' in read.call) || read.call.things === undefined) return
+  const { pkg } = known
+  const file = filePath('reads', read.id)
+  const isNeeded = new Set<string>()
+  let isMissing = false
+  for (const [index, id] of read.call.things.entries()) {
+    // what is not there, or cannot be read, is said elsewhere
+    const thing = known.is('things', id) === 'there' ? pkg.things[id]! : null
+    const leading = thing && leadingPart(thing)
+    const part = thing && Object.hasOwn(thing.in, leading!) ? thing.in[leading!]! : null
+    if (!part) return
+    const source = sourceOfPart(leading!, part)
+    isNeeded.add(source)
+    if (!(read.call.across ?? []).includes(source)) {
+      isMissing = true
+      add({
+        code: 'LEADING_PART_NOT_ASKED', file, path: ['call', 'things', index],
+        message: `The read "${read.id}" says of a document about which "${id}" it is, and the leading part of this thing lies in "${source}", which this read does not ask.`,
+        fix: `Add "${source}" to "across" ${HERE}, or take "${id}" out.`,
+      })
+    }
+    if (typeof part.key !== 'string') {
+      add({
+        code: 'THING_NOT_IN_DOCUMENTS', file, path: ['call', 'things', index],
+        message: `A document names a thing by one number, and "${id}" has a key of ${part.key.length} fields in "${leading}".`,
+        fix: `Take "${id}" out ${HERE}, or name another thing, such as the order in place of its lines.`,
+      })
+    }
+    if (known.is('objects', part.object) === 'there' && pkg.objects[part.object]!.questions === undefined) {
+      add({
+        code: 'TABLE_NOT_ASKED', file, path: ['call', 'things', index],
+        message: `The read "${read.id}" says of a document about which "${id}" it is, and agents are not asked about "${part.object}", which is its leading part.`,
+        fix: `Add "questions" to ${filePath('objects', part.object)}: the connection in which its table lies, and which rows each role sees. Or take "${id}" out ${HERE}.`,
+      })
+    }
+  }
+  for (const [index, name] of (read.call.across ?? []).entries()) {
+    // one mistake is said once: another source stands there in the place of the right one
+    if (isNeeded.has(name) || isMissing) continue
+    add({
+      code: 'SOURCE_NOT_NEEDED', file, path: ['call', 'across', index],
+      message: `The read "${read.id}" names "${name}" in "across", and no leading part of its things lies there. Nobody would ever ask it, and the agent would need the right to it.`,
+      fix: `Take "${name}" out ${HERE}.`,
+    })
   }
 }
 

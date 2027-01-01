@@ -22,7 +22,7 @@ import { nameOf } from '../needs.ts'
 import { COMPANY_MAP_FLAG } from '../sources/env.ts'
 import { headThatCounts, tellUpTo } from '../store.ts'
 import { changedAfter, changedBy, type Difference, differences, namedFrom, organisationsToTell, restsOn, toldVersion, usesOf, type UseRow, versionRow } from './store.ts'
-import { seenPlaces, thereAre } from './uses.ts'
+import { fixedOf, seenPlaces, thereAre } from './uses.ts'
 import { sameForThem } from './versions.ts'
 
 export const TELL_JOB = 'company_map.tell'
@@ -70,13 +70,20 @@ async function touchedBy(tx: OrgTx, altered: readonly Difference[]): Promise<Map
   const names = new Map(altered.map((one) => [nameOf(one), one]))
   const uses = await usesOf(tx, await namedFrom(tx, [...names.keys()]))
   const rests = await restsOn(tx, [...new Set(uses.flatMap(({ entries }) => entries.map(nameOf)))])
-  const touched = uses.map((use): Touched => ({ use, names: [...new Set(use.entries.flatMap((key) => rests.get(nameOf(key)) ?? [nameOf(key)]))].filter((name) => names.has(name)) }))
+  const touched = uses.map((use) => {
+    const moments = fixedOf(use, rests)
+    // a project hears of its own copies, each with its own moment
+    const on = use.part === 'studio' ? [...moments.keys()] : use.entries.flatMap((key) => rests.get(nameOf(key)) ?? [nameOf(key)])
+    return { use, moments, names: [...new Set(on)].filter((name) => names.has(name)) }
+  })
   // a place that was made with the text of now has nothing to hear
-  const fixed = await changedAfter(tx, touched.flatMap(({ use, names: on }) => (use.version === null ? [] : on.map((name) => ({ name, moment: use.version! })))))
-  const left = touched.map(({ use, names: on }): Touched => ({
+  const fixed = await changedAfter(tx, touched.flatMap(({ moments, names: on }) => on.flatMap((name) => { const moment = moments.get(name); return moment === undefined ? [] : [{ name, moment }] })))
+  // what is new to the map is no change for a place that works with what counts, unless it was used already and is another text since: both can happen before anybody is told
+  const isNew = (name: string, moments: ReadonlyMap<string, string>): boolean => !moments.has(name) && names.get(name)!.became === 'new'
+  const since = await changedAfter(tx, touched.flatMap(({ use, moments, names: on }) => on.filter((name) => isNew(name, moments)).map((name) => ({ name, moment: use.usedAt.toISOString() }))), { onlyWhatCounted: true })
+  const left = touched.map(({ use, moments, names: on }): Touched => ({
     use,
-    // what is new to the map did not count when somebody began to work with what counts, so for them it is no change
-    names: on.filter((name) => (use.version === null ? names.get(name)!.became !== 'new' : fixed.has(`${name} ${use.version}`))),
+    names: on.filter((name) => (isNew(name, moments) ? since.has(`${name} ${use.usedAt.toISOString()}`) : !moments.has(name) || fixed.has(`${name} ${moments.get(name)}`))),
   })).filter(({ names: on }) => on.length > 0)
   const people = new Map<string, Touched[]>()
   const there = await thereAre(tx, left.map(({ use }) => use))
@@ -126,7 +133,8 @@ export async function tellOrganisation({ db, notifier }: TellEnv, orgId: string,
         await notifier.notify(tx, {
           type: 'company_map.changed', orgId, recipients: [userId], dedupeKey: `${TELL_JOB}:${orgId}:${found.to}`,
           payload: {
-            kind, id, title: short(title), became, more: entries.length - 1, places: places.slice(0, NAMED).map(short), morePlaces: Math.max(0, places.length - NAMED),
+            // whoever is told of it worked with it before
+            kind, id, title: short(title), became: became === 'new' ? 'changed' : became, more: entries.length - 1, places: places.slice(0, NAMED).map(short), morePlaces: Math.max(0, places.length - NAMED),
             since: found.since?.toISOString() ?? null, at: found.at.toISOString(),
           },
         })

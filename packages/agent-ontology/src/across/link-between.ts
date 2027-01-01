@@ -22,6 +22,8 @@ export interface DrawnPlace {
   key: readonly string[]
   /** How its key becomes the common one of the thing. */
   rule?: SideRule
+  /** Several of its rows are one thing, and only the first of them counts: a key finds that one, however many have it. */
+  isFirst?: boolean
 }
 export interface DrawnEnd {
   title: string
@@ -119,13 +121,14 @@ function triesOf(holds: Side, ends: Record<Side, DrawnEnd>): Try[] | NoLink {
 const endIn = ({ source, table }: DrawnPlace, columns: readonly string[], rule?: SideRule): KeyEnd => ({ ...placeIn(source, table, columns), source: source.name, ask: source.ask, ...(rule && { rule }) })
 
 /** What a meeting says of the side that holds the keys. Null when nothing was compared, and when the key of the other side would make one of two of its rows. */
-function linkOf({ holds, place, columns }: Pick<Try, 'holds' | 'place' | 'columns'>, meeting: Meeting): DrawnLink | null {
+function linkOf({ holds, place, columns, to }: Pick<Try, 'holds' | 'place' | 'columns' | 'to'>, meeting: Meeting): DrawnLink | null {
   if (!meeting.proof || (!meeting.ok && meeting.proof.lead.same > 0)) return null
-  const { other: side, all } = meeting.proof
+  const side = meeting.proof.other
   const [keyRule, rule, byChance] = meeting.ok ? [meeting.lead, meeting.other, meeting.byChance] : 'pair' in meeting ? [meeting.pair.lead.rule, meeting.pair.other.rule, meeting.pair.byChance] : [AS_IT_IS, AS_IT_IS, 0]
-  const [several, back] = [side.rows - side.empty - side.long > side.keys, side.several > 0]
+  const [one, more] = to.isFirst ? [side.one + side.several, 0] : [side.one, side.several]
+  const [several, back] = [side.rows - side.empty - side.long > side.keys, more > 0]
   const many = several && back ? 'both' : several ? holds : back ? other(holds) : 'none'
-  return { holds, place, columns: [...columns], rule, keyRule, many, count: { keys: side.keys, looked: side.looked, one: side.one, none: side.none, several: side.several, empty: side.empty }, all, byChance }
+  return { holds, place, columns: [...columns], rule, keyRule, many, count: { keys: side.keys, looked: side.looked, one, none: side.none, several: more, empty: side.empty }, all: meeting.proof.all || side.looked === side.keys, byChance }
 }
 export const shareOf = ({ count: { looked, one, several } }: Pick<DrawnLink, 'count'>): number => (looked === 0 ? 0 : (one + several) / looked)
 const worth = (link: DrawnLink): number => shareOf(link) - link.byChance / 2

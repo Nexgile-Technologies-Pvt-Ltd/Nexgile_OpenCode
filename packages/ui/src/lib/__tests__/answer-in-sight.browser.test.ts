@@ -71,6 +71,32 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
     })
   }, 30_000)
 
+  /** The sentence and its field stand at the top, where the form leads to, and the button far below. */
+  const LONG = '<div id="why" role="alert"></div><input id="name"><div class="far">Much more</div><button id="go">Go</button>'
+  const LEADS = `${SAYS}; window.clicks = 0
+    document.getElementById('go').addEventListener('click', () => { window.clicks++; setTimeout(() => document.getElementById('name').focus(), 50) })`
+  test('the page holds still while the same button is pressed again, so that the press counts', async () => {
+    await on(page(LONG, LEADS), async (tab) => {
+      await tab.click('#go')
+      await rest(tab)
+      expect((await at(tab)).isSeen).toBe(true)
+      // `click` brings the button into the window without the wheel, as a bar at the side does
+      await tab.click('#go')
+      expect(await tab.evaluate(() => (window as unknown as { clicks: number }).clicks)).toBe(2)
+    })
+  }, 30_000)
+
+  test('whoever fills in the field without a key has gone on', async () => {
+    await on(page(LONG, LEADS), async (tab) => {
+      await tab.click('#go')
+      await rest(tab)
+      await tab.fill('#name', 'Ana')
+      await tab.focus('#go')
+      await rest(tab)
+      expect((await at(tab)).isSeen).toBe(false)
+    })
+  }, 30_000)
+
   test('and after Enter on the button, and Enter in a field without any button', async () => {
     await on(page(FORM), async (tab) => {
       await tab.focus('#go')
@@ -140,11 +166,130 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
     })
   }, 30_000)
 
-  test('nothing moves for whoever has gone on: with a key, the wheel, or a click beside it', async () => {
+  test('what came out of a try comes into sight too, also when it is long or comes in a large part of its own', async () => {
+    const result = `document.getElementById('go').addEventListener('click', () => setTimeout(() => {
+      const part = document.createElement('section')
+      part.innerHTML = '<p>' + 'What was sent. '.repeat(60) + '</p><div id="why" data-press-result><span>200</span></div>'
+      document.getElementById('place').append(part)
+      setTimeout(() => { const line = document.createElement('div'); line.style.height = '300px'; line.textContent = 'The answer'; document.getElementById('why').append(line) }, 100)
+    }, 50))`
+    const body = '<div style="height: 370px"></div><button id="go">Try it</button><div id="place"></div><div class="far">Much more</div>'
+    await on(page(body, result, false), async (tab) => {
+      await tab.click('#go')
+      await tab.waitForTimeout(400)
+      expect(await at(tab)).toEqual({ isSeen: false, moved: 0 })
+    })
+    await on(page(body, result), async (tab) => {
+      await tab.click('#go')
+      await tab.waitForTimeout(400)
+      expect((await at(tab)).isSeen).toBe(true)
+    })
+    // whoever reads something else meanwhile stays there
+    await on(page(body, result), async (tab) => {
+      await tab.click('#go')
+      await tab.mouse.wheel(0, 40)
+      await tab.waitForTimeout(400)
+      expect(await at(tab)).toEqual({ isSeen: false, moved: 40 })
+    })
+  }, 30_000)
+
+  test('also in a box that has no shape of its own, only its content', async () => {
+    for (const kind of ['role="alert"', 'data-press-result']) {
+      const body = FORM.replace('<div id="why" role="alert"></div>', `<div ${kind} style="display: contents"><p id="why" style="margin: 0"></p></div>`)
+      await on(page(body), async (tab) => {
+        await tab.click('#go')
+        await rest(tab)
+        expect(await at(tab)).toEqual({ isSeen: true, moved: 20 })
+      })
+    }
+  }, 30_000)
+
+  test('what came out moves nobody away from the button: whoever goes down a long list keeps their place', async () => {
+    const list = (rows: number, kind: string, goes = '') =>
+      page(`<div id="why" ${kind}></div>${'<div style="height: 30px">An entry</div>'.repeat(rows)}<button id="go">Take back</button><div class="far">More entries</div>`, `${SAYS}
+        ${goes}; document.getElementById('go')?.scrollIntoView({ block: 'end' })`)
+    const removed = "document.getElementById('go').addEventListener('click', ({ target }) => target.remove())"
+    for (const [rows, kind, goes, moves] of [
+      [12, 'data-press-result', '', false],
+      [13, 'data-press-result', '', false],
+      [11, 'data-press-result', '', true],
+      [40, 'data-press-result', '', false],
+      [40, 'data-press-result', removed, false],
+      // the sentence is seen from where the button was
+      [11, 'data-press-result', removed, true],
+      [40, 'role="alert"', '', true],
+    ] as const) {
+      await on(list(rows, kind, goes), async (tab) => {
+        // the entries above have gone up a little
+        const from = await tab.evaluate(() => { scrollBy(0, 30); return scrollY })
+        await tab.click('#go')
+        await rest(tab)
+        expect([rows, kind, (await at(tab)).isSeen, (await at(tab)).moved < from]).toEqual([rows, kind, moves, moves])
+      })
+    }
+  }, 30_000)
+
+  test('stays in sight when the page gives the keyboard back to the button; whoever goes back to it by themselves is not moved', async () => {
+    const question = `<dialog id="in">Sign in</dialog><div id="why" role="alert"></div><div style="height: 900px"></div><button id="go">Go</button>${'<button>Other</button>'.repeat(3)}`
+    const gives = `const go = document.getElementById('go')
+      go.addEventListener('click', () => {
+        go.disabled = true
+        document.getElementById('in').showModal()
+        setTimeout(() => { document.getElementById('in').close(); document.getElementById('why').textContent = 'It was not done.'; go.disabled = false; setTimeout(() => go.focus(), 30) }, 50)
+      })`
+    await on(page(question, gives, false), async (tab) => {
+      await tab.click('#go')
+      await rest(tab)
+      expect((await at(tab)).isSeen).toBe(false)
+    })
+    await on(page(question, gives), async (tab) => {
+      await tab.click('#go')
+      await rest(tab)
+      expect([await at(tab), await tab.evaluate(() => document.activeElement?.id)]).toEqual([{ isSeen: true, moved: 0 }, 'go'])
+      await tab.keyboard.press('Tab')
+      await tab.keyboard.press('Shift+Tab')
+      await rest(tab)
+      expect([await at(tab, 'go'), (await at(tab)).isSeen]).toEqual([{ isSeen: true, moved: expect.any(Number) }, false])
+    })
+  }, 30_000)
+
+  test('whoever presses the same button again while it is at work still sees the answer', async () => {
+    const works = `const go = document.getElementById('go')
+      go.addEventListener('click', () => { AT_WORK; setTimeout(() => { document.getElementById('why').textContent = 'It was not done.' }, 400) }, { once: true })`
+    const ways: [string, (tab: Page) => Promise<unknown>][] = [
+      ['go.disabled = true', (tab) => tab.mouse.click(60, 385)],
+      ['go.disabled = true', (tab) => tab.keyboard.press('Enter')],
+      ["go.setAttribute('aria-disabled', 'true')", (tab) => tab.mouse.click(60, 385)],
+      ["go.setAttribute('aria-disabled', 'true')", (tab) => tab.keyboard.press('Space')],
+    ]
+    for (const [atWork, again] of ways) {
+      await on(page(FORM, works.replace('AT_WORK', atWork)), async (tab) => {
+        await tab.focus('#go')
+        await tab.mouse.click(60, 385)
+        for (const _ of [1, 2]) await again(tab)
+        expect(await at(tab)).toEqual({ isSeen: false, moved: 0 })
+        await tab.waitForTimeout(600)
+        expect((await at(tab)).isSeen).toBe(true)
+      })
+    }
+  }, 30_000)
+
+  test('a button in a text that is written in is a button', async () => {
+    for (const is of ['', ' contenteditable="false"']) {
+      await on(page(FORM.replace('<button id="go">', `<div contenteditable="true"><button id="go"${is}>`).replace('</button>', '</button></div>')), async (tab) => {
+        await tab.click('#go')
+        await rest(tab)
+        expect((await at(tab)).isSeen).toBe(true)
+      })
+    }
+  }, 30_000)
+
+  test('nothing moves for whoever has gone on: with a key, the wheel, or a click into a field', async () => {
     const slow = SAYS.replace("'It was not done.'", "'It was not done.', 400")
     for (const goOn of [
       (tab: Page) => tab.keyboard.press('Shift'),
       (tab: Page) => tab.mouse.wheel(0, 1),
+      (tab: Page) => tab.click('#name'),
       (tab: Page) => tab.evaluate(() => history.pushState(null, '', '/other')),
     ]) {
       await on(page(FORM, slow), async (tab) => {
@@ -154,6 +299,16 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
         expect((await at(tab)).moved).toBeLessThanOrEqual(1)
       })
     }
+    // Enter in a field has sent it, and the next word is written there
+    const sends = slow.replace("getElementById('go')?.addEventListener('click'", "getElementById('name').addEventListener('change'")
+    await on(page(FORM, sends), async (tab) => {
+      await tab.focus('#name')
+      await tab.keyboard.type('a')
+      await tab.keyboard.press('Enter')
+      await tab.keyboard.press('Space')
+      await tab.waitForTimeout(600)
+      expect(await at(tab)).toEqual({ isSeen: false, moved: 0 })
+    })
   }, 30_000)
 
   test('nothing moves for a sentence that answers no press', async () => {
@@ -185,6 +340,28 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
         expect({ why, moved: (await at(tab)).moved, says: await tab.textContent('#why') }).toEqual({ why, moved: 0, says: 'The picture cannot be shown.' })
       })
     }
+  }, 30_000)
+
+  test('a dialog that the press has opened begins at its top, whatever a list in it says; a press in it brings what came out into sight', async () => {
+    const opens = `document.getElementById('open').onclick = () => {
+      const dialog = document.createElement('dialog')
+      dialog.innerHTML = '<div id="body" style="height: 200px; overflow: auto"><p>What this is for</p><div style="height: 220px"><input></div><p id="why" role="status" data-press-result>Loading…</p></div><button id="go">Look again</button>'
+      document.body.append(dialog)
+      dialog.showModal()
+      const says = (words) => setTimeout(() => { document.getElementById('why').textContent = words }, 50)
+      says('25 files')
+      document.getElementById('go').onclick = () => says('26 files')
+    }`
+    const top = (tab: Page) => tab.evaluate(() => Math.round(document.getElementById('body')!.scrollTop))
+    await on(page('<button id="open">Add a source</button>', opens), async (tab) => {
+      await tab.click('#open')
+      await rest(tab)
+      expect([await tab.textContent('#why'), await top(tab)]).toEqual(['25 files', 0])
+      await tab.click('#go')
+      await rest(tab)
+      expect(await tab.textContent('#why')).toBe('26 files')
+      expect(await top(tab)).toBeGreaterThan(50)
+    })
   }, 30_000)
 
   test('it can be taken out again', async () => {

@@ -1,7 +1,7 @@
 /** The parts of a question over several sources (#2459), when a source is files of a package: worked out row by row, and held against one database that has all tables. */
 import { expect, test } from 'bun:test'
 import { askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
-import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY, threeSources } from '@nexgile/data-across/bench'
+import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY, threeSources, withMoves } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
 import { type Plan, planQuestion } from '@nexgile/data-across/plan'
 import { runPlan, type Source } from '@nexgile/data-across/run'
@@ -13,10 +13,14 @@ const valueOf = (field: { type: string; format?: string }, text: string | null):
   text === null ? null : field.type === 'boolean' ? text === 'true' : field.format === 'date-time' ? `${text.replace(' ', 'T')}Z` : text
 const MIA = { id: 'u-7', email: 'mia@acme.test' }
 
-for (const role of ['boss', 'sales']) {
-  test(`what each file gives as a part comes together as one database says it (${role})`, async () => {
-    const rows = threeSources(5, 80)
-    const askable = askableOf(THREE_MAP, THREE_OBJECTS, () => true, [role], THREE_ACROSS)
+const WORLDS = [
+  { role: 'boss', map: THREE_MAP, rows: threeSources(5, 80), says: 'boss' },
+  { role: 'sales', map: THREE_MAP, rows: threeSources(5, 80), says: 'sales' },
+  { role: 'boss', map: THREE_MOVED_MAP, rows: withMoves(threeSources(5, 80), 5), says: 'boss, rows with a new number' },
+]
+for (const { role, map, rows, says } of WORLDS) {
+  test(`what each file gives as a part comes together as one database says it (${says})`, async () => {
+    const askable = askableOf(map, THREE_OBJECTS, () => true, [role], THREE_ACROSS)
     const found: Array<{ text: string; question: CheckedQuestion; plan: Plan }> = []
     for (let seed = role === 'boss' ? 1_000_000 : 2_000_000; found.length < QUESTIONS; seed++) {
       const text = askThree(seed)

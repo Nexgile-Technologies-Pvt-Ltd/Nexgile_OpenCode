@@ -1187,6 +1187,16 @@ export function daysBetween(start: Day | DateExpr | TimeExpr, end: Day | DateExp
 }
 
 /**
+ * How many minutes the end is after the start, each of them without its seconds. Below zero when it is before. Hours are `dividedBy(60)` of it.
+ *
+ * @example
+ * when: ({ input }) => minutesBetween(input.askedAt, input.answeredAt).atMost(90)
+ */
+export function minutesBetween(start: string | TimeExpr, end: string | TimeExpr): IntegerExpr {
+  return result({ kind: 'call', name: 'minutes_between', args: [nodeOf(start, 'time'), nodeOf(end, 'time')] }, 'integer')
+}
+
+/**
  * How many working days the end is after the start: Monday to Friday, without the holidays. Below zero when it is before.
  *
  * @example

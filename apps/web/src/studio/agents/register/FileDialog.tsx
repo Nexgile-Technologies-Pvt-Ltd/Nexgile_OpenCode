@@ -138,7 +138,7 @@ export function FileDialog({ client, orgId, onRead, onDone, onClose }: { client:
             </fieldset>
           )}
           {left.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary" data-file-left={left.length}>{left.map(({ name, is }) => <li key={name} dir="auto" className="wrap-anywhere">{t(is === 'not_yours' ? 'studio.registry.file.notYours' : 'studio.registry.file.noName', { name: written(name) })}</li>)}</ul>}
-          <div role="status" className="flex min-w-0 flex-col gap-1 text-label" data-file-rows={looked.rows} data-file-right={looked.right} data-file-wrong={looked.wrong} data-file-changes={looked.changes}>
+          <div role="status" data-press-result="" className="flex min-w-0 flex-col gap-1 text-label" data-file-rows={looked.rows} data-file-right={looked.right} data-file-wrong={looked.wrong} data-file-changes={looked.changes}>
             <p className="font-medium">{t('studio.registry.file.found', { count: looked.right, right: formatNumber(looked.right), rows: formatNumber(looked.rows) })}</p>
             <p className="text-label-sm">{looked.changes === 0 ? t('studio.registry.file.nothing') : t('studio.registry.file.changes', { count: looked.changes, number: formatNumber(looked.changes), agents: formatNumber(looked.agents) })}{looked.writesOver > 0 && ` ${t('studio.registry.file.writesOver', { count: looked.writesOver, number: formatNumber(looked.writesOver) })}`}</p>
           </div>

@@ -7,7 +7,7 @@
 
 import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
 import { getLlmConnection, getPersistedUiLanguage, resolveTitleLanguageName } from '@nexgile/shared/config'
-import { i18n } from '@nexgile/shared/i18n'
+import { i18n } from '@nexgile/shared/i18n/instance'
 import { withoutSigns } from '@nexgile/shared/message-rules/signs'
 import { selectSpreadMessages } from '@nexgile/shared/utils'
 import { getUtilityModel } from '@nexgile/shared/config'

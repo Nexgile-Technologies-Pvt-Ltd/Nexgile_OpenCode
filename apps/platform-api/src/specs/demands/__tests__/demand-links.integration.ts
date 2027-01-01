@@ -568,7 +568,7 @@ describe('the exports', () => {
     expect([...res.bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
     const rows = new TextDecoder().decode(res.bytes).split('\r\n')
     expect(rows).toHaveLength(302)
-    expect(rows[1]).toMatch(/^1\.1,.*,Must,Met,"Yes, today\.",,Order pages \d+ 1\.1,,,Demands,Anhang A \(Exampleville\)\.xlsx,4$/)
+    expect(rows[1]).toMatch(/^'1\.1,.*,Must,Met,"Yes, today\.",,Order pages \d+ 1\.1,,,Demands,Anhang A \(Exampleville\)\.xlsx,4$/)
     expect(rows[2]).toContain(`,Refused,"'=HYPERLINK(""http://example.test"")",Not planned,`)
     for (const row of rows.slice(1)) expect(row).not.toMatch(/(^|,)"?\s*[=+@-]/)
     const german = await download(P.viewer, 'GET', `${at.path}/export.csv?separator=semicolon`)

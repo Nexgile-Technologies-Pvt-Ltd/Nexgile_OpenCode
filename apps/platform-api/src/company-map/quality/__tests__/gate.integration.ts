@@ -1,6 +1,7 @@
 /** PRV-2 (#2477) on a real PostgreSQL: a new version of the company map, and a new model, are measured before they count (gate.ts), with a model that does what each test says. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { MapKnownNew, MapQuality } from '@nexgile/platform-client'
+import { type MapKnownNew, type MapQuality, RIGHT_IDS } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { GotByModel } from '../../../../test/helpers/scripted-chat.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { askTheMap } from '../../ask/answer.ts'
@@ -32,7 +33,7 @@ const SALARIES = 'How much do we pay our people?'
 const right = count()
 const wrong = count({ sql: 'select count(*) as n from sales.orders', check_sql: 'select sum(1) as n from sales.orders' })
 const known: MapKnownNew = { kind: 'number', is: '200', also: [] }
-const ask: typeof askTheMap = (deps, env, one) => { asked.push({ question: one.question ?? '', model: one.modelId, at: one.mapAt }); return askTheMap(deps, env, one) }
+const ask: typeof askTheMap = (deps, env, one) => { asked.push({ question: one.question ?? '', model: one.modelId, at: typeof one.mapAt === 'string' ? one.mapAt : undefined }); return askTheMap(deps, env, one) }
 const work = () => q.work({ ask })
 /** What the model does the first time, the second time and so on that this question is asked. The last one goes on. */
 const inTurn = (...steps: Call[][]) => { let n = 0; return (got: { talk: string[] }) => ({ calls: got.talk.some((one) => one.startsWith('tool: ')) ? steps[Math.max(0, n - 1)]! : steps[Math.min(n++, steps.length - 1)]! }) }
@@ -91,6 +92,7 @@ describe('a new version of the map', () => {
     expect(await q.clock()).toMatchObject({ begun: 0 })
     expect((await q.map.counts()).titles).not.toContain(`Number ${n}`)
     rest(21_000)
+    await whileShut(q.w.w.t.admin, q.A, async () => expect(await q.clock()).toMatchObject({ begun: 0 }))
     expect(await q.clock()).toMatchObject({ begun: 1 })
     expect(await q.clock()).toMatchObject({ begun: 0 })
     expect(await gate()).toMatchObject({ state: 'waits', version: { at: second }, since: first })
@@ -505,6 +507,33 @@ describe('whoever does not see all of it', () => {
     await q.clock()
     await work()
     expect(await gate(P.editor)).toMatchObject({ state: 'worse', version: { at: open }, worse: 0, hidesWorse: true, mayLetCount: false })
+  })
+
+  test('tells nobody who sees none of the questions that came out worse, also when they may approve', async () => {
+    const [sql, role] = [q.w.w.t.admin, Bun.randomUUIDv7()]
+    await q.flag('cloud.own_roles', true)
+    await sql`insert into org_roles (org_id, id, name, description, rights, known) values (${q.A}, ${role}, 'Approves', '', ${['company_map.approve']}, ${[...RIGHT_IDS]})`
+    await sql`insert into org_role_grants (org_id, id, role_id, user_id) values (${q.A}, ${Bun.randomUUIDv7()}, ${role}, ${P.editor.userId})`
+    try {
+      for (const sources of [['shop', 'finance'], ['shop']]) {
+        await sql`delete from notifications where type = 'company_map.worse'`
+        await q.add(CUSTOMERS, known, { who: q.fiona, sources })
+        q.answers({ [CUSTOMERS]: [right] })
+        await q.order(P.admin)
+        await work()
+        await approve()
+        q.answers({ [CUSTOMERS]: inTurn([wrong], [wrong], [right]) })
+        rest()
+        await q.clock()
+        await work()
+        const heardOfIt = (await told()).map(({ who }) => who)
+        expect([sources, (await gate())?.state, heardOfIt.includes(P.admin.userId), heardOfIt.includes(P.editor.userId)]).toEqual([sources, 'worse', true, sources.length === 1])
+        await q.clean()
+      }
+    } finally {
+      await sql`delete from org_role_grants where org_id = ${q.A} and role_id = ${role}`
+      await q.flag('cloud.own_roles', false)
+    }
   })
 })
 

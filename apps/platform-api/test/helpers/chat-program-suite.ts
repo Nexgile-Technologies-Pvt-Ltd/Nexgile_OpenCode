@@ -593,10 +593,9 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       const raw = await W.fake.write({ by: who.dana, in: at, text: 'Delete the shop', key: `${tag}-edited` })
       await W.post(W.fake.edit({ by: who.dana, in: at, key: `${tag}-edited`, text: 'Delete the old shop' }))
       await W.post(raw)
-      // it is an aside of a place that nobody knew before the message: the text of the message itself holds then, and the next change is heard
       await W.settle()
       const thread = W.last()
-      expect(thread.told[0]).toContain('Delete the')
+      expect(thread.told[0]).toContain('Delete the old shop')
       const told = thread.told.length
       await W.hear(W.fake.edit({ by: who.dana, in: at, key: `${tag}-edited`, text: 'Keep the shop' }))
       expect(thread.told).toHaveLength(told)
@@ -608,6 +607,36 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       await W.post(W.fake.edit({ by: who.dana, in: at, key: `${tag}-typo`, text: 'Add a test' }))
       await W.settle()
       expect(thread.told.slice(told)).toEqual([expect.stringContaining('Add a test')])
+    })
+
+    test.each(['a channel', 'the chat with the bot alone'])('in %s, what somebody does with a message comes long before the message itself: what they wrote last is done, once, and nothing of what they deleted', async (which) => {
+      const isAlone = which !== 'a channel'
+      // somebody with whom the bot has not talked alone yet
+      const by = isAlone ? who.ravi : who.dana
+      const has = async (): Promise<Spot> => (isAlone ? W.fake.own(by) : (await spot()).at)
+      const before = W.T.at.size
+      const key = `${tag}-${which.length}`
+      const [at, gone] = [await has(), await has()]
+      const deleted = await W.fake.write({ by, in: gone, text: 'Delete the basket', key: `${key}-gone` })
+      await W.hear(W.fake.erase({ by, in: gone, key: `${key}-gone` }))
+      const count = shown(gone).length
+      await W.hear(deleted)
+      await W.hear(deleted)
+      expect(shown(gone)).toHaveLength(count)
+      W.T.w.clock.now += 1_000
+      const first = await W.fake.write({ by, in: at, text: TASK, key: `${key}-first` })
+      const changes: Array<Awaited<ReturnType<ChatFake['edit']>>> = []
+      for (const n of [1, 2]) {
+        W.T.w.clock.now += 1_000
+        changes.unshift(await W.fake.edit({ by, in: at, key: `${key}-first`, text: `Repair the total in version ${n}` }))
+      }
+      for (const raw of [...changes, first, ...changes, first]) await W.hear(raw)
+      // alone with somebody, the bot asks for the repository first
+      if (isAlone) await press(by, at, last(at), W.T.repos.app.name)
+      expect(W.T.at.size).toBe(before + 1)
+      const { told } = W.last()
+      expect(told).toHaveLength(1)
+      expect(told[0]).toContain('in version 2')
     })
   })
 

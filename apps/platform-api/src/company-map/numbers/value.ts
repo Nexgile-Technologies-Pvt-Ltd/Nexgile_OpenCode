@@ -132,15 +132,15 @@ export function numberStatement({ number, object, checked, timeZone }: ReadNumbe
   }
 }
 
-const TOO_MUCH: ReadonlySet<DataReason> = new Set(['time', 'too_large', 'too_many_at_once'])
+const TOO_LATE: ReadonlySet<DataReason> = new Set(['time', 'too_large', 'too_many_at_once'])
 /** As the source has it by now, and not as the map was written: a table or a column is gone. */
 const GONE: ReadonlySet<DataReason> = new Set(['no_table', 'no_column'])
 export const whyNoValue = (reason: DataReason | null): CompanyMapNoValue => {
   if (reason === null) return 'away'
-  if (TOO_MUCH.has(reason)) return 'too_long'
+  if (TOO_LATE.has(reason)) return 'too_long'
   if (GONE.has(reason)) return 'not_complete'
   const why = whyNoAnswer(reason)
-  return why === 'limit' ? 'too_long' : why === 'away' || why === 'closed' ? why : 'other'
+  return why === 'limit' || why === 'away' || why === 'closed' ? why : 'other'
 }
 
 /**

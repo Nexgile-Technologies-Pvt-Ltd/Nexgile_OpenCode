@@ -9,10 +9,13 @@ import { type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
 import { inForce, isFull, takeOut, takeOutStep } from '@nexgile/agent-ontology/edit'
 import type { MapMark, Place } from '@nexgile/agent-picture/map'
 import { lazyPart } from '@nexgile/ui/lazy-part'
+import { latinOf } from '@nexgile/ui/letter-key'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { sessionStore } from '../../../shell/session'
+import { letterOf } from '../../../specs/menu/letter-keys'
 import { MapWords } from '../../../studio/ontology/map-text'
 import { isGroup, keepUnsent, unsentOf } from '../../../studio/unsent'
+import { useSources } from '../../sources'
 import { COMPANY_WORDS } from '../../words'
 import type { MapAnswer, MapView, Places } from '../source'
 import { PickBanner } from '../PickBanner'
@@ -25,7 +28,7 @@ import { Desk, type DeskState } from './desk'
 import { deskCalls } from './desk-calls'
 import { DeskBar } from './DeskBar'
 import { type Act, type Doing, type GraphEditing, isDoing, isEnd } from './editing'
-import { withChanges } from './entries'
+import { namesWith, withChanges } from './entries'
 import { NameForm } from './NameForm'
 
 const Dialogs = lazyPart(() => import('./Dialogs'))
@@ -38,6 +41,10 @@ export interface EditingAt {
   open: string | null
   /** Null: closes what is open. */
   onOpen(key: string | null): void
+  /** These are about to go from the picture, and whoever took them out was at the first one. */
+  onGone(keys: readonly string[]): void
+  /** Begins to put a box somewhere else. Null: its place is not theirs to change, or it has none here. */
+  putOf(key: string): (() => void) | null
   hrefOf(key: string): string
   waitingHref: string
   /** Somebody wants to see what they have changed. */
@@ -62,7 +69,8 @@ export interface Editing {
   onMenu(mark: MapMark | null, at: { x: number; y: number }, place: Place | null): void
   /** Puts these boxes there, where they are this person's own. What is left is for everybody. */
   placeOwn(view: MapView, places: Places): Places
-  onKey(event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): boolean
+  /** `on`: the entry at which the keyboard is, and the place for a menu. True: the key was for this. */
+  onKey(event: Pressed, on: { key: string; at(): { x: number; y: number } } | null): boolean
   /** In the head of the page. */
   bar: ReactNode
   /** Above the picture. */
@@ -75,14 +83,20 @@ export interface Editing {
   formOf(entry: GraphEntry): ReactNode
   /** The open entry as this person has changed it. Null: they have not. */
   mine: { calls: ReturnType<typeof deskCalls>; isNew: boolean } | null
+  /** Somebody has changes of this entry on the desk that are not saved. */
+  isChanged(key: string): boolean
+  /** What a menu of the entry does. */
+  act(entry: GraphEntry, what: Act): void
 }
+
+type Pressed = Parameters<typeof letterOf>[0]
 
 const NOBODY: DeskState = { base: new Map(), now: new Map(), work: { steps: [], at: 0 }, nets: [], note: '', clashes: new Map(), meanwhile: null, saving: null, problem: null, wrong: [], outcome: null, lag: [], isLoose: false }
 const NO_DESK = { subscribe: () => () => undefined, getSnapshot: () => NOBODY }
 type OwnPlaces = Partial<Record<MapView, Record<string, Place>>>
 const isPlaces = (kept: unknown): kept is OwnPlaces => isGroup(kept) && Object.values(kept).every((places) => isGroup(places) && Object.values(places).every((place) => isGroup(place) && typeof place.x === 'number' && typeof place.y === 'number'))
 
-export function useEditing(edit: GraphEditing | undefined, { answer, again, open, onOpen, hrefOf, waitingHref, onShowChanges }: EditingAt): Editing {
+export function useEditing(edit: GraphEditing | undefined, { answer, again, open, onOpen, onGone, putOf, hrefOf, waitingHref, onShowChanges }: EditingAt): Editing {
   const { t } = useTranslation()
   const reads = useRef(again)
   reads.current = again
@@ -128,7 +142,8 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
   const entries = useMemo(() => withChanges(entriesNow, nets, lag), [entriesNow, nets, lag])
   // whoever writes the first entry of theirs is responsible for it, and nobody has told the page yet what they are called
   const user = useSyncExternalStore(sessionStore.subscribe, sessionStore.snapshot).session?.user
-  const names = useMemo(() => (edit && user ? { [`person:${user.id}`]: user.displayName?.trim() || user.email || '', ...answer.names } : answer.names), [edit, user, answer.names])
+  const { all: sources } = useSources()
+  const names = useMemo(() => (edit && user ? namesWith(answer.names, user, sources ?? []) : answer.names), [edit, user, sources, answer.names])
   const keep = edit ? `map.${edit.name}.graph` : ''
   const [places, setPlaces] = useState<OwnPlaces>(() => (edit ? (unsentOf(`${keep}.places`, isPlaces) ?? {}) : {}))
   const there = useMemo(() => new Set<string>(entriesNow.map(graphKey)), [entriesNow])
@@ -158,7 +173,7 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
   const start = useCallback((next: Doing | null): void => { keepUnsent(`${keep}.doing`, next); setDoing(next) }, [keep])
   const [picking, setPicking] = useState<{ is: 'link' | 'join'; from: string } | null>(null)
   const [isNoEnd, setIsNoEnd] = useState(false)
-  const [menu, setMenu] = useState<{ at: { x: number; y: number }; entry: GraphEntry | null; place: Place | null } | null>(null)
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; entry: GraphEntry | null; place: Place | null; isByKeys?: true } | null>(null)
   const [looking, setLooking] = useState<string | null>(null)
   const [said, setSaid] = useState('')
   const isAtEnd = isFull(work)
@@ -173,7 +188,7 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
     start(picking.is === 'link' ? { is: 'link', from: picking.from, to: key } : { is: 'join', into: key, from: picking.from })
     return true
   }
-  const gone = (out: readonly string[]): void => { if (open !== null && out.includes(open)) onOpen(null) }
+  const gone = (out: readonly string[]): void => { onGone(out); if (open !== null && out.includes(open)) onOpen(null) }
   const look = useRef<AbortController | null>(null)
   useEffect(() => () => look.current?.abort(), [])
   /** With nothing that hangs on it, it goes at once: Undo brings it back. */
@@ -214,8 +229,25 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
     await desk.save(found?.isAlone === true)
     setLast((before) => desk.getSnapshot().outcome?.saved.version?.number ?? before)
   }
-  const undo = (): void => { const step = steps.at(-1); if (!desk || !step || saving !== null) return; desk.undo(); setSaid(t('companyMap.graph.edit.undone', { what: stepWords(t, step.what) })) }
-  const redo = (): void => { const step = work.steps[work.at]; if (!desk || !step || saving !== null) return; desk.redo(); setSaid(t('companyMap.graph.edit.redone', { what: stepWords(t, step.what) })) }
+  /** What is open may go with a step that is taken back or made again: then nobody is told that it is not in the map. */
+  const closeGone = (): void => {
+    if (!desk || open === null || openEntry === null) return
+    const net = desk.getSnapshot().nets.find(({ key }) => key === open)
+    if (net ? net.after === null : !there.has(open)) gone([open])
+  }
+  const undo = (): void => { const step = steps.at(-1); if (!desk || !step || saving !== null) return; desk.undo(); closeGone(); setSaid(t('companyMap.graph.edit.undone', { what: stepWords(t, step.what) })) }
+  const redo = (): void => { const step = work.steps[work.at]; if (!desk || !step || saving !== null) return; desk.redo(); closeGone(); setSaid(t('companyMap.graph.edit.redone', { what: stepWords(t, step.what) })) }
+
+  // each step is said once it is taken. Undo and Redo say it in their own words
+  const taken = useRef(work)
+  useEffect(() => {
+    const before = taken.current
+    taken.current = work
+    const step = work.steps[work.at - 1]
+    if (step && work.at > before.at && work.steps !== before.steps && !before.steps.includes(step)) setSaid(t('companyMap.graph.edit.taken', { what: stepWords(t, step.what) }))
+    // saved, or all of it taken back: "not saved yet" stays nowhere for somebody who reads the page with a screen reader
+    else if (work.at === 0 && before.at > 0 && work.steps !== before.steps) setSaid('')
+  }, [work, t])
 
   const change = open === null ? undefined : nets.find(({ key }) => key === open)
   const isNew = change?.before === null
@@ -223,7 +255,8 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
   // a new object when the text changes, so that what it says is read again
   const mine = useMemo(() => (edit && desk && changed ? { calls: deskCalls(edit.calls, desk), isNew } : null), [edit, desk, changed, isNew])
 
-  const nothing = { entries, names, own, mayChange, hasCard: false, pick, isPicking: false, stop: () => false, canDraw: () => false, onDrawn: () => undefined, onMenu: () => undefined, placeOwn, onKey: () => false, bar: null, banner: null, card: null, over: null, actsOf: () => null, formOf: () => null, mine }
+  const isChanged = (key: string): boolean => nets.some((net) => net.key === key)
+  const nothing = { entries, names, own, mayChange, isChanged, act, hasCard: false, pick, isPicking: false, stop: () => false, canDraw: () => false, onDrawn: () => undefined, onMenu: () => undefined, placeOwn, onKey: () => false, bar: null, banner: null, card: null, over: null, actsOf: () => null, formOf: () => null, mine }
   const isSaid = outcome !== null || state.meanwhile !== null
   if (!edit || !desk || (!mayChange && !hasWork && !isSaid)) return nothing
   const dialog = doing !== null && doing.is !== 'name' ? doing : null
@@ -238,12 +271,21 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
       const entry = mark === null ? null : (entries.find((one) => graphKey(one) === mark.key) ?? null)
       if (mayChange && (mark === null || entry !== null)) setMenu({ at, entry, place })
     },
-    onKey: ({ key, ctrlKey, metaKey, altKey, shiftKey }) => {
-      if (!(ctrlKey || metaKey) || altKey) return false
-      const isZ = key.toLowerCase() === 'z'
-      if (isZ && !shiftKey && steps.length > 0) { undo(); return true }
-      if (((isZ && shiftKey) || (key.toLowerCase() === 'y' && !shiftKey)) && work.at < work.steps.length) { redo(); return true }
-      return false
+    onKey: (event, on) => {
+      const { ctrlKey, metaKey, altKey, shiftKey } = event
+      if ((ctrlKey || metaKey) && !altKey) {
+        const letter = latinOf(event)
+        if (letter === 'z' && !shiftKey && steps.length > 0) { undo(); return true }
+        if (((letter === 'z' && shiftKey) || (letter === 'y' && !shiftKey)) && work.at < work.steps.length) { redo(); return true }
+        return false
+      }
+      const letter = letterOf(event)
+      const entry = letter === null || on === null || !mayChange ? undefined : entries.find((one) => graphKey(one) === on.key)
+      if (!entry) return false
+      if (letter === 'm') { setMenu({ at: on!.at(), entry, place: null, isByKeys: true }); return true }
+      if ((letter !== 'l' && letter !== 'j') || !isEnd(on!.key)) return false
+      act(entry, letter === 'l' ? 'link' : 'join')
+      return true
     },
     bar: (
       <>
@@ -266,7 +308,7 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
     ),
     over: (
       <>
-        {menu && <MenuAt at={menu.at} entry={menu.entry} open={openEntry} onAct={act} onNew={(kind) => make(kind, menu.place)} onClosed={() => setMenu(null)} />}
+        {menu && <MenuAt at={menu.at} isByKeys={menu.isByKeys === true} entry={menu.entry} open={openEntry} onPut={menu.entry && putOf(graphKey(menu.entry))} onAct={act} onNew={(kind) => make(kind, menu.place)} onClosed={() => setMenu(null)} />}
         {dialog && (
           <Suspense fallback={null}>
             <MapWords.Provider value={COMPANY_WORDS}>
@@ -286,7 +328,7 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
         )}
       </>
     ),
-    actsOf: (entry) => mayChange && !(doing?.is === 'name' && doing.key === graphKey(entry)) && <ActsButton entry={entry} onAct={(what) => act(entry, what)} isBack={() => { const is = cameFrom.current === graphKey(entry); cameFrom.current = null; return is }} />,
+    actsOf: (entry) => mayChange && !(doing?.is === 'name' && doing.key === graphKey(entry)) && <ActsButton entry={entry} onPut={putOf(graphKey(entry))} onAct={(what) => act(entry, what)} isBack={() => { const is = cameFrom.current === graphKey(entry); cameFrom.current = null; return is }} />,
     formOf: (entry) => mayChange && doing?.is === 'name' && doing.key === graphKey(entry) && <MapWords.Provider value={COMPANY_WORDS}><NameForm key={doing.key} desk={desk} entry={doing.key} place={`${keep}.name.${doing.key}`} onDone={() => { cameFrom.current = doing.key; start(null) }} /></MapWords.Provider>,
   }
 }

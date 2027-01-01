@@ -31,6 +31,10 @@ export interface Alarm {
   ownId: string | null
   /** The sender's id of this message, the same when it is sent again after a lost answer. */
   messageId: string | null
+  /** What an end ends, where the sender says it for certain: an incident of its own, or a monitor with its scope. Only with `saidAt`. */
+  run: string | null
+  /** When the sender says that what this message tells happened. With `run` it puts a beginning and its end into their order, however late one of them comes (ends.ts). */
+  saidAt: Date | null
 }
 
 export type ReadAlarms = { ok: true; tool: AlarmTool; alarms: Alarm[] } | { ok: false; problem: string }
@@ -111,7 +115,7 @@ function take(labels: Array<[string, string]>, names: readonly string[]): string
 }
 
 const EMPTY: Omit<Alarm, 'state'> = {
-  name: null, service: null, environment: null, severity: null, kind: null, summary: null, text: null, beganAt: null, endedAt: null, link: null, labels: [], ownId: null, messageId: null,
+  name: null, service: null, environment: null, severity: null, kind: null, summary: null, text: null, beganAt: null, endedAt: null, link: null, labels: [], ownId: null, messageId: null, run: null, saidAt: null,
 }
 const alarm = (state: Alarm['state'], fields: Partial<Alarm>): Alarm => ({ ...EMPTY, ...fields, state })
 
@@ -228,6 +232,9 @@ function readSentry(body: Json): Alarm[] | null {
           link: words(data.web_url),
           labels: projects.length > 1 ? [['projects', projects.join(', ')]] : [],
           ownId: id && `rule:${id}`,
+          // an incident that was closed never goes on: the next one has an id of its own
+          run: words(metric.id) && `incident:${words(metric.id)}`,
+          saidAt: resolved ? timeOf(metric.date_closed) : (timeOf(metric.date_started) ?? timeOf(metric.date_detected)),
         }),
       ]
     }
@@ -297,10 +304,14 @@ function readDatadog(body: Json): Alarm[] {
       summary: title || null,
       text: text || null,
       beganAt: timeOf(body.date) ?? timeOf(body.last_updated),
+      endedAt: isResolved ? (timeOf(body.date) ?? timeOf(body.last_updated)) : null,
       link: firstOf(body.link, body.url),
       labels,
       ownId: group,
       messageId: event && event !== id && at ? `${event} ${at} ${says[0] || says[1]}`.trim() : null,
+      run: group,
+      // of its two times the one that makes an end early and a beginning late: what is in doubt goes on
+      saidAt: isResolved ? (timeOf(body.date) ?? timeOf(body.last_updated)) : (timeOf(body.last_updated) ?? timeOf(body.date)),
     }),
   ]
 }
@@ -330,6 +341,8 @@ function readPagerDuty(event: Json): Alarm[] {
       labels: words(data.number) ? [['incident', `#${words(data.number)}`]] : [],
       ownId: key && !RANDOM_KEY.test(key) ? `key:${key}` : null,
       messageId: words(event.id),
+      run: words(data.id) && `incident:${words(data.id)}`,
+      saidAt: timeOf(event.occurred_at),
     }),
   ]
 }

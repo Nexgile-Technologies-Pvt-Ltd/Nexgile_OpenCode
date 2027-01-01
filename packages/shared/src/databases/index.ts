@@ -10,6 +10,7 @@
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
 
 export * from './answer.ts';
+export * from './missing.ts';
 export * from './across.ts';
 
 export const DATABASE_TOOLS = ['database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer'] as const;
@@ -230,10 +231,10 @@ const cell = (value: string | null): string => {
   return short === '' || short === 'NULL' || /[",\r\n]/.test(short) || short !== short.trim() ? `"${short.replaceAll('"', '""')}"` : short;
 };
 
-/** The first rows as lines, in their tags, and how many of them there are. */
-export function rowsInTags(source: string, { columns, rows }: { columns: ReadonlyArray<{ name: string }>; rows: AgentDatabaseRows['rows'] }): { text: string; shown: number } {
-  const lines = [columns.map(({ name }) => cell(name)).join(','), ...rows.slice(0, AGENT_DATABASE_LIMITS.rows).map((row) => row.map(cell).join(','))];
-  const { text, left } = given(source, lines, AGENT_DATABASE_LIMITS.rowChars);
+/** The first rows as lines, in their tags, and how many of them there are. `most`: for whoever gives them in pages of its own. */
+export function rowsInTags(source: string, { columns, rows }: { columns: ReadonlyArray<{ name: string }>; rows: AgentDatabaseRows['rows'] }, most: { rows: number; rowChars: number } = AGENT_DATABASE_LIMITS): { text: string; shown: number } {
+  const lines = [columns.map(({ name }) => cell(name)).join(','), ...rows.slice(0, most.rows).map((row) => row.map(cell).join(','))];
+  const { text, left } = given(source, lines, most.rowChars);
   return { text, shown: lines.length - 1 - left };
 }
 

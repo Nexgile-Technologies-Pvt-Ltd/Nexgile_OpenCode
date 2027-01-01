@@ -18,8 +18,8 @@ export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
   if (!tools?.length) return undefined
   const textOf = (message: { content: unknown } | undefined): string => (typeof message?.content === 'string' ? message.content : ((message?.content ?? []) as Array<{ text?: string }>).map(part => part.text ?? '').join('\n'))
   const at = messages.findLastIndex(message => message.role === 'user')
-  // What the person said is told to a thread beside its task: the task alone counts
-  const written = messages.slice(0, at + 1).filter(message => message.role === 'user').map(message => textOf(message).replace(/<person_message>[\s\S]*?<\/person_message>/g, ''))
+  // What the person said is told to a thread beside its task: the task alone counts. And what stands below a message because a Stop came before it was read is no order
+  const written = messages.slice(0, at + 1).filter(message => message.role === 'user').map(message => textOf(message).replace(/<(person_message|earlier_message)>[\s\S]*?<\/\1>/g, ''))
   // A thread that goes on after its machine stopped does what it was told before that
   const isTold = (words: string) => /^\s*(START|OFFER|RUN|STEPS|PROPOSE|ASK|REMEMBER|REPORT|SAY) /m.test(words)
   const text = offeredToolName(body, /report_to_project$/) ? written.findLast(isTold) ?? '' : written.at(-1) ?? ''

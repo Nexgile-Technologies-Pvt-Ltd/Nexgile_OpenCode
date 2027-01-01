@@ -66,16 +66,18 @@ export function findsInside(drafts: DatabaseDrafts, { connection, map, at, only,
   }
   const result: InsideFinds = { objects: [], links: [], withoutEnd: [] }
   const contents = new Map<string, EntryContent>(known)
+  // a column that leads to one of two tables leads to one of them, whatever a person says to it
+  const doubts = drafts.questions.flatMap(({ code, links: all = [] }) => (code === 'two_targets' ? all : []))
   for (const table of drafts.tables) {
     const place = placeOf(table)
     if (known.has(place) || (only && !only.has(place))) continue
     const key = tableKey(table)
     const meaning = meanings.get(key)
     const find = objectDraft(source, names, table, {
-      key: drafts.keys.get(key) ?? null, linked: linkedColumns(links, table), questions: drafts.questions.filter((question) => tableKey(question.table) === key), at, ask: connection, rowsAtSource: true, ...(meaning && { meaning }),
+      key: drafts.keys.get(key) ?? null, linked: linkedColumns([...links, ...doubts], table), questions: drafts.questions.filter((question) => tableKey(question.table) === key), at, ask: connection, rowsAtSource: true, ...(meaning && { meaning }),
     })
     if (origins.has(originOf('object', find.content) ?? '')) continue
-    const content = { ...find.content, id: wish('object', find.content.id!) } as EntryContent
+    const content = withLines({ ...find.content, id: wish('object', find.content.id!) } as EntryContent)
     contents.set(place, content)
     result.objects.push({ table: place, find: { ...find, kind: 'object', content } })
   }
@@ -88,4 +90,21 @@ export function findsInside(drafts: DatabaseDrafts, { connection, map, at, only,
     result.links.push({ link, find: { ...find, kind: 'link', content: { ...find.content, id: wish('link', find.content.id!) } } })
   }
   return result
+}
+
+/**
+ * "Our five largest customers", "turnover by branch": most questions of a company want a line for each value of a text, and a name or a branch is not among the words by which a column of one
+ * database counts as something to group by (`proposedRight`). Who may see each value sees nothing more in such lines, so a text that may be shown gets this right in the map of the company.
+ */
+function withLines(content: EntryContent): EntryContent {
+  const fields = (content.fields ?? {}) as Record<string, { type?: string; format?: string; agents_may?: unknown; personal?: boolean }>
+  return {
+    ...content,
+    fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => {
+      const may = field.agents_may
+      // an amount is a text with a format too
+      if (field.type !== 'string' || field.format !== undefined || field.personal === true || !Array.isArray(may) || !may.includes('show') || may.includes('group')) return [name, field]
+      return [name, { ...field, agents_may: ['show', 'group', ...may.filter((right) => right !== 'show')] }]
+    })),
+  } as EntryContent
 }

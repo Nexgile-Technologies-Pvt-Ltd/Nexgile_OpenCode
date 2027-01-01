@@ -119,7 +119,7 @@ export function OverlapsView({ items, total, place, mayEdit, onAgree }: { items:
 }
 
 export function SpecOverlaps({ client, orgId, specId, place, mayEdit, refreshKey, onChanged }: { client: SpecsClient; orgId: string; specId: string; place: OverlapPlace; mayEdit: boolean; refreshKey: unknown; onChanged?(): void }) {
-  const { list, reload } = useOverlaps(client, orgId, specId, refreshKey)
+  const { list, isReading, reload } = useOverlaps(client, orgId, specId, refreshKey)
   const { t } = useTranslation()
   const [target, setTarget] = useState<SpecOverlap | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -142,7 +142,7 @@ export function SpecOverlaps({ client, orgId, specId, place, mayEdit, refreshKey
       },
       quiet: { label: t('specs.frame.alert.notNow'), onPress: close },
     },
-  ])
+  ], isReading)
   if (!list) return null
   // the pair as it was read last: a wording may change while the dialog is open
   const current = target && (list.items.find(o => o.id === target.id) ?? target)

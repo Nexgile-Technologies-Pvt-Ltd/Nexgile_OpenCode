@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import type { ContainersState } from '@nexgile/shared/protocol'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { CONTAINERS_MESSAGES, WorkspaceContainers, type WorkspaceContainersOptions } from '../containers.ts'
+import { onLogEvent } from '../../log.ts'
 import { whyEnded } from '../engine.ts'
 import { dockerFiles } from '../folder.ts'
 
@@ -194,6 +195,37 @@ describe('the engine', () => {
     expect(said.body!.message).toBe('Docker had ended by itself (it had no memory left), and its containers with it. It starts again now: run the command once more.')
     expect((await ask()).status).toBe(200)
     expect(readFileSync(disk('starts'), 'utf8')).toBe('xx')
+  })
+
+  it('writes the last words of the small machine into the log, and tells a person the sentence alone', async () => {
+    const seen: Array<Record<string, unknown>> = []
+    const forget = onLogEvent((event, fields) => { if (event === 'containers.ended') seen.push(fields) })
+    try {
+      const containers = make()
+      containers.setOffer(OFFER)
+      await until(() => existsSync(files().socket))
+      const words = 'the small machine ended\nkernel: exit status 1\nKernel panic - not syncing: \u001b[1mAttempted to kill init!'
+      await ask(`/die/${encodeURIComponent(words)}`).catch(() => null)
+      await until(() => containers.state().status === 'failed')
+      expect(containers.state().reason).toBe('the small machine ended')
+      writeFileSync(disk('behave'), `fail ${words}`)
+      expect((await ask()).body!.message).toStartWith('Docker had ended by itself (the small machine ended), and')
+      expect((await ask()).body!.message).toBe('Docker could not start in this workspace: the small machine ended')
+      const lastWords = 'kernel: exit status 1\nKernel panic - not syncing: [1mAttempted to kill init!'
+      expect(seen).toContainEqual({ result: 'failed', reason: 'the small machine ended', lastWords })
+      expect(seen).toContainEqual({ result: 'not_started', reason: 'the small machine ended', lastWords })
+    } finally {
+      forget()
+    }
+  })
+
+  it('says in words that the system ended it, which does so when a workspace has no memory left', async () => {
+    const containers = make()
+    containers.setOffer(OFFER)
+    await until(() => existsSync(files().socket))
+    await ask('/killed').catch(() => null)
+    await until(() => containers.state().status === 'failed')
+    expect((await ask()).body!.message).toBe('Docker had ended by itself (most likely the workspace had no memory left), and its containers with it. It starts again now: run the command once more.')
   })
 
   it('tells one of two commands that come at once, and answers the other', async () => {

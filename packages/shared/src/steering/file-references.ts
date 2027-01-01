@@ -34,6 +34,7 @@ import { homedir } from 'os';
 import { isAbsolute, join, relative, resolve } from 'path';
 import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference';
 import { placeOutsideProject } from '../config/project-boundary.ts';
+import { readInside } from '../utils/read-inside.ts';
 import type { SteeringFileReference } from './types.ts';
 
 /** Matches `#[[file:path]]` and `#[[folder:path]]`: the form the platform's documents are read with too. */
@@ -177,15 +178,10 @@ function escapeAttr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/** Text of a file, or null for binary/unreadable files. */
-function readText(path: string): string | null {
-  try {
-    const buffer = readFileSync(path);
-    if (buffer.subarray(0, 8000).includes(0)) return null;
-    return buffer.toString('utf-8');
-  } catch {
-    return null;
-  }
+/** Text of a file, or null for binary/unreadable files, and for one of a folder that is a link out of the project. */
+function readText(path: string, isOutside: (place: string) => boolean): string | null {
+  const text = readInside(path, isOutside, Infinity);
+  return text === null || text.slice(0, 8000).includes('\0') ? null : text;
 }
 
 class Budget {
@@ -200,9 +196,9 @@ class Budget {
   }
 }
 
-function renderFile(path: string, projectRoot: string, limits: SteeringReferenceLimits, budget: Budget): string {
+function renderFile(path: string, projectRoot: string, limits: SteeringReferenceLimits, budget: Budget, isOutside: (place: string) => boolean): string {
   const shown = displayPath(path, projectRoot);
-  const text = readText(path);
+  const text = readText(path, isOutside);
   if (text === null) return `<referenced_file path="${escapeAttr(shown)}" binary="true" />`;
   const taken = budget.take(text, limits.maxFileBytes);
   if (!taken) return `<referenced_file path="${escapeAttr(shown)}" omitted="size limit reached" />`;
@@ -244,7 +240,7 @@ function walkFolder(root: string, projectRoot: string, limits: SteeringReference
   return { files, truncated };
 }
 
-function renderFolder(path: string, projectRoot: string, limits: SteeringReferenceLimits, budget: Budget, isIgnored?: (rel: string) => boolean): string {
+function renderFolder(path: string, projectRoot: string, limits: SteeringReferenceLimits, budget: Budget, isOutside: (place: string) => boolean, isIgnored?: (rel: string) => boolean): string {
   const shown = displayPath(path, projectRoot);
   const { files, truncated } = walkFolder(path, projectRoot, limits, isIgnored);
   const lines: string[] = [`<referenced_folder path="${escapeAttr(shown)}">`];
@@ -253,8 +249,8 @@ function renderFolder(path: string, projectRoot: string, limits: SteeringReferen
   let included = 0;
   for (const file of files) {
     if (included >= limits.maxFolderFiles || budget.remaining <= 0) break;
-    if (readText(file) === null) continue;
-    lines.push(renderFile(file, projectRoot, limits, budget));
+    if (readText(file, isOutside) === null) continue;
+    lines.push(renderFile(file, projectRoot, limits, budget, isOutside));
     included++;
   }
   if (included < files.length) {
@@ -291,8 +287,8 @@ export function expandSteeringReferences(content: string, options: ExpandSteerin
       return `[${kind} not found: ${target}]`;
     }
     return kind === 'file'
-      ? renderFile(path, projectRoot, limits, budget)
-      : renderFolder(path, projectRoot, limits, budget, options.isIgnored);
+      ? renderFile(path, projectRoot, limits, budget, isOutside)
+      : renderFolder(path, projectRoot, limits, budget, isOutside, options.isIgnored);
   });
 
   return { content: expanded, references, referencedChars: limits.maxTotalBytes - Math.max(0, budget.remaining) };

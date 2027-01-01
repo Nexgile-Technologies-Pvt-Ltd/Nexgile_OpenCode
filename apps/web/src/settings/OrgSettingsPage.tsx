@@ -16,13 +16,16 @@ import { Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type L
 import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
-  Activity, Blocks, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
-  Globe, Group, KeyRound, Languages, ListChecks, LockKeyhole, Mail, MessagesSquare, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, TrendingUp, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
+  Activity, AppWindow, Blocks, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CloudCog, CreditCard, Database, DatabaseZap, FileLock2, GitBranch, GitPullRequest,
+  Globe, Group, KeyRound, Languages, Laptop, ListChecks, LockKeyhole, Mail, MapPin, MessageSquareWarning, MessagesSquare, MonitorPlay, Package, PackageOpen, PanelsTopLeft, Scale, Server, Settings2, Share2, ShieldCheck, Sparkles, SquareTerminal, TrendingUp,
+  UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import PlaceholderPage from '../shell/PlaceholderPage'
+import { addRouteParts } from '../shell/platform'
+import { ROUTE_PARTS } from '../shell/route-parts'
 import { nameProps } from '../shell/display'
 import { FlagGate } from '../shell/FlagGate'
 import { useFlag, useSetFlag, useSetFlags } from '../shell/flags'
@@ -42,14 +45,20 @@ import { KeptInCode } from './kept-in-code/KeptInCode'
 import { orgSettingsRegistry } from './pages'
 import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath, type OrgSettingsPageDef } from './registry'
 
+// before the first call of one: each page calls a few of them
+addRouteParts(ROUTE_PARTS)
+
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
-const pageIcons: Record<string, LucideIcon> = {
+/** The sign in front of each page's name; a page without one would look like General. */
+export const pageIcons: Record<string, LucideIcon> = {
   setup: ListChecks, general: Settings2, languages: Languages, data: Database, members: Users, guests: UserRoundPlus, groups: Group, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe, plugins: Blocks,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, benefit: TrendingUp, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
   'chat-programs': MessagesSquare, 'new-parts': PackageOpen, 'mail-designs': Mail,
+  'automatic-review': GitPullRequest, 'rule-sets': Scale, 'message-rules': MessageSquareWarning, 'sign-in-data': MapPin, 'cloud-sign-in': CloudCog, previews: MonitorPlay, 'published-pages': PanelsTopLeft,
+  'shared-chats': Share2, 'own-computers': Laptop, 'browser-sign-ins': AppWindow, ssh: SquareTerminal,
 }
 
 function PageIcon({ id }: { id: string }) {
@@ -183,7 +192,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           id="settings-page-picker"
           value={pages.some(page => page.id === navId) ? navId : ''}
           onChange={event => go(event.target.value)}
-          className="h-10 min-w-0 flex-1 rounded-md border border-border bg-raised px-2 text-label-sm"
+          className="h-10 min-w-0 flex-1 rounded-md border border-[color:var(--border-control)] bg-raised px-2 text-label-sm"
         >
           {!pages.some(page => page.id === navId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {groups.map(group => (

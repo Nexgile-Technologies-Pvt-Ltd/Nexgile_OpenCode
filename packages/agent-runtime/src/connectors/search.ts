@@ -8,7 +8,21 @@ import { CallFailure } from './failure.ts'
 export function operationOf(operation: JsonObject): { search: string; by?: SearchWay; where?: DocumentCondition[]; age?: SearchAge; limit?: number } {
   const result = SearchReadCallSchema.safeParse(operation)
   if (!result.success) throw new TypeError(`The operation is no search in documents: ${result.error.issues[0]!.path.join('.')} ${result.error.issues[0]!.message}`)
-  return result.data
+  // which records the documents name is asked beside the search (`RecordsInSearch`)
+  const { things: _things, across: _across, about: _about, ...search } = result.data
+  return search
+}
+
+/** The number or the name of the record whose documents alone are searched. Null: the package does not ask for one, or whoever asks has named none. */
+export function aboutIn({ about }: JsonObject, { input, person }: Pick<ToolCall, 'input' | 'person'>): string | null {
+  if (typeof about !== 'string') return null
+  const filled = fillFromInput(about, input, { person })
+  if (!filled.ok) {
+    if (filled.code === 'missing') return null
+    throw new CallFailure('refused', 'bad_input', `Whose documents are searched cannot be made from this input: ${filled.message}`)
+  }
+  const said = (typeof filled.value === 'string' ? filled.value : JSON.stringify(filled.value)).trim()
+  return said === '' ? null : said
 }
 
 /** What is searched, out of the input of a call. */

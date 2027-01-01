@@ -39,6 +39,11 @@ describe('the status line', () => {
     const reads = (pending: number, keepsCopy = true) => messages[statusLine('offline', 'role', pending, 'feature', keepsCopy, true).key]
     expect([reads(0), reads(0, false)]).toEqual(Array(2).fill('Offline. What others write comes when you are back.'))
     expect(reads(1)).toBe('Offline. Your changes are kept on this device and sent when you are back.')
+    // the server answers and takes no change: nobody is offline then
+    const held = (pending: number, keepsCopy: boolean, onlyReads: boolean) => messages[statusLine('offline', null, pending, 'feature', keepsCopy, onlyReads, true).key]
+    expect(held(0, true, true)).toBe('Nothing can be changed at the moment. You can still read everything.')
+    for (const onlyReads of [true, false]) expect(held(1, true, onlyReads)).toBe('Nothing can be saved at the moment. What you write is kept on this device and saved as soon as that works again.')
+    expect(held(1, false, false)).toBe('Nothing can be saved at the moment. This browser cannot keep your changes, so leave this page open until they are saved.')
     expect(say('read-only')).toBe('Read only')
     expect(say('denied')).toBe('You no longer have access')
     expect(say('too-large')).toBe('This document reached its size limit (512 KB)')

@@ -21,6 +21,18 @@ export function setProxyResolves(resolves: boolean): void {
 
 export const proxyResolves = (): boolean => isProxyAsked
 
+let inside: Partial<Record<OutgoingKind, readonly string[]>> = {}
+
+/**
+ * The parts of the company's own network (CIDRs) where calls of a kind may go although the addresses are private, for a company that runs the product itself:
+ * PLATFORM_ALLOW_PRIVATE_DATA_HOSTS for the programs that people connect. A kind that is not named here calls no address inside.
+ */
+export function setAllowedInside(ranges: Partial<Record<OutgoingKind, readonly string[]>>): void {
+  inside = { ...ranges }
+}
+
+export const allowedInside = (kind: OutgoingKind): readonly string[] => inside[kind] ?? []
+
 export const isClosed = (kind: OutgoingKind): boolean => closed.has(kind)
 
 /** The call did not leave. Nothing outside is at fault, so whoever tries again gets the same until somebody opens it. */

@@ -13,6 +13,7 @@
  */
 import { CODE_REFERENCE_PATTERN } from '@nexgile/spec-model/code-reference'
 import { inlineText, type TreeBlock, type TreeChange, type TreeInline } from '@nexgile/spec-editor'
+import { held } from '../languages/in-place.ts'
 import type { DocFileComment, DocFileHead, DocFileWords } from './content.ts'
 import { designRows } from './design-rows.ts'
 import { cutInline, hasTitle, headingAnchors, linkTarget, placesOf, shiftOf, textOfTree, type DocumentParts, type FileItem } from './items.ts'
@@ -415,7 +416,7 @@ export class PdfBody {
     for (const { n, about, entries } of this.listed) {
       out.push(`[#block(sticky: true, above: 14pt, below: 7pt, ${block([`strong(link(label("n${n}"), "[${n}]"))`, '" "', `emph(${this.words(about)})`])})#label("c${n}")]`)
       for (const entry of entries) {
-        out.push(`pad(left: 14pt, ${block([`par(${block([`strong(${this.words(entry.author)})`, str(` · ${entry.when}`)])})`, ...entry.text.split(/\r?\n/).filter((l) => l.trim()).map((l) => this.paragraph(l, () => [this.words(l)]))])})`)
+        out.push(`pad(left: 14pt, ${block([`par(${block([`strong(${this.words(held(entry.author))})`, str(` · ${entry.when}`)])})`, ...entry.text.split(/\r?\n/).filter((l) => l.trim()).map((l) => this.paragraph(l, () => [this.words(l)]))])})`)
       }
     }
     return out.join('\n')

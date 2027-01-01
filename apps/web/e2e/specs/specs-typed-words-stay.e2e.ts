@@ -31,8 +31,9 @@ interface Schema {
   safeParse(value: unknown): { success: boolean }
   _zod: { def: { type: string; innerType?: Schema; in?: Schema; getter?(): Schema; element?: Schema; valueType?: Schema; options?: Schema[]; shape?: Record<string, Schema>; entries?: Record<string, string> } }
 }
-const READINGS = Object.values(ROUTES as unknown as Record<string, { method: string; path: string; response?: Schema }>).flatMap(({ method, path, response }) =>
-  method === 'GET' && response ? [{ response, path: new RegExp(`^${path.replace(/[.]/g, '\\.').replace(/:\w+/g, '[^/]+')}$`), fixed: path.split('/').filter((part) => !part.startsWith(':')).length }] : [])
+/** Not the streams: each would be read to its end, which never comes, and a person may have only a few of them open. */
+const READINGS = Object.values(ROUTES as unknown as Record<string, { method: string; path: string; response?: Schema | { kind: string } }>).flatMap(({ method, path, response }) =>
+  method === 'GET' && response && '_zod' in response ? [{ response, path: new RegExp(`^${path.replace(/[.]/g, '\\.').replace(/:\w+/g, '[^/]+')}$`), fixed: path.split('/').filter((part) => !part.startsWith(':')).length }] : [])
 const schemaOf = (path: string) => READINGS.filter((one) => one.path.test(path)).sort((a, b) => b.fixed - a.fixed)[0]?.response
 
 /** As if a colleague had just saved it. */
@@ -182,12 +183,15 @@ test('in every box of every page: what somebody types stays while a colleague ch
         await page.keyboard.type(` ${words}`)
         // some boxes take no such words (a number, a date)
         if (!(await isThere(page, words))) continue
+        const isSearch = await box.evaluate((one) => one.matches('[type="search"], [role="combobox"], [role="searchbox"]') || one.closest('[role="search"]') !== null).catch(() => false)
         for (const when of ['while they are typed', 'after the box was left']) {
           if (when !== 'while they are typed') await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
           now.round += 1
           now.isDecided = when !== 'while they are typed'
           await readAgain(page)
           if (await isThere(page, words)) continue
+          // a search goes with the form that it stood in: there is nothing to find for it any more (`isForKeeping` in `kept-typing.ts`)
+          if (isSearch && !(await marked(page)).boxes.includes(name)) break
           const said = `${at} | ${name}: the words are gone ${when}`
           problems.push(said)
           console.log(said)

@@ -29,13 +29,16 @@ import { REVIEW_TABLE_FILES } from './export-review-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
+import { MAP_WORDS_PERSONAL_COLUMNS } from '../company-map/across/words-export-columns.ts'
 import { MAP_ASK_ORG_COLUMNS, MAP_ASK_PERSONAL_COLUMNS } from '../company-map/ask/export-columns.ts'
 import { MODELS_ORG_COLUMNS, MODELS_PERSONAL_COLUMNS } from '../company-map/models/export-columns.ts'
 import { NOTES_ORG_COLUMNS, NOTES_PERSONAL_COLUMNS } from '../company-map/notes/export-columns.ts'
 import { SOURCES_ORG_COLUMNS, SOURCES_PERSONAL_COLUMNS } from '../company-map/sources/export-columns.ts'
+import { WATCHED_ORG_COLUMNS, WATCHED_PERSONAL_COLUMNS } from '../company-map/watched-numbers/export-columns.ts'
 import { DRAFT_ORG_COLUMNS, DRAFT_PERSONAL_COLUMNS } from '../company-map/drafting/export-columns.ts'
 import { MATCH_ORG_COLUMNS, MATCH_PERSONAL_COLUMNS } from '../company-map/matches/export-columns.ts'
 import { QUALITY_ORG_COLUMNS, QUALITY_PERSONAL_COLUMNS } from '../company-map/quality/export-columns.ts'
+import { WRONG_ORG_COLUMNS, WRONG_PERSONAL_COLUMNS } from '../company-map/wrong/export-columns.ts'
 import { COMPANY_MAP_ORG_COLUMNS, COMPANY_MAP_PERSONAL_COLUMNS } from '../company-map/export-columns.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
@@ -187,6 +190,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'state',
       'oidc_issuer',
       'oidc_client_id',
+      'oidc_client_secret_ends_on',
       'saml_idp_entity_id',
       'saml_sso_url',
       'saml_certificates',
@@ -202,7 +206,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'updated_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_org_identity_providers')<Row>`
-      select id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, saml_idp_entity_id, saml_sso_url, saml_certificates,
+      select id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_ends_on, saml_idp_entity_id, saml_sso_url, saml_certificates,
         attribute_map, jit_enabled, default_role, enforced, session_max_hours, config_version, tested_at, created_by, created_at, updated_at
       from org_identity_providers where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
@@ -892,8 +896,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // CMP-3's part (company-map/sources/privacy.ts): without the secret of the marks, and without what is in the sources
     ...SOURCES_ORG_COLUMNS,
     ...DRAFT_ORG_COLUMNS,
+    ...WATCHED_ORG_COLUMNS,
     ...MATCH_ORG_COLUMNS,
     ...QUALITY_ORG_COLUMNS,
+    ...WRONG_ORG_COLUMNS,
     ...COMPANY_MAP_ORG_COLUMNS,
     ...MODELS_ORG_COLUMNS,
     ...NOTES_ORG_COLUMNS,
@@ -901,7 +907,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
     users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'language', 'browser_language', 'created_at', 'last_sign_in_at'],
-    user_identities: ['id', 'user_id', 'provider', 'subject', 'email', 'created_at'],
+    user_identities: ['id', 'user_id', 'provider', 'subject', 'email', 'issued_by', 'created_at'],
     // git-identities.json (BRN-4), only when the person linked an account
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
@@ -1011,13 +1017,17 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...DATA_PERSONAL_COLUMNS,
     // map-questions.json (USE-10): what the person asked the company map
     ...MAP_ASK_PERSONAL_COLUMNS,
+    // map-words.json (USE-1): what words with several meanings mean for the person
+    ...MAP_WORDS_PERSONAL_COLUMNS,
     // company-sources.json (CMP-3, company-map/sources/privacy.ts): those that the person is responsible for, or brought into the list
     ...SOURCES_PERSONAL_COLUMNS,
     // map-drafts.json (DRF-1): which drafts of the company map the person let an agent make, and which of its questions they answered
     ...DRAFT_PERSONAL_COLUMNS,
+    ...WATCHED_PERSONAL_COLUMNS,
     // map-matches.json (ONE-3): which matches the person started, and whose pairs are kept with their rights
     ...MATCH_PERSONAL_COLUMNS,
     ...QUALITY_PERSONAL_COLUMNS,
+    ...WRONG_PERSONAL_COLUMNS,
     ...COMPANY_MAP_PERSONAL_COLUMNS,
     // map-models.json (DRF-4): which models of other programs the person took in
     ...MODELS_PERSONAL_COLUMNS,

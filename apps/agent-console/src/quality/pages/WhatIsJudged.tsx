@@ -1,6 +1,7 @@
 /** `areas/<area>/quality/judged`: whose work is judged, by whom, how much of it and for how much money. An administrator with the part `settings` changes it. */
 import { useId } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
+import { isWithoutSettings, NoSettingsHere } from '../../new-parts/NoSettingsHere.tsx'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
@@ -29,11 +30,11 @@ export function WhatIsJudged(props: ConsolePageProps) {
 function WithSettings({ known, ...props }: ConsolePageProps & { known: Scores }) {
   const { known: ofSettings, settings, shared } = useSettings(props.area, props.me, () => void known.refresh())
   const isOurs = ({ name }: { name: string }): boolean => name.startsWith('quality.')
-  return <Entries {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(isOurs), proposals: shared.proposals.filter(isOurs) } : null} waits={!ofSettings.data} />
+  return <Entries {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(isOurs), proposals: shared.proposals.filter(isOurs) } : null} waits={!ofSettings.data} comes={!ofSettings.data && !ofSettings.error} />
 }
 
-/** `waits`: this person may change them, and what stands in the settings has not come. */
-function Entries({ area, known, settings, waits = false }: ConsolePageProps & { known: Scores; settings: EntrySettings | null; waits?: boolean }) {
+/** `waits`: this person may change them, and what stands in the settings has not come. `comes`: it is on its way, and brings the buttons of each entry. */
+function Entries({ area, known, settings, waits = false, comes = false }: ConsolePageProps & { known: Scores; settings: EntrySettings | null; waits?: boolean; comes?: boolean }) {
   const texts = useTexts()
   const { t } = texts
   // what a judge costs is worked out from the words of the package, so it is asked once for the page
@@ -78,11 +79,11 @@ function Entries({ area, known, settings, waits = false }: ConsolePageProps & { 
           ) : (
             <ul data-tour-at="judged" className="space-y-4">
               {judged.map((one) => (
-                <Entry key={one.id} area={area.id} one={one} name={agentName(texts, one, all)} settings={settings} choices={choices} />
+                <Entry key={one.id} area={area.id} one={one} name={agentName(texts, one, all)} settings={settings} comes={comes} choices={choices} />
               ))}
             </ul>
           )}
-          {!area.features?.includes('settings') && <p className="text-label text-secondary">{t('quality.judged.fileOnly')}</p>}
+          {isWithoutSettings(area) ? <NoSettingsHere area={area} /> : !area.features?.includes('settings') && <p className="text-label text-secondary">{t('quality.judged.fileOnly')}</p>}
         </div>
       )}
     </Page>
@@ -94,10 +95,11 @@ interface EntryProps {
   one: EntryScore
   name: string
   settings: EntrySettings | null
+  comes: boolean
   choices: Shown<Answer<'quality.choices'>>
 }
 
-function Entry({ area, one, name, settings, choices }: EntryProps) {
+function Entry({ area, one, name, settings, comes, choices }: EntryProps) {
   const texts = useTexts()
   const { t, language } = texts
   const head = useId()
@@ -132,6 +134,7 @@ function Entry({ area, one, name, settings, choices }: EntryProps) {
           )}
         </div>
       )}
+      {comes && !locked && <div data-answer-waits="" />}
       {settings && ofSettings && !locked && (
         <div className="mt-3 flex flex-wrap gap-2">
           <ChangeEntry of={head} one={one} name={name} setting={ofSettings} rest={settings} choices={choices} />

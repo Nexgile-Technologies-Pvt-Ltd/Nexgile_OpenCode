@@ -35,8 +35,7 @@ describe('isTestAddress', () => {
 describe('classifyResolved', () => {
   test('a cloud metadata address is told apart from any other inner address', () => {
     expect(classifyResolved(['169.254.169.254'])).toBe('cloud_metadata')
-    expect(classifyResolved(['100.100.100.200'])).toBe('cloud_metadata')
-    expect(classifyResolved(['fd00:ec2::254'])).toBe('cloud_metadata')
+    for (const address of ['169.254.170.2', '169.254.170.23', '100.100.100.200', '168.63.129.16', 'fd00:ec2::254', 'fd00:ec2::23', 'fd20:ce::254']) expect(classifyResolved([address]), address).toBe('cloud_metadata')
   })
   test('loopback, private and link-local addresses are refused as inner', () => {
     expect(classifyResolved(['127.0.0.1'])).toBe('internal_address')

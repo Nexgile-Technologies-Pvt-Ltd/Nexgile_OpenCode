@@ -4,12 +4,14 @@
  * - One row for each rule, in the order of the draw: whoever stops in the middle has graded rules drawn by chance, and not the first area.
  * - It says nothing of what others answered. Lines of code are in it only when somebody asks for them.
  * - The key of a row (`keyOf`) stands in a hidden column. Every text is stored as text: nothing in the file is a formula.
+ * - The words of a rule have no sign that holds a name in its place (`languages/in-place.ts`): the row is found by them when it comes back.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { OldSpecsOfRule } from '@nexgile/platform-client'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { featureHeadingLanguage } from '@nexgile/spec-model/features'
 import { FILE_VERDICTS, VERDICT_COLUMNS, VERDICT_FILE_WORDS, VERDICT_SURENESS, type VerdictColumn, type VerdictFileWords } from '@nexgile/spec-model/verdict-words'
+import { held, ourLine } from '../../../languages/in-place.ts'
 import { isReadByPerson } from '../../../modules/git/git-settings.ts'
 import { ACCEPTED_LINKS } from '../../../testing/rule-rows.ts'
 import { writeExcel, type Cell, type Column, type Sheet } from '../../old-system-files/excel.ts'
@@ -51,6 +53,17 @@ export interface HandbookWords {
 
 const cut = (text: string, max: number): string => (Array.from(text).length <= max ? text : `${Array.from(text).slice(0, max - 1).join('')}…`)
 
+/** “Two working days” (handbook-2009.pdf, page 4). */
+export function quoteFrom(quote: string, file: { name: string; page: number | null } | undefined, differs: boolean, words: Pick<VerdictFileWords, 'handbookDiffers' | 'page'>): string {
+  const where = file ? ` (${held(file.name)}${file.page === null ? '' : `, ${words.page} ${file.page}`})` : ''
+  return ourLine(`${differs ? `${words.handbookDiffers} ` : ''}“${held(quote)}”${where}`)
+}
+/** The title of a test case, and a line for each step: what is done → what is expected. */
+export function exampleFrom(title: string, steps: ReadonlyArray<{ action: string; expected: string }>): string {
+  const line = (text: string) => text.replace(/\s+/g, ' ').trim()
+  return [line(title), ...steps.map((s) => ourLine(`${held(line(s.action))} → ${held(line(s.expected))}`))].join('\n')
+}
+
 /** What the handbook says of each rule with the words it has now, as far as the reader may open its files. With `words` also in which file and on which page. */
 export async function handbookOf(tx: OrgTx, projectId: string, rules: readonly Pick<SampleRuleRow, 'id' | 'ruleId'>[], at: Date, words: Pick<VerdictFileWords, 'handbookDiffers' | 'page'> | null): Promise<Map<string, HandbookWords>> {
   const ids = rules.flatMap((r) => r.ruleId ?? [])
@@ -64,9 +77,7 @@ export async function handbookOf(tx: OrgTx, projectId: string, rules: readonly P
       if (!side?.quote) return []
       const files = side.files.map((f) => f.id)
       if (!words) return [[r.id, { text: side.quote, files }]]
-      const [file] = side.files
-      const where = file ? ` (${file.name}${file.page === null ? '' : `, ${words.page} ${file.page}`})` : ''
-      return [[r.id, { text: `${other ? `${words.handbookDiffers} ` : ''}“${side.quote}”${where}`, files }]]
+      return [[r.id, { text: quoteFrom(side.quote, side.files[0], other !== undefined, words), files }]]
     }),
   )
 }
@@ -81,10 +92,9 @@ async function examplesOf(tx: OrgTx, projectId: string, rules: readonly SampleRu
       where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.rule_id = any(${uuidArray(ids)}::uuid[]) and c.status <> 'deprecated' order by l.rule_id, c.number`,
     (c) => c.ruleId,
   )
-  const line = (text: string) => text.replace(/\s+/g, ' ').trim()
   return new Map(
     rules.flatMap((r): Array<[string, string]> => {
-      const texts = (r.ruleId === null ? [] : (cases.get(r.ruleId) ?? [])).map((c) => [line(c.title), ...c.steps.map((s) => `${line(s.action)} → ${line(s.expected)}`)].join('\n'))
+      const texts = (r.ruleId === null ? [] : (cases.get(r.ruleId) ?? [])).map((c) => exampleFrom(c.title, c.steps))
       const example = texts.filter((t) => /\d/.test(t)).toSorted((a, b) => a.length - b.length)[0]
       return example ? [[r.id, cut(example, EXAMPLE_CHARS)]] : []
     }),
@@ -135,6 +145,7 @@ const DAY: Readonly<Record<SpecLanguage, string>> = { en: 'en-GB', de: 'de-DE', 
 /** The file. Pure: the same rules give the same bytes. */
 export function writeVerdictFile({ rules, language, examples, handbook, code }: FileToSend, about: { system: string; drawnAt: Date }): Uint8Array<ArrayBuffer> {
   const w = VERDICT_FILE_WORDS[language]
+  const title = ourLine(w.title(held(about.system)))
   const verdicts = FILE_VERDICTS.filter((v) => v !== 'handbook' || handbook.size > 0)
   const isThere: Partial<Record<VerdictColumn, boolean>> = { rule: rules.some((r) => r.ref !== null), example: examples.size > 0, handbook: handbook.size > 0, code: code !== null }
   const columns = VERDICT_COLUMNS.filter((c) => isThere[c] ?? true)
@@ -162,7 +173,7 @@ export function writeVerdictFile({ rules, language, examples, handbook, code }: 
       { title: null, width: 100 },
     ],
     rows: [
-      [{ text: w.title(about.system), as: 'title' }],
+      [{ text: title, as: 'title' }],
       [{ text: w.about(rules.length, day), as: 'line' }],
       [],
       ...w.steps.map((step, i): Cell[] => [i + 1, step]),
@@ -183,5 +194,5 @@ export function writeVerdictFile({ rules, language, examples, handbook, code }: 
     ),
     rows: rules.map((r) => columns.map((c) => cells(r)[c])),
   }
-  return writeExcel({ title: w.title(about.system), at: about.drawnAt, sheets: [how, table], goesOn: w.goesOn })
+  return writeExcel({ title, at: about.drawnAt, sheets: [how, table], goesOn: w.goesOn })
 }

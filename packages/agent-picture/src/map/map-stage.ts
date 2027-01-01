@@ -5,7 +5,7 @@ import { BOX, type Place } from './arrange.ts'
 import { draw, mapLookOf, measureWith } from './canvas.ts'
 import { Distances, isLarge, nearEnough } from './far.ts'
 import { NOTHING, type Scene, type SceneBox } from './scene.ts'
-import { isSameMark, type MapLook, type MapMark, type MapMarked, markAt, type Measure, portsOf, rectOf, type Shape, shapesOf, UNMARKED } from './shapes.ts'
+import { isSameMark, type MapLook, type MapMark, type MapMarked, markAt, type Measure, portsOf, type Rect, rectOf, type Shape, shapesOf, spanOf, UNMARKED } from './shapes.ts'
 import { svgOf, type SvgText } from './svg.ts'
 
 export interface MapEvents extends StageEvents<MapMark> {
@@ -26,6 +26,8 @@ const SEEN = 0.8
 const GRID = 8
 /** With less room than this, in pixels, nobody sees anything between what lies over the picture. */
 const LEAST = 100
+/** So much room, in pixels, stays around a box that somebody is led to when it was seen in part. */
+const AIR = 16
 /** A canvas larger than this is refused by some browsers. */
 const LARGEST = 8000
 /** So near to the beginning of a line, in pixels, a press means it. */
@@ -52,7 +54,7 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
   lid = 0
 
   constructor(canvas: HTMLCanvasElement, hears: HTMLElement, private readonly told: MapEvents) {
-    super(canvas, { onPoint: (mark, at) => told.onPoint(mark, at), onPress: (mark) => (mark?.is === 'far' ? this.goInto(mark.key) : told.onPress(mark)), onRest: (seen) => told.onRest(seen) }, hears)
+    super(canvas, { onPoint: (mark, at) => told.onPoint(mark, at), onPress: (mark, at) => (mark?.is === 'far' && this.placing === null ? this.goInto(mark.key) : this.press(mark, at)), onRest: (seen) => told.onRest(seen) }, hears)
     this.open()
   }
 
@@ -106,6 +108,13 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     this.distances?.hold(marked.way)
     this.draw()
   }
+  /** The next press says where this box goes, for whoever cannot pull it. */
+  placing: string | null = null
+  private press(mark: MapMark | null, at: Point): void {
+    if (this.placing === null) return this.told.onPress(mark, at)
+    const spot = inPicture(this.camera, this.size, at)
+    this.moveBox(this.placing, { x: Math.round(spot.x / GRID) * GRID, y: Math.round(spot.y / GRID) * GRID })
+  }
   /** What lies under this point of the page, and which place it is for a new box. */
   whatIsAt(x: number, y: number, slack = 2): { mark: MapMark | null; place: Place } {
     const { left, top } = this.canvas.getBoundingClientRect()
@@ -148,14 +157,29 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     return { width: this.size.width - left - right, height: this.size.height - top - bottom }
   }
   /** This place is in the middle of what is free. */
-  private lookAt({ x, y }: Point, zoom: number): void {
+  protected override around({ x, y }: Point, zoom: number): Camera {
     const { top, right, bottom, left } = this.over()
-    this.goTo({ x: x + (right - left) / 2 / zoom, y: y + (bottom - top) / 2 / zoom, zoom })
+    return { x: x + (right - left) / 2 / zoom, y: y + (bottom - top) / 2 / zoom, zoom }
   }
-  /** Goes there when it is not on the screen with all of it. */
+  private lookAt(spot: Point, zoom: number): void {
+    this.goTo(this.around(spot, zoom))
+  }
+  /** Closer to this box, or to the middle of this line. */
+  zoomToMark(factor: number, key: string | null): void {
+    const line = key === null ? undefined : this.scene.lines.find((one) => one.key === key)
+    this.zoomTo(factor, line ? { x: (line.a.x + line.b.x) / 2, y: (line.a.y + line.b.y) / 2 } : key === null ? null : (this.scene.box.get(key) ?? this.shown().box.get(key) ?? null))
+  }
+  /** Goes there when it is not on the screen with all of it: of what is seen in part, no farther than is needed for the rest. */
   bringBox(key: string): void {
     const box = this.scene.box.get(key) ?? this.shown().box.get(key)
-    if (box && !this.isFree(box)) this.lookAt(box, this.sees().camera.zoom)
+    if (!box || this.isFree(box)) return
+    const { camera, size } = this.sees()
+    const [{ top, right, bottom, left }, free] = [this.over(), this.free()]
+    const { x, y, width, height } = rectOf(box, camera, size)
+    const isSeen = x + width > left && y + height > top && x < size.width - right && y < size.height - bottom
+    if (!isSeen || width + 2 * AIR > free.width || height + 2 * AIR > free.height) return this.lookAt(box, camera.zoom)
+    const by = (from: number, to: number, least: number, most: number): number => (from < least ? from - least : Math.max(to - most, 0))
+    this.pan(by(x, x + width, left + AIR, size.width - right - AIR), by(y, y + height, top + AIR, size.height - bottom - AIR))
   }
   /** Goes there when none of its ends is seen. */
   bringLine(key: string): void {
@@ -177,6 +201,8 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
       return x + width > 0 && y + height > 0 && x < size.width && y < size.height
     }).sort((a, b) => b.lines - a.lines || (a.key < b.key ? -1 : 1))
   }
+  /** What is seen of a box of this scene from there, in the picture: from far away its name is wider than it is. */
+  spanOf = (scene: Scene, box: SceneBox, zoom: number): Rect => spanOf(scene, box, zoom, this.widths)
   /** Moves the picture by so many pixels, as the arrow keys do. */
   pan(x: number, y: number): void {
     const { camera } = this.sees()

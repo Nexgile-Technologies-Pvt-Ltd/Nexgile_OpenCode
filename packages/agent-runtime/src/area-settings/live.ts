@@ -48,6 +48,12 @@ export interface StoredSetting {
   not: NotHolding | null
 }
 
+/** What an area says itself at one moment. */
+export interface SettingsThen {
+  stored: ReadonlyMap<string, StoredSetting>
+  ownOf(name: string): unknown
+}
+
 interface Snapshot {
   number: number
   stored: Map<string, StoredSetting>
@@ -141,6 +147,17 @@ export class LiveSettings<Kinds extends SettingKinds> {
   /** The newest changes from the Console, also those that do not hold, by their names. */
   stored(areaId: string): ReadonlyMap<string, StoredSetting> {
     return this.areas.get(areaId)?.stored ?? new Map()
+  }
+
+  /** What holds as this transaction sees it. For whoever makes a change and has to know those of others that came after the last look: nobody is told of them here. */
+  async within(tx: AreaTx, areaId: string): Promise<SettingsThen> {
+    const { stored } = this.holding(areaId, await this.read(tx, areaId))
+    const values = new Map<string, unknown>()
+    const ownOf = (name: string): unknown => {
+      if (!values.has(name)) values.set(name, valueOf(this.options.kinds, name, areaId, stored))
+      return values.get(name)
+    }
+    return { stored, ownOf }
   }
 
   /** The changes of the names that begin like this, after the number `after`, the oldest first, and only those that this Runtime has sealed. `last`: the number to go on after. Null: there are no more. */

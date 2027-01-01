@@ -14,6 +14,7 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { type Call, type DraftField, draftFor, fieldsOf, isOptional, KEY_WAYS, missingIn, needsAddress, type Offer, type ServiceDraft, type SignInWay, titleOf, TRY_TAKES, usedOf, whereOf } from '../service.ts'
 import { checked, type JoinForm, JoinTools, withAnswer } from './JoinTools.tsx'
 import { KeyField, NotTaken, type OfNow, WRONG } from './ServiceDialogs.tsx'
@@ -36,6 +37,8 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
   const title = 'key' in named ? t(named.key) : visible(named.title)
   const isOwn = offer.id === 'own'
   const from = usedOf(now)
+  /** That one deletes everything then, so it has to be the one that the person has read of. */
+  const saw = useSaw({ replaces: offer.change, instead: from?.id ?? null })
   const set = (next: Partial<ServiceDraft>, ...healed: DraftField[]): void => {
     setDraft({ ...draft, ...next })
     setWrong(new Map([...wrong].filter(([field]) => !healed.includes(field))))
@@ -77,6 +80,7 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
       reasonLabel={t('changes.reason')}
       isForm
       onOpen={() => {
+        saw.open()
         // what somebody has filled in before stays, except the key and the yes
         setDraft({ ...draft, keys: { ...draft.keys, value: '' }, lacks: [], doesWithout: false, isAgreed: false })
         setWrong(NOTHING_WRONG)
@@ -86,8 +90,8 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
       isReady={isReady}
       send={async (reason) => {
         const join = joined && checked(joined, t)
-        const body = { ...whereOf(offer, draft), ...(join && 'join' in join && { join: join.join }), textsLeaveTheNetwork: true as const, replaces: offer.change, instead: from?.id ?? null, reason }
-        const { state, foundAfterMs } = await client('memory.connect_service', { params: { area: area.id, service: offer.id }, body }, { timeoutMs: TRY_TAKES }).catch((error: unknown) => {
+        const body = { ...whereOf(offer, draft), ...(join && 'join' in join && { join: join.join }), textsLeaveTheNetwork: true as const, reason }
+        const { state, foundAfterMs } = await saw.send((seen) => client('memory.connect_service', { params: { area: area.id, service: offer.id }, body: { ...body, ...seen } }, { timeoutMs: TRY_TAKES })).catch((error: unknown) => {
           // the form asks about them then, and the words of the person stay
           if (joined) setJoined(withAnswer(joined, error))
           if (error instanceof ApiError && error.reason === 'lacks') setDraft((last) => ({ ...last, lacks: linesIn(error.fields).flatMap(({ id, is }) => (is === 'missing' && isCall(id) ? [id] : [])), doesWithout: false }))

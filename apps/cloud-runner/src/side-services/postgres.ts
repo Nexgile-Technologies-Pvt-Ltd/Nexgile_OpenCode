@@ -5,6 +5,7 @@
 import { closeSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAIN_DATABASE } from '@nexgile/shared/protocol'
+import { inRealFolder, putFile } from '../real-folder.ts'
 import { ProgramError, runProgram, ServerProgram, type ProgramRequest } from './program.ts'
 import { noSpace, OWN_IDLE_S, quotedName, type Engine, type EngineOptions } from './engine.ts'
 
@@ -94,7 +95,8 @@ export class Postgres implements Engine {
   async start(): Promise<void> {
     if (this.server) return
     mkdirSync(this.run, { recursive: true, mode: 0o755 })
-    writeFileSync(join(this.o.data, OWN_SETTINGS), `${SETTINGS}${Number(this.o.version) >= 18 ? FROM_18 : ''}`)
+    // A program that somebody started through the server writes in its folder too (`copy … to program`): a link there leads to no other file
+    inRealFolder(this.o.data, [], folder => putFile(folder, OWN_SETTINGS, `${SETTINGS}${Number(this.o.version) >= 18 ? FROM_18 : ''}`))
     let isRefused = false
     const start = () => ServerProgram.start(this.o.launch, {
       command: join(this.programs, 'postgres'),

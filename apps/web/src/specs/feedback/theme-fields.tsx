@@ -33,9 +33,10 @@ import { ListChecks } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { documentsApart } from '../by-name'
 import { CommentMarkdown } from '../comments/markdown'
-import { NotRead, notRead } from '../components/choices'
+import { isNotTheirs, NotRead, notRead } from '../components/choices'
 import { ShellLink } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
+import { emptied } from '../hooks/emptied'
 import { changesDocuments, changesPeople, useChoicesRound } from '../hooks/use-choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
@@ -90,7 +91,12 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
       let problem: SpecsProblem | null = null
       // a guest of the project does not see who is in the organisation: the project's own members then
       const known: Parameters<typeof namesToldApart>[0][number][] = []
-      const orgPeople = readOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), () => [])
+      const orgPeople = readOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), (error: unknown) => {
+        // without them the organisation's Owners and Admins are missing among the choices
+        const why = notRead('people', error)
+        if (!isNotTheirs(why)) problem = why
+        return []
+      })
       let cursor: string | undefined
       try {
         for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
@@ -238,7 +244,8 @@ export interface ThemeDetailsProps {
   busy: boolean
   /** The brief's editor's refusal (its field). */
   briefProblem?: FeedbackProblem | null
-  onChange(body: UpdateThemeBody, then?: () => void): void
+  /** `then`: it is stored; the theme as it is now. */
+  onChange(body: UpdateThemeBody, then?: (stored: ThemeDetail) => void): void
 }
 
 export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, busy, briefProblem, onChange }: ThemeDetailsProps) {
@@ -353,7 +360,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
               onSubmit={(event) => {
                 event.preventDefault()
                 if (toAdd.length === 0 || tooMany || tooLong) return
-                onChange({ labelsAdd: toAdd }, () => setLabelDraft(''))
+                onChange({ labelsAdd: toAdd }, () => setLabelDraft(emptied(labelDraft)))
               }}
             >
               <label htmlFor={`${id}-label-add`} className="sr-only">{t('specs.feedback.themes.field.addLabels')}</label>
@@ -410,7 +417,11 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
               if (found.length > 0) return setBriefLocal(fieldProblem(found[0]!))
               setBriefLocal(null)
               setBriefSent(true)
-              onChange({ brief, briefWas: theme.brief }, () => setBriefDraft(null))
+              onChange({ brief, briefWas: theme.brief }, (stored) => {
+                // what somebody wrote while it was being saved stays in the editor
+                setBriefOpened(stored.brief)
+                setBriefDraft((now) => (now === briefDraft ? null : now))
+              })
             }}
           >
             <label htmlFor={`${id}-brief`} className="sr-only">{t('specs.feedback.themes.field.brief')}</label>

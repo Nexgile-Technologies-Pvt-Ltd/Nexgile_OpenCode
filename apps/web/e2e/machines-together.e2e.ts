@@ -2,7 +2,7 @@
  * The parts of the epic "The machine" (#2297) together, in real containers (`NEXGILE_DEV_RUNNERS=provider`, with an image of today's code; skipped
  * without them): an environment that is described in the repository and built ahead, with a database that is filled, a workspace that starts with it,
  * and five threads at once, each on a machine of its own. Each changes the same table, listens on the same port and runs its tests, and none notices
- * another. When they are resolved, nothing of their machines is left.
+ * another. When they are resolved and somebody deletes their machines, nothing of them is left.
  */
 import { execFileSync } from 'node:child_process'
 import { doesWhatIsWritten } from '../../cloud-runner/src/__tests__/helpers/does-what-is-written.ts'
@@ -99,7 +99,8 @@ test.describe('an environment, databases and five machines together', () => {
     for (const name of THREADS) await expect(cardState(page, `Change ${name}`)).toHaveAttribute('data-thread-state', 'finished', { timeout: 300_000 })
     await shot(page, 'five-threads')
 
-    const results = machines.map(({ id }) => inside(containerOf(id), `cat $(find ${folder} -name 'result-*.txt' -not -path '*/node_modules/*')`)).sort()
+    // A thread's own folder is beside the workspace's, where it is on the workspace's machine too
+    const results = machines.map(({ id }) => inside(containerOf(id), `cat $(find ${folder} /data/config/worktrees -name 'result-*.txt' -not -path '*/node_modules/*')`)).sort()
     expect(results).toEqual(THREADS.map(name => `lamps: ${['Moon', 'Sun', name].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).join(' ')}\nvisits: 42\nport 3000: ${name}\nbuilt ahead: yes`).sort())
     expect((await fakeGithub.pullRequests(repository!.fullName)).map(p => p.title).sort()).toEqual(THREADS.map(name => `Change ${name}`).sort())
 
@@ -108,6 +109,8 @@ test.describe('an environment, databases and five machines together', () => {
       const pane = page.getByTestId('thread-pane')
       await pane.getByTestId('thread-resolve').click()
       await expect(cardState(page, `Change ${name}`)).toHaveAttribute('data-thread-state', 'resolved', { timeout: 60_000 })
+      // By itself it goes some hours later
+      await pane.locator('[data-thread-machine-end]').getByRole('button', { name: en('cloud.threadMachine.end.now') }).click({ timeout: 60_000 })
     }
     for (const { id } of machines) await expect.poll(() => left(id), { timeout: 180_000, intervals: [2_000] }).toEqual([])
     // The workspace has its own rows, and none of theirs

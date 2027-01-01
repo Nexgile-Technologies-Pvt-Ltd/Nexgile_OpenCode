@@ -15,6 +15,7 @@
  * Writes need a sign-in within 5 minutes: a 401 `reauth_required` is the session's (it signs the owner in again and
  * comes back here). The rules are in `sso-model.ts`.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Globe, KeyRound, Plus, ShieldCheck } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
@@ -32,8 +33,10 @@ import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
+import { serverNow } from '../../server-clock'
 import { settingsNow } from '../merge-settings'
 import { settingsPath } from '../registry'
+import { ClientSecretLines, NewSecretForm, SecretDayField } from './ClientSecret'
 import { DirectorySection } from './DirectorySection'
 import { DomainJoin } from './DomainJoin'
 import { DomainPeople } from './DomainPeople'
@@ -84,6 +87,7 @@ const KIND_KEYS = { oidc: 'web.sso.providers.kind.oidc', saml: 'web.sso.provider
 const ACTION_KEYS: Readonly<Record<ProviderAction, string>> = {
   test: 'web.sso.providers.action.test',
   metadata: 'web.sso.providers.action.metadata',
+  secret: 'web.sso.providers.action.secret',
   activate: 'web.sso.providers.action.activate',
   disable: 'web.sso.providers.action.disable',
   remove: 'web.sso.providers.action.remove',
@@ -102,6 +106,7 @@ const FAULT_KEYS: Readonly<Record<DraftField, string>> = {
   oidcIssuer: 'web.sso.providers.form.fault.oidcIssuer',
   oidcClientId: 'web.sso.providers.form.fault.oidcClientId',
   oidcClientSecret: 'web.sso.providers.form.fault.oidcClientSecret',
+  oidcClientSecretEndsOn: 'web.sso.providers.secret.over',
   samlMetadataXml: 'web.sso.providers.form.fault.samlMetadataXml',
 }
 
@@ -302,14 +307,14 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
   const org = useCurrentOrg()
   const write = useWrite()
   const [confirm, setConfirm] = useState<'disable' | 'remove' | null>(null)
-  const [newMetadata, setNewMetadata] = useState(false)
+  const [opened, setOpened] = useState<'metadata' | 'secret' | null>(null)
   const stillHere = useStillHere()
   const params = { orgId: org.orgId, providerId: provider.id }
   const actions = providerActions(provider, otherActive).filter(action => !org.handedStep || action === 'test')
 
   const act = (action: ProviderAction) => {
     if (action === 'disable' || action === 'remove') return setConfirm(action)
-    if (action === 'metadata') return setNewMetadata(true)
+    if (action === 'metadata' || action === 'secret') return setOpened(action)
     if (action === 'test') {
       // the provider's sign-in page in this tab; it comes back to this page with the result
       const isHere = stillHere()
@@ -333,6 +338,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
         <>
           <p className="break-all text-label-sm text-secondary">{t('web.sso.providers.issuer', { issuer: provider.oidc.issuer })}</p>
           <CopyValue label={t('web.sso.providers.redirectUri')} value={provider.oidc.redirectUri} name="redirect-uri" />
+          <ClientSecretLines provider={provider} onChange={onChange} />
         </>
       )}
       {provider.saml && (
@@ -366,7 +372,8 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
         </div>
       )}
       <ProblemNotice problem={write.problem} />
-      {newMetadata && <NewMetadataForm provider={provider} onDone={() => { setNewMetadata(false); onChange() }} onCancel={() => setNewMetadata(false)} />}
+      {opened === 'metadata' && <NewMetadataForm provider={provider} onDone={() => { setOpened(null); onChange() }} onCancel={() => setOpened(null)} />}
+      {opened === 'secret' && <NewSecretForm provider={provider} onDone={() => { setOpened(null); onChange() }} onCancel={() => setOpened(null)} />}
       <div className="flex flex-wrap gap-2">
         {actions.map(action => {
           const Button = action === 'remove' || action === 'disable' ? DangerButton : action === 'activate' ? PrimaryButton : SecondaryButton
@@ -435,7 +442,8 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
   const [draft, setDraft] = useState<ProviderDraft>(EMPTY_DRAFT)
   const [tried, setTried] = useState(false)
   const write = useWrite()
-  const faults = draftFaults(draft)
+  const [now] = useState(serverNow)
+  const faults = draftFaults(draft, now)
   const fault = (field: DraftField) => (tried && faults.includes(field) ? t(FAULT_KEYS[field]) : null)
   const set = (patch: Partial<ProviderDraft>) => setDraft(current => ({ ...current, ...patch }))
   const errors = useErrorSummary(draft.kind === 'oidc'
@@ -444,6 +452,7 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
         { id: `${id}-issuer`, label: t('web.sso.providers.form.issuer'), message: fault('oidcIssuer') },
         { id: `${id}-client`, label: t('web.sso.providers.form.clientId'), message: fault('oidcClientId') },
         { id: `${id}-secret`, label: t('web.sso.providers.form.clientSecret'), message: fault('oidcClientSecret') },
+        { id: `${id}-day`, label: t('web.sso.providers.secret.day'), message: fault('oidcClientSecretEndsOn') },
       ]
     : [
         { id: `${id}-name`, label: t('web.sso.providers.form.displayName'), message: fault('displayName') },
@@ -478,7 +487,8 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
         <div className="grid min-w-0 gap-4 lg:grid-cols-2 [&>div:first-child]:col-span-full [&>div]:min-w-0">
           <TextField id={`${id}-issuer`} label={t('web.sso.providers.form.issuer')} hint={t('web.sso.providers.form.issuerHint')} value={draft.oidcIssuer} spellCheck={false} autoComplete="off" error={fault('oidcIssuer')} onChange={e => set({ oidcIssuer: e.target.value })} />
           <TextField id={`${id}-client`} label={t('web.sso.providers.form.clientId')} value={draft.oidcClientId} spellCheck={false} autoComplete="off" error={fault('oidcClientId')} onChange={e => set({ oidcClientId: e.target.value })} />
-          <TextField id={`${id}-secret`} type="password" label={t('web.sso.providers.form.clientSecret')} hint={t('web.sso.providers.form.clientSecretHint')} value={draft.oidcClientSecret} autoComplete="off" error={fault('oidcClientSecret')} onChange={e => set({ oidcClientSecret: e.target.value })} />
+          <TextField id={`${id}-secret`} type="password" label={t('web.sso.providers.form.clientSecret')} hint={t('web.sso.providers.form.clientSecretHint')} value={draft.oidcClientSecret} {...KEY_FIELD} error={fault('oidcClientSecret')} onChange={e => set({ oidcClientSecret: e.target.value })} />
+          <SecretDayField id={`${id}-day`} value={draft.oidcClientSecretEndsOn} fault={fault('oidcClientSecretEndsOn') ? 'over' : null} now={now} onChange={oidcClientSecretEndsOn => set({ oidcClientSecretEndsOn })} />
         </div>
       ) : (
         <SamlMetadataField id={`${id}-metadata`} value={draft.samlMetadataXml} error={fault('samlMetadataXml')} onChange={samlMetadataXml => set({ samlMetadataXml })} />
@@ -507,7 +517,7 @@ function SamlMetadataField({ id, value, error, onChange }: { id: string; value: 
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
         onChange={e => onChange(e.target.value)}
-        className={`rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'}`}
+        className={`rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
         data-sso-metadata=""
       />
       <label className="text-label-sm">
@@ -616,7 +626,7 @@ function EnforcementSection({ data, directory, onChange }: { data: SsoData; dire
           <p className="text-label-sm text-secondary">{t('web.sso.jit.hint')}</p>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.sso.jit.defaultRole')}</label>
-            <select id={`${id}-role`} value={draft.role} onChange={e => set({ role: e.target.value as 'editor' | 'viewer' })} className="h-9 w-48 rounded-md border border-border bg-background px-2 text-label-sm">
+            <select id={`${id}-role`} value={draft.role} onChange={e => set({ role: e.target.value as 'editor' | 'viewer' })} className="h-9 w-48 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm">
               <option value="viewer">{t('web.sso.jit.role.viewer')}</option>
               <option value="editor">{t('web.sso.jit.role.editor')}</option>
             </select>

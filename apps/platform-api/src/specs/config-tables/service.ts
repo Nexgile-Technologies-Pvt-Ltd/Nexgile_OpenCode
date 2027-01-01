@@ -136,6 +136,7 @@ export async function check(tx: OrgTx, projectId: string, body: CheckConfigTable
     })),
     key: key.map((at) => table.columns[at]!),
     hidden: judged.hidden(stay),
+    rounded: table.rounded ?? [],
     // what was chosen before is chosen again, as far as the file has it
     flags: flags && { ...flags, live: before ? before.live.map((name) => sameName(flags.environments, name) ?? '').filter((name) => name !== '') : flags.live },
     jobs,

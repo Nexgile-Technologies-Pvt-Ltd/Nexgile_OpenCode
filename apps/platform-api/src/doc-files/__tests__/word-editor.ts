@@ -127,6 +127,52 @@ export class WordEditor {
     return this
   }
 
+  /** Presses Enter before `words`: the block's bookmark goes on in the new paragraph. */
+  splitBefore(words: string, by: By = {}): this {
+    const { paragraph, runs } = this.find(words)
+    let at: XmlNode | null = runs[0]!
+    while (at.parentNode !== paragraph) at = at.parentNode!
+    const next = this.element('w:p')
+    while (at) {
+      const following: XmlNode | null = at.nextSibling
+      next.appendChild(at)
+      at = following
+    }
+    this.markEnd(paragraph, 'ins', by)
+    this.after(paragraph, next)
+    return this
+  }
+
+  /** Presses Delete at the end of the paragraph with `words`: the next one goes on in it. */
+  joinAfter(words: string, by: By = {}): this {
+    this.markEnd(this.find(words).paragraph, 'del', by)
+    return this
+  }
+
+  /** Takes out the table row with `words`, and what its cells say. */
+  removeRow(words: string, by: By = {}): this {
+    let row = this.find(words).paragraph
+    while (row.localName !== 'tr') row = row.parentNode as XmlElement
+    let look = child(row, 'trPr')
+    if (!look) row.insertBefore((look = this.element('w:trPr')), row.firstChild)
+    look.appendChild(this.change('del', [], by))
+    this.strike(descendants(row).filter((el) => el.localName === 'r'), by)
+    return this
+  }
+
+  /** Puts a picture after `words`, with what it shows. */
+  picture(words: string, shows: string, by: By = {}): this {
+    const last = this.find(words).runs.at(-1)!
+    const run = this.element('w:r')
+    const drawing = this.element('w:drawing')
+    const inline = this.element('wp:inline')
+    inline.appendChild(this.element('wp:docPr', { id: '77', name: 'Picture 77', descr: shows }))
+    drawing.appendChild(inline)
+    run.appendChild(drawing)
+    this.added(last, this.change('ins', [run], by))
+    return this
+  }
+
   /** Changes words without tracking it. */
   typeOver(words: string, text: string): this {
     const [first, ...rest] = this.find(words).runs

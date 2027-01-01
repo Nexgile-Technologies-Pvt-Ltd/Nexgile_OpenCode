@@ -21,9 +21,15 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'company_match_answers.person_id',
     // DRF-4: who took a model of another program into the company map
     'company_map_models.taken_by',
+    // USE-9: who chose the repository that is the home of the company map
+    'company_map_homes.chosen_by',
     // PRV-2: who wrote a question with its known answer, and who had them asked
     'company_map_questions.added_by',
     'company_map_gates.person_id',
+    // DRF-5: who said that an answer is wrong, in whose name the agent looks why, and who decided
+    'company_wrong_said.person_id',
+    'company_wrong_answers.looker_id',
+    'company_wrong_answers.ended_by',
     'company_map_measures.person_id',
     // CMP-6: who decided about a note beside the company map, and who asked its writer last
     'company_map_notes.asked_by',
@@ -318,6 +324,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'data_connections.reading_confirmed_by',
     'data_questions.user_id',
     'data_questions_across.user_id',
+    'data_turns.user_id',
     'data_notes.person_id',
     'data_notes.kept_by',
     'data_pages.created_by',
@@ -511,7 +518,6 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_decision_table_versions.decided_by',
     'studio_decision_table_versions.written_by',
     'studio_decision_tables.created_by',
-    'studio_decision_tables.owner_id',
     'studio_judge_answers.added_by',
     'studio_improve_decisions.decided_by',
     'studio_agent_watches.set_by',
@@ -525,6 +531,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'cowork_chat_programs.updated_by',
     'cowork_chat_rooms.updated_by',
     'cowork_chat_homes.updated_by',
+    // USE-6: who set the goal of a workstream that a number of the company map measures; the goal is their workspace's
+    'company_map_number_goals.person_id',
     'attack_test_agreements.accepted_by',
     'attack_test_targets.created_by',
     'attack_tests.created_by',
@@ -571,10 +579,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_registry_fields.created_by',
     'studio_registry_folders.created_by',
     'studio_registry_notes.changed_by',
-    'studio_registry_notes.owner_id',
     'studio_registry_outside.changed_by',
     'studio_registry_outside.created_by',
-    'studio_registry_outside.owner_id',
     'studio_registry_value_history.changed_by',
     'studio_registry_value_history.person_id',
     'studio_registry_values.changed_by',
@@ -616,7 +622,6 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_text_versions.decided_by',
     'studio_text_versions.written_by',
     'studio_texts.created_by',
-    'studio_texts.owner_id',
     'studio_test_cases.added_by',
     'studio_test_cases.decided_by',
     'studio_try_said.said_by',
@@ -730,8 +735,14 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'library_skill_installs.user_id',
     'notification_preferences.user_id',
     'data_schedules.person_id',
+    // USE-6: the numbers of the company map that they watch, and the watches of others that tell them
+    'company_map_number_watches.person_id',
+    'company_map_number_hears.user_id',
+    'data_page_changes_read.person_id',
     // USE-10: their own questions to the company map
     'company_map_asked.person_id',
+    // USE-1: what a word with several meanings means for them
+    'company_map_word_choices.person_id',
     'studio_finding_choices.user_id',
     'notifications.user_id',
     'push_devices.user_id',

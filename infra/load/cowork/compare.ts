@@ -77,7 +77,7 @@ export async function differencesNow(world: CoworkWorld, load: Load, until: numb
   }
   const old = new Date(Date.now() - ON_ITS_WAY_MS)
   // the workspaces first: what they do between the two looks is there in the database, and not the other way round
-  const told = [...load.threads.values()].filter(({ at }) => at <= until).map(one => ({ ...one, messages: [...one.messages] }))
+  const told = [...load.threads.values()].filter(({ at }) => at <= until).map(one => ({ ...one, messages: one.messages.filter(message => message.at <= until) }))
   const held: Held = await world.held()
 
   // ── messages at addresses: taken once, run once, told once ────────────────
@@ -123,7 +123,7 @@ export async function differencesNow(world: CoworkWorld, load: Load, until: numb
   let threadMessages = 0
   for (const thread of told) {
     const taken = counted(played.get(thread.id)?.messages ?? [], id => id)
-    for (const id of thread.messages) {
+    for (const { id } of thread.messages) {
       const row = messageRows.get(id)
       threadMessages++
       if (!row) says('lost', 'a message to a thread is not in the database', id)

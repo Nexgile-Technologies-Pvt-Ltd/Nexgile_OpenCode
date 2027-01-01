@@ -21,6 +21,8 @@ export interface MapAnswer {
   names?: Names
   /** They may write entries, and so they may also move boxes for everybody. */
   mayWrite: boolean
+  /** They may approve and reject. */
+  mayApprove?: boolean
   /** There are many: what is in them comes with `parts`. */
   isShort?: boolean
 }

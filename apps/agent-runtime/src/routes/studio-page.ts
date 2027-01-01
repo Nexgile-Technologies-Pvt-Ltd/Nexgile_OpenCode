@@ -160,7 +160,7 @@ export const studioPageRoutes = [
         if (err instanceof StudioRefused && err.code === 'code_invalid') throw new HttpError('bad_request', `Studio does not take this code. It is wrong, was used, or is older than ${STUDIO_LINK_LIMITS.codeMinutes} minutes. Make a new one in Studio.`, { reason: 'code_invalid' })
         if (err instanceof StudioRefused && err.code === 'studio_off') throw new HttpError('conflict', 'Studio is turned off there at the moment. The code can be used later, while it is fresh.', { reason: 'studio_off' })
         if (err instanceof StudioRefused) throw new HttpError('conflict', `Studio refused it (${err.code}). Is this version of the Runtime too old for it?`, { reason: 'refused' })
-        if (err instanceof StudioAway) throw new HttpError('unavailable', `Studio cannot be reached at ${address} (${err.code}).`, { reason: codeStays(err) ? 'studio_away' : 'answer_lost', headers: { 'retry-after': '15' } })
+        if (err instanceof StudioAway) throw new HttpError('unavailable', `Studio cannot be reached at ${address} (${err.saidCode}).`, { reason: codeStays(err) ? 'studio_away' : 'answer_lost', headers: { 'retry-after': '15' } })
         throw err
       })
       if (result.kind === 'there_is_one') throw new HttpError('conflict', `This Runtime is connected already, with ${JSON.stringify(result.link.organization)}. A Runtime belongs to one organisation.`, { reason: 'there_is_one' })

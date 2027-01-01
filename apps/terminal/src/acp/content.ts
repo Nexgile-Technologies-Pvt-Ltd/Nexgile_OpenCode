@@ -33,7 +33,7 @@ export function fileOf(uri: string): { path: string; lines: string | null } | nu
 }
 
 /** As a person names a file of this folder. */
-function named(path: string, folder: string): string {
+export function named(path: string, folder: string): string {
   const inside = relative(folder, path)
   return inside && !inside.startsWith('..') && !isAbsolute(inside) ? inside : path
 }

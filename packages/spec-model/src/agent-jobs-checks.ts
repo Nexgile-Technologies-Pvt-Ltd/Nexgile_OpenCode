@@ -15,6 +15,8 @@
  */
 import { formatRequirementsAnalysis, type FindingCategory, type FindingSeverity, type RequirementsAnalysis } from './analyze.ts';
 import { escapeUntrustedData, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
+import { repeats } from './map-same.ts';
+import { entryOfTerm, termsPromptLines, type Term } from './terms.ts';
 import { answerJson } from './answer-json.ts';
 import { isEarsStatement, parseRequirementsMd, requirementsPromptGuide } from './ears.ts';
 import { citationsIn, EARS_LANGUAGES, translatedUserStory, type SpecLanguage } from './ears-languages.ts';
@@ -25,9 +27,9 @@ import { parseImplementedVerdict, type SyncFilesVerdict } from './sync.ts';
 // Analyze requirements
 // ---------------------------------------------------------------------------
 
-/** DSI-5: `frames`, what the document and the frames beside it say differently, is the agent's alone. */
-export type AnalyzeJobCategory = FindingCategory | 'frames';
-export const ANALYZE_JOB_CATEGORIES: readonly AnalyzeJobCategory[] = ['inconsistency', 'ambiguity', 'missing-edge-case', 'structure', 'ears', 'frames'] as const;
+/** The agent's alone: DSI-5's `frames`, what the document and the frames beside it say differently, and USE-5's `company-map`, what it says otherwise than the company map. */
+export type AnalyzeJobCategory = FindingCategory | 'frames' | 'company-map';
+export const ANALYZE_JOB_CATEGORIES: readonly AnalyzeJobCategory[] = ['inconsistency', 'ambiguity', 'missing-edge-case', 'structure', 'ears', 'frames', 'company-map'] as const;
 const SEVERITIES: readonly FindingSeverity[] = ['error', 'warning', 'info'] as const;
 
 /** The most findings an answer may hold (the rest are dropped), and the longest message and rewrite kept. */
@@ -47,6 +49,8 @@ export interface AnalyzeJobFinding {
   message: string;
   /** A full EARS criterion that replaces `criterionId`'s text; only kept when it is EARS and the criterion is known. */
   rewrite?: string;
+  /** USE-5: the entry of the company map that says something else (`word/active-customer`), for a `company-map` finding and only for one. */
+  entry?: string;
   /** Set when the agent proposed a rewrite that was not kept. */
   rewriteDropped?: AnalyzeRewriteDropped;
 }
@@ -73,6 +77,10 @@ export interface AnalyzeJobFrame {
 const FRAMES_CATEGORY =
   '- `frames`: the document and the frames of the design in <untrusted_frames> do not say the same. Only for a requirement that names a frame, either itself or by one of its criteria: a state the requirement speaks of (an error, an empty list, loading, disabled, a result) that none of its frames shows; or a field, a choice or an action in its frame that no requirement of the document names. One finding for each state and each field, with the ids of the place, and in `message` the name of the frame and the words of the state or the field. Leave out what a frame shows only as decoration or as an example (a sample name, a picture, the navigation around it), and what is marked as cut may be there after all.';
 
+/** USE-5: what of the company map occurs in the document. */
+const MAP_CATEGORY =
+  '- `company-map`: a requirement, or the glossary, says something else of a word or a number in <untrusted_company_map> than the company map does: another period, limit or day, a group of people or things that the map leaves out or takes in, another cause, paid instead of unpaid. Read each line of the tag against every sentence that uses its word, also where the sentence only acts as if the word meant something else. One finding for each sentence, with three more fields, written before `message`: `entry`, the name of the entry as it stands in the square brackets; `words`, copied letter for letter out of that one sentence, the words that say something else; and `verdict`, which is "other" when those words cannot be true together with what the map says, "same" when they say the same in other words (three months and 90 days, twenty and 20), and "silent" when the sentence only uses the word, leaves its meaning open, adds a condition of its own, sets a deadline for an answer or a target for a number, or when it is another sentence that says something else. Only "other" is a finding: leave out the rest. In `message` say what the map says and what the sentence says. Give a `rewrite` only when the sentence is right as soon as it follows the map.';
+
 /** The JSON block the analyze answer ends with. */
 export const ANALYZE_JOB_REPLY_SHAPE =
   '{"findings": [{"category": "ambiguity", "severity": "warning", "requirementId": "2", "criterionId": "2.3", "message": "<why it is a problem>", "rewrite": "<the whole criterion, rewritten in EARS>"}]}';
@@ -92,8 +100,11 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
   criterionIds?: readonly string[];
   /** DSI-5: the frames that places of the document rest on, as they are now; none or absent: nothing is said of frames. */
   frames?: readonly AnalyzeJobFrame[];
+  /** USE-5: the entries of the company map that occur in the document (`promptTerms`); none or absent: nothing is said of the map. */
+  mapWords?: readonly Term[];
 }): string {
   const frames = opts.frames ?? [];
+  const mapLines = termsPromptLines((opts.mapWords ?? []).filter(({ id }) => entryOfTerm(id) !== null));
   const file = opts.documentKind === 'bugfix' ? 'bugfix.md' : 'requirements.md';
   // LNG-3: the document's language
   const language = opts.analysis.language ?? 'en';
@@ -110,6 +121,7 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
     'Report every problem of the document, each under one category:',
     ...CATEGORY_DEFINITIONS,
     ...(frames.length > 0 ? [FRAMES_CATEGORY] : []),
+    ...(mapLines.length > 0 ? [MAP_CATEGORY] : []),
     '',
     'An automatic check already found the problems listed in <untrusted_automatic_report> below. Confirm the real ones (repeat them as findings, with a rewrite where you can), leave out the ones that are wrong, and add what it missed.',
     'For each finding name the criterion id (for example "2.3") and its requirement id ("2") when it is about one criterion, and give a `rewrite`: the whole criterion rewritten so it fixes the problem, in EARS form.',
@@ -154,6 +166,7 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
           '</untrusted_frames>',
           '',
         ]),
+    ...mapLines,
   );
   if (opts.criterionIds && opts.criterionIds.length > 0) {
     lines.push(`The criterion ids of the document are: ${opts.criterionIds.join(', ')}. Name only these.`, '');
@@ -165,7 +178,7 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
     '```json',
     ANALYZE_JOB_REPLY_SHAPE,
     '```',
-    `\`category\` is one of ${ANALYZE_JOB_CATEGORIES.filter((c) => c !== 'frames' || frames.length > 0).map((c) => `"${c}"`).join(', ')}; \`severity\` one of "error", "warning", "info". Leave out \`criterionId\`, \`requirementId\` and \`rewrite\` when they do not apply.`,
+    `\`category\` is one of ${ANALYZE_JOB_CATEGORIES.filter((c) => (c !== 'frames' || frames.length > 0) && (c !== 'company-map' || mapLines.length > 0)).map((c) => `"${c}"`).join(', ')}; \`severity\` one of "error", "warning", "info". Leave out \`criterionId\`, \`requirementId\` and \`rewrite\` when they do not apply.${mapLines.length > 0 ? ' A \`company-map\` finding has three more fields: \`"entry": "word/…", "words": "<copied from the sentence>", "verdict": "other"\`. Without them it is not read.' : ''}`,
     `At most ${ANALYZE_JOB_MAX_FINDINGS} findings. An empty list ({"findings": []}) when the document has no problem.`,
   );
   return `${lines.join('\n')}\n`;
@@ -203,11 +216,16 @@ function cleanRewrite(value: string): string {
  * is dropped from the finding (the finding stays, listed without a fix); a rewrite is kept only when it is EARS, at
  * most 2,000 characters, and its criterion is known (`rewriteDropped` says why otherwise). LNG-3: `language` is the
  * document's, which a rewrite is read in (default: English). DSI-5: a finding about frames is dropped when the prompt had none (`frames`).
+ * USE-5: one about the company map is kept when it names an entry of the prompt (`map`), once for each place, when the model stands by it (`verdict`), when the words that it rests on stand in the
+ * document and do more than repeat the map (`repeats`), and when every number in its message stands in the document or in what the map says.
  */
-export function parseAnalyzeRequirementsJobReply(text: string, known: { criterionIds: Set<string>; requirementIds: Set<string>; language?: SpecLanguage; frames?: boolean }): AnalyzeJobFinding[] | null {
+export function parseAnalyzeRequirementsJobReply(text: string, known: { criterionIds: Set<string>; requirementIds: Set<string>; language?: SpecLanguage; frames?: boolean; map?: { /** The name of each entry, a colon, and what it says. */ says: Readonly<Record<string, string>>; document: string } }): AnalyzeJobFinding[] | null {
   const raw = lastJsonObject(text, 'findings');
   if (!raw || !Array.isArray(raw.findings)) return null;
   const out: AnalyzeJobFinding[] = [];
+  const onMap = new Set<string>();
+  const document = flat(known.map?.document ?? '');
+  const written = new Set(numbersIn(known.map?.document ?? ''));
   for (const item of raw.findings) {
     if (out.length >= ANALYZE_JOB_MAX_FINDINGS) break;
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
@@ -216,6 +234,15 @@ export function parseAnalyzeRequirementsJobReply(text: string, known: { criterio
     if (!category || !ANALYZE_JOB_CATEGORIES.includes(category) || (category === 'frames' && !known.frames)) continue;
     const message = typeof f.message === 'string' ? f.message.trim() : '';
     if (!message) continue;
+    const entry = typeof f.entry === 'string' ? f.entry.trim().replace(/^\[|\]$/g, '') : '';
+    if (category === 'company-map') {
+      const says = known.map && Object.hasOwn(known.map.says, entry) ? known.map.says[entry]! : null;
+      if (says === null || !(typeof f.verdict === 'string' && f.verdict.trim().toLowerCase() === 'other') || !restsOn(f.words, document, says)) continue;
+      const inMap = new Set(numbersIn(says));
+      const key = `${entry} ${idOf(f.criterionId) ?? idOf(f.requirementId) ?? message}`;
+      if (onMap.has(key) || numbersIn(message).some((one) => !written.has(one) && !inMap.has(one) && !known.criterionIds.has(one) && !known.requirementIds.has(one))) continue;
+      onMap.add(key);
+    }
     const severity = typeof f.severity === 'string' && (SEVERITIES as readonly string[]).includes(f.severity) ? (f.severity as FindingSeverity) : 'warning';
     const criterionId = idOf(f.criterionId);
     let requirementId = idOf(f.requirementId);
@@ -228,6 +255,7 @@ export function parseAnalyzeRequirementsJobReply(text: string, known: { criterio
       ...(requirementId !== undefined && known.requirementIds.has(requirementId) ? { requirementId } : {}),
       ...(knownCriterion ? { criterionId } : {}),
       message: message.slice(0, ANALYZE_JOB_MESSAGE_MAX_CHARS),
+      ...(category === 'company-map' ? { entry } : {}),
     };
     const rewrite = typeof f.rewrite === 'string' ? cleanRewrite(f.rewrite) : '';
     if (rewrite) {
@@ -241,6 +269,17 @@ export function parseAnalyzeRequirementsJobReply(text: string, known: { criterio
   }
   return out;
 }
+
+/** As it is read: without marks of Markdown, with one space between two words. */
+const flat = (text: string): string => text.normalize('NFKC').replace(/[*_`"“”„]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** The words stand in the document, and say something that the map does not. */
+function restsOn(words: unknown, document: string, says: string): boolean {
+  const quoted = typeof words === 'string' ? flat(words).replace(/^(?:…|\.{3})\s*|\s*(?:…|\.{3}|[.,;:])$/g, '') : '';
+  return quoted !== '' && document.includes(quoted) && !repeats(quoted, says);
+}
+
+/** The numbers of a text, without what parts their thousands. */
+const numbersIn = (text: string): string[] => (text.match(/\p{N}[\p{N}.,]*/gu) ?? []).flatMap((one) => { const plain = one.replace(/[.,]+$/, ''); return [/^\p{N}{1,3}(?:[.,]\p{N}{3})+$/u.test(plain) ? plain.replace(/[.,]/g, '') : plain.replace(',', '.')]; });
 
 const CRITERION_LINE = /^(\s*(?:\d+[.)]|[-*+])\s+)\S/;
 const CONTINUATION_LINE = /^\s{2,}\S/;

@@ -13,6 +13,7 @@ import { platform } from '../../shell/platform'
 import { checksGroups } from '../checks/ChecksPanel'
 import { useSpecChecksView } from '../checks/store'
 import { DEPTH_PANEL_ID } from '../depth/depth-view'
+import { useCasesCome } from '../depth/use-page-cases'
 import { lineOf } from '../comments/BesideTheLine'
 import { commentStoreFor } from '../comments/store'
 import type { RevealedBy } from './document-frame'
@@ -64,7 +65,7 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   const reveal = useDocumentFrame()?.reveal
   const { isDrawn, hasMargin } = useFrameTabs()
   const panels = useShownPanels(ctx)
-  useSideTabThere('depth', panels.some(({ id }) => id === DEPTH_PANEL_ID))
+  useSideTabThere('depth', panels.some(({ id }) => id === DEPTH_PANEL_ID), useCasesCome())
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const [asked, setAsked] = useState<Asked | null>(null)
   const fold = (id: string, isOpen: boolean) => setUnfolded((was) => new Set(isOpen ? [...was, id] : [...was].filter((one) => one !== id)))

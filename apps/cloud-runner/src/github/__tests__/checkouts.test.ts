@@ -8,10 +8,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
+import { lineIn } from '../../__tests__/helpers/line-in.ts'
 import { setLogWriters } from '../../log.ts'
 import { Checkouts, classifyGitError, lastLine, REPOSITORY_REFRESH_MS, startRepositoryRefresh, validateRepository } from '../checkouts.ts'
 import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
@@ -38,9 +39,6 @@ const broker = {
   refused: () => false,
 }
 const lines: string[] = []
-// The Git credential socket is a Unix socket that the runner's helper scripts reach by its path. The runner runs in
-// its Linux image; Windows has no such socket (a path names no pipe there).
-const UNIX_SOCKETS = process.platform !== 'win32'
 let restore: () => void
 let env: NodeJS.ProcessEnv
 
@@ -50,8 +48,8 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'checkouts-'))
   const t = fake.state.createInstallationToken(1001, ['hello-world'])
   access = { token: t.token, expiresAt: t.expiresAt, repositories: ['acme-dev/hello-world'], installations: [{ token: t.token, repositories: ['acme-dev/hello-world'] }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
-  const sock = UNIX_SOCKETS ? join(mkdtempSync('/tmp/co-'), 'git.sock') : ''
-  if (UNIX_SOCKETS) socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
+  const sock = lineIn(mkdtempSync('/tmp/co-'), 'git.sock')
+  socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
   mkdirSync(join(dir, 'home'))
   env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1' }
 }, 60_000)
@@ -86,7 +84,7 @@ function make(root: string, over: Partial<ConstructorParameters<typeof Checkouts
     host,
     broker,
     // Kept out of the test's folders, as the runner keeps it in its config folder.
-    stateFile: join(dir, `${root.split('/').slice(-2, -1)[0]}-state.json`),
+    stateFile: join(dir, `${basename(dirname(root))}-state.json`),
     helpersDir: HELPERS,
     allowHttp: true,
     env: () => env,
@@ -157,7 +155,7 @@ describe('classifyGitError and lastLine', () => {
   })
 })
 
-describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
+describe('Checkouts', () => {
   test('clones a connected repository with no token in .git/config, then fetches it; one log line each', async () => {
     const root = freshRoot('clone')
     const { checkouts, changes } = make(root)
@@ -291,7 +289,7 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
     })
     try {
       const slowHost = hostOf(`http://127.0.0.1:${proxy.port}`)
-      const slowSocketPath = join(mkdtempSync('/tmp/co-'), 'git.sock')
+      const slowSocketPath = lineIn(mkdtempSync('/tmp/co-'), 'git.sock')
       const slowSocket = await startCredentialSocket({ path: slowSocketPath, broker, host: slowHost, allowHttp: true })
       const root = freshRoot('timeout')
       const { checkouts } = make(root, { host: slowHost, cloneTimeoutMs: 2_000, env: () => ({ ...env, NEXGILE_GIT_CREDENTIAL_SOCKET: slowSocketPath }) })

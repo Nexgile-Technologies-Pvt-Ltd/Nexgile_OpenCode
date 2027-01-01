@@ -21,6 +21,7 @@ import { NUMBER_SHAPES } from './numbers.ts'
 import { besideIn, wordsInField } from './beside.ts'
 import { PHONE_AND, PHONE_FIELD, PHONE_LETTER, PHONE_WORDS, PHONE_WORDS_SURE } from './phone-words.ts'
 import { atOnce } from '../clock/index.ts'
+import { inUuid } from './uuid.ts'
 import { closer, eachMatch, isLong, readingOf, type Reading, type Rest } from '@nexgile/agent-spec/orders'
 
 /** Characters before a value in which a word may say what it is. */
@@ -145,10 +146,6 @@ function lastGroupOfCard(text: string, chain: readonly Group[], i: number): numb
 const IBAN_START = /(?<![\p{LC}\p{N}])(?:IBAN)?(?=([A-Za-z]{2} ?\d{2})(?:[ \t./_-]{0,3}|[ \t*_`]{1,8}|[ \t]{0,4}\r?\n[ \t>|*]{0,20})[A-Za-z0-9])/gu
 /** Also with a part of it in bold or as code: `**DE89** 3704`. */
 const IBAN_GAP = /^(?:[ \t]{1,3}(?=[A-Za-z0-9])|[./_-](?=[A-Za-z0-9])| - (?=\d)|[*_`]{1,3}[ \t]{0,3}[*_`]{0,3}(?=[A-Za-z0-9])|[ \t]{1,3}[*_`]{1,3}(?=[A-Za-z0-9]))/
-/** Where the five parts of a UUID start in it. Some of them have the check digits of an account by chance. */
-const UUID_PARTS = [0, 9, 14, 19, 24]
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{LC}\p{N}])/iu
-const inUuid = (text: string, start: number) => UUID_PARTS.some((at) => start >= at && UUID.test(text.slice(start - at, start - at + 37)))
 /** An account that stands in a narrow column has each group in a line of its own. */
 const MOST_LINE_BREAKS = 8
 const LINE_BREAK = /^ {0,4}\r?\n[ \t]{0,20}(?:[>|*] ?){0,4}/
@@ -182,7 +179,7 @@ function findIbans(text: string, out: Found): Rest {
       end++
     }
     const isWhole = value.length === length && (!/[\p{LC}\p{N}]/u.test(text[end] ?? '') || /^(?:BIC|SWIFT)/i.test(text.slice(end, end + 5)))
-    if (isWhole && ibanValid(value) && !inUuid(text, start)) return out('iban', start, end, value)
+    if (isWhole && ibanValid(value) && !inUuid(text, start, end)) return out('iban', start, end, value)
     // a word says that it is one, and a sign of it is wrong or missing: a person has mistyped it, or a program has misread it in a photo
     if (!IBAN_WORD.test(before(text, start, 24)) || (value.match(/\d/g)?.length ?? 0) < MOST_WRONG * 4 || value.length < length - MOST_WRONG) return
     for (let more = 0; more < MOST_WRONG && /[A-Za-z0-9]/.test(text[end] ?? ''); more++) value += text[end++]!.toUpperCase()

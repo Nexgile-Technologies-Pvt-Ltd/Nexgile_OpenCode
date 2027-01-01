@@ -17,6 +17,7 @@ import { autoModeVerdict, lastUserText, offeredToolName } from '../../electron/e
 import { setFlag } from './support/admin.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { type Hand, keyboardOf, pointer } from './support/hands.ts'
+import { tabRound } from './support/keys.ts'
 import { platformClient } from './support/platform.ts'
 import { barSays, openTerminal, pressInBar, run, terminalHere } from './support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -475,11 +476,10 @@ test.describe('shown to others, as one way (#2298)', () => {
         await victor.locator('#pay').click({ force: true })
       } else {
         // The bar is behind the app's own things: its button, then the bar's
-        await victor.keyboard.press('Tab')
-        await victor.keyboard.press('Tab')
+        for (let presses = 0; presses < 5 && !(await victor.evaluate(() => document.activeElement?.localName === 'nexgile-preview')); presses++) await tabRound(victor)
         await victor.keyboard.press('Enter')
         await expect.poll(() => barSays(victor, 'Choose what your comment is about.')).toBe(true)
-        for (let presses = 0; presses < 20 && !(await victor.evaluate(() => document.activeElement?.id === 'pay')); presses++) await victor.keyboard.press('Tab')
+        for (let presses = 0; presses < 5 && !(await victor.evaluate(() => document.activeElement?.id === 'pay')); presses++) await victor.keyboard.press('Shift+Tab')
         await shot(victor, `${mark}-5a-choosing`)
         await victor.keyboard.press('Enter')
       }

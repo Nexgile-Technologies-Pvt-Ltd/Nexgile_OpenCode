@@ -1,6 +1,7 @@
 /** A question in plain words over the facts of a knowledge base (KBS-9): the answer with the facts that it needs, the document of each, and the path that was gone. */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type Client } from '../../api/client.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -152,7 +153,7 @@ function AnswerOfFacts({ area, base, view, answer, onPress }: OfAnswer) {
           <>
             <h3 className="font-semibold">{t('bases.facts.cannot')}</h3>
             <p className="text-label">{t(CANNOT[cannot], { graph: visible(view.theirs?.title ?? '') })}</p>
-            {why && <p className="text-label">{t(NOT_ASKED[why])}</p>}
+            {why && <p className="text-label">{inWords(t, NOT_ASKED, why)}</p>}
           </>
         ) : (
           <>

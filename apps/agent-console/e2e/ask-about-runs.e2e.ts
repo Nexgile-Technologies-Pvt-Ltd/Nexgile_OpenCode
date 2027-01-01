@@ -53,7 +53,7 @@ test('a question from the keyboard: the reason, the numbers with their runs, the
   await expect(field(page)).toHaveValue('')
   await expect(field(page)).toBeFocused()
   await expect(answered).toContainText(/“[^”]+” now takes 1\.\d\ss to \d(\.\d)?\ss\. Before, it took \d{3}\sms to \d{3}\sms\./)
-  await expect(answered).toContainText('The other steps did not change. not proven')
+  await expect(answered).toContainText('The other steps did not change. [not proven]')
   await expectAccessible(page)
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectAccessible(page)

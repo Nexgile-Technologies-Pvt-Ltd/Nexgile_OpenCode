@@ -9,6 +9,8 @@
  * An app with a content security policy gets the bar's own addresses added to it, and nothing else: its policy stays as strict for everything of its own.
  */
 import { randomBytes } from 'node:crypto'
+import type { AppLanguageCode } from '@nexgile/platform-client'
+import { wordsIn } from '../../languages/texts.ts'
 import barScript from './browser/bar.js' with { type: 'text' }
 import { PREVIEW_PATHS } from './service.ts'
 
@@ -24,7 +26,8 @@ export const barScriptAnswer = (): Response => new Response(barScript, { headers
 
 /** What the bar says and where it asks. It stands in the page, so nothing in it is a secret from the app. */
 export interface BarAbout {
-  maker: string
+  /** Null: nobody knows their name any more. */
+  maker: string | null
   branch: string | null
   commit: string | null
   /** ISO. */
@@ -33,7 +36,26 @@ export interface BarAbout {
   gone: string
   /** Null: this visitor writes no comments. */
   comments: { origin: string } | null
+  language: AppLanguageCode
+  /** Its texts in that language, with `{{name}}` where something is put in there. */
+  words: Record<BarWord, string>
 }
+
+const BAR_WORDS = {
+  of: 'web.preview.bar.of', ofOwner: 'web.preview.bar.ofOwner', at: 'web.preview.bar.at', commit: 'web.preview.bar.commit', until: 'web.preview.bar.until', today: 'web.preview.bar.today',
+  comment: 'web.preview.bar.comment', whole: 'web.preview.bar.whole', cancel: 'common.cancel', hide: 'web.preview.bar.hide', show: 'web.preview.bar.show', name: 'web.preview.bar.name',
+  over: 'web.preview.bar.over', open: 'web.preview.bar.open', press: 'web.preview.bar.press', pressHere: 'web.preview.bar.pressHere', choose: 'web.preview.bar.choose',
+  card: 'web.preview.comment.title', signIn: 'web.preview.bar.signIn', noCard: 'web.preview.bar.noCard',
+} as const
+type BarWord = keyof typeof BAR_WORDS
+/** What stands for a value that only the page knows: it is put in there. */
+const LATER = { name: '{{name}}', branch: '{{branch}}', commit: '{{commit}}', day: '{{day}}', time: '{{time}}', what: '{{what}}', tag: '{{tag}}' }
+/** The texts of `keys` for a script, which has no texts of its own. */
+export function wordsFor<Word extends string>(language: AppLanguageCode, keys: Readonly<Record<Word, string>>): Record<Word, string> {
+  const t = wordsIn(language)
+  return Object.fromEntries(Object.entries<string>(keys).map(([word, key]) => [word, t(key, LATER)])) as Record<Word, string>
+}
+export const barWords = (language: AppLanguageCode): Pick<BarAbout, 'language' | 'words'> => ({ language, words: wordsFor(language, BAR_WORDS) })
 
 /** A person opens a page of the app, in a tab of its own. */
 export const isDocument = ({ method, headers }: Pick<Request, 'method' | 'headers'>): boolean => method === 'GET' && headers.get('sec-fetch-dest') === 'document'

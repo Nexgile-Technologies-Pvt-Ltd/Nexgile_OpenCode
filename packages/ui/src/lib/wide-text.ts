@@ -2,7 +2,7 @@
  * For browser tests: what a page of the web app or of the Console loses when a person sets wider spaces between lines, letters and words (WCAG 1.4.12,
  * with the four values that it names). With `NEXGILE_E2E_WIDE_TEXT=<file>` each page looks at itself once a second while the tests go through it: it puts
  * the spaces in, measures, and takes them out again before anything is drawn, so the tests stay as they are. What is right without the spaces and wrong
- * with them, twice in a row, is a line of that file (`apps/web/e2e/README.md`, "Wider spaces"). `lostWithWideText` asks one page once.
+ * with them, twice in a row, is a line of that file (`apps/web/e2e/README.md`, "Wider spaces, a contrast theme, and what is too pale"). `lostWithWideText` asks one page once.
  */
 import { appendFileSync } from 'node:fs'
 
@@ -40,6 +40,8 @@ function lookAtWideText(mark: string | null): Omit<LostWithWideText, 'path' | 'w
   const wide = new CSSStyleSheet()
   wide.replaceSync('* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }')
   const NOT_TEXT = 'script, style, noscript, svg, select, .sr-only, [aria-hidden="true"], .cm-editor, .monaco-editor, .xterm, details:not([open]) > :not(summary)'
+  /** A bar that decides itself what stands in it: it is told when letters get wider, which takes it a frame, and this look is over before. */
+  const FITS_ITSELF = ':has(> [data-width-of-letters]) *'
   const PRESSED = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="switch"], [role="tab"], [role="button"], [role="option"], [role="menuitem"]'
 
   const nameOf = (element: Element): string => {
@@ -138,6 +140,7 @@ function lookAtWideText(mark: string | null): Omit<LostWithWideText, 'path' | 'w
     const common = (one: DOMRect, two: DOMRect) => [Math.min(one.right, two.right) - Math.max(one.left, two.left), Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top)] as const
     for (let a = 0; a < texts.length; a++) for (let b = a + 1; b < texts.length; b++) {
       const [one, two] = [texts[a]!, texts[b]!]
+      if (one.parent.matches(FITS_ITSELF) || two.parent.matches(FITS_ITSELF)) continue
       if (one.layer !== two.layer || one.parent === two.parent || one.parent.contains(two.parent) || two.parent.contains(one.parent)) continue
       for (const line of one.lines) for (const other of two.lines) {
         const [x, y] = common(line, other)
@@ -153,6 +156,7 @@ function lookAtWideText(mark: string | null): Omit<LostWithWideText, 'path' | 'w
     for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
       const [one, two] = [boxes[a]!, boxes[b]!]
       if (one.layer !== two.layer || one.element.contains(two.element) || two.element.contains(one.element)) continue
+      if (one.element.matches(FITS_ITSELF) || two.element.matches(FITS_ITSELF)) continue
       for (const at of one.places) for (const other of two.places) {
         const [x, y] = common(at, other)
         if (x > SPARE_PX + 1 && y > SPARE_PX + 1) say('on', nameOf(one.element), nameOf(two.element), Math.min(x, y))

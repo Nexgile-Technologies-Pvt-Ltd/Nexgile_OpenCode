@@ -19,7 +19,7 @@ import { functionsIn, withWhere } from './formula.ts'
 import { FORMAT_NAMES, type Left, type Lies, type Place, type Said, type TheirField, type TheirModel, type TheirNumber, type TheirTable } from './model.ts'
 import { Notes, type Columns } from './scope.ts'
 import { columnsOf, tablesOf, write, type ColumnName } from './tree.ts'
-import { sayNote, Untold, type Note, type WhyCode } from './why.ts'
+import { NOTES_OF_LOW_RISK, sayNote, Untold, type Note, type WhyCode } from './why.ts'
 
 /** A table of a source that is connected, as the product knows it already. */
 export interface KnownTable {
@@ -506,11 +506,10 @@ function giveRights({ find, content, mayGive }: Table, formula: Expr, where: Exp
 
 function openOf(notes: readonly Note[], { format, isConnected, orders }: { format: string; isConnected: boolean; orders: boolean }): OpenPoint[] {
   return [
-    ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: note.code === 'several_days' || note.code === 'which_day' ? 'day' : 'formula', risk: LOW.has(note.code) ? 'low' : 'middle', text: sayNote(note) })),
+    ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: note.code === 'several_days' || note.code === 'which_day' ? 'day' : 'formula', risk: NOTES_OF_LOW_RISK.has(note.code) ? 'low' : 'middle', text: sayNote(note) })),
     ...(orders ? [ORDER] : []),
     { kind: 'question', code: 'not_tried', field: 'known', risk: 'middle', text: isConnected ? `This number was translated from ${format}, and nobody has compared it yet. Write down one answer that you know from there, and the check compares it.` : `This number was translated from ${format}. Its table is not connected here, so it was not tried.` },
   ]
 }
 /** So many others of the same name are shown with a number. */
 const MOST_TWINS = 5
-const LOW: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'percent', 'by_calendar', 'hidden'])

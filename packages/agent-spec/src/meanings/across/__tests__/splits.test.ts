@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { LinkEnd } from '../../../schema/index.ts'
 import { checkAcross, fieldOfThing, isWay, objectPlace, Reach, splitsOf, whyIn, whyNotSplit } from '../index.ts'
-import { company, link, number, object } from './company.ts'
+import { company, link, number, object, thing } from './company.ts'
 
 const namesBy = (id: string, map = company()): string[] => splitsOf(map, checkAcross(id, map).number!).fields.map(({ name }) => name)
 const whyNot = (id: string, object: string, field: string, map = company()): string | null => whyNotSplit(map, checkAcross(id, map).number!, { object, field })
@@ -87,6 +87,18 @@ describe('what a row leads to', () => {
     expect(way(map, 'letter', 'buyer')).toEqual(['thing/customer', 'object/buyer'])
     expect(way(map, 'letter', 'order')).toEqual(['thing/order', 'object/order'])
   })
+  test('goes on to the row that counts, where the one that is named can have a new number', () => {
+    const map = company()
+    map.things.customer!.in.erp!.moved_to = 'country'
+    // the order names its buyer, and the country stands in the row with the new number of this buyer
+    expect(way(map, 'order', 'buyer')).toEqual(['object/buyer', 'thing/customer', 'object/buyer'])
+    expect(way(map, 'order', 'account')).toEqual(['object/buyer', 'thing/customer', 'object/account'])
+    expect(way(map, 'letter', 'buyer')).toEqual(['thing/customer', 'object/buyer'])
+    expect(way(map, 'buyer', 'buyer')).toEqual([])
+    // and nobody follows a new number that the map lets no tables come together by
+    map.objects.buyer!.fields.country!.agents_may = ['show', 'group']
+    expect(way(map, 'order', 'account')).toBeNull()
+  })
   test('never goes over a column by which the map lets no tables come together', () => {
     const map = company()
     map.objects['letter']!.fields['client_ref']!.agents_may = ['show', 'group']
@@ -102,6 +114,21 @@ describe('what a row leads to', () => {
     expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('The rows of "Buyers" find their partners by the match "same-customer", and no number goes over a match.')
     // where nothing hangs together anyway, no column is blamed
     expect(whyIn(map, new Reach(map), 'target', 'buyer')).toBe('No link of the map leads from "Targets" to "Buyers". Draw one.')
+  })
+  test('goes through the thing itself before it goes over a link more: the customer of a return, and not the one of its order', () => {
+    const map = company()
+    const ref = { type: 'string', agents_may: ['show', 'group', 'join'] }
+    map.objects.goods = object('goods', 'warehouse', ['return_no'], { return_no: ref, client_ref: ref })
+    map.objects.refund = object('refund', 'erp', ['return_no'], { return_no: ref, order_no: ref })
+    map.things.return = thing('return', { warehouse: { object: 'goods', key: 'return_no' }, erp: { object: 'refund', key: 'return_no' } })
+    map.links['refund-order'] = link('refund-order', 'refund', 'order_no', 'order', 'order_no')
+    expect(way(map, 'refund', 'account')).toEqual(['object/order', 'object/buyer', 'thing/customer', 'object/account'])
+    map.links['goods-customer'] = link('goods-customer', 'goods', 'client_ref', { thing: 'customer' })
+    for (const end of ['account', 'buyer']) expect(way(map, 'refund', end)).toEqual(['thing/return', 'object/goods', 'thing/customer', `object/${end}`])
+    // the order of a refund is still its own
+    expect(way(map, 'refund', 'order')).toEqual(['object/order'])
+    map.links['goods-buyer'] = link('goods-buyer', 'goods', 'buyer_ref', { thing: 'customer' })
+    expect(way(map, 'refund', 'account')).toBe('two ways')
   })
   test('is unclear over two ways of the same length, and clear when one is shorter', () => {
     const map = company()
@@ -140,6 +167,17 @@ describe('what a row leads to', () => {
     expect(way(map, 't-0', 't-7')).toBeNull()
     expect(whyIn(map, new Reach(map), 't-0', 't-1900')).toBe('No link of the map leads from "T 0s" to "T 1900s". Draw one.')
     expect(performance.now() - before).toBeLessThan(500)
+  })
+  test('knows the next best way to the same place over other links, and that there is none', () => {
+    const links = (way: ReturnType<Reach['another']>) => way?.flatMap(({ link }) => link ?? [])
+    const reach = new Reach(company())
+    // a letter names its customer, and an order that somebody placed
+    expect(links(reach.another('letter', 'account'))).toEqual(['letter-order', 'order-buyer'])
+    expect([reach.another('order', 'account'), reach.another('letter', 'article'), reach.another('letter', 'letter')]).toEqual([null, null, null])
+    // of several the one with the fewest links: without a-b it is a-x-y-z-c, and without b-c it is a-b-w-c
+    const map = { ...company(), things: {}, links: Object.fromEntries(['a-b', 'b-c', 'a-x', 'x-y', 'y-z', 'z-c', 'b-w', 'w-c'].map((id) => [id, link(id, id.split('-')[0]!, 'no', id.split('-')[1]!, 'no')])) }
+    map.objects = Object.fromEntries(['a', 'b', 'c', 'w', 'x', 'y', 'z'].map((id) => [id, object(id, 'crm', ['no'], { no: { type: 'string', agents_may: ['show', 'group', 'join'] } })]))
+    expect(links(new Reach(map).another('a', 'c'))).toEqual(['a-b', 'b-w', 'w-c'])
   })
   test('knows a side of a link by the fields of the thing', () => {
     const map = company()

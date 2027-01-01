@@ -26,7 +26,7 @@ export function ConnectedView({ rows, isLoading, everything, after }: { rows: re
   return (
     <DeskCard id="desk-connected" title={t('specs.feedback.desk.connected.title')} aside={everything} data-desk-connected={String(rows.length)}>
       {rows.length === 0 ? (
-        <p className="text-label-sm text-secondary">{t(isLoading ? 'specs.feedback.desk.connected.loading' : 'specs.feedback.desk.connected.none')}</p>
+        <p className="text-label-sm text-secondary" data-answer-waits={isLoading ? '' : undefined}>{t(isLoading ? 'specs.feedback.desk.connected.loading' : 'specs.feedback.desk.connected.none')}</p>
       ) : (
         <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
           {shown.map((row) => {

@@ -117,4 +117,8 @@ describe('the encoding of a text file', () => {
     expect(decodeText(utf8('One\rTwo\r\rThree')).text).toBe('One\nTwo\n\nThree')
     expect(decodeText(utf8('One\r\nTwo\r')).text).toBe('One\r\nTwo\r')
   })
+
+  test('a line end of Windows that was written twice is one', () => {
+    expect(decodeText(utf8('| a |\r\r\n| - |\r\r\n\r\r\nEnd\r\r\n')).text).toBe('| a |\r\n| - |\r\n\r\nEnd\r\n')
+  })
 })

@@ -39,6 +39,8 @@ export interface ContentsViewProps {
   actions: ContentsActions
   orgSlug: string
   projectKey: string
+  /** Their role lets them, now: what was read says it a moment later when it changes. */
+  isEditor: boolean
   mayCreate: boolean
   now: number
   filter: PartFilter
@@ -62,7 +64,7 @@ export interface ContentsViewProps {
   lineIn?: HTMLElement | null
 }
 
-export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, filter, onFilter, view, onView, onRetry, onNewSpec, onSetUp, agent = null, summary = null, downloads = null, download, lineIn = null }: ContentsViewProps) {
+export function ContentsView({ state, actions, orgSlug, projectKey, isEditor, mayCreate, now, filter, onFilter, view, onView, onRetry, onNewSpec, onSetUp, agent = null, summary = null, downloads = null, download, lineIn = null }: ContentsViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const documentName = useDocumentNames()
@@ -82,7 +84,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.contents.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={onRetry} />
   const { contents } = state
-  const mayEdit = contents.mayEdit && contents.enabled
+  const mayEdit = isEditor && contents.mayEdit && contents.enabled
   const totals = totalsOf(contents.tree.folders, state.items).get(null)!
   const chosen = all.filter((r) => selected.has(r.key))
   const setClosed = (next: Set<string>) => (filtered ? setClosedInFilter(next) : onView({ closed: [...next] }))

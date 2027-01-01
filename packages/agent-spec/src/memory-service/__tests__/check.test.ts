@@ -281,7 +281,7 @@ describe('what it has written is taken away', () => {
       const { status, json } = service.answer(request, key)
       return { status, json, ms: 5 }
     }, { waitMs: 2_000, now: () => 0, pause: async () => {}, signal: ending.signal })
-    expect(ended).rejects.toThrow('ended')
+    await expect(ended).rejects.toThrow('ended')
     await ended.catch(() => {})
     expect([service.asked.some(({ call }) => call === 'delete'), service.entries]).toEqual([true, []])
   })

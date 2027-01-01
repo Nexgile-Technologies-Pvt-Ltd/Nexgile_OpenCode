@@ -1,6 +1,7 @@
 /** The files that a step or an agent writes (FIL-4, BLD-5), in the words of a change and of a side page: what they are made of, and how they are written. */
 import type { Json } from '@nexgile/agent-spec/expr'
 import { formatList } from '../../format'
+import { apart } from '../../shell/display'
 import { shapeLines } from '../data-words'
 import * as v from './values'
 import type { Phrase, Speaker } from './values'
@@ -31,7 +32,7 @@ export const dataFile: Phrase = (value, say) => {
 export const block: Phrase = (value, say) => {
   const { heading, level, text, figures, table, columns: shown, picture, alt } = fieldsOf(value)
   if (has(heading)) return say.t('studio.changes.value.blockHeading', { text: v.any(heading, say), level: v.plain(level ?? 1, say) })
-  if (has(figures)) return say.t('studio.changes.value.blockFigures', { figures: formatList(itemsOf(figures).map(fieldsOf).map((one) => `${v.any(one.label, say)}: ${v.any(one.value, say)}`)) })
+  if (has(figures)) return say.t('studio.changes.value.blockFigures', { figures: formatList(itemsOf(figures).map(fieldsOf).map((one) => `${apart(v.any(one.label, say))}: ${v.any(one.value, say)}`)) })
   if (has(table)) return has(shown) ? say.t('studio.changes.value.blockTableOf', { list: v.any(table, say), columns: v.columns(shown, say) }) : say.t('studio.changes.value.blockTable', { list: v.any(table, say) })
   if (has(picture)) return say.t('studio.changes.value.blockPicture', { picture: v.any(picture, say), alt: v.any(alt, say) })
   return say.t('studio.changes.value.blockText', { text: v.any(text, say) })

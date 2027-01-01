@@ -1,6 +1,6 @@
 /** What a person and the log hear when something is encrypted with a key that this program has not (RTM-8, #1643). No database. */
 import { describe, expect, test } from 'bun:test'
-import { KeyNotHere } from '@nexgile/agent-runtime/record'
+import { KeyNotHere, PrivatePartLost } from '@nexgile/agent-runtime/record'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { StoreError } from '@nexgile/agent-runtime/store'
 import { httpError } from '../http/errors.ts'
@@ -36,6 +36,14 @@ describe('the answer names the key and says who can do something', () => {
     for (const [code, says] of [['login_refused', 'refuses the login of the Runtime'], ['certificate_refused', 'shows a certificate that the Runtime does not trust']] as const) {
       const { code: is, message, more } = httpError(new StoreError(code, 'x'))
       expect([is, message, more.headers]).toEqual(['unavailable', expect.stringContaining(says), { 'retry-after': '5' }])
+    }
+  })
+
+  test('what the object store has lost is no mistake of the program: the answer says what is missing, and that a second try does not help', async () => {
+    for (const err of [new StoreError('value_lost', 'The object store has no bytes for the value 12ab of runs/r-1.'), new PrivatePartLost('the object store has no bytes for its personal data')]) {
+      const answer = errorResponse(httpError(err), 'r-1')
+      expect(answer.status).toBe(500)
+      expect(await answer.json()).toMatchObject({ error: { code: 'internal', reason: 'value_lost', message: expect.stringMatching(/not in its object store any more, or was changed there.*again does not help.*from a copy/) } })
     }
   })
 

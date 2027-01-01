@@ -47,7 +47,7 @@ const MARK_WORDS: Record<ChatMark, string> = {
 const MARK_DOT: Record<ChatMark, string> = {
   // a ring, so that it differs from the unread dot without its motion too
   working: 'border-2 border-accent motion-safe:animate-pulse',
-  needsInput: 'bg-info',
+  needsInput: 'bg-info-mark',
   unread: 'bg-accent',
 }
 
@@ -439,7 +439,8 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
         {sidebar && archiveToggle}
       </div>
       <div id={listId} className={sidebar ? 'contents' : 'flex min-w-0 flex-col gap-2'} hidden={!sidebar && !expanded}>
-        {!sidebar && archiveToggle}
+        {/* above the chats it stands at one side, beside "No chats yet" at the other: so it comes with them */}
+        {!sidebar && shown !== undefined && archiveToggle}
         {shown === undefined ? (
           <LoadingStatus>{t('specs.agent.chat.loading')}</LoadingStatus>
         ) : shown.length === 0 && props.failed ? (

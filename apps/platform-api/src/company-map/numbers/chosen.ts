@@ -88,15 +88,15 @@ export async function chooseNumbers(env: DataEnv, tx: OrgTx, { tokenId, userId, 
   const problems: Array<{ path: string; message: string }> = []
   const chosen: ChosenNumber[] = []
   for (const [index, { id, by = [] }] of choices.entries()) {
-    const path = `body.numbers[${index}]`
+    const path = `body.numbers.${index}`
     const offer = offers.get(id)
     if (!offer) { problems.push({ path: `${path}.id`, message: `is no number that counts in the company map and that you may ask: ${id}` }); continue }
     const why = await whyNot(offer)
     if (why !== null) problems.push({ path: `${path}.id`, message: `is no number for a token. ${why}` })
     for (const [place, one] of by.entries()) {
       const split = offer.splits.find((known) => known.by === one)
-      if (!split) problems.push({ path: `${path}.by[${place}]`, message: `is no field by which "${offer.title}" can be split` })
-      else if (split.isPrivate) problems.push({ path: `${path}.by[${place}]`, message: `is no field for a token. ${PRIVATE(one)}` })
+      if (!split) problems.push({ path: `${path}.by.${place}`, message: `is no field by which "${offer.title}" can be split` })
+      else if (split.isPrivate) problems.push({ path: `${path}.by.${place}`, message: `is no field for a token. ${PRIVATE(one)}` })
     }
     chosen.push({ id, by: [...by], adds: [...offer.adds] })
   }

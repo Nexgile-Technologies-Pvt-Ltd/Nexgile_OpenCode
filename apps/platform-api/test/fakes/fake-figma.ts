@@ -8,7 +8,7 @@
  * | `GET /v1/files/:key/nodes?ids=` | frames with everything in them, null for one that is not there |
  * | `GET /v1/images/:key?ids=&scale=&format=png` | addresses of pictures, at the host that keeps them |
  * | `GET /v1/files/:key/images`, `POST …/comments`, `POST /v1/dev_resources` | only their scope and their refusal |
- * | `POST /v2/webhooks`, `DELETE /v2/webhooks/:id` | a webhook of a file, for an account that may edit it |
+ * | `POST /v2/webhooks`, `DELETE /v2/webhooks/:id`, `GET /v2/webhooks?context=file&context_id=` | a webhook of a file, for an account that may edit it |
  *
  * A test makes accounts, tokens with scopes, files and frames, and changes them as a designer does: each change gives the
  * file a new version. `limit` gives an account a number of the tightest calls, after which Figma asks for time. Nothing
@@ -110,6 +110,7 @@ const CALLS: ReadonlyArray<{ method: string; path: RegExp; scope: string; tight?
   { method: 'POST', path: /^\/v1\/files\/([^/]+)\/comments$/, scope: 'file_comments:write' },
   { method: 'POST', path: /^\/v1\/dev_resources$/, scope: 'file_dev_resources:write' },
   { method: 'POST', path: /^\/v2\/webhooks$/, scope: 'webhooks:write' },
+  { method: 'GET', path: /^\/v2\/webhooks$/, scope: 'webhooks:read' },
   { method: 'DELETE', path: /^\/v2\/webhooks\/([^/]+)$/, scope: 'webhooks:write' },
 ]
 const READING = ['current_user:read', 'file_content:read', 'file_metadata:read'] as const
@@ -240,6 +241,11 @@ export function createFakeFigma(options: { now?: () => number } = {}): FakeFigma
       }
       if (call.path.source.includes('webhooks')) {
         if (request.method === 'POST') return makeHook(account, body)
+        if (request.method === 'GET') {
+          const of = files.get(searchParams.get('context_id') ?? '')
+          const seen = of?.editors.has(account) ? webhooks.filter((w) => w.fileKey === of.key) : []
+          return { status: 200, body: { webhooks: seen.map((w) => ({ id: w.id, event_type: 'FILE_UPDATE', context: 'file', context_id: w.fileKey, endpoint: w.endpoint, passcode: '', status: 'ACTIVE' })), pagination: {} } }
+        }
         const at = webhooks.findIndex((w) => w.id === key && files.get(w.fileKey)?.editors.has(account))
         return at === -1 ? error(404, 'Not found') : { status: 200, body: webhooks.splice(at, 1)[0]! }
       }

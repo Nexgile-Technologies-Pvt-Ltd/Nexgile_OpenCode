@@ -35,7 +35,7 @@ describe('a file is sent once', () => {
   test('when nobody answers the look either, the next press looks again before it sends the file', async () => {
     const { files, calls, send } = service('lost', 'away')
     const file = plan()
-    expect(send(file, 'Plan.pdf')).rejects.toMatchObject({ code: 'network' })
+    await expect(send(file, 'Plan.pdf')).rejects.toMatchObject({ code: 'network' })
     await Bun.sleep(5)
     await send(file, 'Plan.pdf')
     expect([files.length, calls]).toEqual([1, ['addFile lost', 'page away', 'page ok']])
@@ -44,7 +44,7 @@ describe('a file is sent once', () => {
   test('a file that never arrived is sent again', async () => {
     const { files, calls, send } = service('away')
     const file = plan()
-    expect(send(file, 'Plan.pdf')).rejects.toMatchObject({ code: 'network' })
+    await expect(send(file, 'Plan.pdf')).rejects.toMatchObject({ code: 'network' })
     await Bun.sleep(5)
     await send(file, 'Plan.pdf')
     expect([files.length, calls]).toEqual([1, ['addFile away', 'page ok', 'page ok', 'addFile ok']])
@@ -54,14 +54,14 @@ describe('a file is sent once', () => {
     for (const other of [{ name: 'Old.pdf' }, { points: ['irap:Papers.2'] }, { digest: 'ab'.repeat(32) }]) {
       const { files, send } = service('away')
       files.push({ name: 'Plan.pdf', digest: createHash('sha256').update('the plan').digest('hex'), points: [POINT], ...other })
-      expect(send(plan(), 'Plan.pdf')).rejects.toMatchObject({ code: 'network' })
+      await expect(send(plan(), 'Plan.pdf')).rejects.toMatchObject({ code: 'network' })
       await Bun.sleep(5)
     }
   })
 
   test('what the service refuses is said at once, and not looked for', async () => {
     const { calls, send } = service('refused')
-    expect(send(plan(), 'Plan.pdf')).rejects.toMatchObject({ code: 'validation_failed' })
+    await expect(send(plan(), 'Plan.pdf')).rejects.toMatchObject({ code: 'validation_failed' })
     await Bun.sleep(5)
     expect(calls).toEqual(['addFile refused'])
   })

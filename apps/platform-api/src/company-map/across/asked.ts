@@ -4,14 +4,17 @@
  * no key that went from one part to the next.
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { CompanyMapKey, DataAcross, DataAcrossPart, DataAcrossReason, DataQuestionState } from '@nexgile/platform-client'
+import type { CompanyMapKey, DataAcross, DataAcrossNumber, DataAcrossPart, DataAcrossReason, DataQuestionState } from '@nexgile/platform-client'
 import { inSteps } from '../../data-connections/steps.ts'
 import { textArray } from '../../modules/directory/store.ts'
 
 /** A part, as it is kept. */
-export interface PartRecord extends Omit<DataAcrossPart, 'connection' | 'title' | 'bytes' | 'by'> {
+export interface PartRecord extends Omit<DataAcrossPart, 'connection' | 'title' | 'bytes' | 'by' | 'dayBytes' | 'places' | 'before'> {
   /** Not there in those of before the panel. */
   by?: string | null
+  /** The same of before ACR-9. Whether it waits for its turn is not kept: that is how it is at the moment. */
+  dayBytes?: number
+  places?: DataAcrossPart['places']
   connectionId: string
   /** What people call the source, and what it was asked about. */
   name: string
@@ -21,6 +24,8 @@ export interface PartRecord extends Omit<DataAcrossPart, 'connection' | 'title' 
   /** It read a table of which this person gets only some rows, so its numbers say something about the others. */
   ownRows: boolean
 }
+/** The part that gave no answer, of those that the answer is made of. What only counts who has no partner takes no answer away (ACR-6). */
+export const partWithout = <T extends Pick<PartRecord, 'reason' | 'isExtra'>>(parts: readonly T[]): T | undefined => parts.find(({ reason, isExtra }) => reason !== null && !isExtra)
 /** An entry of the map, and the connections over which it is asked: of a thing one of them is enough to see it. */
 export interface UseRecord extends CompanyMapKey {
   title: string
@@ -29,6 +34,8 @@ export interface UseRecord extends CompanyMapKey {
   approvedAt?: string
   /** A table of a thing that stands here too. */
   isPart?: true
+  /** Of a number: what it said then. */
+  number?: DataAcrossNumber
 }
 export interface AcrossRow {
   id: string
@@ -143,8 +150,11 @@ export interface LooksAt {
 /** Whether somebody may know of it, when they are where it was asked (`pageOfAcross` says the same for many). */
 export const mayKnow = ({ person, parts }: Pick<AcrossRow, 'person' | 'parts'>, { userId, manages, open }: LooksAt): boolean =>
   manages || (userId !== null && person.id === userId) || (parts.length > 0 && parts.every(({ connectionId }) => open.has(connectionId)))
-/** What a part reads, costs and gives is for its person and for whoever looks after the connections, where not everybody gets the same rows. */
-export function acrossView(row: AcrossRow, { userId, manages, open }: LooksAt): DataAcross {
+/**
+ * What a part reads, costs and gives is for its person and for whoever looks after the connections, where not everybody gets the same rows. `before`: of the parts that wait for their turn, how
+ * many others come before them.
+ */
+export function acrossView(row: AcrossRow, { userId, manages, open }: LooksAt, before: ReadonlyMap<string, number> = NOBODY_WAITS): DataAcross {
   const { mapVersionAt, uses, parts, at, ...more } = row
   const isTheirs = manages || (userId !== null && row.person.id === userId)
   const mayLook = (connectionId: string): boolean => manages || open.has(connectionId)
@@ -161,17 +171,20 @@ export function acrossView(row: AcrossRow, { userId, manages, open }: LooksAt): 
     parts: parts.map((part) => {
       const from = parts.find(({ id }) => id === part.waitsFor)
       // how many keys another source gave says something about that one
-      return partView(from && !mayLook(from.connectionId) ? { ...part, keys: null, by: null } : part, { mayLook: mayLook(part.connectionId), isThere: open.has(part.connectionId), isTheirs, manages, isRunning: row.state === 'running' })
+      return partView(from && !mayLook(from.connectionId) ? { ...part, keys: null, by: null } : part, { mayLook: mayLook(part.connectionId), isThere: open.has(part.connectionId), isTheirs, manages, isRunning: row.state === 'running', before: before.get(part.id) ?? null })
     }),
   }
 }
-function partView({ connectionId, name, title, statedBytes, readBytes, ownRows, by = null, ...part }: PartRecord, { mayLook, isThere, isTheirs, manages, isRunning }: { mayLook: boolean; /** Null for its id: it was taken out since. */ isThere: boolean; isTheirs: boolean; manages: boolean; isRunning: boolean }): DataAcrossPart {
+const NOBODY_WAITS: ReadonlyMap<string, number> = new Map()
+function partView({ connectionId, name, title, statedBytes, readBytes, ownRows, by = null, dayBytes, places = null, at, behind, ...part }: PartRecord, { mayLook, isThere, isTheirs, manages, isRunning, before }: { mayLook: boolean; /** Null for its id: it was taken out since. */ isThere: boolean; isTheirs: boolean; manages: boolean; isRunning: boolean; before: number | null }): DataAcrossPart {
   // whoever was in the middle of it is gone
   const state = part.state === 'running' && !isRunning ? 'stopped' : part.state
-  if (!mayLook) return { ...part, state, connection: null, title: null, by: null, reason: null, message: null, rows: null, keys: null, questions: 0, bytes: null, usd: null, calls: null, ms: null }
-  const of = { ...part, state, connection: { id: isThere ? connectionId : null, name }, title, by, bytes: readBytes ?? statedBytes }
+  if (!mayLook) return { ...part, state, connection: null, title: null, by: null, reason: null, message: null, rows: null, keys: null, questions: 0, bytes: null, usd: null, calls: null, ms: null, dayBytes: null, places: null, before: null }
+  const shown = { ...part, state, connection: { id: isThere ? connectionId : null, name }, title, by, bytes: readBytes ?? statedBytes, dayBytes: isTheirs ? (dayBytes ?? null) : null, places, before: isRunning ? before : null }
+  if (ownRows && !manages && !isTheirs) return { ...shown, message: null, rows: null, keys: null, questions: 0, bytes: null, usd: null, calls: null, ms: null, places: null }
+  // when its rows came and how old they were, for whoever may know that there are some
+  const of = { ...shown, ...(at !== undefined && { at }), ...(behind !== undefined && { behind }) }
   if (!ownRows || manages) return of
-  if (!isTheirs) return { ...of, message: null, rows: null, keys: null, questions: 0, bytes: null, usd: null, calls: null, ms: null }
   const steps = (value: number | null): number | null => (value === null ? null : inSteps(value))
   return { ...of, bytes: steps(of.bytes), usd: steps(of.usd), calls: steps(of.calls) }
 }

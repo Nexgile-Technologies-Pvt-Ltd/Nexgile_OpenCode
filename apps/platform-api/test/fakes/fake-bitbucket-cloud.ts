@@ -110,6 +110,8 @@ export interface FakeBitbucketPullRequest {
   mergeCommit: string | null
   closedAt: number | null
   createdAt: number
+  /** PRQ-9: the pushes to its branch before it was opened, of which Bitbucket tells nothing. */
+  pushesBefore: number
   comments: FakeBitbucketComment[]
   tasks: FakeBitbucketTask[]
 }
@@ -352,7 +354,12 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
 
   /** By the repository's id and the account's uuid. */
   const permissions = new Map<string, Map<string, { who: FakeAccount; permission: string }>>()
-  const account = (type: FakeAccount['type'], name: string): FakeAccount => ({ type, uuid: `{${guidOf(`${type}:${name}`)}}`, displayName: name, nickname: name.split(' ')[0]!.toLowerCase() })
+  const accounts = new Map<string, FakeAccount>()
+  const account = (type: FakeAccount['type'], name: string): FakeAccount => {
+    const made = { type, uuid: `{${guidOf(`${type}:${name}`)}}`, displayName: name, nickname: name.split(' ')[0]!.toLowerCase() }
+    accounts.set(name, made)
+    return made
+  }
   const accountJson = (a: FakeAccount) => ({
     type: a.type, uuid: a.uuid, display_name: a.displayName,
     ...(a.type === 'user' ? { nickname: a.nickname, account_id: `557058:${a.uuid.slice(1, -1)}` } : { kind: 'repository_access_token', account_status: 'active' }),
@@ -719,7 +726,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       if (!parent || !r.git.entry(parent, path)) return error(400, `File not found: ${path}`)
       files[path] = null
     }
-    const sha = r.git.write(branch, files, { message: field.message, parent, at: new Date(now()), author: { name: token.account.displayName, email: `${token.account.uuid.slice(1, -1)}@bots.bitbucket.org` } })
+    const sha = r.git.write(branch, files, { message: field.message, parent, at: new Date(now()), author: { name: token.account.displayName, email: `${token.account.uuid.slice(1, -1)}@bots.bitbucket.org` }, by: token.account.displayName })
     if (!sha) return error(409, 'The parent is not the head of the branch.')
     r.updatedAt = now()
     r.mainBranch ??= branch
@@ -758,7 +765,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   function makePullRequest(r: Repository, seed: Parameters<FakeBitbucketRepository['pullRequest']>[0]): FakeBitbucketPullRequest {
     const pr: FakeBitbucketPullRequest = {
       id: pulls(r).length + 1, title: seed.title ?? `Merge ${seed.source}`, description: seed.description ?? '', state: 'OPEN', draft: seed.draft ?? false, source: seed.source, destination: seed.destination ?? r.mainBranch ?? 'main', fork: seed.fork ?? null,
-      head: r.git.head(seed.source)!, author: seed.author ?? account('user', 'Ada Example'), reviewers: seed.reviewers ?? [], mergeCommit: null, closedAt: null, createdAt: now(), comments: [], tasks: [], verdicts: new Map(),
+      head: r.git.head(seed.source)!, author: seed.author ?? account('user', 'Ada Example'), reviewers: seed.reviewers ?? [], mergeCommit: null, closedAt: null, createdAt: now(), pushesBefore: r.git.moves(seed.source).length, comments: [], tasks: [], verdicts: new Map(),
     }
     pulls(r).push(pr)
     return pr
@@ -806,6 +813,20 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     if (at.sub === 'commits' && method === 'GET') {
       const count = r.git.count(baseOf(r, pr), headOf(r, pr))
       return listOf(request, count === 0 ? [] : r.git.history(headOf(r, pr), count).map((c) => commitJson(r, c.sha)))
+    }
+    // PRQ-9: a change of its head is an `update` by whoever pushed, with the commit in short, and so is the opening
+    if (at.sub === 'activity' && method === 'GET') {
+      const pushes = r.git.moves(pr.source)
+      const update = (sha: string, who: FakeAccount | null, date: number) => ({
+        pull_request: { type: 'pullrequest', id: pr.id, title: pr.title },
+        update: { state: pr.state, draft: pr.draft, title: pr.title, description: pr.description, reviewers: [], changes: {}, reason: '', author: who && accountJson(who), date: new Date(date).toISOString(), destination: { branch: { name: pr.destination }, commit: { hash: short(baseOf(r, pr)), type: 'commit' } }, source: { branch: { name: pr.source }, commit: { hash: short(sha), type: 'commit' } } },
+      })
+      const since = pushes.slice(0, pushes.length - pr.pushesBefore)
+      const opened = since.at(-1)?.before ?? headOf(r, pr)
+      return listOf(request, [
+        ...since.map((m, i) => update(m.after, (m.by === null ? undefined : accounts.get(m.by)) ?? null, pr.createdAt + (since.length - i) * 1_000)),
+        ...pr.comments.filter((c) => !c.pending).map((c) => ({ pull_request: { type: 'pullrequest', id: pr.id, title: pr.title }, comment: commentJson(r, pr, c) })), update(opened, pr.author, pr.createdAt),
+      ], 50)
     }
     if (at.sub === 'diffstat' || at.sub === 'diff') {
       return { status: 302, headers: { location: `${apiOf(r)}/${at.sub}/${r.fullName}:${short(headOf(r, pr))}%0D${short(baseOf(r, pr))}?from_pullrequest_id=${pr.id}&topic=true` }, body: '' }

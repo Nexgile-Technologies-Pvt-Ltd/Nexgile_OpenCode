@@ -50,16 +50,16 @@ export async function plantedInDatabase(admin: SQL, values: readonly string[]): 
   return [...new Set(found)].sort()
 }
 
-/** Every file below a folder, also one without a right ending. What goes away while it is read is not there. */
-export function plantedInFolder(folder: string, values: readonly string[]): string[] {
+/** Every file below a folder that was written since a moment (or ever), also one without a right ending. What goes away while it is read is not there. A PostgreSQL is left out: the made-up source lies in one, and ours is searched as a database. */
+export function plantedInFolder(folder: string, values: readonly string[], since = 0): string[] {
   const found: string[] = []
   const walk = (at: string) => {
-    for (const name of existsSync(at) ? readdirSync(at) : []) {
+    for (const name of existsSync(at) && !existsSync(join(at, 'PG_VERSION')) ? readdirSync(at) : []) {
       const path = join(at, name)
       try {
         const stat = statSync(path)
         if (stat.isDirectory()) walk(path)
-        else if (stat.isFile() && stat.size < 256 * 1024 * 1024) found.push(...plantedIn(path, readFileSync(path, 'latin1'), values))
+        else if (stat.isFile() && stat.mtimeMs >= since && stat.size < 256 * 1024 * 1024) found.push(...plantedIn(path, readFileSync(path, 'latin1'), values))
       } catch {
         // it is gone, or is no file that somebody can read
       }
@@ -67,4 +67,27 @@ export function plantedInFolder(folder: string, values: readonly string[]): stri
   }
   walk(folder)
   return found
+}
+
+/** What only the rows of the made-up shops say (`openShop` of the tests of databases): the addresses, the telephones and the one person of `hr.people`. */
+const OF_A_SHOP = 'hidden-[0-9]+@acme[.]test|[+]49 30 5550[0-9]{4}|Hidden Person'
+
+/** The lines of a log that hold something of a row of such a shop. */
+export const rowsLeftInLog = (lines: readonly unknown[]): string[] => lines.map((line) => JSON.stringify(line)).filter((line) => new RegExp(OF_A_SHOP).test(line)).map((line) => `log: ${line.slice(0, 400)}`)
+
+/**
+ * Every place of our database that holds something of a row of such a shop. The worlds of the tests of databases ask it when they close, so each test that asks one is a search for what was kept.
+ * `but`: columns in which a test itself wrote such a value, such as a question that names it.
+ */
+export async function rowsLeftIn(admin: SQL, but: readonly string[] = []): Promise<string[]> {
+  const columns = (await admin`
+    select c.table_schema as schema, c.table_name as name, c.column_name as column, c.data_type as type from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
+    where t.table_type = 'BASE TABLE' and c.table_schema not in ('pg_catalog', 'information_schema') and (c.data_type in ('text', 'character varying', 'json', 'jsonb', 'ARRAY', 'USER-DEFINED', 'bytea'))`) as unknown as Array<{ schema: string; name: string; column: string; type: string }>
+  const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`
+  const ask = columns.map(({ schema, name, column, type }) => {
+    const text = type === 'bytea' ? `encode(${quoted(column)}, 'escape')` : `${quoted(column)}::text`
+    return `select '${name}.${column}' as place, (select left(${text}, 400) from ${quoted(schema)}.${quoted(name)} where ${text} ~ '${OF_A_SHOP}' limit 1) as found`
+  })
+  const rows = (await admin.unsafe(`select place, found from (${ask.join(' union all ')}) x where found is not null`)) as unknown as Array<{ place: string; found: string }>
+  return rows.filter(({ place }) => !but.includes(place)).map(({ place, found }) => `${place}: ${found}`)
 }

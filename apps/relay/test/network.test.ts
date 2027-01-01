@@ -45,16 +45,16 @@ test('a host that is listed is called, with what was given', async () => {
 
 describe('a host that is not listed', () => {
   test('is not called', async () => {
-    expect(of(one).request(at(other), signed)).rejects.toBeInstanceOf(HostNotListed)
-    expect(networkOf([]).request(at(one), signed)).rejects.toBeInstanceOf(HostNotListed)
+    await expect(of(one).request(at(other), signed)).rejects.toBeInstanceOf(HostNotListed)
+    await expect(networkOf([]).request(at(one), signed)).rejects.toBeInstanceOf(HostNotListed)
     expect([seen.one, seen.other]).toEqual([[], []])
   })
   test('is not called by a redirect either, at any step', async () => {
     const network = of(one)
-    expect(network.request(at(one, `/to?at=${encodeURIComponent(at(other, '/x'))}`), { ...signed, maxRedirects: 5 })).rejects.toBeInstanceOf(HostNotListed)
+    await expect(network.request(at(one, `/to?at=${encodeURIComponent(at(other, '/x'))}`), { ...signed, maxRedirects: 5 })).rejects.toBeInstanceOf(HostNotListed)
     const twice = at(one, `/to?at=${encodeURIComponent(at(other, '/x'))}`)
-    expect(network.request(at(one, `/to?at=${encodeURIComponent(twice)}`), { ...signed, maxRedirects: 5 })).rejects.toBeInstanceOf(HostNotListed)
-    for (const place of ['file:///etc/passwd', 'ftp://127.0.0.1/', '//169.254.169.254/latest/meta-data']) expect(network.request(at(one, `/to?at=${encodeURIComponent(place)}`), { maxRedirects: 5 })).rejects.toBeInstanceOf(HostNotListed)
+    await expect(network.request(at(one, `/to?at=${encodeURIComponent(twice)}`), { ...signed, maxRedirects: 5 })).rejects.toBeInstanceOf(HostNotListed)
+    for (const place of ['file:///etc/passwd', 'ftp://127.0.0.1/', '//169.254.169.254/latest/meta-data']) await expect(network.request(at(one, `/to?at=${encodeURIComponent(place)}`), { maxRedirects: 5 })).rejects.toBeInstanceOf(HostNotListed)
     await Bun.sleep(50)
     expect(seen.other).toEqual([])
   })
@@ -82,9 +82,9 @@ describe('a redirect', () => {
 
 describe('an answer', () => {
   test('that is too large, or that takes too long, is none', async () => {
-    expect(of(one).request(at(one, '/large'), { maxBytes: 4999 })).rejects.toBeInstanceOf(NoAnswer)
+    await expect(of(one).request(at(one, '/large'), { maxBytes: 4999 })).rejects.toBeInstanceOf(NoAnswer)
     expect((await of(one).request(at(one, '/large'), { maxBytes: 5000 })).body).toHaveLength(5000)
-    expect(of(one).request(at(one, '/slow'), { timeoutMs: 100 })).rejects.toMatchObject({ word: 'unreachable' })
+    await expect(of(one).request(at(one, '/slow'), { timeoutMs: 100 })).rejects.toMatchObject({ word: 'unreachable' })
   })
   test('that is a download has no end time once it began', async () => {
     const res = await of(one).request(at(one, '/stream'), { stream: true, timeoutMs: 200 })
@@ -93,14 +93,14 @@ describe('an answer', () => {
   test('ends when whoever asked stops waiting', async () => {
     const stop = new AbortController()
     setTimeout(() => stop.abort(new Error('stopped')), 50)
-    expect(of(one).request(at(one, '/slow'), { signal: stop.signal })).rejects.toThrow('stopped')
+    await expect(of(one).request(at(one, '/slow'), { signal: stop.signal })).rejects.toThrow('stopped')
   })
   test('does not come from a port where nobody is, or from a name nobody knows', async () => {
     const gone = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
     const address = at(gone)
     const list = [hostEntryOf(`127.0.0.1:${gone.port}`)!, hostEntryOf('no-such-host.invalid')!]
     await gone.stop(true)
-    expect(networkOf(list).request(address)).rejects.toMatchObject({ word: 'unreachable' })
-    expect(networkOf(list).request('http://no-such-host.invalid/')).rejects.toMatchObject({ word: 'address_unknown' })
+    await expect(networkOf(list).request(address)).rejects.toMatchObject({ word: 'unreachable' })
+    await expect(networkOf(list).request('http://no-such-host.invalid/')).rejects.toMatchObject({ word: 'address_unknown' })
   })
 })

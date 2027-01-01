@@ -27,6 +27,11 @@ export interface QuestionSql {
    * is another word. Capital letters are left to the database, so that this gives the rows that the reports of the company count.
    */
   same(name: string, sort: ColumnSort, text: PlaceText): string
+  /**
+   * The text as a value of the type that the column really has, so that its index finds the row: `same` makes a text of an id for each row of the table. "column = value" stands in front of `same`, which
+   * says to the letter what is the same. Undefined: nothing in such a column is ever written so. Null: `same` asks the index already, or only it can say.
+   */
+  ownType?(sort: ColumnSort, text: string, place: PlaceText): string | null | undefined
   /** The same for two columns, which can have different orders of letters. */
   sameColumns(left: string, right: string): string
   /** The same, and capitals never count: for an address of a person. */
@@ -57,6 +62,8 @@ export interface QuestionSql {
   later(time: string, minutes: string): string
   dayOf(time: string): string
   daysBetween(from: string, to: string): string
+  /** 1440, where the minutes of 4,000 years are more than the usual whole number of the database holds. Without it, 1440 is enough. */
+  minutesOfDay?: string
   /** A number of the answer as a text with all its digits. */
   written(number: string): string
   /** Of a day or a time, as a whole number. */
@@ -69,7 +76,23 @@ export interface QuestionSql {
   anyOrder: string
   /** A text as the order of letters of a language sees it, for a system that has none of its own. Where two are the same there, the texts themselves decide. */
   inOrder?(text: string): string
+  /**
+   * For a system that takes the first rows of an order from an index of the company: where the rows without a value stand when it counts up, or null when an index does not
+   * have them, and the condition that leaves them out. `hasZeroDays`: also a column that always holds a day can hold "0000-00-00", which is none.
+   */
+  byIndex?: { empty: 'first' | 'last' | null; filled(name: string, sort: ColumnSort): string; hasZeroDays?: true }
 }
+
+/** A column with whole numbers. Zeros in front and blanks behind are left to `same`, because a column can show them. */
+const wholeIn = (text: string): string | null | undefined => {
+  const digits = /^(-?)0*(\d{1,18}) *$/.exec(text)
+  return digits ? `${digits[1]}${digits[2]}` : /^[-\d ]*$/.test(text) ? null : undefined
+}
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
+/** An id with a type of its own. It is put together from its digits, as a number is. */
+const uuidIn = (text: string, type: string): string | null | undefined => (UUID.test(text) ? `cast('${text}' as ${type})` : UUID.test(text.trimEnd()) ? null : undefined)
+/** Signs of a keyboard are the same in every set of letters. */
+const isPlain = (text: string, longest: number): boolean => text.length <= longest && /^[ -~]+$/.test(text)
 
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
 
@@ -79,6 +102,7 @@ const postgres: QuestionSql = {
   text: (name, { type }) => (/^(?:text|character varying)/.test(type) ? name : `${name}::text`),
   hasValue: (name, { kind }) => (kind === 'text' ? `btrim(${name}::text) <> ''` : `${name} is not null`),
   same: (name, sort, text) => `${postgres.text(name, sort)} = ${text()}`,
+  ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : null),
   sameColumns: (left, right) => `${left} collate "C" = ${right} collate "C"`,
   // in a database of the Turkish language the small letter of "I" is "ı". Everywhere else the server leaves the second part out before it begins, and an index is used as ever
   sameAddress: (name, sort, text) => {
@@ -100,16 +124,24 @@ const postgres: QuestionSql = {
   later: (time, minutes) => `(${time} + ${minutes} * interval '1 minute')`,
   dayOf: (time) => `(${time})::date`,
   daysBetween: (from, to) => `(${to} - ${from})`,
+  minutesOfDay: '1440::bigint',
   written: (number) => `(${number})::text`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
   limited: (query, rows) => `${query} limit ${rows}`,
   anyOrder: '',
+  byIndex: { empty: 'last', filled: (name, sort) => postgres.hasValue(name, sort) },
 }
 
 /** The letters of a text without their size, one by one. Both ways, because "ı" is "I" in capitals and "İ" is "i" in small letters. */
 const lettersOfMysql = (made: 'upper' | 'lower', text: string): string => `${made}(convert(${text} using utf8mb4)) collate utf8mb4_bin`
 const sameInMysql = (left: string, right: () => string): string => (['upper', 'lower'] as const).map((made) => `${lettersOfMysql(made, left)} = ${lettersOfMysql(made, right())}`).join(' and ')
+
+/**
+ * A text in the letters of a column that does not have all of Unicode, so that its index is used and no letter is refused. What is lost on the way is found by the look at the letters. Without `cast`,
+ * MySQL takes the value itself as one in these letters.
+ */
+const inLettersOf = ({ set, order }: NonNullable<ColumnSort['signs']>, text: string): string => (/^\w+$/.test(set) && /^\w+$/.test(order) ? `convert(cast(${text} as char) using ${set}) collate ${order}` : text)
 
 const mysql: QuestionSql = {
   quoted: (name) => `\`${name.replaceAll('`', '``')}\``,
@@ -117,7 +149,9 @@ const mysql: QuestionSql = {
   text: (name, { kind }) => (kind === 'text' ? name : `cast(${name} as char)`),
   hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
   // the first part finds it with an index, and the others look at the letters
-  same: (name, sort, text) => `(${mysql.text(name, sort)} = ${text()} and ${sameInMysql(mysql.text(name, sort), text)})`,
+  same: (name, sort, text) => `(${sort.signs ? '' : `${mysql.text(name, sort)} = ${text()} and `}${sameInMysql(mysql.text(name, sort), text)})`,
+  // Only MariaDB has a type for ids. Where a number is shown with zeros in front, MySQL would put the number in the place of the column, and then no text with zeros is the same any more
+  ownType: ({ kind, type, signs }, text, place) => (kind === 'integer' ? (/zerofill/i.test(type) ? null : wholeIn(text)) : kind === 'uuid' ? uuidIn(text, 'uuid') : signs ? inLettersOf(signs, place()) : null),
   sameColumns: (left, right) => `(${sameInMysql(left, () => right)})`,
   sameAddress: (name, sort, text) => `(${sameInMysql(mysql.text(name, sort), text)})`,
   apart: (text) => lettersOfMysql('upper', text),
@@ -142,6 +176,7 @@ const mysql: QuestionSql = {
   anyCase: (text) => text,
   limited: (query, rows) => `${query} limit ${rows}`,
   anyOrder: '',
+  byIndex: { empty: 'first', filled: (name, sort) => (sort.kind === 'date' || sort.kind === 'moment' ? `${name} >= date '1000-01-01'` : mysql.hasValue(name, sort)), hasZeroDays: true },
 }
 
 const wide = (text: string): string => `cast(${text} as nvarchar(max)) collate Latin1_General_100_CI_AS`
@@ -153,6 +188,8 @@ const sqlserver: QuestionSql = {
   text: (name, { kind, type }) => (kind === 'text' && !isLongText(type) ? name : `cast(${name} as nvarchar(max))`),
   hasValue: (name, sort) => (sort.kind === 'text' ? `${sqlserver.text(name, sort)} <> ''` : `${name} is not null`),
   same: (name, sort, text) => `(${sqlserver.text(name, sort)} = ${text()} and ${letters(name)} = ${letters(text())})`,
+  // with the older orders of letters, an index of a `varchar` does not find a value in Unicode
+  ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uniqueidentifier') : /^(?:var)?char\b/i.test(type) && isPlain(text, 8000) ? `cast(${place()} as varchar(8000))` : null),
   sameColumns: (left, right) => `${letters(left)} = ${letters(right)}`,
   sameAddress: (name, _, text) => `${letters(name)} = ${letters(text())}`,
   apart: letters,
@@ -168,13 +205,15 @@ const sqlserver: QuestionSql = {
   inUtc: (name) => `cast(switchoffset(${name}, 0) as datetime2)`,
   later: (time, minutes) => `dateadd(minute, ${minutes}, cast(${time} as datetime2))`,
   dayOf: (time) => `cast(${time} as date)`,
-  daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  // the days of a million rows are more than its usual whole number holds
+  daysBetween: (from, to) => `cast(datediff(day, ${from}, ${to}) as bigint)`,
   written: (number) => `cast(${number} as varchar(80))`,
   part: (unit, time) => `datepart(${unit}, ${time})`,
   // the order of letters of "position" does it
   anyCase: (text) => text,
   limited: (query, rows) => `${query} offset 0 rows fetch next ${rows} rows only`,
   anyOrder: 'order by (select null)',
+  byIndex: { empty: 'first', filled: (name, sort) => sqlserver.hasValue(name, sort) },
 }
 
 const isClob = (type: string): boolean => /^N?CLOB/i.test(type)
@@ -186,6 +225,8 @@ const oracle: QuestionSql = {
   text: (name, { type }) => (/^N?CHAR\b/i.test(type) ? `rtrim(${name})` : isClob(type) ? `dbms_lob.substr(${name}, 1000, 1)` : /^N?VARCHAR/i.test(type) ? name : `to_char(${name})`),
   hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${oracle.text(name, sort)}) is not null` : `${name} is not null`),
   same: (name, sort, text) => `${oracle.text(name, sort)} = ${text()}`,
+  // two of the type CHAR are the same without the blanks at their ends, however long each is
+  ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : /^N?CHAR\b/i.test(type) && isPlain(text, 1000) ? `cast(${place()} as ${/^N/i.test(type) ? 'nchar(1000)' : 'char(2000)'})` : null),
   sameColumns: (left, right) => `to_nchar(${left}) collate binary = to_nchar(${right}) collate binary`,
   sameAddress: (name, sort, text) => `lower(${oracle.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,
@@ -207,6 +248,7 @@ const oracle: QuestionSql = {
   anyCase: (text) => `lower(${text})`,
   limited: (query, rows) => `${query} fetch first ${rows} rows only`,
   anyOrder: '',
+  byIndex: { empty: null, filled: (name, sort) => (sort.kind === 'text' ? `${name} is not null and ${oracle.hasValue(name, sort)}` : `${name} is not null`) },
 }
 
 const snowflake: QuestionSql = {
@@ -264,6 +306,7 @@ const databricks: QuestionSql = {
   later: (time, minutes) => `(${time} + ${minutes} * interval '1' minute)`,
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
+  minutesOfDay: 'cast(1440 as bigint)',
   written: (number) => `cast(${number} as string)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,

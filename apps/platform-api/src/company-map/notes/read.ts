@@ -88,7 +88,8 @@ async function look(tx: OrgTx, at: Date): Promise<Look> {
   const here = (await readEntries(tx, null)).filter(({ removed }) => !removed)
   // a draft that was made of one of these sentences is no other meaning of it: the new words take the place of the old ones
   const own = new Set(here.filter((row) => !countsNow(row) && due.some(({ entryId, kind }, index) => entryId === row.entry.content.id && kind === row.entry.kind && isMadeOf(row, places[index]!))))
-  const known = here.filter((row) => !own.has(row) && (row.entry.kind === 'word' || row.entry.kind === 'number' || (row.entry.kind === 'rule' && tableOfRule(row.entry.content) !== null)))
+  // a thing is one of them: what somebody wrote about "Customer" is about the thing Customer, and a word of its own beside it would be a second meaning. Or somebody said that a term means it (USE-5)
+  const known = here.filter((row) => !own.has(row) && (row.entry.kind === 'word' || row.entry.kind === 'number' || row.entry.kind === 'thing' || (row.entry.kind === 'rule' && tableOfRule(row.entry.content) !== null)))
   return { due, sayings, places, known: known.map((row) => ({ kind: asEntry(row.entry).kind, content: row.entry.content, key: keyOfRow(row), digest: row.digest })), tables: here.filter(({ entry }) => entry.kind === 'object') }
 }
 

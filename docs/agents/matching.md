@@ -30,7 +30,7 @@ state: draft
 
 Each field that is compared has to say in its object that lists may be joined by it (`agents_may: [join]`). A field with `never`, or without a word about it, stops the match with a sentence that names it. A column that the connection hides stops it too.
 
-Somebody can make the match and look at its numbers before it is approved. Questions use it only afterwards.
+Somebody can make the match and look at its numbers before it is approved. Questions use it only afterwards: a question over both lists then counts the cases of a client for the customer that the match found ([how](questions-across.md#the-plan)).
 
 ## What comes out
 
@@ -67,7 +67,7 @@ Your own lists can be better or worse: many empty fields and many people of one 
 
 ## What is kept
 
-**As long as nobody wants more: numbers.** How many records, how many sure pairs, how many to look at, how long it took, for 90 days. The records are read, compared in the [closed process](questions-across.md#what-holds-it-back), and forgotten. When a question needs the pairs, the match is made again for it, with the rights of whoever asks, for lists of up to 50,000 records.
+**As long as nobody wants more: numbers.** How many records, how many sure pairs, how many to look at, how long it took, for 90 days. The records are read, compared in the [closed process](questions-across.md#what-holds-it-back), and forgotten. When a question needs the pairs, the match is made again for it, with the rights of whoever asks, for lists of up to 50,000 records. The two keys of each of these pairs then stay in the memory of the program for ten minutes, for further questions of the same person, and nothing of them is written down. Somebody else gets them only when the program has just read both lists for them too, with their own rights, and they are letter by letter the same: then it does not compare them once more. They are made anew before that when somebody changed the match or one of the two connections, when the facts by which this person gets their rows are others, or when somebody said of a doubtful pair what it is. Where each person asks with an account of their own, nothing stays.
 
 **With "Keep pairs of this match": the two keys of each pair**, how sure it is and which fields agreed, encrypted with the key of the organisation. No name, no address, no phone. It is needed to look at pairs one by one, for larger lists (up to 200,000 records each), and for the nights. Whoever may approve in the map and may ask both sources can switch it on, and off again: then every pair is gone in that moment. The audit log tells who did either.
 

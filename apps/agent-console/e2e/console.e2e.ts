@@ -82,9 +82,9 @@ test('no role, an area that is not theirs, a page that is not there, and one tha
     await own.goto(`${bench.address}/areas/${area}/overview`)
     await expect(own.getByRole('heading', { level: 1, name: 'There is no such area, or you have no role in it' })).toBeVisible()
   }
-  for (const path of ['areas/finance/access', 'areas/finance/nothing', 'something/else', 'areas/%E0%A4%A']) {
+  for (const [path, title] of [['areas/finance/access', 'Your role does not show this page'], ...['areas/finance/nothing', 'something/else', 'areas/%E0%A4%A'].map((one) => [one, 'There is no such page'])] as const) {
     await own.goto(`${bench.address}/${path}`)
-    await expect(own.getByRole('heading', { level: 1, name: 'There is no such page' })).toBeVisible()
+    await expect(own.getByRole('heading', { level: 1, name: title })).toBeVisible()
   }
   await second.close()
 })
@@ -204,7 +204,9 @@ test('beside a wide page the list of pages stays in sight, and shows the one tha
   await page.goto(`${bench.address}/areas/finance`)
   await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
   const pages = page.getByRole('navigation', { name: 'Pages' })
-  const [first, last] = [pages.getByRole('link').first(), pages.getByRole('link').last()]
+  // with the front for employees the last link of all leads there, out of the Console
+  const ofArea = pages.locator('a[href*="/areas/finance"]')
+  const [first, last] = [ofArea.first(), ofArea.last()]
   await expect(first).toBeInViewport()
   await expect(last).not.toBeInViewport()
 

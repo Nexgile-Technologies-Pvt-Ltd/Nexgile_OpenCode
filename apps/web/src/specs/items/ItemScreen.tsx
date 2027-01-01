@@ -38,6 +38,7 @@ import type { ModelWordsHere } from '../model-words/use-model-words'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { FromPastMark, PAST_CHIP } from '../views/FromPastMark'
 import { phasesFor } from '../views/model/from-past'
+import { emptied } from '../hooks/emptied'
 import { AssumptionList } from './ItemAssumptions'
 import { ItemCode } from './ItemCode'
 import type { ItemContextState } from './ItemContext'
@@ -45,7 +46,7 @@ import { ITEM_FIELD_NAMES, ItemFields, openOnEnter, SetThere } from './ItemField
 import { fieldsToAdd, hasCriteria, isEmptyItem, STATE_TONES, statesByNext, withChange } from './item-fields'
 import { ItemFold, ItemHeadingContext, SectionHeading, type ItemHeadingLevel } from './ItemFold'
 import { useKept } from './item-memory'
-import { BlockedForm, BlockedReason, emptied, HistoryList, ItemRef, ProblemNotice, TextForm, useStateChoice, useTextEdit, type EditedText } from './item-pieces'
+import { BlockedForm, BlockedReason, HistoryList, ItemRef, ProblemNotice, TextForm, useStateChoice, useTextEdit, type EditedText } from './item-pieces'
 import { ChangedSince } from './ChangedSince'
 import { DraftTheRest, ItemLines, type LinesTests } from './ItemLines'
 import { OddityList } from './ItemOddities'
@@ -187,6 +188,7 @@ function ItemTitle({ item, heading: Heading, canChange, tasksHref, onChange }: {
   const isOwned = taskOwned(item)
   const may = canChange && !isOwned && !setInJira(item, 'title')
   const words = <span {...nameProps(item.title, 300)} />
+  const setBy = t('specs.workItems.page.setByTask', { task: item.taskRef?.taskId ?? '' })
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {may && isOpen ? (
@@ -204,7 +206,8 @@ function ItemTitle({ item, heading: Heading, canChange, tasksHref, onChange }: {
       )}
       {may && <span id={`${id}-hint`} hidden>{t('specs.workItems.fields.titleHint')}</span>}
       {item.fromPast && <FromPastMark className={`w-fit ${PAST_CHIP}`} />}
-      {isOwned && tasksHref && <ShellLink href={tasksHref} className="w-fit text-label-sm text-secondary underline underline-offset-2" data-item-task-link="">{t('specs.workItems.page.setByTask', { task: item.taskRef?.taskId ?? '' })}</ShellLink>}
+      {/* its words are there before its address is, so the text below it stays where it is */}
+      {isOwned && (tasksHref ? <ShellLink href={tasksHref} className="w-fit text-label-sm text-secondary underline underline-offset-2" data-item-task-link="">{setBy}</ShellLink> : <span className="w-fit text-label-sm text-secondary">{setBy}</span>)}
       <SetInJira item={item} field="title" />
     </div>
   )

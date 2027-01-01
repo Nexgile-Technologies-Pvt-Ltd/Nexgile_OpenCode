@@ -7,6 +7,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { basePath } from '../address.ts'
 import { versionsOf } from '../versions.ts'
 import { makerName, whatChanged } from '../words.ts'
@@ -29,6 +30,7 @@ export function Decision({ area, base, known }: Pick<OfBase, 'area' | 'base' | '
   const waiting = versions.data?.versions.filter(({ state }) => state === 'waits') ?? []
   const params = { area: area.id, base: base.id }
   const refresh = (): void => void Promise.all([known.refresh(), versions.refresh()])
+  const refusing = useSaw(latest)
   return (
     <div className="mb-4 max-w-3xl">
       <Notice title={t(may.approve ? 'bases.waits.you' : 'bases.waits.owner', { version: latest, owner })}>
@@ -48,15 +50,16 @@ export function Decision({ area, base, known }: Pick<OfBase, 'area' | 'base' | '
         )}
         {may.approve && (
           <div className="mt-3 flex flex-wrap gap-2">
-            <Approve area={area.id} base={base} version={latest} label={t('bases.approve')} more={t('bases.approve.more')} at={known.at} hasArrived={() => base.state !== 'waits'} refresh={refresh} goesAway />
+            <Approve area={area.id} base={base} version={latest} label={t('bases.approve')} more={t('bases.approve.more')} at={known.at} hasArrived={(_until, version) => base.inUse >= version} refresh={refresh} goesAway />
             <ReasonDialog
               label={t('bases.refuse')}
-              title={t('bases.refuse.title', { version: latest })}
+              title={t('bases.refuse.title', { version: refusing.saw })}
               confirm={t('bases.refuse.go')}
               confirmLook="danger"
               reasonLabel={t('bases.refuse.reason')}
-              send={(note) => client('knowledge_bases.refuse', { params, body: { note } })}
-              failed={(failure) => <Refused failure={failure} />}
+              onOpen={refusing.open}
+              send={(note) => refusing.send((version) => client('knowledge_bases.refuse', { params, body: { note, version } }))}
+              failed={(failure) => (failure.error?.reason === 'changed' ? <Notice kind="bad">{t('bases.refuse.newer', { version: latest })}</Notice> : <Refused failure={failure} />)}
               refresh={refresh}
               at={known.at}
               hasArrived={() => base.state !== 'waits'}
@@ -82,16 +85,19 @@ interface ApproveProps {
   /** What the yes is good for. */
   more: string
   at: number | null
-  hasArrived(until: string): boolean
+  /** `version`: the one that they have said yes to. */
+  hasArrived(until: string, version: number): boolean
   refresh(): void
   goesAway?: true
 }
 
 /** With the last day on which agents may decide by the version: nobody says yes for ever. */
-export function Approve({ area, base, version, label, more, at, hasArrived, refresh, goesAway }: ApproveProps) {
+export function Approve({ area, base, version: newest, label, more, at, hasArrived, refresh, goesAway }: ApproveProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [until, setUntil] = useState('')
+  /** The one that they have read. What comes meanwhile gets no yes with it, and goes on waiting. */
+  const { saw: version, open } = useSaw(newest)
   return (
     <ReasonDialog
       label={label}
@@ -100,17 +106,21 @@ export function Approve({ area, base, version, label, more, at, hasArrived, refr
       confirm={t('bases.approve.go')}
       reasonLabel={null}
       isForm
-      onOpen={() => setUntil(yearFrom(serverNow(), base.timeZone))}
+      onOpen={() => {
+        open()
+        setUntil(yearFrom(serverNow(), base.timeZone))
+      }}
       send={() => client('knowledge_bases.approve', { params: { area, base: base.id }, body: { version, ...(until !== '' && { until }) } })}
       failed={(failure) => <Refused failure={failure} />}
       refresh={refresh}
       at={at}
-      hasArrived={() => hasArrived(until)}
+      hasArrived={() => hasArrived(until, version)}
       said={() => t(goesAway ? 'bases.approve.said' : 'bases.approve.saidAgain', { version })}
       onDone={refresh}
       goesAway={goesAway}
     >
       <p className="text-label">{more}</p>
+      {goesAway && newest > version && <Notice>{t('bases.approve.newer', { version, newest })}</Notice>}
       <label className="block max-w-56 text-label">
         <span className="mb-1 block font-medium">{t('bases.approve.until')}</span>
         <input type="date" value={until} onChange={(event) => setUntil(event.target.value)} className={FIELD} />

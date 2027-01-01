@@ -2,9 +2,10 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { type DataAnswerLook, MAP_ASK_LIMITS, type MapAnswer, type MapAskResult } from '@nexgile/platform-client'
-import { type Asker, isOpenFor } from '../../data-connections/store.ts'
+import { isPageOpen, type PageAsker } from '../../data-connections/pages.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 
+export const HOW_MANY = 'how many'
 /** How a question was counted. Nothing in it says what came out. */
 export interface Plan {
   statement: string
@@ -150,10 +151,13 @@ export async function dropOldAsked(tx: Tx, before: Date, limit: number): Promise
 }
 
 /** A page that people keep under these words, in a source that is open for this person: it says how they want it counted. */
-export async function pageFor(tx: OrgTx, asker: Asker, question: string): Promise<{ connectionId: string; plan: Plan } | null> {
-  const [row] = await tx.named('map_ask.page_for')<Plan & { connectionId: string }>`
-    select p.connection_id as "connectionId", p.statement, p.check_statement as "checkStatement", p.look, p.note_ids::text[] as "noteIds" from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id
-    where p.org_id = ${tx.orgId} and ${isOpenFor(tx, asker)} and lower(regexp_replace(${question}::text, '[?!.[:space:]]+$', '')) in (lower(regexp_replace(p.title, '[?!.[:space:]]+$', '')), lower(regexp_replace(p.look ->> 'question', '[?!.[:space:]]+$', '')))
+export async function pageFor(tx: OrgTx, asker: PageAsker, question: string): Promise<{ connectionId: string | null; plan: Plan } | null> {
+  const [row] = await tx.named('map_ask.page_for')<Plan & { connectionId: string | null }>`
+    select p.connection_id as "connectionId", p.statement, p.check_statement as "checkStatement", p.look, p.note_ids::text[] as "noteIds" from data_pages p
+    where p.org_id = ${tx.orgId} and ${isPageOpen(tx, asker)} and lower(regexp_replace(${question}::text, '[?!.[:space:]]+$', '')) in (lower(regexp_replace(p.title, '[?!.[:space:]]+$', '')), lower(regexp_replace(p.look ->> 'question', '[?!.[:space:]]+$', '')))
     order by p.updated_at desc, p.id desc limit 1`
-  return row ? { connectionId: row.connectionId, plan: { statement: row.statement, checkStatement: row.checkStatement, look: row.look, noteIds: [...row.noteIds] } } : null
+  if (!row) return null
+  const { connectionId, statement, checkStatement, look, noteIds } = row
+  // one over the company map (USE-3) keeps its question in the names of the map
+  return { connectionId, plan: { statement, checkStatement, look, noteIds: [...noteIds], ...(connectionId === null && { isMap: true as const, ...(look.valueColumn === HOW_MANY && { isCount: true as const }) }) } }
 }

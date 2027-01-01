@@ -101,6 +101,13 @@ export function searchOfActivity(filters: Partial<ActivityFilters>): string {
   return params.size > 0 ? `?${params}` : ''
 }
 
+/** The entries of the first page that came after the newest one shown (`shown`, the newest first); not `isAll` when there may be more than the page holds. */
+export function newerThan<Entry extends { id: string }>({ items, nextCursor }: { items: readonly Entry[]; nextCursor: string | null }, shown: readonly Pick<Entry, 'id'>[]): { entries: readonly Entry[]; isAll: boolean } {
+  const known = new Set(shown.map((entry) => entry.id))
+  const first = items.findIndex((entry) => known.has(entry.id))
+  return first < 0 ? { entries: items, isAll: nextCursor === null } : { entries: items.slice(0, first), isAll: true }
+}
+
 export function activityQuery(filters: ActivityFilters, limit: number, cursor?: string | null): SpecActivityQuery {
   const since = filters.since ? dayBoundary(filters.since, false) : null
   const until = filters.until ? dayBoundary(filters.until, true) : null

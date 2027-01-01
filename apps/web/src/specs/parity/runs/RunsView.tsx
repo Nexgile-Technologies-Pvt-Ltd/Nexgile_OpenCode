@@ -143,7 +143,7 @@ export function RunsView({ org, project, client, plan, seq }: { org: CurrentOrg;
         {data.mayEdit && !none && <PrimaryButton className="gap-2" onClick={() => open({ kind: 'import' })} disabled={busy} data-runs-import=""><FileUp aria-hidden="true" className="size-4 shrink-0" />{t('specs.parityRuns.import.open')}</PrimaryButton>}
       </div>
       {!data.enabled && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-runs-off="">{t('specs.parityRuns.off')}</p>}
-      <div role="status" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-runs-done="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-runs-done="">{done}</p>}</div>
       <SpecsProblemNotice problem={problem ?? failed} onRetry={problem ? () => void read() : undefined} />
 
       {none ? (

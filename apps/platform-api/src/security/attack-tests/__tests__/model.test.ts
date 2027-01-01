@@ -76,6 +76,55 @@ describe('next: choosing a request', () => {
   })
 })
 
+describe('a model that says too early that it is done', () => {
+  const of = (checkKind: AttackTestCheck): SeenStep => ({ ...seen('/'), probe: { ...seen('/').probe, checkKind } })
+  test('is told which checks it has hardly tried, and goes on', async () => {
+    const { models, asked } = fakeModels(['{"done": true}', '{"probe": {"checkKind": "rights_between_orgs", "method": "GET", "host": "shop.test", "path": "/orders?shop=other", "purpose": "look"}}'])
+    const step = await attackModelFor(models, run).next(nextCtx([of('injection'), of('injection'), of('rights_between_orgs')]))
+    expect(step?.probe.path).toBe('/orders?shop=other')
+    expect(asked[1]).toContain('hardly anything was sent for these checks: rights_between_orgs.')
+  })
+  test('is done when each was tried, when it stays with it, and after a repair', async () => {
+    const questions = async (history: SeenStep[], over: Partial<Parameters<typeof attackModelFor>[1]> = {}) => {
+      const { models, asked } = fakeModels(['{"done": true}'])
+      expect(await attackModelFor(models, { ...run, ...over }).next(nextCtx(history))).toBeNull()
+      return asked.length
+    }
+    expect(await questions([of('injection'), of('injection'), of('rights_between_orgs'), of('rights_between_orgs')])).toBe(1)
+    expect(await questions([])).toBe(3)
+    expect(await questions([], { again: [{ findingId: 'f', title: 'A', detail: 'B', method: 'GET', host: 'shop.test', path: '/', purpose: 'c' }] })).toBe(1)
+  })
+  test('a request that was not sent says what it was refused for', async () => {
+    const { models, asked } = fakeModels(['{"done": true}'])
+    await attackModelFor(models, run).next(nextCtx([{ ...of('injection'), response: null, refused: 'harmful_action' }]))
+    expect(asked[0]).toContain('not sent: it names an action that does harm, or an address inside a network.')
+  })
+})
+
+describe('the test accounts of the agreement', () => {
+  test('their names reach the agent, with no password, and only when there are any', async () => {
+    const { models, asked } = fakeModels(['{"done": true}'])
+    await attackModelFor(models, { ...run, accounts: ['tester@shop.test', 'two@shop.test'] }).next(nextCtx())
+    expect(asked[0]).toContain('The owner named these test accounts for this app: tester@shop.test, two@shop.test.')
+    expect(asked[0]).toContain('You are given no password')
+    const none = fakeModels(['{"done": true}'])
+    await attackModelFor(none.models, run).next(nextCtx())
+    expect(none.asked[0]).not.toContain('test accounts for this app')
+  })
+})
+
+describe('after a repair', () => {
+  test('the agent is given what showed the weakness, to send the same once more', async () => {
+    const { models, asked } = fakeModels(['{"done": true}'])
+    const again = [{ findingId: 'f', title: 'A backup is served', detail: 'Every order can be read.', method: 'GET', host: 'shop.test', path: '/backup.sql', purpose: 'a served backup' }]
+    await attackModelFor(models, { ...run, again }).next(nextCtx())
+    expect(asked[0]).toContain('1) GET https://shop.test/backup.sql (a served backup) showed: A backup is served. Every order can be read.')
+    const usual = fakeModels(['{"done": true}'])
+    await attackModelFor(usual.models, run).next(nextCtx())
+    expect(usual.asked[0]).not.toContain('after a repair')
+  })
+})
+
 describe('judge: reading a response', () => {
   test('a finding from JSON, and nothing from a plain answer', async () => {
     const yes = fakeModels(['{"finding": {"checkKind": "injection", "severity": "high", "title": "SQL injection in search", "detail": "the query leaked rows of another org"}}'])

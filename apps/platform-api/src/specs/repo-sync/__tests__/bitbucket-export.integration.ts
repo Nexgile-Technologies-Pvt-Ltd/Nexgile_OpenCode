@@ -331,6 +331,28 @@ describe('refusals', () => {
     expect([gone.code, gone.details]).toEqual(['conflict', { reason: 'repository_not_there', provider: 'bitbucket', hostStatus: 404 }])
   })
 
+  test('the commit is there and its answer is lost: the next try goes on with it, on a new branch and on that of an open pull request', async () => {
+    const m = await newProject()
+    const branches = () => Object.keys(m.repository.git.branches()).length
+    const before = branches()
+    const run = async () => {
+      const { exportId } = await start(m)
+      bb.server.fail({ method: 'POST', path: /\/src$/ }, { kind: 'cut', afterBytes: 0 })
+      for (let attempt = 1; (await exportRow(exportId)).status === 'running' && attempt < 5; attempt += 1, w.clock.now += 60_000) await runExport(env(), A, exportId, { attempt, maxAttempts: 5 } as never).catch(() => {})
+      bb.server.clearFaults()
+      return exportRow(exportId)
+    }
+    const one = await run()
+    expect(one.status).toBe('opened')
+    expect([branches(), m.repository.git.count('main', one.branch), m.repository.git.head(one.branch)]).toEqual([before + 1, 1, one.commitSha])
+    await edit(m.docs.design!, '# Design Document\n\n## Overview\n\nA sign-in page with a remember-me box.\n')
+    const two = await run()
+    expect(two).toMatchObject({ status: 'updated', prNumber: one.prNumber, branch: one.branch })
+    expect([branches(), m.repository.git.count('main', one.branch), m.repository.git.head(one.branch)]).toEqual([before + 1, 2, two.commitSha])
+    expect(m.repository.pullRequests).toHaveLength(1)
+    expect(show(m, one.branch, `.nexgile/specs/${m.slug}/design.md`)).toContain('remember-me box')
+  })
+
   test('Bitbucket is down or limits calls while the export runs: the job tries again, and one pull request comes out of it', async () => {
     const m = await newProject()
     const { exportId } = await start(m)
@@ -504,6 +526,17 @@ describe('on a Bitbucket Data Center server', () => {
     const row = await exportRow(exportId)
     expect([row.status, m.repository.git.branches(), m.repository.pullRequests]).toEqual(['failed', { main: m.repository.git.head('main')! }, []])
     expect([row.error, row.errorDetails]).toMatchObject(['conflict', { reason: 'bitbucket_refused', endpoint: 'git.push' }])
+  })
+
+  test('the push arrived and its answer is lost: the next try goes on with its commit, and there is no second branch', async () => {
+    const m = await newProjectOnServer()
+    const before = Object.keys(m.repository.git.branches()).length
+    const { exportId } = await start(m)
+    bb.server.fail({ method: 'POST', path: '/git-receive-pack' }, { kind: 'cut', afterBytes: 0 })
+    for (let attempt = 1; (await exportRow(exportId)).status === 'running' && attempt < 5; attempt += 1, w.clock.now += 60_000) await runExport(env(), A, exportId, { attempt, maxAttempts: 5 } as never).catch(() => {})
+    bb.server.clearFaults()
+    const one = await exportRow(exportId)
+    expect([one.status, Object.keys(m.repository.git.branches()).length, m.repository.git.head(one.branch)]).toEqual(['opened', before + 1, one.commitSha])
   })
 
   test('a server that is down or asks to wait while the export runs: the job tries again, and one pull request comes out of it', async () => {

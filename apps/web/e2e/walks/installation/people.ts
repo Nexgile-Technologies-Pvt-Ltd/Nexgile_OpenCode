@@ -15,14 +15,23 @@ const sentBy = (page: Page, credentials?: 'omit') => (async (input: string | URL
 }) as typeof fetch
 
 /** The person who is signed in on this page. */
-const client = (page: Page): PlatformClient => createPlatformClient({ baseUrl: APP, auth: { type: 'cookie' }, fetch: sentBy(page) })
+export const client = (page: Page): PlatformClient => createPlatformClient({ baseUrl: APP, auth: { type: 'cookie' }, fetch: sentBy(page) })
 /** A program of the company, which has a token and no sign-in. */
-const withToken = (page: Page, token: string): PlatformClient => createPlatformClient({ baseUrl: APP, auth: { type: 'token', token }, fetch: sentBy(page, 'omit') })
+export const withToken = (page: Page, token: string): PlatformClient => createPlatformClient({ baseUrl: APP, auth: { type: 'token', token }, fetch: sentBy(page, 'omit') })
+
+/** A page of the same browser that shows the app: this one, or another one while this one is somewhere else. */
+async function inTheApp(page: Page): Promise<Page> {
+  const open = [page, ...page.context().pages()].find((one) => one.url().startsWith(APP))
+  if (open) return open
+  const more = await page.context().newPage()
+  await more.goto('/account')
+  return more
+}
 
 interface Answer { status: number; type: string; text: string }
 /** One request from the page, as it is. */
-const ask = (page: Page, url: string, init: { method: string; headers?: Record<string, string>; body?: string; credentials?: 'omit' }): Promise<Answer> =>
-  page.evaluate(async ([to, how]) => {
+const ask = async (page: Page, url: string, init: { method: string; headers?: Record<string, string>; body?: string; credentials?: 'omit' }): Promise<Answer> =>
+  (await inTheApp(page)).evaluate(async ([to, how]) => {
     const response = await fetch(to, how)
     return { status: response.status, type: response.headers.get('content-type') ?? '', text: await response.text() }
   }, [url, init] as const)
@@ -38,7 +47,7 @@ const said = async (call: Promise<unknown>) => (await refusal(call)).said
 const PEOPLE = { admin: 'Adam Admin', editor: 'Eddie Editor', member: 'Mia Member', viewer: 'Victor Viewer' } as const
 const ROLE_OF: Record<keyof typeof PEOPLE, InvitableRole> = { admin: 'admin', editor: 'editor', member: 'editor', viewer: 'viewer' }
 
-const workspaceIdOf = (address: string): string => /\/w\/([0-9a-f-]{36})/.exec(address)![1]!
+export const workspaceIdOf = (address: string): string => /\/w\/([0-9a-f-]{36})/.exec(address)![1]!
 
 /** A program of the company starts a thread with a token, and asks until its pull request is open. Answers the address of the thread. `repo`: where it works. */
 export async function startedByAProgram(owner: Page, slug: string, workspace: string, repo: string, work: { title: string; task: string }): Promise<string> {
@@ -56,6 +65,15 @@ export async function startedByAProgram(owner: Page, slug: string, workspace: st
     return `${now.state} ${now.pullRequest?.state ?? 'no pull request'}`
   }, { timeout: 240_000, intervals: [2_000] }).toBe('finished open')
   return now.link!
+}
+
+/** Somebody of the company comes in with a link that the owner makes, through the company's sign-in, in a browser of their own. */
+export async function letIn(browser: Browser, owner: Page, asked: Set<string>, orgId: string, person: { email: string; name: string; role: InvitableRole }): Promise<{ page: Page; can: PlatformClient; id: string }> {
+  const { acceptUrl } = await client(owner).call('orgs.invitations.create', { params: { orgId }, body: { email: person.email, role: person.role } })
+  const { page } = await personAt(browser, asked)
+  await comeIn(page, acceptUrl, person.name, 'web.invite.accept')
+  const can = client(page)
+  return { page, can, id: (await can.call('me.get', {})).user.id }
 }
 
 export interface Place {
@@ -81,13 +99,7 @@ export async function whoMayWhat({ browser, owner, slug, workspace, asked, answe
 
   // Four people come in with a link, through the company's sign-in
   const people = {} as Record<keyof typeof PEOPLE, { page: Page; can: PlatformClient; id: string }>
-  for (const [who, name] of Object.entries(PEOPLE) as Array<[keyof typeof PEOPLE, string]>) {
-    const { acceptUrl } = await byOwner.call('orgs.invitations.create', { params, body: { email: `${who}@acme.test`, role: ROLE_OF[who] } })
-    const { page } = await personAt(browser, asked)
-    await comeIn(page, acceptUrl, name, 'web.invite.accept')
-    const can = client(page)
-    people[who] = { page, can, id: (await can.call('me.get', {})).user.id }
-  }
+  for (const [who, name] of Object.entries(PEOPLE) as Array<[keyof typeof PEOPLE, string]>) people[who] = await letIn(browser, owner, asked, organisation.id, { email: `${who}@acme.test`, name, role: ROLE_OF[who] })
   const { admin, editor, member, viewer } = people
 
   // Each one may do what the role allows, whatever page they have open

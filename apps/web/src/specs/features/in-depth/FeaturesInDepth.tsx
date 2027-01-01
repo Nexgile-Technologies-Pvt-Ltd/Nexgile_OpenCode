@@ -15,6 +15,7 @@ import { SPEC_FEATURE_LIMITS, type FeaturesNumbers, type FeatureTreeNode, type S
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber } from '../../../format'
 import { serverNow } from '../../../server-clock'
+import { WaitsBeside } from '../../../shell/LoadingState'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { useFlag } from '../../../shell/flags'
 import { useSession } from '../../../shell/session'
@@ -214,7 +215,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
       project={project}
       current="features"
       title={t('specs.features.page.title')}
-      own={{ ...own, fact, entries: [...(own.entries ?? []), pairs.entry] }}
+      own={{ ...own, fact, waits: state.status === 'loading', entries: [...(own.entries ?? []), pairs.entry] }}
       besideTabs={
         <div className="flex min-w-0 grow items-center gap-4 max-sm:basis-full">
           {isStarted && <LineSearch id={`${ids}-find`} label={t('specs.features.depth.find')} value={query.filter} maxLength={200} placeholder={nodes.length > LONG_TREE ? t('specs.tree.findAmong', { number: formatNumber(nodes.length) }) : t('specs.features.depth.find')} onChange={(event) => setQuery((q) => ({ ...q, filter: event.target.value }))} data-feature-filter="" />}
@@ -224,6 +225,8 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
       band={isStarted && (
         <div className="flex min-w-0 flex-wrap items-center gap-2" data-feature-tree-controls="">
           <Sentence features={nodes.length} total={counts && total && { complete: counts.complete, flags: total.flags }} only={query.only} isFiltered={isFiltered} onAll={() => setQuery((q) => ({ ...q, filter: '', only: [] }))} onFilter={(id) => setOnly(query.only.length === 1 && query.only[0] === id ? [] : [id])} />
+          {/* the sentence grows, and how many are open comes before the two menus */}
+          {numbers.status === 'loading' && <WaitsBeside />}
           <fieldset>
             <legend className="sr-only">{t('specs.features.tree.views')}</legend>
             <div data-specs-segments="compact" className="inline-flex flex-wrap border border-border">

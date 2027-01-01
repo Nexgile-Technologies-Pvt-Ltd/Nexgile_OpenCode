@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps,
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowRight, Box, Component, FilePlus2, Plus, X, type LucideIcon } from 'lucide-react'
+import { MOST_MS } from '@nexgile/ui/from-above'
 import type { DesignMapBox, DesignMapChanged, DesignMapFact, MapFeaturePlaces, SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
@@ -136,8 +137,8 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const asked = place.show === 'features' ? 'state' : place.show
   const system = useMapLevel(client, org.orgId, project.id, SYSTEM, asked)
   const part = useMapLevel(client, org.orgId, project.id, place.part, asked)
-  // the view Text has its documents first: where the features live stands above them, and is asked when the map is there
-  const features = useMapFeatures(client, org.orgId, project.id, isFull && (view !== 'text' || system.map !== null))
+  // also for the view Text at once: where they live stands above the documents, which wait for it for a moment (`holdsText`)
+  const features = useMapFeatures(client, org.orgId, project.id, isFull)
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
@@ -155,7 +156,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const isWaiting = inDepth === 'wait' || (waitsForThem && !isLate)
   // #2231: nor do the documents stand there before "What lives where", which would push them down under the eyes of who reads them
   const textWaits = view === 'text' && hash === '' && place.part === null && inDepth !== 'off' && ((index === null && features.problem === null) || (system.map === null && system.problem === null))
-  const isTextLate = useIsLate(textWaits)
+  const isTextLate = useIsLate(textWaits, MOST_MS)
   const holdsText = textWaits && !isTextLate
   const look = about === 'features' && place.feature !== null && index?.byId.has(place.feature) ? place.feature : null
   const shown = useMemo(() => (system.map && !isWaiting ? shownMap(system.map, part.map, place, about, isFull, index && { index, look }) : null), [system.map, part.map, place, about, isFull, index, look, isWaiting])
@@ -446,6 +447,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
               onView={(next) => next !== view && go({ view: next }, { isStep: false })}
               onUpdate={onUpdate}
               isUpdating={reading.isRunning}
+              waits={view !== 'text' && scene === null && system.problem === null}
               made={madeWords === '' ? null : { words: madeWords, href: made && recoveryPath(org.slug, project.key, made.runId) }}
               onPicture={isDrawn ? () => { const drawing = paper.current?.querySelector('svg'); if (drawing) void savePicture(drawing, `${project.key}-${name}`) } : null}
             />

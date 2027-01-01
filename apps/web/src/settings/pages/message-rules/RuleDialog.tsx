@@ -20,7 +20,7 @@ import { faultsOf, formOf, type PersonalGroup, PERSONAL_GROUPS, personalWords, t
 import { faultsSaid, isChangedMeanwhile, ruleProblem } from './problems'
 
 const FIELD = 'min-w-0 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
-const SELECT = `${FIELD} h-10 border-border max-sm:h-11 pointer-coarse:h-11`
+const SELECT = `${FIELD} h-10 border-[color:var(--border-control)] max-sm:h-11 pointer-coarse:h-11`
 
 const KIND_KEYS: Record<MessageRuleKind, { name: string; hint: string }> = {
   keys: { name: 'web.settings.messages.kind.keys', hint: 'web.settings.messages.kindHint.keys' },
@@ -229,7 +229,7 @@ export function Lines({ id, name, label, hint, rows, value, isBusy, fault, mono 
       <textarea
         id={id} rows={rows} dir={mono ? 'ltr' : 'auto'} value={value} disabled={isBusy} maxLength={max} autoComplete="off" spellCheck={false} autoCapitalize="none" aria-invalid={fault ? true : undefined}
         aria-describedby={`${id}-hint${fault ? ` ${id}-fault` : ''}`} onChange={(event) => onChange(event.target.value)} data-rule-lines={name}
-        className={`${FIELD} max-h-72 py-2 ${mono ? 'font-mono' : ''} ${fault ? 'border-destructive' : 'border-border'}`}
+        className={`${FIELD} max-h-72 py-2 ${mono ? 'font-mono' : ''} ${fault ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
       />
       <p id={`${id}-hint`} className="text-label-sm text-secondary wrap-anywhere">{hint}</p>
       {fault && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-rule-fault={name}>{fault}</p>}

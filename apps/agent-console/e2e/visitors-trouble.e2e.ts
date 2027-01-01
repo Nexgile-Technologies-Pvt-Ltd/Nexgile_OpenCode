@@ -62,19 +62,82 @@ test('a filter of the visitor\'s network answers with a page of its own: nothing
   await expect(page.locator('.said')).toHaveCount(0)
 })
 
+test('something on the way keeps the stream to itself: the page asks instead, and the answer is there', async ({ page, bench }) => {
+  // no head and no word of it comes, as behind a server that waits until an answer has ended
+  await page.route('**/events?*', () => {})
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'slowly')
+  await expect(answer(page)).toHaveText('You said: slowly')
+  await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByText('There is no connection at the moment.')).toHaveCount(0)
+})
+
+test('a browser that does not understand the page reads after 15 seconds what to do', async ({ page, bench }) => {
+  await page.route('**/assets/*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  await page.goto(`${bench.address}/talk/finance/help`)
+  const slow = page.getByText('This page is taking long to start. Load it again.')
+  await expect(slow).toBeAttached()
+  await expect(slow).toBeHidden()
+  await page.evaluate(() => document.getAnimations().forEach((one) => one.finish()))
+  await expect(slow).toBeVisible()
+  await expect(page.getByText('Diese Seite braucht lange zum Starten.')).toBeVisible()
+})
+
+test('the Runtime was replaced while the window was open, and answers with words that the window has no text for: it goes on without them', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'the first one')
+  await expect(answer(page)).toHaveText('You said: the first one')
+  await page.route('**/talks/*', async (route) => {
+    const now = await route.fetch().then((response) => response.text()).catch(() => null)
+    // it was on its way when the page was loaded again, so nobody waits for it
+    if (now === null) return
+    await route.fulfill({ contentType: 'application/json', body: now.replaceAll('"state":"answered"', '"state":"newer_word"') })
+  })
+  await write(page, 'the second one')
+  await expect(answer(page)).toHaveText('You said: the second one')
+  await page.reload()
+  await expect(answer(page)).toHaveText('You said: the second one')
+  await expect(page.locator('.said')).toHaveText(['You: the first one', 'You: the second one'])
+
+  await page.route('**/proofs/*', (route) => route.fulfill({ contentType: 'application/json', body: '{"result":"newer_word"}' }))
+  await write(page, 'Where is my parcel P-7?')
+  await page.getByLabel('Your customer number').fill('K-5512')
+  await page.getByLabel('Your customer number').press('Enter')
+  await expect(page.getByText('That does not work any more. Ask your question once more.')).toBeVisible()
+  await write(page, 'one more')
+  await expect(answer(page)).toHaveText('You said: one more')
+  await expect(page.locator('main')).not.toContainText('newer_word')
+})
+
 test('the model is away: the turn says so, and the same goes once more', async ({ page, bench }) => {
   await page.goto(`${bench.address}/talk/finance/help`)
   await bench.tell('model', { isDown: true })
   try {
     await write(page, 'Is somebody there?')
     await expect(page.locator('.turns').getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 45_000 })
+    await expect(page.locator('.turns').getByText(/^If you tell the company about it, this number helps: [0-9a-f-]{36}$/)).toBeVisible()
   } finally {
     await bench.tell('model', { isDown: false })
   }
   await page.locator('.turns').getByRole('button', { name: 'Try again' }).click()
   await expect(answer(page)).toHaveText('You said: Is somebody there?')
   await expect(page.getByText('This answer did not come.')).toHaveCount(0)
+  await expect(page.getByText('this number helps')).toHaveCount(0)
   await expect(page.locator('.said')).toHaveCount(1)
+})
+
+test('the Runtime answers with a mistake of its own: the window has the number that its log has, and a page of something in between has none', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/talk/finance/help`)
+  const number = '0199d2c4-86f2-72d7-a570-02086e4cc8fe'
+  await page.route('**/messages?*', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong in the Runtime.', requestId: number } } }))
+  await write(page, 'Is somebody there?')
+  await expect(page.getByRole('alert')).toContainText(`If you tell the company about it, this number helps: ${number}`)
+  await expectAccessible(page)
+  await page.unroute('**/messages?*')
+  await page.route('**/messages?*', (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<title>Bad gateway</title>' }))
+  await page.getByRole('alert').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('alert')).toContainText('There is no connection at the moment.')
+  await expect(page.getByText('this number helps')).toHaveCount(0)
 })
 
 test('at the limit of the day: no new talk, with the sentence of the company', async ({ page, bench }) => {

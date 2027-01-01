@@ -4,6 +4,7 @@
  */
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, Unreachable } from '../../api/client.ts'
+import { newUuid } from '../../api/names-of-requests.ts'
 import { FileRow, type FileRules, limitsOf, LINK, useEnds, useFileDesk, wantsLink } from '../../files/FileField.tsx'
 import { type FileLimits, isOnItsWay } from '../../files/sending.ts'
 import { problemOfCode } from '../../files/sending.ts'
@@ -102,8 +103,8 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     field.current?.focus()
   }, [wanted])
   useEffect(() => {
-    // on a phone the keyboard would cover what stands above the field
-    if (isFirst && matchMedia('(pointer: fine)').matches) field.current?.focus()
+    // on a phone the keyboard would cover what stands above the field. A computer without a mouse has no pointer at all, and whoever sits there has only the keys
+    if (isFirst && !matchMedia('(pointer: coarse)').matches) field.current?.focus()
   }, [])
 
   const taken = (what: Taken | null): void => {
@@ -129,7 +130,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     if (words === '' && ready.length === 0) return field.current?.focus()
     if (isReady && !isReady()) return
     const files = ready.map((file) => file.id)
-    if (sent.current?.text !== words || sent.current.files.join() !== files.join()) sent.current = { text: words, files, key: crypto.randomUUID(), behind: newest?.number ?? 0 }
+    if (sent.current?.text !== words || sent.current.files.join() !== files.join()) sent.current = { text: words, files, key: newUuid(), behind: newest?.number ?? 0 }
     isBusy.current = true
     setSending(true)
     setError(null)

@@ -17,7 +17,7 @@ import { drawingMarkdown, type DrawnPage, type DrawnShape } from './drawing-text
 import { howManyToHowMany, labelLine, type FlowEnd, type Point } from './flow.ts'
 import { withoutMarks } from './marks.ts'
 import type { ReadingNote } from './notes.ts'
-import { openPackage, partText, readPart, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { byId, openPackage, partText, readPart, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
 import { pictureBytes, Pictures, type Converted } from './pictures.ts'
 import type { Box } from './pptx-order.ts'
 import { attribute, child, children, descendants, parseXml, type XmlElement } from './xml.ts'
@@ -46,6 +46,8 @@ class VisioFile {
   readonly #main: string
   readonly #masters = new Map<string, { name: string; part: string }>()
   readonly #read = new Map<string, XmlElement | null>()
+  /** What the pictures of a page are, by the page's part. */
+  readonly #images = new Map<string, ReadonlyMap<string, Relationship>>()
   readonly styles = new Map<string, XmlElement>()
 
   constructor(private readonly bytes: FileBytes) {
@@ -71,8 +73,8 @@ class VisioFile {
   #list(kind: 'pages' | 'masters'): Array<{ el: XmlElement; part: string }> {
     const [list] = this.#related(this.#main, kind)
     if (!list) return []
-    const parts = relationships(this.#parts, list.target)
-    return children(this.part(list.target)).map((el) => ({ el, part: parts.find((r) => r.id === relationshipId(child(el, 'Rel') ?? el))?.target ?? '' }))
+    const parts = byId(relationships(this.#parts, list.target))
+    return children(this.part(list.target)).map((el) => ({ el, part: parts.get(relationshipId(child(el, 'Rel') ?? el))?.target ?? '' }))
   }
   pages = () => this.#list('pages')
 
@@ -88,7 +90,9 @@ class VisioFile {
   /** The picture that a shape shows, on the page in `part`. */
   picture(part: string, shape: XmlElement): { name: string; bytes: () => Uint8Array | null } {
     const id = relationshipId(child(child(shape, 'ForeignData'), 'Rel') ?? shape)
-    const image = relationships(this.#parts, part).find((r) => r.id === id && !r.external)?.target ?? ''
+    let images = this.#images.get(part)
+    if (!images) this.#images.set(part, (images = byId(relationships(this.#parts, part).filter((r) => !r.external))))
+    const image = images.get(id)?.target ?? ''
     return { name: image, bytes: pictureBytes((max) => readPart(this.bytes, image, max)) }
   }
 

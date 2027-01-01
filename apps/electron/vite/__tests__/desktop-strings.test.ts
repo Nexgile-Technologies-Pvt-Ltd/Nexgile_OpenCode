@@ -1,6 +1,6 @@
 /** The desktop app's strings without those of the web pages (`vite/desktop-strings.ts`). */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -38,8 +38,12 @@ describe('desktopMessages', () => {
 })
 
 describe('in a real build', () => {
-  const root = mkdtempSync(join(tmpdir(), 'desktop-strings-'))
-  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  // a folder that is reached through a link, as each one below /tmp is on a Mac: Vite names the modules by their real place
+  const made = mkdtempSync(join(tmpdir(), 'desktop-strings-'))
+  const root = join(made, 'link')
+  mkdirSync(join(made, 'real'))
+  symlinkSync(join(made, 'real'), root, 'junction')
+  afterAll(() => rmSync(made, { recursive: true, force: true }))
   const file = (name: string, text: string) => {
     mkdirSync(dirname(join(root, name)), { recursive: true })
     writeFileSync(join(root, name), text)

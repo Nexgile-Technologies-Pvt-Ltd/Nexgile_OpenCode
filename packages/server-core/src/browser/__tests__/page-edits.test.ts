@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { designTokens, pixels } from '../design-tokens'
 import { isSameValue } from '../page-editor'
 import { originalPlace, placeFrom, projectPath } from '../source-place'
@@ -24,9 +25,11 @@ describe('the place in the code', () => {
   const folder = project({ 'src/Basket.tsx': '', 'src/übersicht/Größe.vue': '', 'node_modules/ui/Button.js': '' })
 
   test('only files of the project, by the name that the project has for them', () => {
+    // `/C:/Users/…` on Windows
+    const asAddress = pathToFileURL(folder).pathname
     for (const [name, path] of [
       [`${folder}/src/Basket.tsx`, 'src/Basket.tsx'], ['/src/Basket.tsx?t=17', 'src/Basket.tsx'], ['webpack-internal:///(app-pages-browser)/./src/Basket.tsx', 'src/Basket.tsx'],
-      ['webpack://shop/./src/Basket.tsx', 'src/Basket.tsx'], [`file://${folder}/src/Basket.tsx`, 'src/Basket.tsx'], [`/@fs${folder}/src/Basket.tsx`, 'src/Basket.tsx'], ['/src/%C3%BCbersicht/Gr%C3%B6%C3%9Fe.vue', 'src/übersicht/Größe.vue'],
+      ['webpack://shop/./src/Basket.tsx', 'src/Basket.tsx'], [`file://${asAddress}/src/Basket.tsx`, 'src/Basket.tsx'], [`/@fs${asAddress}/src/Basket.tsx`, 'src/Basket.tsx'], ['/src/%C3%BCbersicht/Gr%C3%B6%C3%9Fe.vue', 'src/übersicht/Größe.vue'],
       ['/etc/passwd', null], ['../../../../etc/hosts.txt', null], ['/src/Missing.tsx', null], [`${folder}/node_modules/ui/Button.js`, null], ['src/a\nb.tsx', null], ['', null], ['src', null],
     ] as const) expect([name, projectPath(name, folder)]).toEqual([name, path])
     expect(projectPath('./src/Any.tsx', null)).toBe('src/Any.tsx')

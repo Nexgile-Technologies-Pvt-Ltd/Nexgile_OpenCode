@@ -403,7 +403,7 @@ The base says which packages may do it, on its page under **Who may**, at **Pack
 - The page of a release says which bases do not take documents of it yet. The release can be activated all the same. A step that may not write ends with a sentence that names the page on which it is given, and so does a step that names a base which is not there.
 - With `access: person` in the connection, the person for whom the run works has to have the right to change documents too. With `access: itself` the workflow works as itself.
 - **A package replaces and takes out only what it has brought itself.** What people, a website, a document system or another package has brought stays as it is, and the step says so. When somebody corrects a document of a package by hand, it still belongs to the package, and its next version replaces the correction. The history has both.
-- What was read [with the own access of a person](person-access.md) never comes into a base, because others search there.
+- What was read [with the own access of a person](person-access.md) never comes into a base, because others search there. The same holds for what a system told an agent when it refused such a read.
 - A base whose documents stand [in a store of your company](#in-a-store-of-your-company) is changed there, and by no step.
 
 ### What is checked, as if a person had brought it
@@ -605,7 +605,7 @@ The record of the area names every change of a base and of a right with who did 
 
 **What must not be kept**, such as the data of a person, goes out of every version for ever, with its files: `DELETE …/document?name=…`. To take a document out of the next version only, name it under `remove` of a change.
 
-A base in which an agent or a workflow searches, or into which a workflow brings documents, cannot be deleted. The answer names them. Its documents, versions and files go with it. The numbers of a new base with the same name go on after those of the deleted one, so the record of an old run never opens another document.
+A base in which an agent or a workflow searches, or into which a workflow brings documents, cannot be deleted. The answer names them. Its documents, versions and files go with it, and so do its sources and its known questions with what was measured. The numbers of a new base with the same name go on after those of the deleted one, so the record of an old run never opens another document.
 
 ## Tests and tries
 

@@ -55,6 +55,6 @@ test('a whole one that is turned down is remembered, the last twenty of them', a
   expect(turnDown(part, 'sha256:x').turnedDown).toEqual(entry.turnedDown!)
 })
 
-test('a find without an id is a mistake of the program', () => {
-  expect(join([], { kind: 'object', content: { ...content('a'), id: undefined } as never })).rejects.toThrow('has an id')
+test('a find without an id is a mistake of the program', async () => {
+  await expect(join([], { kind: 'object', content: { ...content('a'), id: undefined } as never })).rejects.toThrow('has an id')
 })

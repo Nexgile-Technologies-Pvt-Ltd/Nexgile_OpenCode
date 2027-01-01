@@ -133,7 +133,7 @@ export class Places {
     return { place: at.sure ? 'found' : 'unsure', range: rangeOf(live, at.from, at.to), words: true, block: live }
   }
 
-  private change(span: ReturnedSpan, block: ReturnedBlock, paragraph: 'after' | 'before' | 'whole' | null): Placed {
+  private change(span: ReturnedSpan, block: ReturnedBlock, paragraph: ReturnedChange['paragraph']): Placed {
     const now = this.find(block)
     if (!now) return this.anywhere(block.text.slice(span.from, span.to))
     const { live, same } = now

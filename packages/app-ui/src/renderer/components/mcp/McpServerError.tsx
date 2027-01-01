@@ -13,6 +13,7 @@
  * redirecting; a bearer server asks for its access token, stored in the OS credential store.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, ExternalLink } from 'lucide-react'
@@ -229,7 +230,7 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
           <Input
             id={tokenId}
             type="password"
-            autoComplete="off"
+            {...KEY_FIELD}
             autoFocus
             value={auth.token}
             onChange={(event) => auth.setToken(event.target.value)}

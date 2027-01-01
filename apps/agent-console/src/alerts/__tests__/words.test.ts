@@ -1,5 +1,5 @@
 /** What the pages say about alerts, in both languages, and in the time zone of the area. */
-import { expect, test } from 'bun:test'
+import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { againWords, between, foundMore, foundTitle, lasting, type Message, placeOf, reachedOf, type Rule, stateOfTold, tellWords, type Told, type Way, type When, whenIn, whenMore, whenTitle } from '../words.ts'
 import { whyWords } from '../shared.ts'
@@ -64,7 +64,11 @@ const told = (when: When, about: Record<string, string>, found: Record<string, u
   id: 't1', alert: 'one', about, titles: {}, asked: { when: when as unknown as Record<string, unknown>, forMinutes: 0 }, found, since: '2026-12-28T07:31:00Z', openedAt: '2026-12-28T07:41:00Z', taken: null, overAt: null, overWhy: null, againAt: null, messages: [], ...more,
 })
 
+afterEach(() => { setSystemTime() })
+
 test('what was wrong, with its number and never with a text of a case', () => {
+  // a day of this year is named without it
+  setSystemTime(new Date('2027-01-02T10:00:00Z'))
   const say = (one: Told): string[] => [en, de].map((texts) => plain(foundTitle(texts, one, VIENNA)))
   expect(say(told({ kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, {}, { percent: 6.1, failed: 4, ended: 66 }))).toEqual(['6.1 % of the runs failed', '6,1 % der Läufe sind fehlgeschlagen'])
   expect(say(told({ kind: 'runs_failed', percent: 5, package: 'refunds' }, { package: 'refunds' }, { percent: 6.1 }, { titles: { package: 'Refunds' } }))[0]).toBe('Package Refunds: 6.1 % of the runs failed')
@@ -93,7 +97,16 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(say(told({ kind: 'action_unknown' }, {}, { actions: 2 }))[0]).toBe('Nobody can say whether 2 actions happened')
   // the last second of the day before in Vienna
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))).toEqual(['The secret of orders ends on 4 Jan', 'Das Geheimnis von orders endet am 4. Jan.'])
+  // the last evening of the year in Vienna, when it is still the old one in UTC: the day is one of the new year, and now too
+  setSystemTime(new Date('2026-12-31T23:30:00Z'))
+  expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The secret of orders ends on 4 Jan')
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'release_key', name: 'acme-2026' }, { until: null }))[0]).toBe('The release key acme-2026 ends soon')
+  for (const [about, thing] of [
+    [{ what: 'bot_certificate', channel: 'teams' }, 'The certificate of the bot of teams'],
+    [{ what: 'model_certificate', connection: 'azure' }, 'The certificate of azure, a connection to models,'],
+    [{ what: 'sender_certificate', trigger: 'loans.orders', certificate: 'shop.example' }, 'The certificate shop.example of an event address'],
+    [{ what: 'setting', setting: 'signIn.clientSecret', days: '7' }, 'The time of signIn.clientSecret of the settings file'],
+  ] as const) expect(say(told({ kind: 'ends_soon', days: 14 }, about, { until: null }))[0]).toBe(`${thing} ends soon`)
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'agent', package: 'refunds', agent: 'clerk' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The time of the agent clerk ends on 4 Jan')
   // a kind that a later version of the Runtime adds
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'something.new', name: 'x' }, { until: null }))[0]).toBe('Something of x ends soon')

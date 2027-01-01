@@ -52,7 +52,7 @@ export function OrgPushView({ shows, canEdit, busy, done, problem, wording, onSa
           </label>
         ))}
       </fieldset>
-      <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+      <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
         {done && <><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('web.settings.general.push.saved')}</>}
       </p>
       {problem && <ProblemNotice problem={problem} />}

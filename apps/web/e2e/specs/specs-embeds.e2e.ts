@@ -393,6 +393,10 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   await expect(embed(editor, 'video').locator('[data-embed-replace]')).toBeVisible()
   await expectNoDocumentAction(viewer, 'attachments.insert-embed')
   await expectNoSeriousViolations(viewer)
+  // whoever comes to the player with the keyboard sees where they are: the stage cuts off what reaches out of it, so the line is its own
+  await viewer.keyboard.press('Tab')
+  await embed(viewer, 'video').locator('video[data-embed-video]').focus()
+  await expect(embed(viewer, 'video').locator('[data-embed-stage]')).toHaveCSS('outline-style', 'solid')
 })
 
 // ---- a Viewer, Suggesting, elsewhere ----

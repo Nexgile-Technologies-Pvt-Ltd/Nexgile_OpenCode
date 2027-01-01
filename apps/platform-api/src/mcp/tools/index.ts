@@ -97,6 +97,7 @@
  * come after these for a caller whose sign-in has a scope of Cowork.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { isMapMcpToolName, MAP_MCP_TOOL_NAMES } from '@nexgile/platform-client/company-map-mcp-tools'
 import { COWORK_MCP_TOOL_NAMES, isCoworkMcpToolName } from '@nexgile/platform-client/cowork-mcp-tools'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { isClosed } from '../../modules/installation/gate.ts'
@@ -104,6 +105,8 @@ import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-r
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
 import { turnHidesArgument, turnHidesTool } from '../agent-turn.ts'
 import { allowedToolsOf, clientMayCall, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, keptForAgent, OPENED_FOR_A_TURN, REPORT_DIFFERENCE, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS, SYSTEM_TOOL } from '../client-tools.ts'
+import { mayUse } from '../company-map/scopes.ts'
+import { mapOffWords, registerMapMcpTools } from '../company-map/tools.ts'
 import { registerCoworkMcpTools } from '../cowork/tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
@@ -490,12 +493,17 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // DOR-3: the tools for threads of Cowork come last, so that the list of a caller without them stays as it is
   registerCoworkMcpTools(server, deps, ctx)
+  // USE-8: and so do those for the company map
+  registerMapMcpTools(server, deps, ctx)
   const coworkOff = (name: string) => ctx.codeThreads !== undefined && isCoworkMcpToolName(name)
+  const mapOff = (name: string) => ctx.companyMap !== undefined && isMapMcpToolName(name) && mayUse(ctx.principal, name)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
     coworkOff(name)
       ? ctx.codeThreads!.without
+      : mapOff(name)
+      ? mapOffWords(ctx.companyMap!)
       : !listedWhenOn(name)
       ? null
       : workflowsOff(name)
@@ -603,7 +611,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
       : null
   installToolCalls(
     server,
-    [...modules.map((m) => m.name), ...(ctx.codeThreads ? COWORK_MCP_TOOL_NAMES : [])],
+    [...modules.map((m) => m.name), ...(ctx.codeThreads ? COWORK_MCP_TOOL_NAMES : []), ...(ctx.companyMap ? MAP_MCP_TOOL_NAMES : [])],
     ctx,
     switchedOff,
     readsOnly,

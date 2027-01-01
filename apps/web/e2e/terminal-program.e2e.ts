@@ -10,6 +10,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
 import { ISSUER } from './support/oauth-client.ts'
+import { partsOn } from './support/parts.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { TerminalComputer } from './support/terminal-program.ts'
@@ -26,14 +27,19 @@ test.use({ orgOwner: freshOwner('terminal') })
 test.afterEach(async ({ org }) => { for (const key of [SWITCH, THREADS, TUNNELS]) await setFlag(key, '--remove-allow-org', org.slug) })
 
 test('switched off: no tab, no page, and no sign-in with a code', async ({ page, signInAs, org, consoleGuard }) => {
-  const server = (await (await fetch(`${stack.web}/.well-known/oauth-authorization-server`)).json()) as { grant_types_supported: string[] }
-  expect(server).not.toHaveProperty('device_authorization_endpoint')
-  expect(server.grant_types_supported).toEqual(['authorization_code', 'refresh_token'])
+  // The sign-in with a code belongs to no organisation: it is there for everybody when one organisation has it (every part on, or a test beside this one),
+  // and only this person's page is not
+  const isOnElsewhere = partsOn().length > 0 || /on for \d+ allowed/.test(await setFlag(SWITCH, '--remove-allow-org', org.slug))
+  if (!isOnElsewhere) {
+    const server = (await (await fetch(`${stack.web}/.well-known/oauth-authorization-server`)).json()) as { grant_types_supported: string[] }
+    expect(server).not.toHaveProperty('device_authorization_endpoint')
+    expect(server.grant_types_supported).toEqual(['authorization_code', 'refresh_token'])
+  }
   await signInAs(page, org.owner.email, '/account')
   await expect(page.locator('[data-account-tab="connected-apps"]')).toBeVisible()
   await expect(page.locator('[data-account-tab="terminal"]')).toHaveCount(0)
   consoleGuard.allow(/status of 404/)
-  for (const path of ['/account/terminal', '/oauth/device?code=WDJB-MJHT']) {
+  for (const path of ['/account/terminal', ...(isOnElsewhere ? [] : ['/oauth/device?code=WDJB-MJHT'])]) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
   }

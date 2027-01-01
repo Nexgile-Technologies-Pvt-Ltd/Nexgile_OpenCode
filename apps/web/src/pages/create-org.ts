@@ -14,7 +14,7 @@
  *   and the tab goes to `/o/<slug>/agents`.
  */
 import { createIdempotencyKey, type PlatformClient } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, lastWords, reasonOf, retryAfterOf } from '../shell/errors'
 import { isSlugShape, slugFromName } from '../shell/slug'
 
 export const ORG_NAME_MAX = 80
@@ -91,8 +91,7 @@ export function createOrgProblem(error: unknown): CreateOrgProblem {
     const seconds = retryAfterOf(error)
     return { key: 'web.common.rateLimited', values: { seconds }, retryAfterSeconds: seconds }
   }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 export type CreateOrgOutcome =

@@ -1,6 +1,6 @@
 /** Why something about a pull request could not be read or done, in words. */
 import type { PullRequestExplanationProblem, PullRequestProblem } from '@nexgile/platform-client'
-import { codeOf, detailString, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailString, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, serviceWords, statusOf } from '../../shell/errors'
 
 export interface PullRequestRefusal {
   key: string
@@ -39,8 +39,11 @@ export function pullRequestRefusal(error: unknown): PullRequestRefusal {
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   // what an owner or admin of the organisation repairs at the connection
   if (reason && (reason === 'missing_scope' || reason.startsWith('installation_') || reason.endsWith('_access_unavailable'))) return { key: 'web.pullRequests.refused.access' }
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable' && status === 503) return { key: 'web.pullRequests.refused.host' }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }

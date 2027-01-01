@@ -1,9 +1,11 @@
 // The shell: names its keys as strings, in a template and in a concatenation, and loads a page and the app lazily
 // (kept on globalThis: an app build drops what nothing uses)
+import { list } from './list.js'
 import { strings } from './registry.js'
 
 globalThis.fixture = {
   title: strings['web.title'],
+  names: list.map(({ name }) => name),
   chats: count => ({ key: 'web.chats', count }),
   settingsTitle: page => `web.titles.settings.${page}`,
   model: id => 'model.' + id,

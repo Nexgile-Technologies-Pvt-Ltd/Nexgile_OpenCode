@@ -69,7 +69,7 @@ export function WorthALook({ orgId, loaded, from, onShow }: WorthALookProps) {
     <SettingsCard icon={Eye} id={id} title={t(`${KEY}.look.title`)} subtitle={t(`${KEY}.look.intro`)}>
       {error !== null && <LoadFailed error={error} onRetry={loaded.reload} name="audit-look" />}
       {data === null && error === null && <SettingsTableSkeleton />}
-      <p role="status" className="text-label-sm text-secondary empty:hidden" data-audit-look-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden" data-audit-look-said="">{said}</p>
       {problem && <Notice>{problem}</Notice>}
       {data && (
         <div aria-busy={isOld || undefined} className={`flex min-w-0 flex-col gap-3 ${isOld ? 'opacity-60' : ''}`} data-audit-looks={data.items.length} data-ready={isOld ? undefined : ''}>
@@ -184,7 +184,7 @@ function SeenDialog({ orgId, look, what, onClose, onSaved, onChanged }: { orgId:
         <textarea
           id={`${id}-note`} autoFocus dir="auto" rows={3} value={note} readOnly={busy} maxLength={AUDIT_OVERVIEW_LIMITS.note} aria-invalid={isMissing || undefined} aria-describedby={`${isMissing ? `${id}-missing ` : ''}${id}-hint`} data-look-note=""
           onChange={(event) => { setNote(event.target.value); setMissing(false) }}
-          className="min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 py-1.5 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
         {isMissing && <p id={`${id}-missing`} className="text-label-sm text-destructive">{t(`${KEY}.look.dialog.noteMissing`)}</p>}
         <p id={`${id}-hint`} className="text-caption text-secondary">{t(`${KEY}.look.dialog.noteHint`, { max: formatNumber(AUDIT_OVERVIEW_LIMITS.note) })}</p>

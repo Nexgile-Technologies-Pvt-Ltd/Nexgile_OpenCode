@@ -52,7 +52,7 @@ test('an area takes a design of the organisation into use, looks at it before, a
   await expect(row(page, 'Plain')).toContainText('Used here')
   await expect(row(page, 'Suppliers')).toContainText('Version 3 · from Studio')
   await expect(row(page, 'Suppliers')).toContainText('A package names it “suppliers”.')
-  await expect(row(page, 'Claims')).toContainText('Version 1 · brought as a file by Adam Admin')
+  await expect(row(page, 'Claims')).toContainText('Version 1 · brought as a file by Dana Design')
   await expect(row(page, 'Suppliers')).not.toContainText('Used here')
   // who administers one area of many brings no file and takes none away
   await expect(block(page).getByRole('button', { name: /Take away|Bring it in/ })).toHaveCount(0)

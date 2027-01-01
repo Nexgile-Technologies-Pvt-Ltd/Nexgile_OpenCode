@@ -13,7 +13,7 @@ const key = await throwawayKey()
 const releases = new TestReleases(key)
 function fixture(name: string): AgentPackage {
   const folder = join(import.meta.dir, '../../../../../packages/agent-spec/fixtures/v1', name)
-  const read = readPackage(new Map([...new Bun.Glob('**/*').scanSync(folder)].map((file) => [file, new Uint8Array(readFileSync(join(folder, file)))])))
+  const read = readPackage(new Map([...new Bun.Glob('**/*').scanSync(folder)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, file)))])))
   if (!read.ok) throw new Error(JSON.stringify(read.problems))
   return read.package.model
 }

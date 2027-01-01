@@ -44,9 +44,10 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
   return (await sqlOf(tx)`update areas set closed_at = ${at} where id = ${areaId} and closed_at is null returning id`).length > 0
 }
 
+/** Without those that were deleted (`closed-areas.ts`). */
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
-    select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+    select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas where deleted_at is null order by id`).map(toArea)
 }
 
 /** The parts that each area began with when it was made. Those that began with none are not named. */
@@ -179,10 +180,10 @@ export async function hasOtherEverywhere(tx: AdminTx, { personId, role, areas }:
 }
 
 /** Those who signed in with this address, the last one first: somebody can have an account at two sign-in services. */
-export async function findPeople(tx: AdminTx, email: string): Promise<PersonRow[]> {
+export async function findPeople(tx: AdminTx, email: string): Promise<Array<PersonRow & { shownName: string }>> {
   return all(
-    await sqlOf(tx)<PersonRow>`
-      select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
+    await sqlOf(tx)<PersonRow & { shownName: string }>`
+      select id, issuer, subject, email, name, shown_name(p) as "shownName", created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people p
       where lower(email) = lower(${email}) and deactivated_at is null order by last_seen_at desc nulls last, id limit 20`,
   )
 }
@@ -373,9 +374,9 @@ export async function takeSignInsToCheck(tx: AdminTx, due: { id?: string; before
   if (due.id) await sqlOf(tx)`select 1 from sign_ins where id = ${due.id} for update`
   const rows = await sqlOf(tx)<{ id: string; personId: string; subject: string; refreshToken: Uint8Array }>`
     update sign_ins s set checking_until = ${due.until} from people p
-    where p.id = s.person_id and s.id in (
+    where p.id = s.person_id and s.id = any(array(
       select id from sign_ins where ended_at is null and ends_at > ${due.now} and refresh_token is not null and checked_at < ${due.before} and (checking_until is null or checking_until <= ${due.now}) and (${due.id ?? null}::text is null or id = ${due.id ?? null})
-      order by checked_at limit ${due.limit} for update skip locked)
+      order by checked_at limit ${due.limit} for update skip locked))
     returning s.id, s.person_id as "personId", p.subject, s.refresh_token as "refreshToken"`
   return rows.map((row) => ({ ...row, refreshToken: new Uint8Array(row.refreshToken) }))
 }
@@ -997,6 +998,11 @@ export async function beginRecoveries(tx: AdminTx, recovery: { id: string; why: 
   return rows.map(({ area }) => area).sort()
 }
 
+/** Nobody waits for an operator any more: what the copy was made for is another thing. */
+export async function endOpenRecoveries(tx: AdminTx, { at, by }: { at: Date; by: string }): Promise<void> {
+  await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = ${by}, reason = 'The copy was set apart.', look_until = ${at}, told_at = coalesce(told_at, ${at}) where opened_at is null`
+}
+
 /** Everybody signs in again. After a restore, a session that was ended since the backup would be there again. */
 export async function endAllSessions(tx: AdminTx, at: Date): Promise<number> {
   return (await sqlOf(tx)`update sign_ins set ended_at = ${at} where ended_at is null returning 1 as ok`).length
@@ -1421,8 +1427,8 @@ export async function takeLeftOutsideSessions(tx: AdminTx, { holdSeconds, limit 
   const sql = sqlOf(tx)
   await sql`delete from outside_sessions where ends_at < now() - interval '1 minute' and held_until < now()`
   const rows = all(await sql<Omit<OutsideSessionRow, 'settings'> & { settings: string }>`
-    update outside_sessions s set held_until = now() + make_interval(secs => ${holdSeconds})
-    from (select area_id, id from outside_sessions where held_until < now() order by held_until limit ${limit} for update skip locked) one
+    with one as materialized (select area_id, id from outside_sessions where held_until < now() order by held_until limit ${limit} for update skip locked)
+    update outside_sessions s set held_until = now() + make_interval(secs => ${holdSeconds}) from one
     where s.area_id = one.area_id and s.id = one.id
     returning s.area_id as "areaId", s.id::text as id, s.place, s.settings::text as settings, s.theirs, extract(epoch from now() - s.began_at)::float8 as "beganSecondsAgo"`)
   return rows.map((row) => ({ ...row, settings: JSON.parse(row.settings) as Json }))

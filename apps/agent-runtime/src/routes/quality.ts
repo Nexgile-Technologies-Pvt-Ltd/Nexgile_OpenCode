@@ -439,7 +439,7 @@ export const qualityRoutes = [
     path: '/api/v1/areas/:area/quality/runs',
     feature: 'quality',
     who: READS,
-    summary: 'The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this.',
+    summary: 'The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this, and without `result` those that it did not find good.',
     query: z.object({
       package: Id.optional(),
       agent: Id.optional(),

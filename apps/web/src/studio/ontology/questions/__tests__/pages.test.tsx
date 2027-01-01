@@ -151,6 +151,12 @@ describe('the form', () => {
     expect(page).toMatch(/<option value="net_amount"[^>]*>net_amount</)
     expect(textOf(page)).not.toMatch(RAW)
   })
+  test('of a number over a thing says that other numbers can stand in its formula', () => {
+    const { object: _object, known: _known, ...content } = shown('number', 'turnover').content
+    const page = (over: object) => textOf(html(<AskedForm kind="number" content={{ ...content, ...over, formula: '1000 * claims / orders' }} disabled={false} asked={SALES} calls={CALLS} onChange={() => {}} />))
+    expect(page({ thing: 'order' })).toContain('Other numbers of the map can stand in it too')
+    expect(page({ object: 'order' })).not.toContain('Other numbers of the map can stand in it too')
+  })
   test('of an object that agents may not ask offers to let them, and of a rule nothing of this', () => {
     const plain = shown('object', 'order')
     const { questions: _questions, ...content } = plain.content

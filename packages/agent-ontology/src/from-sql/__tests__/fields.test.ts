@@ -19,6 +19,11 @@ describe('the shape of a column', () => {
     expect([digitsOf('decimal', 6), digitsOf('decimal', 7), digitsOf('decimal', null), digitsOf('integer', 7)]).toEqual([{}, { digits: 7 }, {}, {}])
   })
 
+  test('a column for texts of no length has no limit', () => {
+    expect(shape({ maxLength: 12 })).toEqual({ type: 'string', maxLength: 12 })
+    expect(shape({ maxLength: 0 })).toEqual({ type: 'string' })
+  })
+
   test('a list of choices names them', () => {
     expect(shape({ kind: 'list', items: 'text', choices: ['a', 'b'] })).toEqual({ type: 'array', items: { type: 'string', enum: ['a', 'b'] } })
     expect(shape({ kind: 'list', items: 'text' })).toEqual({ type: 'array', items: { type: 'string' } })

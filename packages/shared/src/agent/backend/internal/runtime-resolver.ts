@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
+import { programsOnPath } from '@nexgile/session-tools-core/program-on-path';
 import type { BackendHostRuntimeContext } from '../types.ts';
 import { setPathToClaudeCodeExecutable } from '../../options.ts';
 
@@ -71,15 +71,11 @@ function resolveBundledRuntimePath(hostRuntime: BackendHostRuntimeContext): stri
   // Packaged apps must ship their own bundled bun — never resolve from PATH
   // to avoid picking up an incompatible system install.
   if (!hostRuntime.isPackaged) {
-    try {
-      const whichCmd = process.platform === 'win32' ? 'where' : 'which';
-      // `where` lists every match on its own line (e.g. bun.exe plus npm's bun / bun.cmd shims)
-      const hits = execFileSync(whichCmd, ['bun'], { encoding: 'utf-8' }).split(/\r?\n/);
-      for (const hit of hits) {
-        const systemBun = spawnableSystemBun(hit.trim());
-        if (systemBun) return systemBun;
-      }
-    } catch { /* system bun not found */ }
+    // Every match: bun.exe, and npm's bun / bun.cmd shims
+    for (const hit of programsOnPath('bun')) {
+      const systemBun = spawnableSystemBun(hit);
+      if (systemBun) return systemBun;
+    }
   }
   return undefined;
 }
@@ -216,18 +212,13 @@ function resolveRipgrepPath(hostRuntime: BackendHostRuntimeContext): string | un
   const fromHostRoot = resolveUpwards(hostRuntime.appRootPath, ripgrepRelative, 10);
   if (fromHostRoot) return fromHostRoot;
 
-  const cwdFallback = join(process.cwd(), ripgrepRelative);
-  if (existsSync(cwdFallback)) return cwdFallback;
-
   // Non-packaged (headless server, dev mode): fall back to system rg via PATH.
   // Packaged apps must use vendored binary only — never resolve from PATH
-  // to avoid picking up an incompatible system install.
+  // to avoid picking up an incompatible system install, and nothing of the folder it was started in.
   if (!hostRuntime.isPackaged) {
-    try {
-      const whichCmd = process.platform === 'win32' ? 'where' : 'which';
-      const systemRg = execFileSync(whichCmd, ['rg'], { encoding: 'utf-8' }).trim();
-      if (systemRg && existsSync(systemRg)) return systemRg;
-    } catch { /* system rg not found */ }
+    const cwdFallback = join(process.cwd(), ripgrepRelative);
+    if (existsSync(cwdFallback)) return cwdFallback;
+    return programsOnPath(process.platform === 'win32' ? 'rg.exe' : 'rg')[0];
   }
 
   return undefined;

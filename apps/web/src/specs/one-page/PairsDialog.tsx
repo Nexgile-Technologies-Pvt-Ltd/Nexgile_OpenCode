@@ -187,7 +187,7 @@ export function PairsBody({ orgSlug, projectKey, list, run, ended, refused, prob
         <p>{t('specs.onePage.twoSentences')}</p>
         {pairs.length > 0 && <p>{t('specs.onePage.pairs.text')}</p>}
       </div>
-      <p role="status" className="font-medium empty:hidden" data-pairs-said="">{said}</p>
+      <p role="status" data-press-result="" className="font-medium empty:hidden" data-pairs-said="">{said}</p>
       {problem}
       {pairs.length === 0 && joined.length === 0 && <p data-pairs-none="">{t('specs.onePage.pairs.none')}</p>}
       {pairs.length > 0 && (

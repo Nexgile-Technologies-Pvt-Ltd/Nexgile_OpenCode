@@ -105,13 +105,15 @@ test('what starts while the home is open is there within five seconds, changes i
   await expect(building.locator('[data-work-words]')).toContainText(w('pullRequestNumber', { number: 211 }))
   await expect(line(mia, 'cloud_run')).toHaveAttribute('data-work-state', 'done', LIVE)
 
-  // the platform's own: a question to the agent, which no runner takes here, so its answer goes on
+  // the platform's own: a question to the agent; how its answer ends depends on what runs agents on this machine, so it is stopped
   const eddie = clientOf(team, team.people[EDITOR])
   const { chat } = await eddie.call('specs.agentChats.create', { params, body: {} }, { idempotencyKey: randomUUID() })
   await eddie.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: 'How long is a xylophone kept?' } }, { idempotencyKey: randomUUID() })
   await expect(line(page, 'chat_answer')).toContainText(w('answering'), LIVE)
-  // two more kinds that need a runner
-  await agentsDo(o, [['aRecoveryRun', { areas: ['done', 'running', 'waiting'] }], ['aJob', {}]])
+  await eddie.call('specs.agentChats.cancel', { params: { orgId: team.orgId, chatId: chat.id } })
+  await expect(line(page, 'chat_answer'), 'an answer of less than a minute leaves the list with its end').toHaveCount(0, LIVE)
+  // one that goes on, and two more kinds that need a runner
+  await agentsDo(o, [['anAnswer', {}], ['aRecoveryRun', { areas: ['done', 'running', 'waiting'] }], ['aJob', {}]])
   // where Specs is in full depth it counts the features that have their page (WHL-4), as this one has none
   await expect(line(page, 'recovery_run')).toContainText(new RegExp(`${w('areas_other', { done: 1, total: 3 })}|(?<!\\d)${w('written_other', { total: 0 })}`), LIVE)
   await expect(line(page, 'document_job')).toBeVisible(LIVE)
@@ -127,22 +129,20 @@ test('what starts while the home is open is there within five seconds, changes i
   expect(await box(page).innerText()).not.toMatch(/xylophone|specs\./)
 })
 
-test('each of the five ends on the open page with what came of it; after an hour of sleep the times are right at once', async ({ browser, specsTeam, scriptedModel }) => {
+test('each of the five ends on the open page with what came of it; after an hour of sleep the times are right at once', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
   const { params, o, url, page } = await shopOf(team, 'ENDS')
   const [cloud, automation, recovery, job] = await agentsDo(o, [
     ['aCloudRun', { title: 'Merge the older basket', at: 18, steps: ['tests:running'] }],
     ['anAutomationRun', { name: 'Read what people say', at: 4 }],
     ['aRecoveryRun', { areas: ['done', 'running'], at: 5 }],
     ['aJob', { at: 6 }],
+    // an answer of less than a minute leaves the list with its end; this one took two
+    ['anAnswer', { at: 2 }],
   ])
   const eddie = clientOf(team, team.people[EDITOR])
-  const { chat } = await eddie.call('specs.agentChats.create', { params, body: {} }, { idempotencyKey: randomUUID() })
-  await eddie.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: 'How long is a xylophone kept?' } }, { idempotencyKey: randomUUID() })
-  // an answer of less than a minute leaves the list with its end; this one took two
-  await systemSql([`update spec_agent_chat_messages set created_at = created_at - interval '2 minutes' where chat_id = ${literal(chat.id)} and role = 'agent'`])
+  const { items: [chat] } = await eddie.call('specs.agentChats.list', { params })
   await page.clock.install()
   await openShown(page, team, url, read(page, 5))
   await mark(page)
@@ -162,7 +162,7 @@ test('each of the five ends on the open page with what came of it; after an hour
     await expect(line(page, kind), kind).toHaveAttribute('data-work-state', state, LIVE)
     await expect(line(page, kind).locator('[data-work-side]'), kind).toHaveText(side)
   }
-  await eddie.call('specs.agentChats.cancel', { params: { orgId: team.orgId, chatId: chat.id } })
+  await eddie.call('specs.agentChats.cancel', { params: { orgId: team.orgId, chatId: chat!.id } })
   await ends('chat_answer', 'stopped', /^stopped /)
   await systemSql([`update automation_runs set status = 'succeeded', finished_at = now() where id = ${literal(automation!)}`])
   await ends('automation_run', 'done', /^(just )?now|second/)

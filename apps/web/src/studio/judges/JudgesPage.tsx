@@ -188,7 +188,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   }, [isReady, open, onShown])
   return (
     <CardLevel.Provider value={2}>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
       <Refused error={error} />
       {library.error !== null && <Problem error={library.error} onRetry={library.again} />}
       {library.error === null && ofProject.error !== null && <Problem error={ofProject.error} onRetry={ofProject.again} />}
@@ -236,7 +236,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
               : <p>{t('studio.errors.notAllowed')}</p>)}
             {place.judge !== null && !isNew && (
               <JudgePanel
-                key={place.judge} client={client} params={params} orgSlug={slug} mayEdit={mayEdit} roles={roles} heading={heading} id={place.judge} has={has.filter(({ of }) => of?.id === place.judge)}
+                key={place.judge} client={client} params={params} version={version} orgSlug={slug} mayEdit={mayEdit} roles={roles} heading={heading} id={place.judge} has={has.filter(({ of }) => of?.id === place.judge)}
                 fits={ofProject.value!.proposal.find(({ ready }) => ready === place.judge)} mayRule={memberAllows(org, 'studio.runtime.manage')}
                 onSay={setSaid} onChanged={() => { library.again(); ofProject.again() }} isTaking={busy !== null} hrefOfProgram={(file) => hrefOfJudge({ file })}
                 onTake={(name, newest) => void use({ name, on: has.find((one) => one.name === name)?.isOn ?? true, version: newest })}

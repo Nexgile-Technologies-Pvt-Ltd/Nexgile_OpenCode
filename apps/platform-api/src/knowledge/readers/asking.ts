@@ -48,8 +48,13 @@ export async function whoReads(db: Db, reader: SourceReader, source: Pick<AskedS
   return reader.readers(files, { signal, known: readersKnown(db, source.orgId, source.id, how), wide: companyReadersOn(source.orgId) })
 }
 
-/** Stores it, and the time the source asked for. `lockWaitMs`: how long it waits for another change of the organisation's files. */
-export async function keepReaders(deps: ReadersDeps, source: AskedSource, files: readonly FileAsked[], found: ReadersFound, opts: { lockWaitMs?: number } = {}): Promise<{ changed: number; read: number }> {
+/**
+ * Stores it, and the time the source asked for. `lockWaitMs`: how long it waits for another change of the organisation's files.
+ *
+ * `lease`: of a run that has the source until then. Null, and nothing stored, when it has it no more: somebody mended the connection while the source
+ * was asked, and the answer of before would close its files for another day (#2506).
+ */
+export async function keepReaders(deps: ReadersDeps, source: AskedSource, files: readonly FileAsked[], found: ReadersFound, opts: { lockWaitMs?: number; lease?: string } = {}): Promise<{ changed: number; read: number } | null> {
   const now = new Date(deps.now())
   noteUnknownKinds(deps.logger, source, found)
   return deps.db.withOrg(
@@ -58,10 +63,17 @@ export async function keepReaders(deps: ReadersDeps, source: AskedSource, files:
       if (opts.lockWaitMs !== undefined) await tx.named('knowledge.readers.lock_wait')`select set_config('lock_timeout', ${String(opts.lockWaitMs)}, true)`
       await lockKnowledge(tx)
       if (found.stopped?.code === 'throttled') await waitForSource(tx, source.id, found.stopped, now)
+      if (opts.lease !== undefined && !(await hasLease(tx, source.id, opts.lease))) return null
       return storeFound(tx, source.id, files, found, now)
     },
     { name: 'knowledge.readers.keep', files: 'platform' },
   )
+}
+
+/** Held until the commit, so that whoever asks for these files again does it after what is stored here. */
+async function hasLease(tx: OrgTx, sourceId: string, lease: string): Promise<boolean> {
+  const rows = await tx.named('knowledge.readers.still_leased')`select 1 from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} and readers_next_at = ${lease}::timestamptz for share`
+  return rows.length > 0
 }
 
 /** A kind of permission without a rule closes files: the log says which kind, so that somebody writes one (`connectors/reader-rules.ts`). */

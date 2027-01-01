@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
-import { askThree, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
-import { type Plan, planQuestion, type PlanResult, tellPlan, type ToPlan } from '../index.ts'
+import { askThree, pairedMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
+import { inList, listOf, type Plan, planQuestion, type PlanResult, tellPlan, type ToPlan } from '../index.ts'
 
 const askableFor = (roles: string[] | undefined): Askable => askableOf(THREE_MAP, THREE_OBJECTS, () => true, roles, THREE_ACROSS)
 const BOSS = askableFor(['boss'])
@@ -63,6 +63,15 @@ describe('who is asked for what', () => {
     expect(made.parts.map(({ expected }) => expected)).toEqual([800, 900])
     // and with the numbers of three there are three
     for (const which of ["t.id in ('1', '2', '3')", "(t.id = '1' or t.id = '2' or t.id = '3')"]) expect(plan(`select t.id, i.amount from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no where ${which}`).parts.map(({ expected }) => expected)).toEqual([3, 800_000])
+  })
+  test('a condition about a large table can be about one of its rows, so its keys are tried before all rows of the next one are asked for', () => {
+    const waits = (where: string, debtors: number) => plan(`select c.region, count(*) from customer c where ${where} group by 1`, { rowsOf: () => debtors, isOnce: () => true }).parts.map(({ keys }) => keys && [keys.part, keys.atMost, keys.tooMany])
+    const tried = [null, ['p0', 50_000, 'all']]
+    for (const where of ["c.country = 'DE'", "c.country in ('DE', 'AT')", "c.country like 'D%'"]) expect({ where, of: waits(where, 5_000_000) }).toEqual({ where, of: tried })
+    // what most of them fit, and where nothing chooses
+    for (const where of ["c.country <> 'DE'", "c.credit > 5"]) expect({ where, of: waits(where, 2_000_000) }).toEqual({ where, of: [null, null] })
+    // both come whole at the same time as long as they are not large
+    expect([waits("c.country in ('DE', 'AT')", 500_000), waits("c.country = 'DE'", 500_001)]).toEqual([[null, null], tried])
   })
   test('tables of one source are put together there, as today', () => {
     expect(short(plan("select i.state, t.severity, l.value from invoice_line l join invoice i on i.company = l.company and i.no = l.no join ticket t on t.company = i.company and t.invoice_no = i.no")).parts[0]).toBe('p0 erp.invoice_line+invoice, rows, company no state value, for p1.company+invoice_no')
@@ -146,6 +155,25 @@ describe('what goes down into a source', () => {
   })
 })
 
+test('a table of which somebody has counted how many rows fit begins, also when nobody knows how many there are, and gives its keys', () => {
+  const sql = "select t.state, count(*) from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no where t.severity = 4 and i.state != 'paid' group by 1"
+  const steps = (more: Partial<ToPlan>) => short(plan(sql, more)).steps
+  const nobodyKnows = { rowsOf: () => null }
+  const fits = (rows: number) => ({ fits: new Map([['invoice', rows]]) })
+  expect(steps(nobodyKnows)).toEqual(['p0', 'p1'])
+  const counted = short(plan(sql, { ...nobodyKnows, ...fits(60) }))
+  expect(counted.steps).toEqual(['p1', 'p0'])
+  expect(counted.parts[0]).toEndWith('for p1.company+no')
+  // few rows of a large table fit, and then too many for their keys
+  const large = { rowsOf: (id: string) => ({ invoice: 20_000_000, ticket: 30_000 })[id]! }
+  expect(steps(large)).toEqual(['p0', 'p1'])
+  expect(steps({ ...large, ...fits(60) })).toEqual(['p1', 'p0'])
+  expect(steps({ ...nobodyKnows, ...fits(10_000_000) })).toEqual(['p0 p1'])
+  // what was counted of a table says nothing where it stands beside another one in its source
+  const two = "select d.country, count(*) from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no join debtor d on d.kunnr = i.kunnr group by 1"
+  expect(JSON.stringify(plan(two, fits(1)))).toBe(JSON.stringify(plan(two)))
+})
+
 describe('rows of another table that only say which lines count (EXISTS)', () => {
   const BOUGHT = "select c.name, sum(i.amount) from customer c join invoice i on i.kunnr = c.kunnr where during(i.booked, 'this quarter')"
   const OPEN = "exists (select 1 from ticket t where t.client_no = c.kunnr and t.state = 'open')"
@@ -196,6 +224,119 @@ describe('a thing of which its source may have two rows', () => {
     expect([known.last, known.parts[0]!.asks.isGrouped, known.parts[0]!.once]).toEqual([null, true, null])
     // and then it can add up for the others too
     expect(short(plan('select region, sum(credit) from customer group by 1', { isOnce: () => true })).parts[0]).toBe('p0 erp.debtor, rows, kunnr credit')
+  })
+})
+
+describe('a part of a thing of which the map says which row counts', () => {
+  const MOVED = askableOf(THREE_MOVED_MAP, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+  const moved = (sql: string): Plan => plan(sql, { question: checked(sql, MOVED), tables: MOVED.tables })
+  test('gives all its rows, and a condition about it is looked at when it is known which one counts', () => {
+    const made = moved("select kunnr, country from customer where country = 'DE'")
+    expect(short(made).parts).toEqual(['p0 erp.debtor, rows, kunnr new_no country'])
+    expect(made.parts[0]).toMatchObject({ once: 'kunnr_key', first: { then: ['kunnr'] }, made: [{ field: 'kunnr_key', of: ['kunnr'], moved: 'new_no' }] })
+    expect(columnsIn(made.last!.where!)).toEqual(['p0.country'])
+    // the same condition goes down where no row can stand for another one
+    expect(short(plan("select i.no, c.country from invoice i join customer c on c.kunnr = i.kunnr where c.country = 'DE'")).parts.join()).toContain('where country')
+  })
+  test('is asked for keys by the number under which its rows count, and an order finds the row that it names first', () => {
+    const made = moved("select c.region, sum(i.amount) from invoice i join customer c on c.kunnr = i.kunnr where c.country = 'DE' group by 1")
+    const [invoices, debtors, accounts] = made.parts as [Plan['parts'][number], Plan['parts'][number], Plan['parts'][number]]
+    // the old debtor is put to the invoice in the ERP, by its own number
+    expect(invoices.asks.tables.map(({ id }) => id)).toEqual(['invoice', 'debtor'])
+    expect(invoices.keys!.pairs).toEqual([{ field: 'kunnr_key', columns: ['t3.kunnr'], rule: { zeros: 'none' }, moved: 't3.new_no' }])
+    expect([debtors.keys, debtors.once]).toEqual([null, 'kunnr_key'])
+    expect(accounts.keys!.pairs).toMatchObject([{ field: 'kunnr_key', columns: ['t2.number'], moved: 't2.merged_into' }])
+    // the time decides, and not only its day
+    expect(accounts).toMatchObject({ once: 'number_key', first: { by: 'entered_time', then: ['id'] } })
+    expect(accounts.fields.entered_time).toMatchObject({ format: 'date-time' })
+    expect(made.last!.tables.map(({ on }) => on?.pairs)).toEqual([undefined, [['p1.kunnr_key', 'p0.kunnr_key']], [['p2.number_key', 'p1.kunnr_key']]])
+  })
+  describe('and that has many rows', () => {
+    const of = (debtors: number | null) => (sql: string, more: Partial<ToPlan> = {}) => ask(sql, { question: checked(sql, MOVED), tables: MOVED.tables, rowsOf: (id) => (id === 'debtor' ? debtors : ROWS[id]!), ...more })
+    const planOf = (made: PlanResult): Plan => { if (!made.ok) throw new Error(made.message); return made.plan }
+    const one = "select kunnr, country from customer where country = 'DE'"
+    test('says first which things have a row that fits, and then gives every row of these', () => {
+      const made = planOf(of(5_200_000)(one))
+      expect(short(made)).toEqual({ steps: ['p1', 'p0'], parts: ['p0 erp.debtor, rows, kunnr new_no country, for p1.kunnr_key', 'p1 erp.debtor, rows, kunnr new_no, where country'] })
+      const [whole, first] = made.parts as [Plan['parts'][number], Plan['parts'][number]]
+      expect(first).toMatchObject({ isForKeys: true, keys: null, once: null, asks: { limit: 50_000 } })
+      // the table is too large to come as a whole, whatever the first question says
+      expect(whole.keys).toEqual({ part: 'p1', atMost: 50_000, tooMany: 'refuse', pairs: [{ field: 'kunnr_key', columns: ['t0.kunnr'], rule: { zeros: 'none' }, moved: 't0.new_no' }] })
+      expect([whole.once, columnsIn(made.last!.where!)]).toEqual(['kunnr_key', ['p0.country']])
+      expect(tellPlan(made)).toEqual(['First erp: Debtor, for the keys of those that fit.', 'Then erp: Debtor, every row of these and no other one.', 'At the end the rows of erp are put together, and nothing of them is kept.'])
+    })
+    test('all of its rows may come where they are not too many, or where nobody knows how many there are', () => {
+      for (const rows of [2_000_000, null]) expect(planOf(of(rows)(one)).parts[0]!.keys).toMatchObject({ part: 'p1', tooMany: 'all' })
+    })
+    test('is asked at once where it is small, and where a condition takes only a few rows away', () => {
+      expect(planOf(of(100_000)(one)).parts).toHaveLength(1)
+      expect(planOf(of(2_000_000)(one.replace('=', '<>'))).parts).toHaveLength(1)
+      // the other way would be no answer at all
+      expect(planOf(of(5_200_000)(one.replace('=', '<>'))).parts).toHaveLength(2)
+      expect(of(5_200_000)('select kunnr, country from customer')).toMatchObject({ ok: false, why: 'too_many_rows' })
+    })
+    test('who waits for its keys waits one step longer, and who has keys of another part is not asked for its own', () => {
+      const long = planOf(of(5_200_000)("select c.country, count(*) from customer c join ticket t on t.client_no = c.kunnr where c.kunnr = '10002' group by 1"))
+      expect(long.steps.length).toBe(3)
+      const [first] = long.parts.filter(({ isForKeys }) => isForKeys)
+      expect(long.steps[0]).toEqual([first!.id])
+      const short = planOf(of(5_200_000)("select c.country from ticket t join customer c on c.kunnr = t.client_no where t.id = 4711 and c.country = 'DE'"))
+      expect(short.parts.some(({ isForKeys }) => isForKeys)).toBe(false)
+    })
+  })
+  test('is asked once, also when it is only the way to the part that leads', () => {
+    const askable = askableOf(pairedMap('crm', false).map, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+    const found = checkQuestion("select sum(i.amount) from invoice i join customer c on c.kunnr = i.kunnr where c.region = 'North'", askable, { today: THREE_TODAY, limit: 100 })
+    const made = planQuestion({ question: (found as Extract<typeof found, { ok: true }>).question, tables: askable.tables })
+    expect(made.ok && made.plan.parts.filter(({ isForPairs }) => !isForPairs).map(({ title }) => title).sort()).toEqual(['Account', 'Invoice and Debtor'])
+  })
+  test('is asked also when somebody knows that its source has each number once: the new ones are not among them', () => {
+    const sql = 'select count(*) from customer'
+    expect(plan(sql, { isOnce: () => true }).last).toBeNull()
+    expect(plan(sql, { question: checked(sql, MOVED), tables: MOVED.tables, isOnce: () => true }).parts[0]!.once).toBe('kunnr_key')
+  })
+})
+
+describe('a part whose partners a match knows', () => {
+  const planWith = (sql: string, leading: 'erp' | 'crm' = 'crm', isOnly = false): Plan => {
+    const askable = askableOf(pairedMap(leading, isOnly).map, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+    return plan(sql, { question: checked(sql, askable), tables: askable.tables })
+  }
+  test('gives the number of its record too, and the numbers of the partners are asked once for all matches, before anybody else', () => {
+    const made = planWith('select kunnr, score from customer')
+    expect(short(made)).toEqual({ steps: ['p3', 'p0', 'p1 p2'], parts: [
+      'p0 crm.account, rows, number merged_into entered_time id', 'p1 erp.debtor, rows, kunnr new_no, for p0.number_key', 'p2 support.client, rows, id now_id score, for p0.number_key', 'p3 crm.account, rows, id number merged_into',
+    ] })
+    expect(made.pairs!.map(({ id, side, partner }) => [id, side, partner.record, partner.of, partner.moved, partner.part])).toEqual([['to first-other', 'to', 'id', ['number'], 'merged_into', 'p3'], ['from client-first', 'from', 'id', ['number'], 'merged_into', 'p3']])
+    expect(made.parts.map(({ made: keys, isForPairs }) => [keys.map(({ field, paired }) => [field, paired?.by, paired?.own]), isForPairs === true])).toEqual([
+      [[['number_key', undefined, undefined]], false], [[['kunnr_key', 'to first-other', 'kunnr']], false], [[['id_key', 'from client-first', 'id']], false], [[], true],
+    ])
+    // whoever looks for the keys of the first part looks for the partners with these keys too
+    expect(made.parts[2]!.keys!.pairs).toMatchObject([{ field: 'number_key', columns: ['t2.id'], paired: { by: 'from client-first', column: 't2.id' } }])
+    expect(tellPlan(made, (connection) => connection).slice(0, 3)).toEqual([
+      'The match "The others" says which records are the same where a number is missing or wrong.', 'The match "Clients" says which records are the same where a number is missing or wrong.', 'First crm: Account, for the numbers that the others know.',
+    ])
+  })
+  test('of partners whose number is that of their record, only those who got another one are asked', () => {
+    const made = planWith('select kunnr, score from customer', 'erp')
+    expect(short(made).parts).toEqual(['p0 erp.debtor, rows, kunnr new_no', 'p1 support.client, rows, id now_id score, for p0.kunnr_key', 'p2 erp.debtor, rows, kunnr new_no, where new_no'])
+    expect(made.pairs).toMatchObject([{ partner: { isMovedOnly: true, part: 'p2' } }])
+    expect(tellPlan(made, (connection) => connection)[1]).toBe('First erp: Debtor, for who has another number by now.')
+  })
+  test('has no key of its own when the map names the match in place of a rule', () => {
+    const made = planWith('select kunnr, score from customer', 'erp', true)
+    expect(short(made).parts[1]).toBe('p1 support.client, rows, id score, for p0.kunnr_key')
+    expect(made.parts[1]!.made).toEqual([{ field: 'id_key', of: [], rule: {}, paired: { by: 'from client-first', own: 'id', with: 'id_key_paired' } }])
+    expect(made.parts[1]!.keys!.pairs).toEqual([{ field: 'kunnr_key', columns: [], rule: {}, paired: { by: 'from client-first', column: 't1.id' } }])
+  })
+  test('is of no matter to a question that does not need it', () => {
+    const made = planWith('select kunnr, country from customer', 'erp')
+    expect([made.pairs, short(made).steps]).toEqual([undefined, ['p0']])
+  })
+  test('the same question gives the same plan, and it is plain data', () => {
+    const once = planWith('select region, avg(score) from customer group by 1')
+    expect(planWith('select region, avg(score) from customer group by 1')).toEqual(once)
+    expect(JSON.parse(JSON.stringify(once))).toEqual(once)
   })
 })
 
@@ -266,5 +407,19 @@ describe('the plan itself', () => {
     const questions = Array.from({ length: 3_000 }, (_, seed) => checkQuestion(askThree(seed), BOSS, { today: THREE_TODAY, limit: 200 })).flatMap((found) => (found.ok ? [found.question] : []))
     const times = questions.map((question) => { const from = performance.now(); planQuestion({ question, tables: BOSS.tables, rowsOf: (id) => ROWS[id]! }); return performance.now() - from }).sort((a, b) => a - b)
     expect(times[Math.floor(times.length * 0.95)]!).toBeLessThan(20)
+  })
+})
+
+describe('a list for a program that compares it with texts', () => {
+  const account = BOSS.tables.find(({ id }) => id === 'account')!
+  test('has the columns in the order in which they are named, each once, as rows and with no order of its own', () => {
+    const asks = listOf(account, ['number', 'region', 'number'], { limit: 50, today: THREE_TODAY })
+    expect(short({ steps: [], parts: [{ id: 'list', connection: 'crm', asks, keys: null, isFirstLines: false }] } as unknown as Plan).parts).toEqual(['list crm.account, rows, number region'])
+    expect([asks.order, asks.isGrouped, asks.where, asks.limit, asks.today]).toEqual([[], false, null, 50, THREE_TODAY])
+  })
+  test('takes a condition over its own names', () => {
+    const { where } = checked("select t0.number from account t0 where contains(t0.region, 'north')")
+    const asks = listOf(account, ['number'], { where, limit: 5, today: THREE_TODAY })
+    expect(columnsIn(asks.where!)).toEqual([inList('region')])
   })
 })

@@ -33,10 +33,13 @@ const isKept = (kept: unknown): kept is Kept => isGroup(kept) && (kept.writing =
 export function ChooseKind({ hrefOf, without }: { hrefOf(kind: CompanyMapKind): string; without?: CompanyMapKind | null }) {
   const t = useMapText()
   const id = useId()
+  // whoever came by the button "New entry" goes on here, and not behind the whole list. Whoever opened the address stays at the top of the page
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (document.activeElement?.closest('a')?.href === window.location.href) heading.current?.focus() }, [])
   return (
     <section aria-labelledby={id} className="min-w-0 p-4" data-choose-kind="">
       <div className={CARD}>
-        <h2 id={id} className={SECTION_TITLE}>{t('companyMap.write.choose')}</h2>
+        <h2 id={id} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t('companyMap.write.choose')}</h2>
         <ul role="list" className="grid min-w-0 gap-2 sm:grid-cols-2">
           {ORDER.filter((kind) => kind !== without).map((kind) => {
             const Icon = KIND_ICON[kind]

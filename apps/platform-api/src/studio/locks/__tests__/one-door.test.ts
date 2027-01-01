@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 
 const SRC = resolve(import.meta.dir, '../../..')
 const sources = async (): Promise<Map<string, string>> => {
-  const files = [...new Bun.Glob('**/*.ts').scanSync(SRC)].filter((path) => !path.includes('__tests__'))
+  const files = [...new Bun.Glob('**/*.ts').scanSync(SRC)].map((path) => path.replaceAll('\\', '/')).filter((path) => !path.includes('__tests__'))
   return new Map(await Promise.all(files.map(async (path): Promise<[string, string]> => [path, await Bun.file(join(SRC, path)).text()])))
 }
 const having = (all: Map<string, string>, words: RegExp): string[] => [...all].filter(([, text]) => words.test(text)).map(([path]) => path).sort()

@@ -30,8 +30,8 @@ export interface AskedTable {
  * the others. So it gives all of its rows or none.
  */
 export interface AskedPart {
-  /** Only the rows that belong to these keys, which another source has given. Null: each row. */
-  among: { columns: readonly string[]; rule: KeyReading | null; keys: readonly string[] } | null
+  /** Only the rows that belong to these keys, which another source has given. `moved`: the column with the new number of a row that got one. Null: each row. */
+  among: { columns: readonly string[]; rule: KeyReading | null; moved?: string; keys: readonly string[] } | null
   /** Only its first rows were asked for, so there may be more of them. */
   isFirstRows: boolean
 }

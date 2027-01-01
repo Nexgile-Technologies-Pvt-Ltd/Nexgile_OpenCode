@@ -7,11 +7,12 @@
  * - **A message** has the HMAC of its raw body in `Linear-Signature` and the time in the body. Linear wants a 200 within five
  *   seconds, sends again after a minute, an hour and six hours, and may turn off a webhook that never answers so.
  */
+import { randomUUID } from 'node:crypto'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { TrackerError } from '../errors.ts'
 import { askGraphql } from '../graphql.ts'
 import { idOf, isObject, lineOf, numberIdOf } from '../jira/fields.ts'
-import { NotAllowed, type TrackerWebhooks } from '../webhooks.ts'
+import { madeOrThere, NotAllowed, type TrackerWebhooks } from '../webhooks.ts'
 import { doneOf, isMissing, mayNot } from './refused.ts'
 
 export const LINEAR_SIGNATURE = 'Linear-Signature'
@@ -24,17 +25,23 @@ const MAKE = 'mutation Hook($input: WebhookCreateInput!) { webhookCreate(input: 
 const LOOK = 'query Hook($id: String!) { webhook(id: $id) { id url enabled } }'
 const REMOVE = 'mutation Unhook($id: String!) { webhookDelete(id: $id) { success } }'
 
+async function make(session: ConnectionSession, id: string, hook: Parameters<TrackerWebhooks['make']>[1]): Promise<string> {
+  const answer = await askGraphql(session, MAKE, { input: { id, url: hook.url, secret: hook.secret, teamId: hook.project, resourceTypes: LINEAR_EVENTS, label: 'Nexgile', enabled: true } })
+  const made = doneOf(answer, 'webhookCreate')
+  if (!made) throw answer.errors.some(mayNot) ? new NotAllowed() : new TrackerError('not_understood')
+  const its = isObject(made.webhook) ? idOf(made.webhook.id) : null
+  if (!its) throw new TrackerError('not_understood')
+  return its
+}
+
 export const linearWebhooks: TrackerWebhooks = {
   makesSecret: true,
   notByApps: true,
 
-  async make(session: ConnectionSession, hook) {
-    const answer = await askGraphql(session, MAKE, { input: { url: hook.url, secret: hook.secret, teamId: hook.project, resourceTypes: LINEAR_EVENTS, label: 'Nexgile', enabled: true } })
-    const made = doneOf(answer, 'webhookCreate')
-    if (!made) throw answer.errors.some(mayNot) ? new NotAllowed() : new TrackerError('not_understood')
-    const id = isObject(made.webhook) ? idOf(made.webhook.id) : null
-    if (!id) throw new TrackerError('not_understood')
-    return id
+  make(session: ConnectionSession, hook) {
+    // it has the id that we give it, so one whose answer got lost is found by that
+    const id = randomUUID()
+    return madeOrThere(() => make(session, id, hook), async () => ((await linearWebhooks.look(session, id, hook.url)) === 'there' ? id : null))
   },
 
   async look(session, id, url) {

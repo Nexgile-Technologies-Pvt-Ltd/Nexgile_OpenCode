@@ -58,6 +58,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   without Done or Skip.
 - **Changing the page by hand.** After **Select an element** a small panel changes the element's words, colours, sizes and spaces on
   the page, and the agent writes them into the code when you send them: [Change a page by hand](page-edits.md).
+- **When the browser ends by itself.** A heavy page can take the browser down with it. The panel stays, says that the
+  browser is no longer open, and **Retry** opens it again. After more than three ends within ten minutes the workspace
+  pauses its browser for five minutes, and says so.
 - **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
   Shown again, the page is back within about two seconds.
 - **Files from a page.** A file that a page downloads, and a page saved as a PDF from its print request, are kept in the

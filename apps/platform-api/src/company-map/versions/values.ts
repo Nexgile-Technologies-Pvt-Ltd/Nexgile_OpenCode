@@ -6,7 +6,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import { comparedWith } from '@nexgile/agent-ontology/checks'
+import { exactOf } from '@nexgile/agent-ontology/questions'
 import { type Days, periodOf } from '@nexgile/agent-spec/asked'
+import type { PackageNumber } from '@nexgile/agent-spec/schema'
 import { DATA_LIMITS, type CompanyMapKey, type CompanyMapValue, type CompanyMapValueOf, type CompanyMapValues, type CompanyMapValuesAsk } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
@@ -72,6 +75,13 @@ const hasDay = (side: Side): boolean => !isNo(side) && whyNoDays(side) === null
 const whyNoDays = (side: Exclude<Side, { no: NoNumber }>): string | null =>
   'across' in side ? side.across.noDays : side.read.number.day === undefined ? 'Name the field with the day, and there is a value for a month and for a year.' : null
 
+/** What somebody knows to be right of the number. One that is about some of its rows only is for the check of the map, which can ask for these rows. */
+function knownIn({ number }: NumberTexts): { is: string; days: Days | null } | null {
+  const { known } = (number ?? {}) as Partial<Pick<PackageNumber, 'known'>>
+  if (!known || known.where !== undefined) return null
+  return { is: String(known.is), days: known.from !== undefined && known.to !== undefined ? { from: known.from, to: known.to } : null }
+}
+
 export interface ValuesAsked {
   reader: Reader
   viewer: Viewer
@@ -79,7 +89,7 @@ export interface ValuesAsked {
   withinMs?: number
 }
 export async function valuesOf(env: NumberEnv, { reader, viewer, signal, withinMs = VALUES_MS }: ValuesAsked, { id, before, after }: z.output<typeof CompanyMapValuesAsk>): Promise<CompanyMapValues> {
-  const [old, next] = await env.db.withOrg(reader.orgId, async (tx) => {
+  const [old, next, known] = await env.db.withOrg(reader.orgId, async (tx) => {
     const both = [await textsFor(tx, viewer, id, before), await textsFor(tx, viewer, id, after)] as const
     // not there on both sides: no such number, or none for them, which is the same for them
     if (both.every(({ number }) => number === null)) throw new ApiError('not_found')
@@ -88,7 +98,8 @@ export async function valuesOf(env: NumberEnv, { reader, viewer, signal, withinM
       const read = readNumber(texts)
       return { read, place: await placeOfNumber(env, tx, reader, read) }
     })
-    return [await side(both[0], before), await side(both[1], after)] as const
+    // what counted once is held against nothing: nobody decides about it any more
+    return [await side(both[0], before), await side(both[1], after), 'revision' in after ? knownIn(both[1]) : null] as const
   }, { name: 'company_map.values', userId: reader.userId })
 
   const late = AbortSignal.timeout(withinMs)
@@ -132,6 +143,15 @@ export async function valuesOf(env: NumberEnv, { reader, viewer, signal, withinM
     const [one, other] = await Promise.all([valueOf(old, days), valueOf(next, days)])
     result.push({ period, from: days?.from ?? null, until: days?.to ?? null, before: one, after: other })
   }
+  const isOwnRows = [old, next].some((side) => !isNo(side) && ('across' in side ? side.across : side.place).isOwnRows)
+  // over the rows of one person it comes to something else, and nothing is wrong with that
+  const held = known && !isOwnRows && !isNo(next) ? heldAgainst(known, await valueOf(next, known.days)) : null
   signal.throwIfAborted()
-  return { periods: result, isOwnRows: [old, next].some((side) => !isNo(side) && ('across' in side ? side.across : side.place).isOwnRows), askedAt: new Date(env.now()).toISOString() }
+  return { periods: result, known: held, isOwnRows, askedAt: new Date(env.now()).toISOString() }
+}
+
+function heldAgainst({ is, days }: { is: string; days: Days | null }, comesTo: CompanyMapValue): CompanyMapValues['known'] {
+  const value = comesTo.value === null ? null : exactOf(comesTo.value)
+  const isRight = comesTo.why !== null ? null : comparedWith({ is }, value, { unit: comesTo.unit, isShown: false }).results.every(({ outcome }) => outcome === 'passed')
+  return { from: days?.from ?? null, until: days?.to ?? null, is, comesTo, isRight }
 }

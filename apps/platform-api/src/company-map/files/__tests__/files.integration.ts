@@ -11,7 +11,7 @@ beforeAll(async () => {
   m = await filesWorld('files')
   await smallMap(m)
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 /** A file that the map has, with one text instead of another. */
 const edited = (files: Files, path: string, before: string, after: string): Files => {

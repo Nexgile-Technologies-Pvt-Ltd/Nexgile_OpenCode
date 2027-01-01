@@ -13,7 +13,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type ClauseDelivery, type Demand, type DemandState, type DemandWorkbook, type FillDemandWorkbookBody } from '@nexgile/platform-client'
-import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { versionObject } from '../../knowledge/files.ts'
@@ -58,7 +58,7 @@ const answeredBy = (d: Demand): string[] => d.requirements.filter((r) => r.statu
 export function demandExportValue(column: ExportColumn, d: Demand, files: ReadonlyMap<string, { name: string }>, words: Words = englishWords): string | null {
   switch (column) {
     case 'number':
-      return d.number
+      return d.number === null ? null : csvName(d.number)
     case 'title':
       return d.title
     case 'demand':

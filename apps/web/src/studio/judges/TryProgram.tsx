@@ -127,9 +127,9 @@ export function TryProgram({ client, params, version, name, place, program, mayE
       {mayEdit && places.isKnown && !area && <NoCodePlace ready={places.ready} notReady={places.notReady} />}
       {mayTry && <CodeAreaField id={`${id}-where`} areas={places.areas} area={area} disabled={busy !== null || running} onChoose={setChosen} />}
       <Refused error={error} />
-      <SaidHere>{tried && running && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-trying-judge={tried.state}>{t(tried.state === 'waiting' ? 'studio.judges.program.try.waiting' : 'studio.judges.program.try.running', { runtime: tried.runtime, area: tried.area })}</p>}</SaidHere>
+      <SaidHere isResult>{tried && running && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-trying-judge={tried.state}>{t(tried.state === 'waiting' ? 'studio.judges.program.try.waiting' : 'studio.judges.program.try.running', { runtime: tried.runtime, area: tried.area })}</p>}</SaidHere>
       {lastId !== null && last.error !== null && !tried && <p className="text-label-sm text-secondary" data-try-gone="">{t('studio.judges.program.try.gone')}</p>}
-      {tried && !running && <Tried tried={tried} isOther={kept!.is !== is} hrefOfTry={hrefOfTry} onLine={onLine} />}
+      {tried && !running && <div className="min-w-0" data-press-result=""><Tried tried={tried} isOther={kept!.is !== is} hrefOfTry={hrefOfTry} onLine={onLine} /></div>}
     </Card>
   )
 }

@@ -10,7 +10,7 @@ import { build, type Rollup } from 'vite'
 import { ERROR_CODES, ROLE_ACTIONS, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { testFileNames, testModules } from '../test-modules'
-import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
+import { ATOMS_KEPT_TEXT, bundleReport, chunksWithDevRunnerMarker, chunksWithKeptAtoms, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
 
@@ -62,6 +62,18 @@ describe('chunksWithDevRunnerMarker', () => {
   })
 })
 
+describe('chunksWithKeptAtoms', () => {
+  test('names the chunks that the plugin for the development server wrote into, and not a map that only quotes it', () => {
+    const line = `${ATOMS_KEPT_TEXT}=${ATOMS_KEPT_TEXT}||{cache:new Map};`
+    const bundle = {
+      'assets/a.js': chunk('assets/a.js', `${line}const x = 1`),
+      'assets/b.js': chunk('assets/b.js', 'const y = 1'),
+      'assets/c.js.map': { type: 'asset', fileName: 'assets/c.js.map', source: line },
+    } as unknown as Rollup.OutputBundle
+    expect(chunksWithKeptAtoms(bundle)).toEqual(['assets/a.js'])
+  })
+})
+
 describe('bundleReport', () => {
   test('the shell entry and its static imports, the app group, the locale chunk loaded at start on its own line, and the app\'s locale chunk', () => {
     const bundle = {
@@ -102,7 +114,9 @@ describe('studioAtStart (STU-1)', () => {
   test('no text of Studio has the name of a route: the start knows all routes, so the build would take the route for the text', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
     expect(texts.length).toBeGreaterThan(500)
-    expect(Object.keys(ROUTES).filter(id => texts.some(text => text === id || text.startsWith(`${id}_`)))).toEqual([])
+    // a text with `_` also gives the name before each of them: `studio.x.y_one` is a text of `studio.x.y`
+    const names = new Set(texts.flatMap(text => [text, ...[...text.matchAll(/_/g)].map(({ index }) => text.slice(0, index))]))
+    expect(Object.keys(ROUTES).filter(id => names.has(id))).toEqual([])
   })
   test('and none has the name of what a role may do: the start knows that of every role', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))

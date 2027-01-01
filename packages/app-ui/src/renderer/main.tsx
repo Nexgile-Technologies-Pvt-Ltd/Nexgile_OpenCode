@@ -6,6 +6,7 @@ import './AppRoot'
 import { installFocusAfterLock, installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
+import { installTakeBack } from '@nexgile/ui/take-back'
 import { mountApp } from './mount'
 import { createDesktopHost } from './host/desktop'
 
@@ -15,6 +16,7 @@ installFocusAfterLock()
 installFocusWhileTyping()
 // The Enter that picks a Japanese, Chinese or Korean word is not the one that saves a field
 installInputMethodKeys()
+installTakeBack()
 // What the window had said, such as an error, is not read out again each time a dialog or a menu closes
 silenceBehind()
 void mountApp(createDesktopHost(), document.getElementById('root')!)

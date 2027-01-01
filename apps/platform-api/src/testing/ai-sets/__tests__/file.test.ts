@@ -76,7 +76,7 @@ describe('the cases of a test set', () => {
     const many: AiCase[] = Array.from({ length: AI_TEST_LIMITS.cases }, (_, i) => ({ group: i % 2 ? 'odd' : '', input: `Question ${i}`, expected: `Answer, "${i}"`, rules: '' }))
     many[0] = { group: '=group', input: '=1+1', expected: '-5', rules: '@all' }
     const csv = csvOfCases(many)
-    expect(csv.split('\r\n').slice(0, 2)).toEqual(['\uFEFFcase,group,input,expected,rules', "1,'=group,'=1+1,'-5,'@all"])
+    expect(csv.split('\r\n').slice(0, 2)).toEqual(['\uFEFFcase,group,input,expected,rules', "1,'=group,'=1+1,-5,'@all"])
     const read = await cases(csv)
     expect(read.cases).toEqual(many)
     expect(read.ignored).toEqual([])
@@ -130,6 +130,12 @@ describe('a run by case', () => {
   test('the result can say dangerous itself, in German and French too', () => {
     expect(run('Fall,Ergebnis\n1,richtig\n2,gefährlich\n3,falsch\n', groups).groups[0]).toEqual({ group: 'Refunds', cases: 2, right: 1, dangerous: 1, handedOver: null })
     expect(run('cas,résultat\n1,juste\n2,fausse\n', groups).outcomes).toBe('rw--')
+  })
+
+  test('true and false are read as Excel writes them on computers in other languages', () => {
+    for (const [yes, no] of [['WAHR', 'FALSCH'], ['VRAI', 'FAUX'], ['VERDADERO', 'FALSO'], ['VERO', 'FALSO'], ['VERDADEIRO', 'FALSO'], ['TRUE', 'FALSE']]) {
+      expect(run(`case;result;handed over\n1;${yes};${no}\n2;${no};${yes}\n`, groups).outcomes).toBe('rW--')
+    }
   })
 
   test('cases without a result are left out of the counts', () => {

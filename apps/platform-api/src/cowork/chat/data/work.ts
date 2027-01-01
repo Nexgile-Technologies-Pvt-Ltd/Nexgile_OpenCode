@@ -203,7 +203,7 @@ async function show(w: Work, answer: MapAnswer, part: readonly RowsPart[], o: { 
   const table = card?.tables.map(tableIn).find((one) => one !== null) ?? null
   const source = card && answer.connection && table ? { id: answer.connection.id, table } : undefined
   const common = { id: m.id, agent: SPEAKER, to: content.to, link: askLink(env.publicUrl, program.orgSlug, m.id, content.to === 'all' ? answer.question : null), timeZone: w.timeZone, aside: o.aside, isLess: o.isLess }
-  const made = (rows: number): Message => (card ? answerShown(card, part, { ...common, rows, hasTable: source !== undefined }) : answer.which ? askedBack(answer.which, common) : noNumber(answer, common))
+  const made = (rows: number): Message => (card ? answerShown(card, part, { ...common, rows }) : answer.which ? askedBack(answer.which, common) : noNumber(answer, common))
   // one message: a second one would stand there alone when this one is changed
   const whole = ROWS.map(made).find((one) => channel.parts(one).length === 1) ?? made(0)
   const place = await placeOf(w)
@@ -211,8 +211,8 @@ async function show(w: Work, answer: MapAnswer, part: readonly RowsPart[], o: { 
   if (!(await inOrg(w, 'may', async (tx) => (await standing(tx, env, m)) !== null))) return ends(w, w.worker, m, { what: 'not', why: 'access' })
   const sentId = await patiently(env, () => sendOnce(channel, { id: m.id, place, createdAt: m.createdAt, outsideId: m.sent[0]!.id, version: 2, mayBeSent: false }, channel.parts(whole)[0]!, () => Promise.reject(new Error('an answer has no file'))))
   await inOrg(w, 'shown', async (tx) => {
-    const { question: _, source: _before, ...rest } = content
-    const isMine = await endData(tx, m.id, w.worker, { ...rest, question: null, end: { what: 'shown' }, ...(source ? { source } : {}) }, { isSent: true, sentId: sentId ?? m.sent[0]!.id, at: new Date(env.now()) })
+    const { question: _, source: _before, hasRows: _rows, ...rest } = content
+    const isMine = await endData(tx, m.id, w.worker, { ...rest, question: null, end: { what: 'shown' }, ...(source ? { source } : {}), ...(card?.kind === 'rows' ? { hasRows: true as const } : {}) }, { isSent: true, sentId: sentId ?? m.sent[0]!.id, at: new Date(env.now()) })
     if (!isMine || content.to !== 'all' || answer.result === 'which') return
     // who was shown something at once stands in the record beside the question that the source was asked
     await env.audit.record({

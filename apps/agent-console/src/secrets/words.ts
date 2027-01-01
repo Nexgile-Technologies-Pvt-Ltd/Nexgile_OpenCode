@@ -2,7 +2,7 @@
 import type { Answer } from '../api/client.ts'
 import { placeTitle } from '../boxes/places.ts'
 import { pageServiceTitle } from '../files/page-services.ts'
-import type { TextKey, Texts } from '../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../i18n/index.ts'
 import { type AreaOfMe, isHere, maySee, type ConsolePage } from '../pages/index.ts'
 import { areaPath } from '../state/address.ts'
 import { pathTo } from '../event-addresses/asked.ts'
@@ -74,7 +74,9 @@ const LOOKS: Readonly<Record<Look['state'], { tone: PillTone; words: TextKey }>>
   no_answer: { tone: 'bad', words: 'secrets.look.noAnswer' },
   cannot_try: { tone: 'none', words: 'secrets.look.cannotTry' },
 }
-export const lookWords = (state: Look['state']) => LOOKS[state]
+/** A page that was opened before the Runtime was replaced can meet a state that it does not know: its own word stands there. */
+export const lookWords = (t: Texts['t'], state: Look['state']): { tone: PillTone; text: string } =>
+  (Object.hasOwn(LOOKS, state) ? { tone: LOOKS[state].tone, text: t(LOOKS[state].words) } : { tone: 'none', text: plainWord(state) })
 
 /** The places that have not taken the new value yet: the one before stays for them. */
 export function missingOf({ uses, next }: Pick<SecretToSee, 'uses' | 'next'>): Use[] {

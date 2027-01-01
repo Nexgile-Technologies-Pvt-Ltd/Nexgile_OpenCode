@@ -172,7 +172,7 @@ beforeEach(async () => {
 describe('what a runner hears of whose name counts', () => {
   test('our bot: nothing about anybody; with a name: what GitHub shows, and what is missing', async () => {
     await choose('bot')
-    expect(await status(eddie)).toEqual({ identity: 'bot', required: false, isHere: false, pushBase: expect.stringMatching(/\/api\/v1\/git-person$/), accountsPage: expect.stringMatching(/\/account\/git-accounts$/), servers: [] })
+    expect(await status(eddie)).toEqual({ identity: 'bot', required: false, isHere: false, pushBase: expect.stringMatching(/\/api\/v1\/git-person$/), accountsPage: expect.stringMatching(/\/account\/git-accounts$/), servers: [], takesByChat: true })
     await choose('person', true)
     const repositories = [{ id: repositoryId, fullName: ALPHA }, { id: betaId, fullName: 'octo-org/beta' }]
     const host = new URL(g.fake.webUrl).host
@@ -560,6 +560,26 @@ describe('our bot, in an organisation where people do only what they may at GitH
     expect((await audits('git.bot_push')).at(-1)).toMatchObject({ details: { refs: 1, people: 1, reason: 'no_write' } })
   })
 
+  test('while the App is suspended, or lacks a right, nothing is pushed or called a fault of ours: it is said who sees to it', async () => {
+    await link(eddie)
+    await ready()
+    const [dir, token] = [await clone(), await access(eddie)]
+    const [was] = await admin()`select permissions from git_installations where org_id = ${g.org.id}`
+    const tries = async (says: string) => {
+      const { code, said } = await push(dir, token, 'refs/heads/work/suspended')
+      expect([code === 0, said]).toEqual([false, expect.stringMatching(new RegExp(`${says}.*an owner or admin must see to it`))])
+      const res = await fetch(`${addressOf()}/info/lfs/objects/batch`, { method: 'POST', headers: { authorization: `Basic ${btoa(`x:${token}`)}`, 'content-type': 'application/vnd.git-lfs+json' }, body: JSON.stringify({ operation: 'upload', objects: [{ oid: 'a'.repeat(64), size: 1 }] }) })
+      expect([res.status, await res.text()]).toEqual([403, expect.stringContaining(says)])
+      expect(branchAt('work/suspended')).toBeNull()
+    }
+    await admin()`update git_installations set suspended_at = now() where org_id = ${g.org.id}`
+    await tries('App is suspended on GitHub')
+    await admin()`update git_installations set suspended_at = null, permissions = ${{ metadata: 'read' }}::jsonb where org_id = ${g.org.id}`
+    await tries('App has not all the rights on GitHub')
+    await admin()`update git_installations set permissions = ${was.permissions}::jsonb where org_id = ${g.org.id}`
+    expect((await push(dir, token, 'refs/heads/work/suspended')).code).toBe(0)
+  })
+
   test('without an account there they are asked to link it, and one that GitHub took back is linked again', async () => {
     await makePublic(true)
     expect(refusalOf(await bot([eddie]))).toEqual([409, 'account_needed', 'not_linked'])
@@ -709,7 +729,27 @@ describe('a pull request in the name of the person', () => {
     const again = await open()
     expect([...refusalOf(again), again.body.error.message]).toEqual([409, 'host_refused', expect.stringContaining('already exists')])
     expect((await audits('git.person_pull_request')).length).toBe(1)
+    // a button or a shell of their own opened it: nobody says that an agent did
+    expect(await g.w.t.admin`select id from pull_requests where repository_id = ${repositoryId}`).toHaveLength(0)
     expect((await g.scan()).found).toEqual([])
+  })
+
+  test('by the agent of a chat: it is known as the work of an agent, also when the Git host told of it first, and the other workspace does not take it over', async () => {
+    await link(eddie)
+    const remembered = () => g.w.t.admin`select number, title, state, head_ref, base_ref, author_login, by_program, is_stale, agent_workspace_id from pull_requests where repository_id = ${repositoryId} order by number`
+    const row = { title: 'Umlauts: Grüße', state: 'open', base_ref: 'main', author_login: 'octo-owner', by_program: false, is_stale: true, agent_workspace_id: workspaceId }
+    await push(await clone(), await pushAccess(eddie), 'refs/heads/work/by-chat')
+    const first = RunnerPersonPull.parse((await open({ head: 'work/by-chat', isByChat: true })).body)
+    expect(await remembered()).toEqual([{ ...row, number: first.number, head_ref: 'work/by-chat' }])
+    // the host told of this one a moment before
+    await push(await clone(), await pushAccess(eddie), 'refs/heads/work/told-first')
+    await g.w.t.admin`insert into pull_requests (id, org_id, repository_id, number, title, url, state, head_ref, base_ref, author_login, read_at)
+      select ${Bun.randomUUIDv7()}, org_id, repository_id, ${first.number + 1}, 'As the host says it', url, 'open', 'work/told-first', 'main', 'octo-owner', now() from pull_requests where repository_id = ${repositoryId}`
+    await open({ head: 'work/told-first', isByChat: true })
+    expect((await remembered())[1]).toEqual({ ...row, number: first.number + 1, title: 'As the host says it', head_ref: 'work/told-first', is_stale: false })
+    // one that the host refuses leaves nothing behind
+    expect(refusalOf(await open({ head: 'work/not-there', isByChat: true }))[1]).toBe('host_refused')
+    expect(await remembered()).toHaveLength(2)
   })
 
   test('needs a linked account and the right to write there', async () => {

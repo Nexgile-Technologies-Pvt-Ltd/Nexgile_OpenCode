@@ -22,7 +22,7 @@ export function PageLink({ icon: Icon, color = 'accent', label, description, ...
   return (
     <ShellLink
       {...props}
-      className={`group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-raised hover:border-accent/40 ${compact ? 'h-full p-2.5 text-label-sm font-medium no-underline hover:text-accent' : 'p-3 shadow-lift-1 transition-colors hover:bg-accent-tint/30 focus-visible:border-accent 2xl:px-4'}`}
+      className={`group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-raised hover:border-accent/40 ${compact ? 'h-full p-2.5 text-label-sm font-medium no-underline hover:text-accent' : 'p-3 shadow-lift-1 transition-colors hover:bg-accent-tint/30 focus-visible:border-focus 2xl:px-4'}`}
     >
       <span className={`grid shrink-0 place-items-center ${compact ? 'size-8 rounded-lg' : 'size-10 rounded-xl'} ${iconColors[color]}`}>
         <Icon aria-hidden="true" className={compact ? 'size-4' : 'size-5'} strokeWidth={compact ? 2 : 1.75} />

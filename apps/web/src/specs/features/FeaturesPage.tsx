@@ -238,7 +238,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   })
   const views = isStarted && <FeatureTreeControls among={nodes.length} view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={own} besideTabs={views}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={{ ...own, waits: state.status === 'loading' }} besideTabs={views}>
       <div ref={list} className="min-w-0">
         <FeatureList
           orgSlug={org.slug}

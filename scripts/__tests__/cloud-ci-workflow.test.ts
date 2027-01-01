@@ -36,7 +36,7 @@ interface Job {
   'runs-on'?: string
   'timeout-minutes'?: number
   permissions?: Record<string, string>
-  services?: Record<string, { image: string; env?: Record<string, string> }>
+  services?: Record<string, { image: string; env?: Record<string, string>; options?: string }>
   strategy?: { 'fail-fast'?: boolean; matrix?: { include?: Array<Record<string, string>>; shard?: number[] } }
   steps?: Step[]
   uses?: string
@@ -117,7 +117,9 @@ describe('cloud-ci.yml', () => {
   })
 
   test('runtime: what stack leaves out, a job per twelfth, and each has the time for its files', () => {
-    const { name, strategy } = workflow.jobs.runtime!
+    const { name, strategy, services } = workflow.jobs.runtime!
+    // an index for vectors that several processes make together
+    expect(services!.postgres!.options).toContain('--shm-size 1g')
     const shards = strategy!.matrix!.shard!
     expect(shards).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
     expect(name).toBe('runtime (${{ matrix.shard }}/12)')

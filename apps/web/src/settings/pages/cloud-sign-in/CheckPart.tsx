@@ -59,7 +59,7 @@ export function CheckPart({ orgId, one, mayChange }: { orgId: string; one: Cloud
       {one && mayChange && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {one.repositories.length > 1 && (
-            <select value={about?.id ?? ''} disabled={isBusy} aria-label={t('web.settings.cloudSignIn.check.repository')} onChange={(event) => { setRepositoryId(event.target.value); setChecked(null) }} className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11" data-check-repository="">
+            <select value={about?.id ?? ''} disabled={isBusy} aria-label={t('web.settings.cloudSignIn.check.repository')} onChange={(event) => { setRepositoryId(event.target.value); setChecked(null) }} className="h-9 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11" data-check-repository="">
               {one.repositories.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           )}

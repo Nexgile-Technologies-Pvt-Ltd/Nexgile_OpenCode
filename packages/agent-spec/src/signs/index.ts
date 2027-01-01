@@ -17,6 +17,13 @@ const BELONGS = new RegExp(
   [FLAGS, String.raw`${PICTURE}(?:\u200d${PICTURE})*`, String.raw`[0-9#*]\ufe0f\u20e3`, String.raw`(?<=${sets.JOINED}${sets.MARK}*)[\u200c\u200d](?=${sets.JOINED})`, String.raw`(?<=${sets.MONGOLIAN})[\u180b-\u180d\u180f]`].join('|'), 'gu',
 )
 
+/**
+ * A name, or another text of one line, in which everything can be seen, and every joiner is one that its people write: without it the name of
+ * many a Persian or an Indian is another word, and a picture of a person at a desk is two.
+ */
+const LINE = new RegExp(String.raw`^(?:${FLAGS}|[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]|(?<=${sets.JOINED}${sets.MARK}*)[\u200c\u200d](?=${sets.JOINED})|(?<=${PICTURE})\u200d(?=${PICTURE}))*$`, 'u')
+export const isSeenLine = (text: string): boolean => LINE.test(text)
+
 /** The text in parts. `isUnseen`: this part is one sign that nobody sees. A line break and a tab are none. */
 export function partsOf(text: string): Array<{ text: string; isUnseen: boolean }> {
   const parts: Array<{ text: string; isUnseen: boolean }> = []
@@ -90,8 +97,21 @@ export function withoutStrange(text: string, write: (sign: string) => string = (
 /** `U+202E` */
 export const nameOfSign = (sign: string): string => `U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`
 
-/** The text with each sign that nobody sees written out by `write`: as `[U+202E]`. */
-export const written = (text: string, write: (sign: string) => string = (sign) => `[${nameOfSign(sign)}]`): string => partsOf(text).map((part) => (part.isUnseen ? write(part.text) : part.text)).join('')
+/** A name in Arabic or Hebrew that a page of ours holds in its place in a sentence, with two signs around it, and one more before it at the beginning (`@nexgile/ui/from-right`). */
+const HELD = /(\u200e?\u2068[^\n\u2068\u2069]*\u2069)/
+
+/**
+ * The text with each sign that nobody sees written out by `write`: as `[U+202E]`. Two signs that hold such a name in its place stay as they are, so that
+ * a sentence of ours can stand in another one; around a name that needs none they are written out like every other.
+ */
+export const written = (text: string, write: (sign: string) => string = (sign) => `[${nameOfSign(sign)}]`): string => {
+  const plain = (part: string): string => partsOf(part).map((one) => (one.isUnseen ? write(one.text) : one.text)).join('')
+  const held = (part: string): string => {
+    const from = part.indexOf('\u2068') + 1
+    return `${part.slice(0, from)}${plain(part.slice(from, -1))}\u2069`
+  }
+  return text.split(HELD).map((part, at) => (at % 2 === 1 && FROM_RIGHT.test(part) ? held(part) : plain(part))).join('')
+}
 
 /** The same for a name, in which a blank of another width looks like the one of the keyboard: `[U+00A0]rounds`. */
 export const nameWritten = (name: string): string => written(name).replace(/[^\P{Zs} ]/gu, (blank) => `[${nameOfSign(blank)}]`)
@@ -113,6 +133,9 @@ export const asTyped = (text: string): string => text.replace(/[\uff01-\uff5e\u0
   if (code >= 0xff01) return String.fromCharCode(code - 0xfee0)
   return sign === '٫' ? '.' : sign === '٬' ? ',' : String(code - NOUGHTS.find((nought) => code >= nought && code <= nought + 9)!)
 })
+
+/** A code out of an email or an app, as somebody types or pastes it: its digits, whatever stands between them and whatever the keyboard. */
+export const digitsIn = (text: string): string => asTyped(text).replace(/\D/gu, '')
 
 /** Two titles with the same `asRead` are one for whoever reads them: `Amount` and `amount `. */
 export const asRead = (title: string): string => title.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()

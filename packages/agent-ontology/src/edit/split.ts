@@ -2,7 +2,7 @@
 import { groupOf, keyOf, type MapText, type MapTexts, partsOf, textOf, withField } from './types.ts'
 import { type Choice, type Choices, Draft, type Plan } from './plan.ts'
 import { compareNumber, hasFields, withoutParts } from './parts.ts'
-import { fieldsOfNumber, fieldsOfSides, followNumbers, followReads, linksOf, linkTo, numberOver, sidesOf, usesOf } from './uses.ts'
+import { fieldsOfNumber, fieldsOfSides, followCurrencies, followNumbers, followReads, linksOf, linkTo, numberOver, sidesOf, usesOf } from './uses.ts'
 
 export type NoSplit = 'no_thing' | 'one_part' | 'none_goes' | 'all_go'
 export interface SplitThing { thing: string; /** The names of the parts that go into the new one. */ parts: readonly string[] }
@@ -79,6 +79,7 @@ export function split(map: MapTexts, { thing, stays, goes, choices = {} }: Split
     if (choice === 'follows') draft.put({ ...text, content: { ...text.content, stands_for: { thing: goes.id } } })
     draft.say(text, { becomes: choice === 'follows' ? 'follows' : 'same', choice, choices: choose })
   }
+  followCurrencies(map, draft, (was, field) => (was === thing ? [[keyOf(goes), field]] : []))
   followNumbers(map, draft)
   followReads(map, draft)
   return draft.plan()

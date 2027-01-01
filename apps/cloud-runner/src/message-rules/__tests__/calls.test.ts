@@ -116,7 +116,7 @@ describe('a sign that a model gives back', () => {
   test('in the name of a file finds that file', async () => {
     const sign = await learn()
     writeFileSync(join(root, `work/mail/${MAIL}.eml`), 'hello')
-    expect(await values('Read', { file_path: `mail/${sign}.eml` })).toEqual({ input: { file_path: `mail/${MAIL}.eml` } })
+    expect(await values('Read', { file_path: `mail/${sign}.eml` })).toEqual({ input: { file_path: join('mail', `${MAIL}.eml`) } })
     expect(await values('Read', { file_path: join(root, `work/mail/${sign}.eml`) })).toEqual({ input: { file_path: join(root, `work/mail/${MAIL}.eml`) } })
     expect(await values('Read', { file_path: `gone/${sign}.eml` })).toBeNull()
     expect(await call('Read', { file_path: `gone/${sign}.eml` })).toBeNull()

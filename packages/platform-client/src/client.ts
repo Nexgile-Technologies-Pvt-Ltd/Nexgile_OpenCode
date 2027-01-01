@@ -134,6 +134,9 @@ export interface PlatformClientOptions<T extends RouteTable = Routes> {
   retryDelaysMs?: readonly number[]
 }
 
+/** By what the ids of the routes begin with, longer ones first: what loads the part of the table that has them. */
+export type RouteParts<T extends RouteTable> = Readonly<Record<string, () => Promise<Partial<T>>>>
+
 /** `createClient`'s options: `routes` may hold a part of the table when `moreRoutes` loads all of it. */
 export interface ClientOptions<T extends RouteTable> extends Omit<PlatformClientOptions<T>, 'routes'> {
   routes: T | Partial<T>
@@ -146,7 +149,12 @@ export interface ClientOptions<T extends RouteTable> extends Omit<PlatformClient
    * Parts of the table that load alone, by what the ids of their routes begin with (`studio.`): at the first call of such a route its part is
    * loaded, and the whole table only when the route is not in it.
    */
-  routesOf?: Readonly<Record<string, () => Promise<Partial<T>>>>
+  routesOf?: RouteParts<T>
+  /**
+   * Loads the parts of every other route, which are many: asked once, at the first call of a route that no part of `routesOf` has. Only what
+   * is in none of them loads the whole table.
+   */
+  otherRoutesOf?: () => Promise<RouteParts<T>>
   /** For a client whose buttons people press: the same request again, after one without an answer, is the same press. */
   samePress?: boolean
 }
@@ -420,7 +428,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     try {
       json = JSON.parse(text)
     } catch {
-      throw onTheWay(route, res) ?? new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id })
+      throw onTheWay(route, res) ?? new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id, method: route.method })
     }
     if (!validateResponses) return json
     const schema = route.response as z.ZodType
@@ -430,7 +438,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
         .slice(0, 5)
         .map((i) => `${i.path.join('.') || '(root)'}: ${i.code}`)
         .join('; ')
-      throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response does not match the route schema (${where})`, routeId: route.id })
+      throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response does not match the route schema (${where})`, routeId: route.id, method: route.method })
     }
     return result.data
   }
@@ -479,16 +487,27 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     return now
   }
   let hasAll = false
+  let others: RouteParts<T> = {}
+  /** Loads the first part that says it has the route, if one does. */
+  async function loadPart(id: string, kind: string, parts: RouteParts<T> | undefined): Promise<void> {
+    const [name, part] = Object.entries(parts ?? {}).find(([start]) => id.startsWith(start)) ?? []
+    if (part) await loadOnce(`${kind} ${name}`, async () => {
+      const some = await part()
+      // The whole table has them too, and may have come first
+      if (!hasAll) routes = { ...routes, ...some }
+    })
+  }
   /** Before a call of a route the table does not hold yet: loads the part that has it, or the whole table. */
   async function loadMoreRoutes(id: string): Promise<void> {
-    const [name, part] = Object.entries(options.routesOf ?? {}).find(([start]) => id.startsWith(start)) ?? []
     try {
-      if (part) await loadOnce(name!, async () => {
-        const some = await part()
-        // The whole table has them too, and may have come first
-        if (!hasAll) routes = { ...routes, ...some }
-      })
-      if (!Object.hasOwn(routes, id)) await loadOnce('', async () => {
+      await loadPart(id, 'part', options.routesOf)
+      if (!Object.hasOwn(routes, id) && options.otherRoutesOf) {
+        await loadOnce('others', async () => {
+          others = await options.otherRoutesOf!()
+        })
+        await loadPart(id, 'other', others)
+      }
+      if (!Object.hasOwn(routes, id)) await loadOnce('all', async () => {
         routes = await (options.moreRoutes as () => Promise<T>)()
         hasAll = true
       })

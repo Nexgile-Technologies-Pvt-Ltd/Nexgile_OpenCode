@@ -590,6 +590,14 @@ RUN set -eu; \
 # so the folder must be on it from the start (the runner checks it and stops otherwise). Every command's sandbox
 # hides /run/nexgile and drops the folder from PATH.
 #
+# BUN_JSC_smallHeapGrowthFactor: the runner lives beside the agents in one small machine. Usually its memory is cleaned when what it
+# holds has doubled: with fifty chats it then took 850 MB now and then instead of 600, and the kernel ended a person's app for it. The
+# engine itself goes down to this number where memory is short, but it sees the whole host's memory and not the container's.
+# BUN_JSC_minEdenToOldGenerationRatio belongs to it: the engine looks at the new things alone as long as a third of the memory is free for
+# them, otherwise at everything. With 1.25 that is never so much, and half of the runner's work was cleaning. With 0.17 it looks at everything
+# when about a fifth has come to stay: a tenth of the work is cleaning, and the peak is the same (25 tasks: 23 s in place of 45). Only the runner gets the two
+# (`TOOL_ENV_UNSET`): nothing that a person runs here is cleaned more often because of them.
+#
 # LANG: everything the runner starts reads and writes UTF-8. Without a locale Chromium names a download that has a letter
 # outside ASCII "download", and Java before 18 compiles and prints sources as ASCII (the agent's Maven builds).
 ENV LANG=C.UTF-8 \
@@ -611,7 +619,9 @@ ENV LANG=C.UTF-8 \
     NEXGILE_REAL_GH=/usr/bin/gh \
     PATH=/opt/nexgile/git-sandbox/bin:/opt/nexgile/bin:/app/apps/electron/dist/resources/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin \
     TMPDIR=/tmp \
-    BUN_RUNTIME_TRANSPILER_CACHE_PATH=/tmp/bun-transpiler-cache
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH=/tmp/bun-transpiler-cache \
+    BUN_JSC_smallHeapGrowthFactor=1.25 \
+    BUN_JSC_minEdenToOldGenerationRatio=0.17
 
 USER 10001:10001
 # The runner starts from its package folder, so the root bunfig.toml preload (the network interceptor) does

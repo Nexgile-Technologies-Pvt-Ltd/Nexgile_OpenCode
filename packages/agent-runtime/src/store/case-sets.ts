@@ -431,13 +431,3 @@ export async function noteCaseSetSent(tx: AreaTx, id: string, at: Date): Promise
 
 // --- What goes with a case -----------------------------------------------------------------------------------------------------------------------
 
-/** After `forgetCaseTests`: the runs whose tests are gone with the data of their case are left out of their sets. A test that Studio has stays there. */
-export async function forgetSetRuns(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`
-    update case_set_runs r set state = 'left_out', reason = 'deleted', test_id = null, says = null, touched = '{}', asks = false where r.area_id = ${tx.area} and r.run_id = any(array(select jsonb_array_elements_text(${listOf(runIds)}::text::jsonb)))
-      and (r.state = 'waits' or (r.state = 'made' and not exists (select 1 from case_tests t where t.area_id = r.area_id and t.id = r.test_id)))`
-}
-/** With the record of the runs goes that they were in a set. */
-export async function deleteSetRuns(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from case_set_runs where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${listOf(runIds)}::text::jsonb)))`
-}

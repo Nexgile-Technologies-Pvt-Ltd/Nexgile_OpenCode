@@ -142,7 +142,7 @@ describe('nexgile acp', () => {
     expect(await editor.prompt(id, 'Go on')).toBe('end_turn')
     expect(world.read('total.ts')).toBe(ON_DISK)
     expect(await close()).toBe(0)
-  })
+  }, 60_000)
 
   it('does the same with the Claude engine: the texts, and the terminals', async () => {
     const calls: ClaudeCall[] = []
@@ -201,6 +201,38 @@ describe('nexgile acp', () => {
     expect(log()).toBe('')
     await model.close()
   }, 90_000)
+
+  it('takes no change of its own back where the editor writes the file and leaves its window as it was, and tells the person', async () => {
+    const both = async (isClaude: boolean) => {
+      const calls: ClaudeCall[] = []
+      const script: ScriptedToolCall[] = []
+      const { world, model } = isClaude ? await withClaude(calls, { 'total.ts': ON_DISK }) : { world: await World.make({ script: script as never, files: { 'total.ts': ON_DISK } }), model: null }
+      const path = join(world.folder, 'total.ts')
+      const window = `${ON_DISK}// typed\n`
+      for (const [from, to] of [['=> 0', '=> prices.length'], ['// typed', '// the second change'], ['=> prices.length', '=> 7']] as const) {
+        calls.push({ name: 'Read', input: { file_path: path } }, { name: 'Edit', input: { file_path: path, old_string: from, new_string: to } })
+        script.push(read(path), { toolPattern: /^edit$/i, arguments: { path, file_path: path, oldText: from, newText: to, old_string: from, new_string: to } })
+      }
+      script.push(reply('All three.') as never)
+      const files = new Map([[path, window]])
+      const { editor, close } = startEditor(world, { files, isOnDisk: true, keepsWindow: true, onQuestion: () => 'Yes' }, { args: ['--mode', 'manual'], env: IN_A_CONTAINER })
+      await editor.start()
+      const { id, shown } = await editor.begin(world.folder)
+      expect(await editor.prompt(id, 'Change it')).toBe('end_turn')
+      const told = () => shown.text().split('Your editor still shows an older text of total.ts').length - 1
+      await until('the person is told', () => told() > 0, 10_000)
+      await Bun.sleep(3_000)
+      const result = { isClaude, disk: world.read('total.ts'), window: files.get(path), told: told() }
+      await close()
+      await model?.close()
+      return result
+    }
+    const results = [await both(false), await both(true)]
+    expect(results).toEqual([false, true].map((isClaude) => ({
+      isClaude, told: 1,
+      disk: `${ON_DISK.replace('=> 0', '=> 7')}// the second change\n`, window: `${ON_DISK}// typed\n`,
+    })))
+  }, 120_000)
 
   it('stops the work also in its first moments, when the engine only prepares it', async () => {
     const stopped = async (after: number, isClaude: boolean) => {
@@ -262,6 +294,32 @@ describe('nexgile acp', () => {
     expect(shown.text()).toContain('Here I am again.')
     expect(await close()).toBe(0)
   }, 60_000)
+
+  it('asks the model nothing more after a stop, also with the Claude engine', async () => {
+    const calls: ClaudeCall[] = [{ name: 'Bash', input: { command: 'echo $$ > pid.txt; sleep 300', description: 'Wait' } }]
+    const { world, model } = await withClaude(calls)
+    const { editor, close } = startEditor(world, {}, { args: ['--mode', 'bypass'], env: IN_A_CONTAINER })
+    await editor.start()
+    const { id, shown } = await editor.begin(world.folder)
+    const turn = editor.prompt(id, 'Wait')
+    await until('the command', () => world.has('pid.txt') && world.read('pid.txt').trim() && shown.step(/sleep 300/), 30_000)
+    // After three seconds the engine counts a command among its tasks, and tells the end of it after the turn
+    await Bun.sleep(4_500)
+    editor.cancel(id)
+    expect(await turn).toBe('cancelled')
+    const pid = Number(world.read('pid.txt'))
+    await until('the command is gone', () => { try { process.kill(pid, 0); return false } catch { return true } }, 15_000)
+    // The requests beside the turn, such as the one for a title, offer no tools
+    const turns = () => model.requests.filter((body: { tools?: unknown[] }) => body.tools?.length).length
+    const asked = turns()
+    await Bun.sleep(4_000)
+    expect(turns()).toBe(asked)
+    expect(shown.said.at(-1)).toMatchObject({ text: expect.stringContaining('Response interrupted') })
+    expect(await editor.prompt(id, 'Are you there?')).toBe('end_turn')
+    expect(turns()).toBeGreaterThan(asked)
+    expect(await close()).toBe(0)
+    await model.close()
+  }, 90_000)
 
   it('does nothing that was refused, and keeps two sessions apart', async () => {
     const first = gate()

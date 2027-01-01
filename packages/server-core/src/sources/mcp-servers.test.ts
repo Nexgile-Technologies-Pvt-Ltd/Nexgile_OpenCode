@@ -3,7 +3,7 @@
  * tool list ("Tools cached; starts on first use"), the row switch, Delete and Enable MCP Servers.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,7 +38,8 @@ afterAll(() => {
 })
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), 'mcp-servers-svc-'))
+  // by its real path, as the service names a file: the temporary folder of a Mac is behind a link
+  tmp = realpathSync(mkdtempSync(join(tmpdir(), 'mcp-servers-svc-')))
   workspace = join(tmp, 'workspace')
   mkdirSync(workspace, { recursive: true })
   mkdirSync(CONFIG_DIR, { recursive: true })

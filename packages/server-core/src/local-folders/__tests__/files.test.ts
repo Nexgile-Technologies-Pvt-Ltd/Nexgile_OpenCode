@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { COMPUTER_LIMITS } from '@nexgile/platform-client'
@@ -135,7 +135,9 @@ describe('ways out over the disk', () => {
     expect(await files.there()).toEqual([false])
     symlinkSync(join(home, '.ssh'), folder, 'junction')
     expect(await why(files.read({ do: 'read', path: 'id_ed25519' }, never))).toBe('not_there')
-    rmSync(folder)
+    // on Windows this link is a folder
+    if (POSIX) rmSync(folder)
+    else rmdirSync(folder)
     renameSync(`${folder}-moved`, folder)
     expect(await why(files.read({ do: 'read', path: 'budget.csv' }, never))).toBe('done')
   })
@@ -164,6 +166,18 @@ describe('ways out over the disk', () => {
     expect(await found('secret')).toEqual([...(POSIX ? [] : [join(settings, 'npmrc')]), join(settings, 'vimrc')])
     expect([await found('id_ed'), await found('ssh')]).toEqual([[], []])
     expect(await why(files.read({ do: 'read', path: 'vimrc' }, never))).toBe('done')
+  })
+
+  test.if(POSIX)('single files of the keys as links into the picked folder, also before the file is there', async () => {
+    writeFileSync(join(folder, 'my-key'), 'SECRET')
+    symlinkSync(join(folder, 'my-key'), join(home, '.ssh', 'id_rsa'))
+    symlinkSync('../Documents/Mybukir/later', join(home, '.ssh', 'authorized_keys'))
+    expect(await why(files.read({ do: 'read', path: 'my-key' }, never))).toBe('outside')
+    expect(await why(write('my-key', 'mine', sha('SECRET')))).toBe('outside')
+    expect((await files.search({ do: 'search', words: 'secret', where: 'both' }, never)).matches).toEqual([])
+    expect(readFileSync(join(folder, 'my-key'), 'utf8')).toBe('SECRET')
+    expect(await why(write('later', 'mine', null))).toBe('outside')
+    expect(existsSync(join(folder, 'later'))).toBe(false)
   })
 
   test('a home folder that is a link itself: its keys count at their real place, also those that are not there yet', async () => {

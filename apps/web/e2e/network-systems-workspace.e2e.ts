@@ -213,7 +213,11 @@ test('an environment that is built ahead gets the packages of the company, and s
     // what the build used stands beside what people used; nobody was signed in
     await gotoReady(page, `/o/${team.orgSlug}/settings/network`, () => expect(page.locator('[data-system-uses]:visible').first()).toBeVisible())
     await page.locator('[data-settings-table="systems"] [data-row-key]').filter({ hasText: 'Packages' }).locator('[data-system-uses]:visible').click()
-    await expect(page.locator('[data-settings-table="system-uses"] [data-row-key]').first()).toContainText('Environment build 2')
+    // Both builds may lie in the same hour
+    const used = (build: string) => page.locator('[data-settings-table="system-uses"] [data-row-key]').filter({ hasText: build }).getByRole('cell')
+    await expect(used('Environment build 1').last()).toHaveText('1')
+    await expect(used('Environment build 2').last()).toHaveText('0')
+    await expect(used('Environment build 2').nth(3)).not.toHaveText('0')
   } finally {
     await setFlag('cloud.environments', '--remove-allow-org', team.orgSlug)
     company.close()

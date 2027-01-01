@@ -126,6 +126,8 @@ export const StudioWay = z.strictObject({
   changed: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp }),
   /** Projects that go this way and that the person sees. */
   projects: Count,
+  /** And those that the person does not see, because they are only for their own people. Only for who may delete the way, else 0. */
+  unseen: Count,
 })
 export type StudioWay = z.infer<typeof StudioWay>
 
@@ -164,11 +166,12 @@ export const StudioProjectWay = z.strictObject({
 })
 export type StudioProjectWay = z.infer<typeof StudioProjectWay>
 
-export const StudioWayChoice = z.discriminatedUnion('choice', [
-  z.strictObject({ choice: z.literal('default') }),
-  z.strictObject({ choice: z.literal('none') }),
-  z.strictObject({ choice: z.literal('own'), wayId: Id }),
-])
+const Default = z.strictObject({ choice: z.literal('default') })
+const None = z.strictObject({ choice: z.literal('none') })
+const Own = z.strictObject({ choice: z.literal('own'), wayId: Id })
+/** `was`: what the person saw. When somebody else has chosen something else since, the service says so and keeps that. */
+const was = { was: z.discriminatedUnion('choice', [Default, None, Own]).optional() }
+export const StudioWayChoice = z.discriminatedUnion('choice', [Default.extend(was), None.extend(was), Own.extend(was)])
 export type StudioWayChoice = z.infer<typeof StudioWayChoice>
 
 // ── the values of a step ─────────────────────────────────────────────────────

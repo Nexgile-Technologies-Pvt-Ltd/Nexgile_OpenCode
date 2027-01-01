@@ -87,6 +87,8 @@ export interface FeedbackItemViewProps {
   bodyRef?: RefObject<HTMLParagraphElement>
   /** **Quote in theme**, for people who may triage. */
   quoteForm?: ReactNode
+  /** Nobody knows yet whether there is a theme that a quote can go to. */
+  isQuoteFormOnTheWay?: boolean
   /** The documents that mention it. */
   mentionedIn?: ReactNode
   /** AUT-6: what an agent found out about the alarm. */
@@ -235,6 +237,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {props.decide}
           {item.application && props.files}
 
+          {props.isQuoteFormOnTheWay && <div data-answer-waits="" />}
           {(item.quotes.length > 0 || props.quoteForm) && (
             <Section title={t('specs.feedback.quotes.itemQuotes')} name="quotes" icon={Quote}>
               <div aria-live="polite" className="empty:sr-only">{props.quoted && <Notice tone="info">{t('specs.feedback.quotes.quoted', { key: props.quoted })}</Notice>}</div>
@@ -315,12 +318,16 @@ interface ItemControllerProps {
   opensNext?: ReactNode
 }
 
+const NO_THEMES: readonly Theme[] = []
+
 function ItemController({ org, project, itemKey, client, frame, missing, isBeside = false, onMove, onChanged, round, first = null, firstThemes, onItem, decide, opensNext }: ItemControllerProps) {
   const { t } = useTranslation()
   const canTriage = mayTriage(project)
   const me = useSession().session?.user.id ?? ''
   const [load, setLoad] = useState<Load>(first ? { status: 'ready', item: first } : { status: 'loading' })
-  const [themes, setThemes] = useState<readonly Theme[]>(firstThemes ?? [])
+  /** Null until they are read. */
+  const [readThemes, setThemes] = useState<readonly Theme[] | null>(firstThemes ?? null)
+  const themes = readThemes ?? NO_THEMES
   const [themesUnread, setThemesUnread] = useState<SpecsProblem | null>(null)
   const [themesRound, setThemesRound] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -495,6 +502,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   }
 
   // Beside the list a theme is made by moving the message into it: without one there is nothing to quote in
+  const isQuoteFormOnTheWay = canTriage && isBeside && readThemes === null && themesUnread === null
   const canQuote = canTriage && (!isBeside || themes.some((theme) => theme.status !== 'archived'))
   return frame(
     item.title,
@@ -513,12 +521,13 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         problem={problem}
         conflict={conflict}
         linkBusy={linkBusy}
-        addLink={canTriage ? <AddFeedbackLink key={item.id} client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
+        addLink={canTriage ? <AddFeedbackLink key={item.id} client={client} orgId={org.orgId} projectId={project.id} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={!project.switchedOff && mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         lookedInto={item.alarm && <AlarmIncidents client={client} orgId={org.orgId} orgSlug={org.slug} itemId={item.id} seen={item.lastAt + item.alarm.state} now={now} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}
+        isQuoteFormOnTheWay={isQuoteFormOnTheWay}
         quoteForm={canQuote ? <QuoteForm key={quoteForms} itemId={item.id} body={item.body} themes={themes} picked={picked} isTranslated={isTranslated} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}
         quoteBusy={quoteBusy}

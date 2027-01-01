@@ -56,7 +56,7 @@ describe('an approval', () => {
   it('shows a change as the lines that it changes, with the path inside the folder', () => {
     const { of } = place()
     const text = words(of(permission({ toolName: 'Edit', command: '/work/shop/src/tax.ts', change: { lines: [{ kind: 'same', text: 'const tax = (' }, { kind: 'removed', text: 'net * RATE' }, { kind: 'added', text: '(net - off) * RATE' }], added: 1, removed: 1 } })))
-    expect(text).toContain('Allow this change?  src/tax.ts')
+    expect(text).toContain(`Allow this change?  ${join('src', 'tax.ts')}`)
     expect(text).toContain('- net * RATE')
     expect(text).toContain('+ (net - off) * RATE')
   })

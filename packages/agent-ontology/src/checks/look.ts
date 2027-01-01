@@ -16,6 +16,8 @@ export type FindingCode =
   | 'several_from'
   | 'keys_same'
   | 'key_lost'
+  | 'moved_nowhere'
+  | 'old_number'
   | 'no_answer'
   | 'unused_rows'
   | 'one_answer'

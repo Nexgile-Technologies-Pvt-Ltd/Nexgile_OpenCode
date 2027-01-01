@@ -365,7 +365,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
           if (new URL(req.url).pathname === COMPUTER_PEER_PATH) return finish(await deps.computers.hub.answer(req))
           const route = internalWebSockets.match(new URL(req.url))
           if (route) return await handleUpgrade(route, req, server as Server<WebSocketData>)
-          return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address }))
+          return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence: (seconds: number) => server.timeout(req, seconds) }))
         } finally {
           inFlight--
         }

@@ -1,7 +1,10 @@
 /** PRV-2 (#2477) on a real PostgreSQL, with a model that does what each test says: questions whose answer somebody knows, who sees them, and what becomes of them when they are asked again. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { MAP_QUALITY_LIMITS, type MapKnownNew } from '@nexgile/platform-client'
+import { MAP_QUALITY_LIMITS, type MapKnownNew, RIGHT_IDS } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { from, WORDS } from '../../__tests__/company-world.ts'
+import { askTheMap } from '../../ask/answer.ts'
 import { workOnMeasure } from '../work.ts'
 import { count, type QualityWorld, qualityWorld } from './quality-world.ts'
 
@@ -80,6 +83,20 @@ describe('a question whose answer somebody knows', () => {
     const [closed, never] = [await say('finance'), await say('nobody-has-it')]
     expect([closed.status, never.status]).toEqual([400, 400])
     expect(closed.text.replace('finance', 'KEY').replace(closed.body.error.requestId ?? '', '')).toBe(never.text.replace('nobody-has-it', 'KEY').replace(never.body.error.requestId ?? '', ''))
+    // whoever may write in the map and ask no source at all has none to name
+    const role = Bun.randomUUIDv7()
+    const sql = q.w.w.t.admin
+    await q.flag('cloud.own_roles', true)
+    await sql`insert into org_roles (org_id, id, name, description, rights, known) values (${q.A}, ${role}, 'Writes', '', ${['company_map.write']}, ${[...RIGHT_IDS]})`
+    await sql`insert into org_role_grants (org_id, id, role_id, user_id) values (${q.A}, ${Bun.randomUUIDv7()}, ${role}, ${P.viewer.userId})`
+    try {
+      const ofViewer = (sources: string[]) => q.send(P.viewer, 'POST', '/questions', { id: Bun.randomUUIDv7(), question: CUSTOMERS, known: { kind: 'none' }, sources })
+      expect((await ofViewer([])).status).toBe(200)
+      expect(await ofViewer(['shop'])).toMatchObject({ status: 400, body: { error: { details: [{ path: 'body.sources' }] } } })
+    } finally {
+      await sql`delete from org_role_grants where org_id = ${q.A} and role_id = ${role}`
+      await q.flag('cloud.own_roles', false)
+    }
     // a number belongs to a source, so somebody has to say to which one
     expect(await q.send(P.editor, 'POST', '/questions', { id: Bun.randomUUIDv7(), question: CUSTOMERS, known: number('1'), sources: [] })).toMatchObject({ status: 400, body: { error: { details: [{ path: 'body.sources' }] } } })
   })
@@ -131,6 +148,24 @@ describe('a question whose answer somebody knows', () => {
     const begun = performance.now()
     expect((await q.quality()).counts).toMatchObject({ answers: { right: 0, of: 0 }, notMeasured: 1000 })
     expect(performance.now() - begun).toBeLessThan(1_000)
+  })
+})
+
+describe('the entries that were proposed', () => {
+  test('are counted for each person as far as they see them: a draft is not there for who may only look, and one of a closed source for nobody who may not ask it', async () => {
+    const people = [P.editor, q.fiona, P.viewer]
+    const counts = async () => Promise.all(people.map(async (who) => (await q.quality(who)).proposals))
+    const before = await counts()
+    // both words rest on no source, so everybody in the organisation sees the one that counts
+    await q.map.add('word/proposed-right', { stands_for: undefined, source: { kind: 'person', ref: P.editor.userId } })
+    await q.map.add('object/proposed-closed', { source: from('finance', 'sales.customers') }, { by: q.fiona })
+    await q.onMap(P.editor, 'POST', '/entries', { kind: 'word', content: { id: 'proposed-waits', ...WORDS.word('proposed-waits'), stands_for: undefined, source: { kind: 'person', ref: P.editor.userId } } })
+    const { revision, content } = await q.entry('word/proposed-waits')
+    await q.onMap(P.editor, 'PUT', '/entries/word/proposed-waits', { revision, content: { ...content, description: 'In other words.' } })
+    // as if the agent had written the three of them: nobody did
+    await q.w.w.t.admin`delete from company_map_decisions where org_id = ${q.w.A} and decision = 'write' and entry_id like 'proposed-%'`
+    const more = (await counts()).map(({ right, of }, n) => [right - before[n]!.right, of - before[n]!.of])
+    expect(more).toEqual([[1, 2], [2, 3], [1, 1]])
   })
 })
 
@@ -275,6 +310,23 @@ describe('measuring', () => {
     expect((await q.send(P.editor, 'POST', `/measures/${Bun.randomUUIDv7()}/stop`, {})).status).toBe(404)
   })
 
+  test('stopped right before a question is written down: it is not written down, and no model is asked', async () => {
+    await q.add('Question 1?', number('200'))
+    const { id } = await q.order()
+    const before = q.w.model.asked.length
+    let stopped = 0
+    await q.work({
+      ask: async (...one) => {
+        if (++stopped === 1) await q.ok(q.send(P.admin, 'POST', `/measures/${id}/stop`, {}))
+        await askTheMap(...one)
+      },
+    })
+    expect(stopped).toBe(1)
+    expect((await q.quality()).last).toMatchObject({ state: 'stopped', done: 0, questions: 1 })
+    expect(await q.table('company_map_asked')).toEqual([])
+    expect(q.w.model.asked).toHaveLength(before)
+  })
+
   test('ends as soon as its person may not ask any more, and asks nothing in their name', async () => {
     for (let n = 1; n <= 5; n++) await q.add(`Question ${n}?`, number('200'))
     const { id } = await q.order()
@@ -293,6 +345,25 @@ describe('measuring', () => {
     } finally {
       await q.w.w.t.admin`update memberships set role = 'editor' where org_id = ${q.A} and user_id = ${P.editor.userId}`
     }
+  })
+
+  test('never begins when its person has left, or lost the right, before its turn came', async () => {
+    await q.add(CUSTOMERS, number('200'))
+    let asked = 0
+    q.w.model.reset(async () => { asked++; return { calls: [count()] } })
+    const sql = q.w.w.t.admin
+    for (const [gone, back] of [
+      [() => sql`update memberships set role = 'viewer' where org_id = ${q.A} and user_id = ${P.editor.userId}`, () => sql`update memberships set role = 'editor' where org_id = ${q.A} and user_id = ${P.editor.userId}`],
+      [() => sql`update memberships set ends_at = now() - interval '1 minute' where org_id = ${q.A} and user_id = ${P.editor.userId}`, () => sql`update memberships set ends_at = null where org_id = ${q.A} and user_id = ${P.editor.userId}`],
+    ] as const) {
+      const { id } = await q.order()
+      await gone()
+      try {
+        expect([String(gone).slice(7, 60), await q.work()]).toEqual([String(gone).slice(7, 60), ['failed']])
+      } finally { await back() }
+      expect((await q.table('company_map_measures')).find((one) => one.id === id)).toMatchObject({ state: 'failed', ended: 'right' })
+    }
+    expect(asked).toBe(0)
   })
 
   test('a question whose source was closed for its person meanwhile is left out, and the others go on', async () => {
@@ -389,6 +460,7 @@ describe('when something fails', () => {
     await q.w.w.t.admin`update company_map_measures set held_by = 'gone', held_until = ${new Date(q.w.w.clock.now + 60_000)}, next_try_at = ${new Date(q.w.w.clock.now)}`
     expect(await workOnMeasure(q.env(), q.A, id, new AbortController().signal)).toBe('nothing')
     q.w.w.clock.now += 61_000
+    await whileShut(q.w.w.t.admin, q.A, async () => expect(await q.clock()).toMatchObject({ again: 0 }))
     expect(await q.clock()).toMatchObject({ again: 1 })
     expect(await q.work()).toEqual(['done'])
     expect((await q.quality()).counts.answers).toEqual({ right: 6, of: 6 })

@@ -11,7 +11,7 @@ code:
 import { checkReport, explainReport, writeReport } from '@nexgile/agent-spec/test-report'
 import { testRelease } from '@nexgile/agent-runtime/evals'
 
-const report = await testRelease({ package: pkg, digest, active, benches: [{ bench, models: { main: { name: 'made-up-large-2', version: null } } }], madeBy: 'person:mia@acme.test', program })
+const report = await testRelease({ package: pkg, digest, active, benches: [{ bench, models: () => ({ main: { name: 'made-up-large-2', version: null } }) }], madeBy: 'person:mia@acme.test', program })
 report.result         // 'passed', 'failed' or 'passed_with_exception'
 explainReport(report) // Markdown for somebody who was not there
 

@@ -109,7 +109,7 @@ export function RunCounts({ counts, compact = false }: { counts: TestResultCount
     <div className={`flex min-w-0 flex-col gap-1 ${compact ? '' : 'max-w-md'}`} data-run-counts={`${done.tested}/${done.total}`}>
       <p className="text-label-sm" data-run-completion={done.percent}>{t('specs.tests.run.completion', { tested: done.tested, total: done.total, percent: done.percent })}</p>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/[0.08]" aria-hidden="true">
-        <div className="h-full bg-accent-solid" style={{ width: `${done.percent}%` }} />
+        <div className="h-full bg-accent" style={{ width: `${done.percent}%` }} />
       </div>
       {counts.total > 0 && (
         <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-label-sm text-foreground/70" aria-label={t('specs.tests.run.countsLabel')}>

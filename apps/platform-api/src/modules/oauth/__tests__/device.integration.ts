@@ -15,6 +15,7 @@ let w: OrgsWorld
 let olivia: Person
 let grace: Person
 let acme: { id: string }
+let globex: { id: string }
 
 const FLAG = 'cloud.terminal_program'
 const setSwitch = async (orgs: string[]) => {
@@ -28,7 +29,7 @@ beforeAll(async () => {
   olivia = await w.signIn(uniqueEmail('device-olivia'))
   grace = await w.signIn(uniqueEmail('device-grace', 'globex.test'))
   acme = await createOrg(w, olivia, 'Device Acme', `device-acme-${Date.now().toString(36)}`)
-  await createOrg(w, grace, 'Device Globex', `device-globex-${Date.now().toString(36)}`)
+  globex = await createOrg(w, grace, 'Device Globex', `device-globex-${Date.now().toString(36)}`)
   await setSwitch([acme.id])
 })
 afterAll(async () => { await w?.close() })
@@ -164,6 +165,53 @@ describe('threads in the cloud (CLI-2)', () => {
       await Promise.all([setSwitch([acme.id]), startOutside([])])
     }
     expect(await named()).toEqual(['specs:read', 'specs:write'])
+  })
+})
+
+describe('questions to the company map (USE-2)', () => {
+  const ASKS = 'data:read'
+  const turn = async (orgs: string[], keys = ['cloud.company_map', 'cloud.data_agent']) => {
+    const rules = orgs.length ? { enabled: true, allowOrgs: orgs } : { enabled: false }
+    for (const key of keys) await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${rules}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+    await w.deps.flags.refresh()
+  }
+  const named = async () => (await w.call(null, 'GET', '/.well-known/oauth-protected-resource/api')).body.scopes_supported as string[]
+  const signIn = async (who: Person, scope: string) => {
+    const codes = OAuthDeviceAuthorization.parse((await begin({ scope })).body)
+    const id = await opened(who, codes.user_code)
+    const asked = (await look(who, id)).body.scopes.map((one: { scope: string }) => one.scope) as string[]
+    await decide(who, id, { allow: true })
+    return { asked, tokens: (await ask(codes.device_code, { resource: `${BASE}/api` })).body }
+  }
+  const places = async (token: string) => {
+    const { status, body } = await w.call(null, 'GET', '/api/v1/company-map/places', undefined, { authorization: `Bearer ${token}` })
+    return status === 200 ? body.items.map((p: { organisation: { id: string }; refused: string | null }) => [p.organisation.id, p.refused]) : status
+  }
+
+  test('a computer asks for them where the server names them, and gets them where its person has the map; reading it and writing into it are for none of our programs', async () => {
+    // on for nobody: whoever asks for it signs in without it
+    expect(await named()).not.toContain(ASKS)
+    expect((await signIn(olivia, `${SCOPE} ${ASKS}`)).tokens.scope).toBe(SCOPE)
+    await turn([acme.id])
+    try {
+      expect(await named()).toContain(ASKS)
+      const { asked, tokens } = await signIn(olivia, `${SCOPE} ${ASKS} company_map:read company_map:write`)
+      expect(asked.toSorted()).toEqual(`${SCOPE} ${ASKS}`.split(' ').toSorted())
+      expect(tokens.scope.split(' ').toSorted()).toEqual(asked.toSorted())
+      expect(await places(tokens.access_token)).toEqual([[acme.id, null]])
+      expect((await begin({ scope: 'company_map:read' })).body).toMatchObject({ error: 'invalid_scope', error_description: expect.stringContaining('company map') })
+      // her organisation has no map: she is not asked about it
+      await setSwitch([acme.id, globex.id])
+      const hers = await signIn(grace, `${SCOPE} ${ASKS}`)
+      expect([hers.asked, hers.tokens.scope]).toEqual([SCOPE.split(' '), SCOPE])
+      // the desktop app asks with such a sign-in whether another one is worth it: not where there is no map
+      expect(await places(hers.tokens.access_token)).toEqual([[globex.id, 'off']])
+      await turn([])
+      expect(await places(tokens.access_token)).toEqual([[acme.id, 'off']])
+      expect((await bearer(tokens.access_token)).status).toBe(200)
+    } finally {
+      await Promise.all([setSwitch([acme.id]), turn([])])
+    }
   })
 })
 

@@ -39,7 +39,7 @@ export type TablesAnswer = { ok: true; lines: Array<Array<string | null>>; more:
 export async function askTables({ asks, asker, tables, among = null }: { asks: CheckedQuestion; asker: Asker; tables: readonly FileTable[]; among?: AnswerAmong | null }, signal?: AbortSignal, worker: OwnProcess = workers): Promise<TablesAnswer> {
   const encoder = new TextEncoder()
   const texts = tables.map(({ files }) => files.map((file) => encoder.encode(file)))
-  const asked: TablesAsked = { asks, asker, among, tables: tables.map(({ files: _, ...table }, at) => ({ ...table, names: namesIn({ asks, columns: among?.columns ?? [] }, table), parts: texts[at]!.map(({ length }) => length) })) }
+  const asked: TablesAsked = { asks, asker, among, tables: tables.map(({ files: _, ...table }, at) => ({ ...table, names: namesIn({ asks, columns: among ? [...among.columns, ...(among.moved === undefined ? [] : [among.moved])] : [] }, table), parts: texts[at]!.map(({ length }) => length) })) }
   const answer = await worker.run(Buffer.concat([encoder.encode(`${JSON.stringify(asked)}\n`), ...texts.flat()]), signal && { signal })
   if (!answer.ok) return { ok: false, why: answer.why }
   const said = JSON.parse(answer.said) as TablesSaid

@@ -2,7 +2,7 @@
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { useTexts } from '../../state/console.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
-import type { OfSystemProps } from './SystemPage.tsx'
+import type { OfSystemProps } from './OneSystem.tsx'
 
 export function Lacks({ app, connection, lacks }: { app: Pick<AppDescription, 'name'>; connection: string; lacks: NonNullable<NonNullable<OfSystemProps['chosen']>['ready']['lacks']> }) {
   const { t, language } = useTexts()

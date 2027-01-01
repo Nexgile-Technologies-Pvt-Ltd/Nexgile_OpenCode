@@ -6,6 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown } from 'lucide-react'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { formatNumber } from '../../../format'
 import { holdsWords } from '../../../shell/find-words'
 
@@ -76,6 +77,7 @@ function Choices({ id, label, options, now, onChoose, onClose, onOutside }: Omit
     setAt(Math.max(0, Math.min(shown.length - 1, to)))
   }
 
+  useListRoom(panel, true)
   useLayoutEffect(() => {
     const box = panel.current
     if (!box) return

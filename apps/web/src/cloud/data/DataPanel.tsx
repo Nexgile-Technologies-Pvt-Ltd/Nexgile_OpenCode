@@ -1,9 +1,9 @@
 /**
  * The databases beside a chat (WIS-4, docs/cloud/data-connections.md): the one that was asked last, or the one that somebody chooses: what may be seen, what is
  * hidden, what was asked in this chat, also what was refused, and what people wrote down about it (WIS-5). Above it stands how an answer over several sources was
- * worked out (ACR-3). The rows of an answer are in the chat alone.
+ * worked out (ACR-3), and at the end what words mean for whoever looks (USE-1). The rows of an answer are in the chat alone.
  */
-import { useId, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
+import { Suspense, useId, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DataQuestion, PlatformClient } from '@nexgile/platform-client'
 import type { HostDatabases } from '@/host/types'
@@ -17,7 +17,8 @@ import { ShellLink } from '../../shell/ShellLink'
 import { FIELD, LINK } from '../looks'
 import { useRows } from '../use-rows'
 import type { DatabaseStore } from './data-store'
-import { keptPagesPath } from './kept'
+import { FromTheMap } from './from-the-map'
+import { keptPagesPath } from './kept-path'
 import { NotesCard } from './NotesCard'
 import { Facts, NotRead, Pill } from './parts'
 import { Questions } from './Questions'
@@ -51,7 +52,7 @@ export default function DataPanel({ place, store, sessionId, isWorking, worked }
   const connection = connections.find((one) => one.id === chosen) ?? connections.find((one) => one.id === last) ?? connections[0]
   return (
     <div className="@container flex min-w-0 flex-col gap-3 text-foreground" data-data-panel="">
-      {isMapOn && <WorkedOut place={place} sessionId={sessionId} isWorking={isWorking} worked={worked} />}
+      {isMapOn && <WorkedOut place={place} sessionId={sessionId} isWorking={isWorking} worked={worked} askedLast={rows.items?.[0]?.at ?? null} />}
       {connection && (
         <>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-1">
@@ -84,6 +85,7 @@ export default function DataPanel({ place, store, sessionId, isWorking, worked }
         {rows.isMore && <SecondaryButton className="self-start" disabled={rows.reading} onClick={rows.more} data-more-questions="">{t('web.data.record.more', { number: formatNumber(rows.items?.length ?? 0) })}</SecondaryButton>}
       </Card>
       {connection && <NotesCard key={connection.id} place={place} connection={connection} Frame={NotesFrame} isShort />}
+      {isMapOn && <Suspense fallback={null}><FromTheMap show="words" place={place} stamp={String(isWorking)} /></Suspense>}
     </div>
   )
 }

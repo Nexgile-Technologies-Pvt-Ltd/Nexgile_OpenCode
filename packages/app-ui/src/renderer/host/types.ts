@@ -11,6 +11,7 @@
  * See packages/app-ui/README.md, "Hosts".
  */
 import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
+import type { MapOffer } from '@nexgile/shared/databases'
 import type { ComponentType, ReactNode } from 'react'
 import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
@@ -252,13 +253,19 @@ export interface HostTaskStarts {
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
 }
 
+/** The screen of a thread's own machine beside its chat (MCH-7): whether it is shown, and the press that shows or hides it. */
+export interface HostThreadScreen {
+  isShown: boolean
+  toggle(): void
+}
+
 /**
  * MCH-1: the machine that a thread has for itself, drawn by the host that knows the machines (a cloud workspace on the web). Each draws nothing for a
  * thread that works where its workspace does.
  */
 export interface HostThreadMachines {
-  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. */
-  Card: ComponentType<{ threadId: string }>
+  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. `screen`: it has a screen, which stands beside the chat. */
+  Card: ComponentType<{ threadId: string; screen?: HostThreadScreen }>
   /** At the end of the thread's pane: what becomes of the machine and its disk when the thread is over. */
   End: ComponentType<{ threadId: string }>
 }
@@ -386,11 +393,23 @@ export interface HostDatabases {
    * WIS-5: what can be done with an answer in a chat, in its card: keep it as a page, ask it by the clock, ask it again. `onKept` makes a creation of the page in this
    * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
    */
-  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null; /** ACR-3: shows how an answer over several sources was worked out. Null: there is no panel where this answer stands. */ onWorkedOut: ((id: string) => void) | null }>
+  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null }>
   /** USE-1: draws what an entry of the company map said when a number was worked out with it (`at`), and who approved it. Null: there is no map to read here. */
   useMapEntry(): ComponentType<{ entry: CountedOnCard; at: string | null }> | null
+  /** USE-1: finds the numbers and things of the company map for what somebody types after `@`, only those that they may ask about. Null: there is no map to ask here. */
+  useMapSearch(): ((words: string) => Promise<readonly MapOffer[]>) | null
   /** WIS-5: a page that somebody kept, which asks the database with the rights of whoever reads it. */
   KeptPage: ComponentType<{ pageId: string; title: string }>
+}
+
+/**
+ * USE-2 (docs/desktop/company-map.md): a question to the company map that a chat on a computer asked. The chat keeps which question it was and nothing of its answer. The desktop app has the answer in its
+ * memory for a while; whoever opens the chat later, or in the web app, asks it again there.
+ */
+export interface HostCompanyMap {
+  Asked: ComponentType<{ id: string; organisation: string }>
+  /** A row of the settings of this computer's account at Nexgile Cloud: the way to the map, or the sign-in that it needs. Draws nothing where there is none. */
+  SettingsRow?: ComponentType
 }
 
 /**
@@ -592,6 +611,8 @@ export interface AppHost {
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** USE-2: the answers of the company map that a chat does not keep. */
+  companyMap?: HostCompanyMap
   /** SHW-4: sharing one of its chats. Not set on desktop, and not for a personal space, where there is nobody to share with. */
   chatShares?: HostChatShares
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */

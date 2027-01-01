@@ -270,8 +270,8 @@ address stands alone, because it is in many lists.
 
 **Diagrams in an item.** A ```` ```mermaid ```` block in Purpose, Out of scope or
 a comment is drawn, as in a [design document](design-documents.md) and with the same limits. A press opens it large, to
-make it larger, copy its text or save it as a picture; its text stands folded under it. A block that cannot be drawn shows its
-text and the reason. While you write, `/` on an empty line offers three examples: a flow, a sequence and states. This block
+make it larger, copy its text or save it as a picture, named after the page and the heading over it; its text stands
+folded under it. A block that cannot be drawn shows its text and the reason. While you write, `/` on an empty line offers three examples: a flow, a sequence and states. This block
 is the flow:
 
 ````markdown
@@ -291,7 +291,8 @@ Canceled or a request to another project is open, asks first and says what is op
 a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
 
 **Delete item** (Admins and Owners) asks first, then removes the item for good with its description, comments, files and
-history; its sub-tasks stay, without a parent, and its number is never used again. An item with linked pull requests,
+history; its sub-tasks stay, without a parent, and its number is never used again. When somebody wrote a comment, attached a
+file or changed the item while you were asked, it stays and the question [says so first](getting-started.md#rename-delete-and-restore-a-spec-or-a-document). An item with linked pull requests,
 threads or web addresses is not deleted: **Unlink** them first (restore a canceled item for that). Neither is one
 that an agent builds at this moment: stop its run first, because without the item nobody could. While a task line in
 `tasks.md` is the item's, or its status is set in a tracker, the page does not offer it: cancel the item first, which

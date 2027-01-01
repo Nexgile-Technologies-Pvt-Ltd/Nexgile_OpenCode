@@ -52,7 +52,9 @@ holds settings.
 ## Import a table
 
 1. Run the query and save the result as **CSV** or as an **Excel workbook** (`.xlsx`), with the names of the columns in the first
-   row. In a CSV file, commas, semicolons or tabs may stand between the values.
+   row. In a CSV file, commas, semicolons or tabs may stand between the values. **Do not open the file in a spreadsheet on the way**: it
+   drops the zeros in front of `00471`, makes a day of `1/2` and keeps 15 digits of a long number. Only the last one can be seen
+   afterwards, and the page names those columns.
 2. Press **Import a table** and choose the file. Nothing is stored yet. The page shows every column with its first values,
    and what was found in it.
 3. Say what the table is called in the database, which system it is from, and **the day of the export**: a rule says of
@@ -129,6 +131,7 @@ removed, and later changes are not seen. Import a table of the same name and sys
 | "The table has … rows, and 5,000 is the most" | Export only the rows that hold settings, with a `where`. |
 | "These rows of the file are the same in the columns that tell the rows apart" | Choose one more column. The numbers are the rows of the file, the heading being row 1. |
 | "Only one column was found" | The file has another character between its values. Save it with commas, semicolons or tabs. |
+| "A spreadsheet has rounded numbers of more than 15 digits" | Export the table again, and choose that file without opening it first. |
 | "This is neither a CSV nor an Excel file" | Save it as `.csv` or `.xlsx`. |
 | "This Excel file has a password" | Open it in Excel, take the password out (**File**, **Info**, **Protect Workbook**), save it and choose it again. |
 | "The column … tells the rows of this table apart, but it is not in this file" | Export it with that column. To choose other columns, remove the table and import it anew. |

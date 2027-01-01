@@ -50,12 +50,15 @@ async function* pages<Row, On>(read: (on: On | undefined) => Promise<readonly Ro
   }
 }
 
+/** The text of a word that the record has. One that only a newer version of the Runtime knows stands there itself: nobody should miss a whole archive for it. */
+const said = (texts: Readonly<Record<string, string>>, word: string | null): string => (word === null ? '' : (texts[word] ?? word))
+
 /** The lines of each file, its heading first. */
 function tables(store: Store, { area, from, to, language, runPage }: EvidenceQuestion): Array<{ name: string; lines: AsyncGenerator<Cell[]> }> {
   const { kinds, changes, by, columns: c, ...words } = WORDS[language]
   const span = spanOf({ from, to }, area.timeZone)
   const inArea = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => store.inArea(area.id, work, 'evidence.files')
-  const who = ({ kind, name }: ReturnType<typeof shownChange>['by']): string => (kind === 'person' ? (name ?? words.gone) : [by[kind], name].filter(Boolean).join(': '))
+  const who = ({ kind, name }: ReturnType<typeof shownChange>['by']): string => (kind === 'person' ? (name ?? words.gone) : [said(by, kind), name].filter(Boolean).join(': '))
   const person = (id: string | null, name: string | null): string => name ?? (id === null ? '' : words.gone)
 
   async function* counts(): AsyncGenerator<Cell[]> {
@@ -66,7 +69,7 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
   async function* exceptions(): AsyncGenerator<Cell[]> {
     yield [c.at, c.kind, c.why, c.run, c.event, c.link]
     for await (const { at, kind, about, runId, number } of pages((before: Awaited<ReturnType<typeof listExceptions>>[number] | undefined) => inArea((tx) => listExceptions(tx, span, { limit: PAGE, ...(before && { before }) })), (last) => last)) {
-      yield [moment(at), kinds[kind], wordsAbout(about), runId ?? '', number ?? '', runId === null ? '' : runPage(runId)]
+      yield [moment(at), said(kinds, kind), wordsAbout(about), runId ?? '', number ?? '', runId === null ? '' : runPage(runId)]
     }
   }
   async function* changed(): AsyncGenerator<Cell[]> {
@@ -74,7 +77,7 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
     const types = Object.values(CHANGE_GROUPS).flat()
     for await (const row of pages((before: { at: Date; number: number } | undefined) => inArea((tx) => listAreaChanges(tx, span, { types, limit: PAGE, ...(before && { before }) })), (last) => last)) {
       const one = shownChange(row)
-      yield [moment(one.at), changes[one.kind], one.about ?? '', one.more ?? '', who(one.by), one.reason ?? '', one.number]
+      yield [moment(one.at), said(changes, one.kind), one.about ?? '', one.more ?? '', who(one.by), one.reason ?? '', one.number]
     }
   }
   async function* roles(): AsyncGenerator<Cell[]> {
@@ -82,7 +85,7 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
     for await (const one of pages((after: { at: Date; key: string } | undefined) => inArea((tx) => listRoleTimes(tx, { during: span, limit: PAGE, ...(after && { after }) })), (last: RoleTime) => ({ at: changedAt(last)!, key: last.key }))) {
       yield [
         person(one.personId, one.personName), one.personEmail ?? '', one.role, moment(one.since), person(one.givenBy, one.givenByName), one.reason ?? '', moment(one.until),
-        one.end === null ? '' : one.takenBy === null ? words.ends[one.end] : person(one.takenBy, one.takenByName), one.takenReason ?? '',
+        one.end === null ? '' : one.takenBy === null ? said(words.ends, one.end) : person(one.takenBy, one.takenByName), one.takenReason ?? '',
       ]
     }
   }
@@ -106,7 +109,7 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
     const { what, by: came, answer, why } = words.requests
     yield [c.number, c.kind, c.laws, c.came, c.cameBy, c.due, c.wasDue, c.answered, c.answer, c.whyNot, c.done]
     for await (const one of pages((after: number | undefined) => inArea((tx) => listRequestsOfTime(tx, { from, to }, { after: after ?? 0, limit: PAGE })), ({ number }) => number)) {
-      yield [one.number, what[one.what], one.laws.join(', '), one.cameOn, came[one.cameBy], one.dueOn, one.wasDueOn ?? '', one.answeredOn ?? '', one.answer === null ? '' : answer[one.answer], one.why === null ? '' : why[one.why], one.doneOn ?? '']
+      yield [one.number, said(what, one.what), one.laws.join(', '), one.cameOn, said(came, one.cameBy), one.dueOn, one.wasDueOn ?? '', one.answeredOn ?? '', said(answer, one.answer), said(why, one.why), one.doneOn ?? '']
     }
   }
   return [

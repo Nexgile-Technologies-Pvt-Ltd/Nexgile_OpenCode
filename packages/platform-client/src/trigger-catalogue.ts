@@ -9,7 +9,7 @@
 import type { AutomationTriggerType } from './automations.ts'
 import { GIT_PLACES, NOT_AT, REPOSITORY_EVENT_TYPES, type GitPlace, type RepositoryEventType } from './repository-events.ts'
 
-export const TRIGGER_GROUPS = ['time', 'outside', 'messages', 'alarms', 'tickets', 'code', 'documents', 'work', 'tests', 'approvals'] as const
+export const TRIGGER_GROUPS = ['time', 'outside', 'messages', 'numbers', 'alarms', 'tickets', 'code', 'documents', 'work', 'tests', 'approvals'] as const
 export type TriggerGroup = (typeof TRIGGER_GROUPS)[number]
 export const TRIGGER_PRODUCTS = ['specs', 'cowork'] as const
 export type TriggerProduct = (typeof TRIGGER_PRODUCTS)[number]
@@ -18,7 +18,7 @@ export const TRIGGER_SYSTEMS = ['alertmanager', 'grafana', 'sentry', 'datadog', 
 export type TriggerSystem = (typeof TRIGGER_SYSTEMS)[number]
 
 /** What only a task of Cowork has besides the triggers of Specs. `address` and `github_event` are set on the task itself. */
-export const COWORK_ONLY_TRIGGER_TYPES = ['address', 'github_event', 'chat_message', 'chat_marked', 'alarm', 'ticket_labeled', 'ticket_assigned', 'ticket_status', ...REPOSITORY_EVENT_TYPES] as const
+export const COWORK_ONLY_TRIGGER_TYPES = ['address', 'github_event', 'chat_message', 'chat_marked', 'number_watched', 'alarm', 'ticket_labeled', 'ticket_assigned', 'ticket_status', ...REPOSITORY_EVENT_TYPES] as const
 export type TriggerType = AutomationTriggerType | (typeof COWORK_ONLY_TRIGGER_TYPES)[number]
 
 export interface TriggerEntry {
@@ -77,6 +77,13 @@ export const TRIGGER_CATALOGUE: Readonly<Record<TriggerType, TriggerEntry>> = {
   },
   chat_marked: {
     group: 'messages', systems: ['slack'], products: COWORK, words: 'a message in a channel that somebody marked', filters: ['marks', 'words'], example: { ...MESSAGE, mark: 'bug', markedBy: 'Eddie Editor' },
+  },
+  number_watched: {
+    group: 'numbers', systems: [], products: COWORK, words: 'a watched number of the company map that is not as it should be', filters: [],
+    example: {
+      title: 'Deliveries on time', entry: 'number/deliveries-on-time', rule: 'under', value: '93.1', unit: '%', limit: '95', before: '95.6', from: '2026-12-24', to: '2026-12-30', sources: 'ERP', lookedAt: '2026-12-31T06:00:00.000Z',
+      link: 'https://nexgile.example/o/acme/map/entries?entry=number%2Fdeliveries-on-time',
+    },
   },
   alarm: {
     group: 'alarms', systems: ALARM_SYSTEMS, products: COWORK, words: 'an alarm of a monitoring tool',
@@ -145,6 +152,7 @@ export const LEFT_OUT: Readonly<Partial<Record<TriggerType, string>>> = {
   github_event: 'An automation of Specs starts at a push. The other events of a pull request reach it through the work items and the tests that the pull request belongs to.',
   chat_message: 'A project of Specs belongs to no channel. A task that listens there can write a work item or feedback, which starts an automation.',
   chat_marked: 'A project of Specs belongs to no channel. A task that listens there can write a work item or feedback, which starts an automation.',
+  number_watched: 'A watch belongs to one person, and a project of Specs has no numbers of the company map. A task that starts at it can write a work item or feedback, which starts an automation.',
   ...Object.fromEntries(REPOSITORY_EVENT_TYPES.map((type) => [type, 'An automation of Specs starts at a push. The other events of a repository reach it through the work items and the tests that they belong to.'])),
   alarm: 'An alarm is feedback of its project in Specs: "New feedback" starts an automation.',
   ticket_labeled: 'In Specs a ticket is a work item: "A work item gets a label" starts an automation, also when the label was put on in the tracker.',

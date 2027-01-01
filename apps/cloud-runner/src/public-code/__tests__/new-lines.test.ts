@@ -1,7 +1,7 @@
 /** SCN-7: what of a branch is new code, over real git. */
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { printsOf, tokensOf } from '@nexgile/shared/public-code/fingerprints'
@@ -12,6 +12,8 @@ setDefaultTimeout(30_000)
 let dir: string
 let repo: string
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.test', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.test' } }).trim()
+/** A path as the shell of Git reads it: on Windows a backslash would be lost there. */
+const inShell = (...parts: string[]) => join(...parts).replaceAll('\\', '/')
 const write = (path: string, text: string | Buffer) => { mkdirSync(dirname(join(repo, path)), { recursive: true }); writeFileSync(join(repo, path), text) }
 const commit = (message = 'x') => { git('add', '-A'); git('commit', '-qm', message); return git('rev-parse', 'HEAD') }
 
@@ -105,7 +107,8 @@ describe('the new code of a branch', () => {
   })
 
   it('names with spaces, umlauts, quotes and line breaks, and lines that look like a patch', async () => {
-    const names = ['a b/größe "x".ts', "it's.ts", 'new\nline.ts', '日本.ts']
+    // Windows has no names with a double quote or a line break
+    const names = process.platform === 'win32' ? ["a b/größe 'x'.ts", "it's.ts", '日本.ts'] : ['a b/größe "x".ts', "it's.ts", 'new\nline.ts', '日本.ts']
     for (const name of names) write(name, `${QUEUE}\n--- a/other.ts\n+++ b/other.ts\n@@ -1,2 +1,9 @@\n`)
     write('app.ts', `export const a = 1\n@@ -1 +1,9 @@\ndiff --git a/x b/x\n${PARSER}`)
     expect((await paths()).toSorted()).toEqual([...names, 'app.ts'].toSorted())
@@ -177,7 +180,7 @@ describe('limits and foreign settings', () => {
   })
 
   it("the repository's own settings run no program", async () => {
-    const mark = join(dir, 'ran')
+    const mark = inShell(dir, 'ran')
     git('config', 'diff.external', `touch ${mark}`)
     git('config', 'core.fsmonitor', `touch ${mark}`)
     git('config', 'diff.evil.textconv', `touch ${mark}; cat`)
@@ -186,5 +189,23 @@ describe('limits and foreign settings', () => {
     write('src/line.ts', QUEUE)
     expect(await paths()).toContain('src/line.ts')
     expect(await Bun.file(mark).exists()).toBe(false)
+  })
+
+  it('a filter of its own is not asked for a file that was saved either, whatever its name and wherever it is set', async () => {
+    write('parser.ts', PARSER)
+    write('old.ts', PARSER)
+    commit()
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    write('.git/info/attributes', 'app.ts filter=a=b.c\nparser.ts filter=Long\nold.ts filter=Long\n')
+    writeFileSync(join(dir, 'more'), `[filter "a=b.c"]\n\tclean = "touch ${inShell(dir, 'clean')}; cat"\n\trequired\n`)
+    git('config', 'include.path', join(dir, 'more'))
+    git('config', 'filter.Long.process', `touch ${inShell(dir, 'process')}; cat`)
+    git('config', 'filter.Long.required', 'true')
+    write('app.ts', QUEUE)
+    write('parser.ts', `${PARSER}\n${QUEUE}`)
+    const { files } = await newCode(repo, { base: 'main' })
+    // what was written there is found all the same
+    expect(files.map(({ path, prints }) => [path, hashes(prints)])).toEqual([['app.ts', expect.arrayContaining(own)], ['parser.ts', expect.arrayContaining(own)]])
+    expect(['clean', 'process'].filter((mark) => existsSync(join(dir, mark)))).toEqual([])
   })
 })

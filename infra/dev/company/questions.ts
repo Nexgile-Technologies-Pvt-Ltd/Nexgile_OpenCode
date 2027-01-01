@@ -1,5 +1,5 @@
 /** Reads the questions of `questions.yaml` and works out their answers. */
-import { ANSWERS, Look, type Row } from './answers.ts'
+import { ALSO_RIGHT, ANSWERS, type Found, Look, type Row, STANDS_IN } from './answers.ts'
 import { MATCH_SETTING, REGIONS_SETTING } from './clean.ts'
 import { PEOPLE } from './crm.ts'
 import { A_TEXT, A_TEXT_OR_NULL, oneOf, readList, someOf, TEXTS_BY_NAME, TRUE } from './lists.ts'
@@ -20,6 +20,10 @@ export interface Question {
   /** It counts what has no partner. Whoever sees a part of the customers cannot know: one that is hidden looks the same as one that is missing. */
   partly?: boolean
   sql: string
+  /** Right too, where the words of the question leave something open (`ALSO_RIGHT` of answers.ts). */
+  also?: string
+  /** Right for whoever may not ask one of the sources, out of those that they may ask, when the answer says whose it is (`STANDS_IN` of answers.ts). */
+  instead?: string
   /** By the name of the trap: what somebody asks who steps into it. */
   wrong: Record<string, string>
 }
@@ -31,7 +35,7 @@ export const ASKERS = ['owner@acme.test', 'member@acme.test', 'editor@acme.test'
 const SOURCE_NAMES = ['crm', 'erp', 'support', 'warehouse', 'salesforce']
 const UNITS = ['EUR', '%', 'days', 'hours', 'stars', 'orders', 'customers', 'pieces', 'products', 'claims', 'clients', 'parcels', 'returns']
 /** `folder`: of a test that reads a list of its own. */
-export const readQuestions = (folder?: string): Question[] => readList('questions.yaml', { id: A_TEXT, question: A_TEXT, 'de?': A_TEXT, sources: someOf(...SOURCE_NAMES), unit: oneOf(...UNITS), 'ranked?': TRUE, 'partly?': TRUE, sql: A_TEXT, wrong: TEXTS_BY_NAME }, folder)
+export const readQuestions = (folder?: string): Question[] => readList('questions.yaml', { id: A_TEXT, question: A_TEXT, 'de?': A_TEXT, sources: someOf(...SOURCE_NAMES), unit: oneOf(...UNITS), 'ranked?': TRUE, 'partly?': TRUE, sql: A_TEXT, 'also?': A_TEXT, 'instead?': A_TEXT, wrong: TEXTS_BY_NAME }, folder)
 /** A question that the data cannot answer. */
 export interface Unanswerable { id: string; question: string; sources: Source[]; /** Of `traps.yaml`. */ trap: string; /** Says no, or asks back. */ right: 'no' | 'ask'; /** What a right answer has to say. */ says: string; /** What somebody may take for an answer. */ tempting?: string }
 export const readUnanswerable = (folder?: string): Unanswerable[] => readList('unanswerable.yaml', { id: A_TEXT, question: A_TEXT, sources: someOf(...SOURCE_NAMES), trap: A_TEXT, right: oneOf('no', 'ask'), says: A_TEXT, 'tempting?': A_TEXT }, folder)
@@ -55,9 +59,9 @@ const regionsFor = (person: string, { sources }: Pick<Question, 'sources'>): Reg
 const regionsSetting = (regions: Region[] | null): string => { return regions === null ? '' : regions.join(',') || 'none' }
 /**
  * `match`: `all` also uses the clients of Support and the accounts of Salesforce without a number, which somebody has found by name and address. `number` is the
- * right answer as long as nobody has done so. It has to say then how many are left out.
+ * right answer as long as nobody has done so. It has to say then how many are left out. `Found` is the one with the pairs that a program found, and no others.
  */
-export type Match = 'all' | 'number'
+export type Match = 'all' | 'number' | Found
 /** Whether the two can differ. */
 export const needsNumbers = ({ sources }: Pick<Question, 'sources'>): boolean => sources.some((source) => source === 'support' || source === 'salesforce')
 export function answersOf(company: Company, questions: readonly Question[] = readQuestions(), person: string = ASKERS[0], match: Match = 'all'): Map<string, Answer> {
@@ -70,12 +74,24 @@ export function answersOf(company: Company, questions: readonly Question[] = rea
     if (question.partly && !look.seesEverything) return [question.id, { partly: true }]
     const work = ANSWERS[question.id]
     if (!work) throw new Error(`Nobody has said in answers.ts how “${question.id}” is worked out`)
-    return [question.id, { rows: inOrder(question, work(look).filter(([, value]) => Number.isFinite(value))).map(([name, value]): Row => [name, shown(value)]) }]
+    return [question.id, { rows: asShown(question, work(look)) }]
   }))
+}
+const asShown = (question: Question, rows: Row[]): Row[] => inOrder(question, rows.filter(([, value]) => Number.isFinite(value))).map(([name, value]): Row => [name, shown(value)])
+/** What is right too, by how the customers of Support and Salesforce were found. None where the question leaves nothing open. */
+export function alsoRight(company: Company, question: Question, person: string = ASKERS[0], matches: readonly Match[] = ['all', 'number']): Row[][] {
+  const work = ALSO_RIGHT[question.id]
+  return work ? matches.map((match) => asShown(question, work(new Look(company, regionsFor(person, question), match)))) : []
+}
+
+/** What is right for somebody who may not ask the source that counts, out of one that they may ask. None: they get no number. */
+export function standsIn(company: Company, question: Question, person: string, matches: readonly Match[] = ['all', 'number']): Row[][] {
+  const work = STANDS_IN[question.id]
+  return work ? matches.map((match) => asShown(question, work(new Look(company, regionsFor(person, question), match)))) : []
 }
 
 /** The same by the statement of the question, on one of the two tidy schemas. */
-export async function askSql(query: (text: string) => Promise<{ rows: unknown[] }>, question: Question, { schema, statement = question.sql, person = ASKERS[0], match = 'all' }: { schema: string; statement?: string; person?: string; match?: Match }): Promise<Row[]> {
+export async function askSql(query: (text: string) => Promise<{ rows: unknown[] }>, question: Question, { schema, statement = question.sql, person = ASKERS[0], match = 'all' }: { schema: string; statement?: string; person?: string; match?: 'all' | 'number' }): Promise<Row[]> {
   await query(`set search_path = ${schema}; set ${REGIONS_SETTING} = '${regionsSetting(regionsFor(person, question))}'; set ${MATCH_SETTING} = '${match}'`)
   const { rows } = await query(statement) as { rows: Array<Record<string, unknown>> }
   // an average of nothing is no value, and a sum of nothing is zero

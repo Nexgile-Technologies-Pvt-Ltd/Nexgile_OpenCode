@@ -3,15 +3,18 @@
  * browser keeps the focus inside and the page behind inert; when it closes the focus goes back to the button that
  * opened it, or near it when its row is gone (`focusPlace`). Escape and clicks on the backdrop cancel it unless an action is running (`busy`). A double click on its last
  * button presses nothing on the page behind it. A link in it to a page of the app closes it. A press that is refused leads to the first field
- * that has to be changed.
+ * that has to be changed. While the answers of what stands in it come, its upper edge stays (`dialog-place.ts`), and what stands below a part that waits
+ * is not seen yet (`@nexgile/ui/from-above`): the button at its foot is not somewhere else when it is pressed, nor there before the warning above it.
  *
  * The dialog is rendered at the end of `<body>`, so one dialog can open another (a workspace's Secrets tab opens Add
  * secret) without a form inside a form; its submit and Escape stop there and never reach the dialog under it.
  */
 import { createContext, useContext, useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from './DialogSections'
 import { noteClosed } from '../../shell/left-typing'
+import { keepsItsPlace } from './dialog-place'
 import { focusPlace } from './focus-place'
 import { leadToFault } from './lead-to-fault'
 import { dropSecondClick } from './second-click'
@@ -44,6 +47,7 @@ export interface SettingsDialogProps {
 
 export function SettingsDialog({ title, besideTitle, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody, steady = false }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
+  const faultSaid = useRef<HTMLParagraphElement>(null)
   const id = useId()
   const scrollByDefault = useContext(ScrollDialogBodyContext)
   const scroll = scrollBody ?? scrollByDefault
@@ -70,11 +74,17 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
     const dialog = ref.current
     const opener = focusPlace(document.activeElement === document.body ? null : document.activeElement)
     showDialog(dialog)
+    // the buttons of a steady one stay where they are, whatever comes above them
+    const body = steady ? dialog?.querySelector<HTMLElement>('[data-dialog-body]') : null
+    const ends = dialog?.open ? [keepsItsPlace(dialog), fillsFromAbove(body ?? dialog)] : []
     return () => {
+      for (const end of ends) end()
       dialog?.close()
       dropSecondClick(window)
       opener.restore()
     }
+    // once: what it is when it opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return createPortal(
     <dialog
@@ -106,13 +116,14 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
             event.stopPropagation()
             const before = document.activeElement
             onSubmit?.(event)
-            leadToFault(event.currentTarget, before)
+            leadToFault(event.currentTarget, before, faultSaid.current)
           }}
           className={layout}
         >
           {inside}
         </form>
       )}
+      <p ref={faultSaid} aria-live="polite" className="sr-only" data-fault-said="" />
     </dialog>,
     document.body,
   )

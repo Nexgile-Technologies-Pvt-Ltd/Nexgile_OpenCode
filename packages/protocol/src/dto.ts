@@ -894,7 +894,7 @@ export type SessionCommand =
    * working directory. Returns `{ success: true, savedPath }` or `{ success: false, error }`.
    */
   | { type: 'saveUiPreviewToProject'; path: string }
-  /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. */
+  /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. Pages ask `sessions:getCopy` now, which needs no place as an editor; these two stay for a page that is older than its server. */
   | { type: 'exportMarkdown'; includeToolCalls?: boolean }
   | { type: 'exportHtml'; includeToolCalls?: boolean }
   | { type: 'refreshTitle' }
@@ -1049,7 +1049,7 @@ export type { SharedAuthRequest as AuthRequest }
  * Agent), as the chat shows it. A suggestion that names a mode carries the mode's display name.
  */
 export type UserQuestionRequest = { requestId: string; sessionId: string } & (
-  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string }>; approval?: boolean; spec?: SpecCheckpointCard }
+  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string; /** With `word`: what it can mean, and what sets it apart. */ title?: string; about?: string }>; approval?: boolean; spec?: SpecCheckpointCard; /** The app writes the question: what this word of the person means. */ word?: string }
   | { kind: 'questions'; questions: Array<{ header: string; question: string; options: Array<{ label: string; description: string }>; multiple?: boolean; default?: string }> }
 )
 

@@ -164,7 +164,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
   return createClient<Routes>({
     routes: SHELL_API_ROUTES,
     moreRoutes: options.moreRoutes ?? (async () => (await import('./all-routes')).allRoutes()),
-    ...(!options.moreRoutes && { routesOf: ROUTES_OF }),
+    ...(!options.moreRoutes && { routesOf: ROUTES_OF, otherRoutesOf: async () => (await import('./route-parts')).ROUTE_PARTS }),
     baseUrl: '',
     auth: { type: 'cookie' },
     clientName: 'web',

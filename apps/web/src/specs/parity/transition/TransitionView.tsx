@@ -233,7 +233,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
         </div>
       </div>
       {!data.enabled && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-transition-off="">{t('specs.transition.off')}</p>}
-      <div role="status" className="empty:hidden" data-print-hide="">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-transition-done="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden" data-print-hide="">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-transition-done="">{done}</p>}</div>
       {(problem ?? failed) && <div data-print-hide=""><SpecsProblemNotice problem={problem ?? failed} onRetry={problem ? () => void read() : undefined} /></div>}
 
       {data.steps.length === 0 ? (

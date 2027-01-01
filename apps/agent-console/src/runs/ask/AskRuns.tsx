@@ -2,14 +2,17 @@
  * "Ask about runs" beside the list (OBS-6): a person asks in their own words, and each number in the answer opens the runs behind it. The Runtime does the work
  * (docs/agents/run-questions.md); the conversation is for one person and one day.
  */
+import { InBrackets } from '@nexgile/ui/in-brackets'
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Answer, ApiError, Unreachable } from '../../api/client.ts'
+import { newUuid } from '../../api/names-of-requests.ts'
 import { AgentTile } from '../../chat/pages/AgentTile.tsx'
 import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -164,7 +167,7 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
     const wanted = words.trim()
     if (wanted === '') return field.current?.focus()
     if (working) return voice.say(t('runs.ask.busy'))
-    if (sent.current?.text !== wanted || JSON.stringify(sent.current.filter) !== JSON.stringify(about)) sent.current = { id: crypto.randomUUID(), text: wanted, filter: about }
+    if (sent.current?.text !== wanted || JSON.stringify(sent.current.filter) !== JSON.stringify(about)) sent.current = { id: newUuid(), text: wanted, filter: about }
     const { id: question } = sent.current
     void act('ask', () => client('run_questions.ask', { params: { area: area.id }, body: { id: question, text: wanted, filter: { ...about } } }))
   }
@@ -333,7 +336,7 @@ function Answered({ question, answer, area, choices, timeZone, pathOf }: Pick<As
   const texts = useTexts()
   const { t } = texts
   const id = useId()
-  const [isShown, setShown] = useState(false)
+  const [isShown, setShown] = useOpened(`runs of ${question.id}`, false)
   const of = { language: answer.language, timeZone, askedAt: question.askedAt }
   const nameOf = (run: string): string | null => {
     const known = answer.runs.find((one) => one.id === run)
@@ -381,7 +384,7 @@ function Answered({ question, answer, area, choices, timeZone, pathOf }: Pick<As
                 <>
                   {' '}
                   <span lang={texts.language} className="rounded bg-kind-unclear-tint px-1.5 py-0.5 text-label-sm whitespace-nowrap">
-                    {t('runs.ask.notProven')}
+                    <InBrackets>{t('runs.ask.notProven')}</InBrackets>
                   </span>
                 </>
               )}{' '}

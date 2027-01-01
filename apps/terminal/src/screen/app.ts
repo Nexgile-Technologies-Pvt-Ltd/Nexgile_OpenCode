@@ -433,7 +433,7 @@ export class App implements Face {
     if (name === 'enter') return this.send()
     if (name === 'escape') {
       if (talk.reply) { editor.clear(); void talk.run(() => talk.reply?.cancel()) } else if (this.scroll > 0) this.scroll = 0
-      else if (talk.chat?.isWorking) void talk.run(() => talk.stop())
+      else if (talk.chat?.canStop) void talk.run(() => talk.stop())
       return
     }
     const before = editor.text
@@ -492,7 +492,7 @@ export class App implements Face {
     }
     this.pressedAt = Date.now()
     if (!editor.isEmpty) { editor.clear(); this.menu = null } else if (talk.reply) void talk.run(() => talk.reply?.cancel())
-    else if (talk.chat?.isWorking) void talk.run(() => talk.stop())
+    else if (talk.chat?.canStop) void talk.run(() => talk.stop())
   }
 
   // ---- what the commands need ----

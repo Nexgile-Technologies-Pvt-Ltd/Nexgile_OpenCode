@@ -8,6 +8,7 @@ import { dollarsIn } from '../../agents/words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -59,8 +60,8 @@ export function UseTable({ area, asked, columns, report }: UseTableProps) {
   const { then } = asked
   const { total } = report
   const { box, hasColumns, isWider } = useRoom()
-  const [isAll, setAll] = useState(false)
-  const [wanted, setWanted] = useState('')
+  const [isAll, setAll] = useOpened('all', false)
+  const [wanted, setWanted] = useOpened('find a line', '')
   const looked = lookedFor(useDeferredValue(wanted).trim())
   const across = useAcross(area.id, asked, report)
   const has = ({ about }: { about: Key }): boolean => {
@@ -75,9 +76,9 @@ export function UseTable({ area, asked, columns, report }: UseTableProps) {
     return within.length > 0 ? [{ ...line, lines: within, more: 0 }] : []
   })
   const shown = isAll ? found : found.slice(0, FIRST_LINES)
-  const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [changed, setChanged] = useOpened<Readonly<Record<string, boolean>>>('lines', {})
   const firstKey = lines[0] && nameOf(texts, lines[0].about).key
-  const isOpen = (key: string, line: Line): boolean => then !== null && (changed.get(key) ?? (looked === '' ? key === firstKey : line.lines.length < (lines.find(({ about }) => nameOf(texts, about).key === key)?.lines.length ?? 0)))
+  const isOpen = (key: string, line: Line): boolean => then !== null && (changed[key] ?? (looked === '' ? key === firstKey : line.lines.length < (lines.find(({ about }) => nameOf(texts, about).key === key)?.lines.length ?? 0)))
   const look = { columns, hasColumns, isWider }
   const several = peopleInSeveral(asked.by, { ...report, lines })
   return (
@@ -107,7 +108,7 @@ export function UseTable({ area, asked, columns, report }: UseTableProps) {
               const { key } = nameOf(texts, line.about)
               const isThere = isOpen(key, line)
               return (
-                <Group key={key} {...look} area={area} report={report} line={line} across={across} isOpen={then === null ? null : isThere} onOpen={() => setChanged(new Map(changed).set(key, !isThere))} />
+                <Group key={key} {...look} area={area} report={report} line={line} across={across} isOpen={then === null ? null : isThere} onOpen={() => setChanged({ ...changed, [key]: !isThere })} />
               )
             })}
             {shown.length === 0 && (
@@ -154,8 +155,8 @@ interface GroupProps extends Look {
 function Group({ area, report, line, across, isOpen, onOpen, ...look }: GroupProps) {
   const texts = useTexts()
   const { t } = texts
-  const [isAll, setAll] = useState(false)
-  const { name } = nameOf(texts, line.about)
+  const { name, key } = nameOf(texts, line.about)
+  const [isAll, setAll] = useOpened(`all in ${key}`, false)
   const within = line.lines.filter(isUsed)
   const shown = isAll ? within : within.slice(0, FIRST_LINES)
   const runsOf = (lines: Key[], of: string) => (runs: number) => <RunsOf runs={runs} to={pathOfLine(area, report.days, lines)} of={of} />

@@ -1,7 +1,9 @@
 /** DRF-1 (#2446): the runs of the agent that drafts the company map, in the database of the platform (the migration company_map_draft_runs.sql says what the rows mean). */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { CompanyMapDraftPaper, CompanyMapDraftPaperPick, CompanyMapDraftPoint, CompanyMapDraftLeftOut, CompanyMapDraftStep, CompanyMapDraftWhy, CompanyMapKey } from '@nexgile/platform-client'
+import type { CompanyMapDraftNumber, CompanyMapDraftPaper, CompanyMapDraftPaperPick, CompanyMapDraftPoint, CompanyMapDraftLeftOut, CompanyMapDraftStep, CompanyMapDraftWhy, CompanyMapKey } from '@nexgile/platform-client'
+import { MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
 import type { LeadReason } from '@nexgile/agent-ontology/across'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
 
 const json = (value: unknown): string => JSON.stringify(value)
@@ -22,6 +24,18 @@ export interface DraftAbout {
   modelId?: string
   /** Who is responsible for each draft, and from which day on it holds: what the person said at the start, or they themselves from that day on. */
   standing: { owner: string; valid: { from: string; until: string | null } }
+  /** By which clock a day begins in every table that has times. Nobody said it: then each of them asks. */
+  timeZone?: string
+}
+/**
+ * DRF-2: a number as the run keeps it. `entry`: the id of a number of the map. `tables`: whose rows are in its value, as `schema.name` of its source, and `others` those of other sources. Of a document
+ * it keeps the file, and its name is there only for who may open it.
+ */
+export interface DraftNumberRow extends Omit<CompanyMapDraftNumber, 'entry' | 'places'> {
+  entry: string | null
+  tables: string[]
+  others?: { source: string; table: string }[]
+  places: (CompanyMapDraftNumber['places'][number] & { file?: string | null })[]
 }
 export interface DraftPause { why: 'source' | 'day'; source: string }
 export interface DraftRun {
@@ -41,6 +55,7 @@ export interface DraftRun {
   steps: CompanyMapDraftStep[]
   leftOut: CompanyMapDraftLeftOut[]
   openPoints: CompanyMapDraftPoint[]
+  numbers: DraftNumberRow[]
   tries: number
   heldBy: string | null
   heldUntil: Date | null
@@ -57,7 +72,7 @@ export interface DraftRun {
 }
 const columns = (tx: OrgTx): SqlFragment => tx.fragment`
   r.id, jsonb_build_object('id', r.person_id, 'name', (select u.display_name from users u where u.id = r.person_id)) as person, r.about, r.model, r.most_usd::float8 as "mostUsd", r.usd::float8 as usd,
-  jsonb_build_object('in', r.tokens_in, 'out', r.tokens_out) as tokens, r.asked_model as "askedModel", r.asked_sources as "askedSources", r.state, r.why, r.phase, r.steps, r.left_out as "leftOut", r.open_points as "openPoints",
+  jsonb_build_object('in', r.tokens_in, 'out', r.tokens_out) as tokens, r.asked_model as "askedModel", r.asked_sources as "askedSources", r.state, r.why, r.phase, r.steps, r.left_out as "leftOut", r.open_points as "openPoints", r.numbers,
   r.tries, r.held_by as "heldBy", r.held_until as "heldUntil", r.next_try_at as "nextTryAt", r.pause, r.pauses, r.created_at as "createdAt", r.begun_at as "begunAt", r.worked_ms::float8 as "workedMs", r.ended_at as "endedAt",
   coalesce((select jsonb_agg(jsonb_build_object('key', s.source_key, 'connectionId', s.connection_id) order by s.place) from company_draft_sources s where s.org_id = r.org_id and s.run_id = r.id), '[]') as sources`
 
@@ -97,6 +112,18 @@ export async function insertRun(tx: OrgTx, { id, personId, about, model, mostUsd
     select ${tx.orgId}, ${id}, s.place, s.key, s.connection_id, true from jsonb_to_recordset(${json(sources.map(({ key, connectionId }, place) => ({ place, key, connection_id: connectionId })))}::text::jsonb) as s (place integer, key text, connection_id uuid)
     order by s.connection_id on conflict (org_id, connection_id) where is_open do nothing returning 1`
   return open.length === sources.length ? 'made' : 'taken'
+}
+/**
+ * This run has asked no model, because it met nothing that is not in the map, and an earlier one over the same sources has asked the same model for numbers already. An earlier run that something
+ * kept from asking, such as its money, does not count.
+ */
+export async function askedEarlier(tx: OrgTx, id: string): Promise<boolean> {
+  const rows = await tx.named('company_map.draft_asked_earlier')`
+    select 1 from company_draft_runs r join company_draft_runs b on b.org_id = r.org_id and b.id <> r.id and b.state = 'done' and b.why is null and b.asked_model > 0 and b.model = r.model
+    where r.org_id = ${tx.orgId} and r.id = ${id} and r.asked_model = 0 and (b.about->'sources') @> (r.about->'sources') and b.steps @> '[{"do": "numbers", "isDone": true}]'
+      and ((b.about->'areas') = '[]' or ((r.about->'areas') <> '[]' and (b.about->'areas') @> (r.about->'areas')))
+    limit 1`
+  return rows.length > 0
 }
 /** The connections with which a run works now, without those of `but`. */
 export async function takenConnections(tx: OrgTx, but: string | null = null): Promise<string[]> {
@@ -212,10 +239,16 @@ export interface AskedQuestion {
   call?: string
   /** DRF-3: sentences of documents that name one of the two tables. Who may open the file reads them. */
   papers?: { fileId: string; quote: string; place: string | null }[]
+  /** For `which_number`: the id of a number of the run for each option but the last one. For `limit`: those that it is about. */
+  numbers?: string[]
+  /** For `limit`: which number of a model it is, and how it is counted, with `{limit}` in the place of what nobody knows. */
+  limit?: { number: string; formula: string; where: string | null }
+  /** For `limit`, when it is about rows: what the number `like` leaves out, and nobody says it of the others. `numbers`: as the model calls them, the same in each run. */
+  rows?: { key: string; numbers: string[]; like: string; table: string; column: string; values: string[] | null }
 }
 export interface QuestionRow {
   id: string
-  asks: 'which_table' | 'agent'
+  asks: 'which_table' | 'agent' | 'which_number' | 'limit'
   question: AskedQuestion
   askedAt: Date
   answer: string | null
@@ -288,6 +321,19 @@ export async function leftOutBefore(tx: OrgTx, sources: readonly string[], runId
   return rows.map((row) => ({ ...row }))
 }
 
+// ── the numbers that it found (DRF-2) ────────────────────────────────────────
+
+export async function putNumbers(tx: OrgTx, runId: string, numbers: readonly DraftNumberRow[]): Promise<void> {
+  await tx.named('company_map.draft_numbers_put')`update company_draft_runs set numbers = ${json(numbers)}::text::jsonb where org_id = ${tx.orgId} and id = ${runId}`
+}
+/** What people said in earlier runs about numbers of the same name and about limits, the newest first. */
+export async function numbersChosen(tx: OrgTx, runId: string): Promise<QuestionRow[]> {
+  const rows = await tx.named('company_map.draft_numbers_chosen')<QuestionRow>`
+    select q.id, q.asks, q.question, q.asked_at as "askedAt", q.answer, null as "answeredBy", q.answered_at as "answeredAt", true as "isUsed" from company_draft_questions q
+    where q.org_id = ${tx.orgId} and q.run_id <> ${runId} and q.asks in ('which_number', 'limit') and q.answer is not null and q.answer <> ${MAP_DRAFT_UNKNOWN} order by q.answered_at desc limit 200`
+  return rows.map((row) => ({ ...row }))
+}
+
 // ── the documents that it reads (DRF-3) ──────────────────────────────────────
 
 /** `dated`: `2026-10-01`. */
@@ -329,7 +375,7 @@ export async function dueRuns(tx: Tx, orgIds: readonly string[], at: Date, limit
   return rows.map((row) => ({ ...row }))
 }
 export async function organisationsWithRuns(tx: Tx): Promise<string[]> {
-  const rows = await tx.named('company_map.draft_organisations')<{ orgId: string }>`select distinct org_id as "orgId" from company_draft_runs where ended_at is null`
+  const rows = await tx.named('company_map.draft_organisations')<{ orgId: string }>`select distinct r.org_id as "orgId" from company_draft_runs r where r.ended_at is null and ${isOpenOrg(tx, tx.fragment`r.org_id`)}`
   return rows.map(({ orgId }) => orgId)
 }
 /** Runs that only wait for a person, and have done so since before `before`: they go on without the answer. */

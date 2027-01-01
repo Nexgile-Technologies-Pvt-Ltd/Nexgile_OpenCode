@@ -42,6 +42,7 @@ import type { AppMenuProps } from "./types"
 import { useSettingsMenuItems } from "@/host/settings-pages"
 import { useHostCapabilities, useRoleAllows } from "@/host"
 import { availableMenuItems } from "./available-items"
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 type MenuActionHandlers = {
   toggleFocusMode?: () => void
@@ -97,7 +98,7 @@ function renderSubmenuItem(
   const registryShortcut = item.type === 'action' && item.actionId
     ? actionHandlers.actionShortcut?.(item.actionId)
     : undefined
-  const shortcut = registryShortcut !== undefined ? registryShortcut : getShortcutDisplay(item, isMac)
+  const shortcut = registryShortcut !== undefined ? registryShortcut : getShortcutDisplay(item, isMac).replace('Ctrl', ctrlKeyName())
 
   if (item.type === 'role') {
     const handler = roleHandlers[item.role]
@@ -337,7 +338,7 @@ export function DesktopAppMenu({
               <StyledDropdownMenuItem onClick={() => window.electronAPI.menuToggleDevTools()}>
                 <Bug className="h-3.5 w-3.5" />
                 {t("menu.toggleDevTools")}
-                <DropdownMenuShortcut className="pl-6">{isMac ? '⌥⌘I' : 'Ctrl+Shift+I'}</DropdownMenuShortcut>
+                <DropdownMenuShortcut className="pl-6">{isMac ? '⌥⌘I' : `${ctrlKeyName()}+Shift+I`}</DropdownMenuShortcut>
               </StyledDropdownMenuItem>
             )}
           </StyledDropdownMenuSubContent>
@@ -382,7 +383,7 @@ function renderDebugSubmenu(t: (key: string) => string, isMethodAvailable: (name
           }
           if (item.type !== 'action') return null
           const Icon = getIcon(item.icon)
-          const shortcut = isMac ? item.shortcutDisplayMac : item.shortcutDisplayOther
+          const shortcut = isMac ? item.shortcutDisplayMac : item.shortcutDisplayOther.replace('Ctrl', ctrlKeyName())
           const handler = debugHandlers[item.id]
           if (!handler) {
             console.warn(`[DesktopAppMenu] No debug handler for id: ${item.id}`)

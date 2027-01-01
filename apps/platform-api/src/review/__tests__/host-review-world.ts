@@ -55,6 +55,8 @@ export interface Opened {
   fork?: boolean
   /** Who opens it; else somebody who may write there. */
   who?: Writer
+  /** Who pushed its branch before; else whoever opens it. */
+  pushedBy?: Writer
 }
 
 type Told = 'opened' | 'changed' | 'draft' | 'ready' | 'merged' | 'closed'
@@ -90,8 +92,8 @@ export interface ReviewHostDriver {
   pageOf(n: number, comment: number): string
   /** Files on a new branch, and its pull request. */
   open(branch: string, files: Record<string, FileContent>, more: Opened): Promise<number>
-  /** One more commit; `force`: in the place of all that were there. */
-  push(n: number, files: Record<string, FileContent>, o: { force?: boolean }): Promise<void>
+  /** One more commit; `force`: in the place of all that were there. `who` pushes it; else whoever opens a pull request here when nobody is named. */
+  push(n: number, files: Record<string, FileContent>, o: { force?: boolean; who?: Writer }): Promise<void>
   /** The branch of a pull request. */
   branch(n: number): string
   edit(n: number, change: { draft?: boolean; target?: string }): void
@@ -102,6 +104,8 @@ export interface ReviewHostDriver {
   check(n: number, sha: string): { state: 'running' | 'good' | 'bad'; text: string } | null
   /** A person writes under a comment. Returns the number that the review knows it by. */
   answer(n: number, comment: number, body: string, who?: Writer): number
+  /** The name that a person types for an account of this host. */
+  loginOf(who: Writer): string
   /** The host's own number or name of a person's account, as their sign-in there (PRQ-6) gives it. */
   accountOf(who?: Writer): string
   /** A person closes a conversation, or opens it again. */
@@ -152,11 +156,15 @@ export interface Writer {
   name: string
 }
 export const OTTO: Writer = { id: '7001', name: 'octo-owner' }
+/** Who opens the merge requests of the made-up GitLab when nobody is named. */
+const ANYBODY = { name: 'a-person' }
 
-const written = (git: FakeGitRepository, branch: string, files: Record<string, FileContent>, parent: string | null, force = false): void => {
-  if (!git.write(branch, files, { parent, force })) throw new Error('the commit is empty')
+/** `by`: the name that the made-up host knows whoever pushes by. */
+const written = (git: FakeGitRepository, branch: string, files: Record<string, FileContent>, parent: string | null, by: string, force = false): void => {
+  // two pull requests with the same change are two commits, also within one second
+  if (!git.write(branch, files, { parent, force, by, message: `A change on ${branch}` })) throw new Error('the commit is empty')
 }
-const pushed = (git: FakeGitRepository, branch: string, files: Record<string, FileContent>, o: { force?: boolean }): void => written(git, branch, files, o.force ? git.mergeBase('main', git.head(branch)!) : git.head(branch), o.force)
+const pushed = (git: FakeGitRepository, branch: string, files: Record<string, FileContent>, o: { force?: boolean }, by: string): void => written(git, branch, files, o.force ? git.mergeBase('main', git.head(branch)!) : git.head(branch), by, o.force)
 const lineOf = (spot: Partial<FakeSpot> | undefined) => ({ side: spot?.side ?? 'new', line: spot?.line ?? null, startLine: spot?.startLine ?? null, text: spot?.text ?? null, commit: spot?.commit })
 
 export class HostReviewWorld extends ReviewWorld {
@@ -218,7 +226,7 @@ export class HostReviewWorld extends ReviewWorld {
     return n
   }
   /** One more commit; `force`: in the place of all that were there. */
-  async commit(h: ReviewHostDriver, n: number, files: Record<string, FileContent>, o: { force?: boolean } = {}): Promise<string> {
+  async commit(h: ReviewHostDriver, n: number, files: Record<string, FileContent>, o: { force?: boolean; who?: Writer } = {}): Promise<string> {
     const before = this.newest(h, n)
     this.tick()
     await h.push(n, files, o)
@@ -339,9 +347,9 @@ export class HostReviewWorld extends ReviewWorld {
       page: (n) => `https://gitlab.test/acme/${path}/-/merge_requests/${n}`,
       pageOf: (n, c) => `https://gitlab.test/acme/${path}/-/merge_requests/${n}#note_${c}`,
       branch: (n) => mr(n).sourceBranch,
-      push: async (n, files, o) => pushed(git, mr(n).sourceBranch, files, o),
+      push: async (n, files, o) => pushed(git, mr(n).sourceBranch, files, o, (o.who ?? ANYBODY).name),
       open: async (branch, files, more) => {
-        written(git, branch, files, git.head('main'))
+        written(git, branch, files, git.head('main'), (more.pushedBy ?? more.who ?? ANYBODY).name)
         let sourceProjectId: number | undefined
         if (more.fork) gitlab.addProject({ id: (sourceProjectId = 19_000 + ++this.made), path: `fork-${this.made}`, groupId: 77, visibility: 'public' })
         const made = gitlab.openMergeRequest(id, { source: branch, target: more.target, title: more.title!, description: more.body, draft: more.draft, sourceProjectId, ...(more.who ? { author: more.who.name } : {}) })
@@ -377,6 +385,7 @@ export class HostReviewWorld extends ReviewWorld {
         gitlab.people.add({ id: Number(who.id), login: who.name, name: who.name, email: `${who.name}@octo.test`, roles })
       },
       protect: async (branch) => gitlab.protectBranch(id, branch),
+      loginOf: (who) => who.name,
       accountOf: (who = OTTO) => who.id,
       close: (n, c, closed) => gitlab.resolveNote(id, n, c, closed ? { id: Number(OTTO.id), username: OTTO.name } : null),
       remove: (n, c) => void (mr(n).discussions = mr(n).discussions.filter((d) => d.notes[0]!.id !== c)),
@@ -426,7 +435,8 @@ export class HostReviewWorld extends ReviewWorld {
       return { thread: found, comment }
     }
     const { boards } = r.organisation
-    const person = (who: Writer) => ({ id: who.id, login: `${who.name}@example.test`, name: who.name })
+    const loginOf = (who: { name: string } = { name: 'person' }) => `${who.name}@example.test`
+    const person = (who: Writer) => ({ id: who.id, login: loginOf(who), name: who.name })
     // one account has one id in the whole organisation
     const member = (who: Writer) => boards.person(who.name, `${who.name}@example.test`, { id: who.id })
     let send: ((event: object) => Promise<number>) | null = null
@@ -455,13 +465,13 @@ export class HostReviewWorld extends ReviewWorld {
       pageOf: (n, c) => `${r.url}/pullrequest/${n}?discussionId=${azureThreadOf(c).thread}`,
       branch: (n) => pr(n).source,
       push: async (n, files, o) => {
-        pushed(repository.git, pr(n).source, files, o)
+        pushed(repository.git, pr(n).source, files, o, loginOf(o.who))
         // Azure DevOps counts it at once, also when nobody asks before the next one
         const head = repository.git.head(pr(n).source)!
         pr(n).iterations.push({ head, base: repository.git.mergeBase(pr(n).target, head)!, at: this.w.clock.now })
       },
       open: async (branch, files, more) => {
-        written(repository.git, branch, files, repository.git.head('main'))
+        written(repository.git, branch, files, repository.git.head('main'), loginOf(more.pushedBy ?? more.who))
         return repository.pullRequest({ source: branch, target: more.target, title: more.title, description: more.body, draft: more.draft, fork: more.fork, ...(more.who ? { author: { name: more.who.name, email: `${more.who.name}@example.test` } } : {}) }).id
       },
       edit: (n, change) => void Object.assign(pr(n), change),
@@ -505,6 +515,7 @@ export class HostReviewWorld extends ReviewWorld {
       signs: (n, c) => at(n, c).thread.likes?.filter((id) => id === at(n, c).comment).length ?? 0,
       mayPush: async (who, may) => void this.pushers.set(who.id, may),
       protect: async (branch) => void repository.policies.push({ branch, type: 'Minimum number of reviewers', status: 'queued', blocking: true }),
+      loginOf,
       accountOf: (who = OTTO) => who.id,
       close: (n, c, closed) => void (at(n, c).thread.status = closed ? 'fixed' : 'active'),
       remove: (n, c) => {
@@ -586,9 +597,9 @@ export class HostReviewWorld extends ReviewWorld {
       page: (n) => `${r.url}/pull-requests/${n}`,
       pageOf: (n, c) => `${r.url}/pull-requests/${n}/_/diff#comment-${c}`,
       branch: (n) => pr(n).source,
-      push: async (n, files, o) => pushed(repository.git, pr(n).source, files, o),
+      push: async (n, files, o) => pushed(repository.git, pr(n).source, files, o, o.who ? personOf(o.who).displayName : 'Ada Example'),
       open: async (branch, files, more) => {
-        written(repository.git, branch, files, repository.git.head('main'))
+        written(repository.git, branch, files, repository.git.head('main'), 'Ada Example')
         return repository.pullRequest({ source: branch, destination: more.target, title: more.title, description: more.body, draft: more.draft, ...(more.fork ? { fork: 'someone/web-shop' } : {}), ...(more.who ? { author: personOf(more.who) } : {}) }).id
       },
       edit: (n, { draft, target }) => void Object.assign(pr(n), { ...(draft === undefined ? {} : { draft }), ...(target ? { destination: target } : {}) }),
@@ -623,6 +634,7 @@ export class HostReviewWorld extends ReviewWorld {
         bb.fake.mayIn(personOf(who), r.fullName, may ? 'write' : 'read')
       },
       protect: async (branch) => void (repository.branchingModel = { development: branch, production: 'main', releasePrefix: 'release/' }),
+      loginOf: (who) => personOf(who).nickname,
       accountOf: (who = OTTO) => personOf(who).uuid,
       close: (n, c, closed) => void Object.assign(at(n, c), { resolved: closed, resolvedBy: closed ? personOf(OTTO) : undefined }),
       remove: (n, c) => void (at(n, c).deleted = true),
@@ -683,9 +695,9 @@ export class HostReviewWorld extends ReviewWorld {
       page: (n) => `${r.url}/pull-requests/${n}`,
       pageOf: (n, c) => `${r.url}/pull-requests/${n}/overview?commentId=${c}`,
       branch: (n) => pr(n).source,
-      push: async (n, files, o) => pushed(repository.git, pr(n).source, files, o),
+      push: async (n, files, o) => pushed(repository.git, pr(n).source, files, o, o.who?.name ?? 'ada'),
       open: async (branch, files, more) => {
-        written(repository.git, branch, files, repository.git.head('main'))
+        written(repository.git, branch, files, repository.git.head('main'), 'ada')
         return repository.pullRequest({ source: branch, target: more.target, title: more.title, description: more.body, draft: more.draft, ...(more.fork ? { fork: '~SOMEONE/web-shop' } : {}), ...(more.who ? { author: bb.dataCenter.user(more.who.name) } : {}) }).id
       },
       edit: (n, change) => void Object.assign(pr(n), { ...change, updatedAt: this.w.clock.now }),
@@ -724,6 +736,7 @@ export class HostReviewWorld extends ReviewWorld {
       },
       mayPush: async (who, may) => void bb.dataCenter.mayIn(bb.dataCenter.user(who.name), r.fullName, may ? 'write' : 'read'),
       protect: async (branch) => void (repository.branchingModel = { development: branch, production: null, releasePrefix: 'release/' }),
+      loginOf: (who) => who.name,
       accountOf: (who = OTTO) => String(bb.dataCenter.user(who.name).id),
       close: (n, c, closed) => {
         const comment = at(n, c)
@@ -793,8 +806,8 @@ export class HostReviewWorld extends ReviewWorld {
       page: (n) => `${gh.webUrl}/${repo}/pull/${n}`,
       pageOf: (n, c) => `${gh.webUrl}/${repo}/pull/${n}#discussion_r${c}`,
       branch: (n) => this.pull(n, repo).head,
-      open: async (branch, given, more) => (await this.dev(repo, { title: more.title, body: more.body, head: branch, base: more.target, draft: more.draft, files: texts(given), ...(more.fork ? { fork: 'someone/alpha' } : {}), ...(more.who ? { author: more.who.name } : {}) })).number,
-      push: (n, given, f) => post(`${n}/push`, { files: texts(given), force: f.force }),
+      open: async (branch, given, more) => (await this.dev(repo, { title: more.title, body: more.body, head: branch, base: more.target, draft: more.draft, files: texts(given), ...(more.fork ? { fork: 'someone/alpha' } : {}), ...(more.who ? { author: more.who.name } : {}), ...(more.pushedBy ? { pushedBy: more.pushedBy.name } : {}) })).number,
+      push: (n, given, f) => post(`${n}/push`, { files: texts(given), force: f.force, login: f.who?.name }),
       edit: (n, change) => void Object.assign(this.pull(n, repo), { ...(change.draft === undefined ? {} : { draft: change.draft }), ...(change.target ? { base: change.target } : {}) }),
       end: () => {},
       placed: (n) => this.comments(n, repo).filter((c) => !c.answers).map((c) => {
@@ -827,6 +840,7 @@ export class HostReviewWorld extends ReviewWorld {
       signs: (n, c) => [...this.comments(n, repo), ...this.pull(n, repo).comments, ...this.pull(n, repo).reviews].find((x) => x.id === c)!.reactions?.length ?? 0,
       mayPush: async (who, may) => void (await dev(`repos/${repo}/collaborators`, { login: who.name, role: may ? 'write' : 'read' })),
       protect: async (branch) => void (await dev(`repos/${repo}/protected-branches`, { branches: [branch] })),
+      loginOf: (who) => who.name,
       accountOf: (who = OTTO) => String(gh.state.fixtures.users.find((u) => u.login === who.name)?.id ?? who.id),
       close: (n, c, closed) => void Object.assign(this.comments(n, repo).find((x) => x.id === c)!, { resolved: closed, resolvedBy: closed ? OTTO.name : undefined }),
       remove: (n, c) => {

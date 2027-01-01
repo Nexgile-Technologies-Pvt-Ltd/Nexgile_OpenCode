@@ -47,17 +47,17 @@ export interface NewDoorRun extends DoorGrant {
 /**
  * The open run of this agent for the case, or a new one. `taken`: the key belongs to a run that is not this agent's, such as a run
  * that the Runtime itself works on. Of several calls at the same moment one makes the run, and the others get it.
+ *
+ * `hasKey: false`: the run does not name this access key yet. The caller adds it with `noteDoorKey` in a transaction of its own, before it does
+ * anything for the call: this one holds the case, and whoever works on the run holds the run first and then its case.
  */
-export async function openDoorRun(tx: AreaTx, run: NewDoorRun): Promise<{ run: DoorRunRow; isNew: boolean } | 'taken'> {
+export async function openDoorRun(tx: AreaTx, run: NewDoorRun): Promise<{ run: DoorRunRow; isNew: boolean; hasKey: boolean } | 'taken'> {
   const key = run.key ?? `call ${run.runId}`
   const take = () => takeCase(tx, { package: run.package, workflow: run.workflow, key, caseId: run.caseId, runId: run.runId, until: run.key === null ? run.at : HELD_UNTIL, at: run.at })
   let taken = await take()
   if (!taken.isTaken) {
     const held = await doorRun(tx, { package: run.package, agent: run.agent }, taken.runId)
-    if (held?.isOpen) {
-      await noteDoorKey(tx, held.runId, run.accessKey)
-      return { run: held, isNew: false }
-    }
+    if (held?.isOpen) return { run: held, isNew: false, hasKey: await hasDoorKey(tx, held.runId, run.accessKey) }
     if (!held) return 'taken'
     // its run was ended from outside, for example by an operator: the case goes on with a new run
     await letGoOfDoorCase(tx, held.runId, run.at)
@@ -66,7 +66,14 @@ export async function openDoorRun(tx: AreaTx, run: NewDoorRun): Promise<{ run: D
   }
   await addRun(tx, { id: run.runId, caseId: taken.caseId, releaseId: run.releaseId, package: run.package, workflow: run.workflow, state: 'queued', startedBy: { kind: 'api', id: run.accessKey }, input: { inline: {} }, connections: run.connections, at: run.at, ...(run.deadlineAt && { deadlineAt: run.deadlineAt }) })
   await sqlOf(tx)`update runs set door_agent = ${run.agent}, door_case = ${run.key !== null}, door_keys = jsonb_build_array(${run.accessKey}::text) where area_id = ${tx.area} and id = ${run.runId}`
-  return { run: (await doorRun(tx, { package: run.package, agent: run.agent }, run.runId))!, isNew: true }
+  return { run: (await doorRun(tx, { package: run.package, agent: run.agent }, run.runId))!, isNew: true, hasKey: true }
+}
+
+/** Whether the run names this access key, as `noteDoorKey` writes it. */
+async function hasDoorKey(tx: AreaTx, runId: string, accessKey: string): Promise<boolean> {
+  const [row] = await sqlOf(tx)<{ has: boolean }>`
+    select started_by = ${accessKey} or coalesce(door_keys, '[]'::jsonb) @> jsonb_build_array(${accessKey}::text) as has from runs where area_id = ${tx.area} and id = ${runId}`
+  return row!.has
 }
 
 /**

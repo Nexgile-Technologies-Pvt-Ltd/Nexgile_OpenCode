@@ -28,6 +28,10 @@ export interface AskingAnswer {
   noteIds: readonly string[]
   /** What was said of the numbers of before is not said of these. */
   isAgain: boolean
+  /** ACR-9: nobody waits for it (turns.ts). */
+  isProgram?: boolean
+  /** The company has a map, and this is not out of it: the card says so. */
+  isOutsideMap?: boolean
   /** The ids of both questions, when whoever asks has written them down before. */
   ids?: { asked: string; checked: string }
 }
@@ -37,7 +41,7 @@ export type Answered = { card: DataAnswerCard; part: RowsPart[] } | { no: DataNo
 /** So long a question waits for a place: the same page in several tabs is asked one after the other. */
 const PLACE_MS = 25_000
 
-const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'time', 'too_many_at_once', 'stopped'])
+const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'time', 'too_many_at_once', 'stopped', 'hour', 'people_only'])
 const LIMIT: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'too_large'])
 const CLOSED: ReadonlySet<DataReason> = new Set(['hidden_column', 'no_table', 'no_column', 'look_at_view', 'lost_rule', 'no_right', 'rows_not_set', 'rows_no_value', 'rows_nobody', 'rows_others_read', 'rows_own_account'])
 export const whyNoAnswer = (reason: DataReason | null): DataNoAnswer['why'] => (reason === null ? 'other' : AWAY.has(reason) ? 'away' : LIMIT.has(reason) ? 'limit' : CLOSED.has(reason) ? 'closed' : 'other')
@@ -45,10 +49,10 @@ export const whyNoAnswer = (reason: DataReason | null): DataNoAnswer['why'] => (
 export const NO_NUMBER = { no_rows: 'The database was asked and gave no row this time, so there is no number.', no_value: 'The database was asked and has no value for this now: for example there is nothing to add up, or nothing to divide by.' } as const
 const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
 
-const sourceOf = ({ question, answer }: Asked, manages: boolean): AnswerSource | null => {
+const sourceOf = ({ question, answer, behind }: Asked, manages: boolean, isOutsideMap = false): AnswerSource | null => {
   const { statedBytes, readBytes, usd } = costOf(question, manages)
   return answer && {
-    id: question.id, connection: question.connectionName, statement: question.statement, at: question.at.toISOString(), tables: question.tables, bytes: readBytes ?? statedBytes, usd, rows: answer,
+    id: question.id, connection: question.connectionName, statement: question.statement, at: question.at.toISOString(), tables: question.tables, bytes: readBytes ?? statedBytes, usd, rows: answer, ...(isOutsideMap && { outsideMap: true }), ...(behind !== undefined && { behind }),
   }
 }
 
@@ -77,8 +81,8 @@ export async function notesNow(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn' | 'now'>,
  * ACR-5: what the agent said about the numbers of whoever kept a page (where a change comes from, why two ways differ, until when there is data) is about their rows. Whoever gets other rows
  * gets the question without it. `rules`, `keptRules`: the digests of `rulesOf` (ask.ts) for whoever looks, and for whoever kept the numbers.
  */
-export const lookFor = (look: DataAnswerLook, { rowRules, rules, keptRules }: { rowRules: DataRowRules; rules: string | null; keptRules: string }): DataAnswerLook =>
-  rowRules.by === 'everyone' || rules === keptRules ? look : { ...look, why: null, because: null, dataUntil: null }
+export const lookFor = (look: DataAnswerLook, { rowRules, rules, keptRules }: { /** Not there: of several sources. */ rowRules?: DataRowRules; rules: string | null; keptRules: string }): DataAnswerLook =>
+  rowRules?.by === 'everyone' || rules === keptRules ? look : { ...look, why: null, because: null, dataUntil: null }
 
 /** Throws `not_found` when the connection is not open for the person. */
 export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: AbortSignal): Promise<Answered> {
@@ -88,7 +92,7 @@ export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: A
   // CMP-8: the source is not asked for a number that nobody gets
   const { stopped } = await notesOf()
   if (stopped) return { no: stopped, reason: null }
-  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, isForOthers, ...(readers && { readers }), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS }, signal)
+  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, isForOthers, ...(readers && { readers }), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS, isProgram: asking.isProgram }, signal)
   // both end before anything is thrown: a question that goes on alone would be waited for by nobody
   const [first, second] = await Promise.allSettled([one(asked, asking.statement, asking.title), asking.checkStatement === null ? null : one(checked, asking.checkStatement, `${asking.title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`)])
   if (first.status === 'rejected') throw first.reason
@@ -100,7 +104,7 @@ export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: A
     const why = answered.hasChanged || reason === 'no_column' ? 'changed' : whyNoAnswer(reason)
     return { no: { why, message: message ?? '' }, reason, ...(answered.hasChanged && { hasChanged: true }) }
   }
-  const [source, check] = [sourceOf(first.value, manages && !readers), second.value === null ? null : sourceOf(second.value, manages && !readers)]
+  const [source, check] = [sourceOf(first.value, manages && !readers, asking.isOutsideMap), second.value === null ? null : sourceOf(second.value, manages && !readers)]
   if (source === null || (second.value !== null && check === null)) return { no: { why: 'away', message: LOST }, reason: 'connection_lost' }
   const { notes, stopped: isStoppedNow } = await notesOf()
   if (isStoppedNow) return { no: isStoppedNow, reason: null }

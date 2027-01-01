@@ -36,6 +36,8 @@ describe('the page', () => {
     expect([...html.matchAll(/data-search-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(['all', 'requirements', 'designs', 'knowledge', 'feedback', 'work', 'tests', 'comments', 'code', 'skills'])
     expect(tagWith(html, 'data-search-tab="all"')).toMatch(/aria-selected="true".*tabindex="0"/i)
     expect(tagWith(html, 'data-search-tab="knowledge"')).toMatch(/aria-selected="false".*tabindex="-1"/i)
+    // Firefox makes a box that scrolls a stop of its own
+    expect(tagWith(html, 'data-search-tabs')).toMatch(/tabindex="-1"/i)
     expect(textOf(html)).toContain('Knowledge 1 1 result')
     expect(textOf(html)).toContain('Designs 0 0 results')
   })

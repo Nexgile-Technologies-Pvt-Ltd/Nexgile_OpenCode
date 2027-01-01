@@ -60,7 +60,7 @@ describe('the start', () => {
     const page = await show({ runtimes: runtimes({ files: false }) })
     expect(page).not.toContain('data-files-field')
     expect(page.match(/data-no-file/g)).toHaveLength(1)
-    expect(words(page)).toContain('The settings of this area take no files. Write what stands in it')
+    expect(words(page)).toContain('The area does not take files yet. Write what stands in it')
     // the one of Nexgile is an area as every other one
     expect(await show({ runtimes: { runtimes: [], limit: 5, ours: ours() } })).not.toContain('data-files-field')
     expect(await show({ runtimes: { runtimes: [], limit: 5, ours: ours({ areas: [{ id: 'try-out', isTest: true, models: [], files: true, chat: false, code: 'not_here', pins: false }] }) } })).toContain('data-files-field')
@@ -118,7 +118,7 @@ describe('a question that asks for a file', () => {
     expect(page).not.toContain('data-no-file')
   })
   test('says why it takes none: the area, or the switch', () => {
-    expect(words(show('not-here'))).toContain('The settings of this area take no files. If the question needs one, stop here')
+    expect(words(show('not-here'))).toContain('The area does not take files yet. If the question needs one, stop here')
     const off = show(null)
     expect(off).toContain('data-no-file')
     expect(words(off)).not.toContain('settings of this area')
@@ -152,6 +152,8 @@ describe('what a try shows', () => {
 test('what the service refuses about files is said with what to do', () => {
   const t = i18n.t.bind(i18n)
   const of = (code: string, details: object, status = 409) => { const problem = tryProblem(t, { status, code, details }); return 'text' in problem ? problem.text : '' }
-  expect(of('conflict', { reason: 'files_not_taken' })).toContain('Whoever runs the Runtime can add “files” to “features” of the area.')
+  expect(of('conflict', { reason: 'files_not_taken' })).toContain('An administrator of the area turns on the part “Files” there, on the page “New parts” of the Console.')
   expect(of('conflict', { reason: 'file_gone' })).toContain('A file is not here any more.')
+  expect(of('conflict', { reason: 'pin_twice' })).toContain('Choose one of them.')
+  expect(of('conflict', { reason: 'pin_elsewhere' })).toContain('is for another workflow')
 })

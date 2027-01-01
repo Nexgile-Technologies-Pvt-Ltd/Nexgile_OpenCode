@@ -128,7 +128,15 @@ export class EngineConnection {
 
   async useWorkspace(id: string): Promise<void> {
     this.workspaceId = id
-    await this.invoke(RPC_CHANNELS.window.SWITCH_WORKSPACE, id)
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.invoke(RPC_CHANNELS.window.SWITCH_WORKSPACE, id)
+        return
+      } catch (error) {
+        // Often the first thing that a command asks. Nothing is done twice by it, so the next engine is asked and nobody hears of it
+        if (!(error instanceof EngineGoneError) || this.isClosed || attempt >= 3) throw error
+      }
+    }
   }
 
   /** Called when the engine is gone, and again each time that no other one could be reached (`lastProblem` says why). */

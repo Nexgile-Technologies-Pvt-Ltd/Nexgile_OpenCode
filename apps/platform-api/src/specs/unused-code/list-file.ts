@@ -12,7 +12,8 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ApiError } from '../../http/errors.ts'
 import { decodeText } from '@nexgile/file-readers/encoding'
 import { readTableSheets, TableFileFault, type RawSheet } from '@nexgile/file-readers/table-file'
-import { dayOfWord } from '../config-tables/flags-file.ts'
+import type { DayOrder } from '@nexgile/spec-model/written-days'
+import { dayOfWord, orderOfDays } from '../config-tables/flags-file.ts'
 import { addressOf, pathOf } from './names.ts'
 
 const L = UNUSED_CODE_LIMITS
@@ -100,13 +101,13 @@ export function callsOf(word: string): number | null {
 }
 
 /** The first and the last day of `2026-03`, or of a day. */
-function daysOf(word: string): [string, string] | null {
+function daysOf(word: string, order: DayOrder): [string, string] | null {
   const month = /^(\d{4})[-/.](\d{1,2})$/.exec(word.trim())
   if (month && Number(month[2]) >= 1 && Number(month[2]) <= 12) {
     const [year, at] = [Number(month[1]), Number(month[2])]
     return [`${year}-${String(at).padStart(2, '0')}-01`, new Date(Date.UTC(year, at, 0)).toISOString().slice(0, 10)]
   }
-  const day = dayOfWord(word)
+  const day = dayOfWord(word, order)
   return day === null ? null : [day, day]
 }
 
@@ -188,7 +189,9 @@ function fromTable(bytes: Uint8Array, wanted: string | undefined): ReadUsageFile
   const unread: number[] = []
   let [from, to]: [string | null, string | null] = [null, null]
   let last = { name: '', package: '' }
-  for (const row of sheet.rows.slice(heading + 1)) {
+  const below = sheet.rows.slice(heading + 1)
+  const [lastOrder, dayOrder] = [columns.last, columns.day].map((column) => orderOfDays(column < 0 ? [] : below.map((row) => row.cells[column] ?? '')))
+  for (const row of below) {
     const cell = (column: number) => (column < 0 ? '' : (row.cells[column] ?? '').trim())
     let name = cell(columns.name)
     // a total below, or a cell that was made one with those above it
@@ -198,9 +201,9 @@ function fromTable(bytes: Uint8Array, wanted: string | undefined): ReadUsageFile
     const inside = cell(columns.package) || (columns.package >= 0 ? last.package : '')
     last = { name, package: inside }
     const calls = columns.calls < 0 ? null : callsOf(cell(columns.calls))
-    const day = dayOfWord(cell(columns.last))
+    const day = dayOfWord(cell(columns.last), lastOrder)
     if ((columns.calls >= 0 && calls === null) || (columns.calls < 0 && day === null && !NEVER.test(cell(columns.last)))) unread.push(row.number)
-    const days = columns.day < 0 ? null : daysOf(cell(columns.day))
+    const days = columns.day < 0 ? null : daysOf(cell(columns.day), dayOrder)
     if (days) {
       if (from === null || days[0] < from) from = days[0]
       if (to === null || days[1] > to) to = days[1]

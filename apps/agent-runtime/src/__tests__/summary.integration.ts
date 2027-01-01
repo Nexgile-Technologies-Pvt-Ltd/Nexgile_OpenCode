@@ -226,4 +226,19 @@ describe('after the days of the area', () => {
     expect(wordsOf(await mia.answer(pay))).toBe('It is booked.')
     expect(world.refunds).toHaveLength(refunds + 1)
   })
+
+  test('they go in the same way when nobody needs the area any more and the settings do not name it', async () => {
+    says(() => 'MARKER-closed: noted.')
+    const said = await mia.begin('We look at INV-3')
+    await mia.answer(said)
+    await daysAgo(40, said)
+    await t.owner`update runs set ended_at = now() where area_id = 'finance' and ended_at is null`
+    await program.stop()
+    program = await t.start({ fetch: world.fetch }, t.settings((text) => text.replace(/^ {2}finance:\n[\s\S]*?(?=^ {2}sales:)/m, '').replace('    finance: { main:', '    sales: { main:')))
+    expect(await t.owner`select settings ->> 'messageDays' as days, closed_at is not null as "isClosed" from areas where id = 'finance'`).toEqual([{ days: '30', isClosed: true }] as never)
+    const left = () => t.owner`select 1 from conversation_turns where conversation_id = ${said.conversation}`
+    expect(await left()).toHaveLength(1)
+    await until('they are gone', async () => (await program.runtime.conversations.deleteOldMessages('finance'), (await left()).length === 0))
+    expect(await allTables('MARKER-closed')).toEqual([])
+  })
 })

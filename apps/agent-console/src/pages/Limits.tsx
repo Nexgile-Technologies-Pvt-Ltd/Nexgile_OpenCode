@@ -12,6 +12,7 @@ import { Heard } from '../budgets/pages/Heard.tsx'
 import { MoreForOnce } from '../budgets/pages/MoreForOnce.tsx'
 import { NewLimit } from '../budgets/pages/NewLimit.tsx'
 import { amountIn, onlyNow, partsOf, stoppedParts, subjectName, waitingIn, whenGivenEnds } from '../budgets/words.ts'
+import { NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts, useWayOn } from '../state/console.tsx'
@@ -97,6 +98,7 @@ function All({ area, me, known, settings, waits = false }: Props & { known: Know
       }
     >
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('budgets.what')}</p>
+      {data && <div className="mb-6 max-w-4xl empty:hidden"><NoSettingsHere area={area} /></div>}
       {data && (
         <div className="grid max-w-7xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_1fr] xl:gap-y-0">
           {/* what somebody has to know first stands above the list on a narrow page, and beside it on a wide one */}

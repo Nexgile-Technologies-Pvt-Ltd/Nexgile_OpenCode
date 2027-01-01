@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import type { BrowserContext, Locator, Page, Request, Route, ViewportSize } from '@playwright/test'
 import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { inFields } from './support/fields.ts'
 import { heardOn, listen, type Heard } from './support/heard.ts'
 import { BUTTONS, isOf, type Opened, type PressedButton } from './support/buttons.ts'
 import { settled } from './support/settled.ts'
@@ -30,6 +31,10 @@ interface Wrong extends Opened, Pick<PressedButton, 'endsSession' | 'hears'> {
   /** Everything goes well from now on. */
   repair(): void
   press(): Promise<void>
+  /** What stood in the window before. */
+  saw: string[]
+  /** What stood in the fields before. */
+  fields: string[]
   /** Where the button stood. */
   place: Awaited<ReturnType<Locator['boundingBox']>>
 }
@@ -59,15 +64,56 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   const press = (): Promise<void> => (opened.file ? opened.button().setInputFiles(opened.file) : opened.button().press('Enter'))
   const before = await opened.count()
   if (opened.file) await opened.button().focus()
-  // the press would bring it into sight, and then it lies somewhere else
-  if (!opened.file) await opened.button().scrollIntoViewIfNeeded()
+  // the press would bring it into sight, and then it lies somewhere else. At the lower edge, as for whoever has scrolled until they see it: what comes below it is not in the window
+  if (!opened.file) await opened.button().evaluate((one) => one.scrollIntoView({ block: 'end', behavior: 'instant' }))
   const place = opened.file ? null : await opened.button().boundingBox()
+  const [saw, fields] = [await inWindow(page), await inFields(page)]
   await press()
-  return { ...opened, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
+  return { ...opened, saw, fields, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
 }
 
 /** One of these sentences of the page, or none. */
 const saysOneOf = (page: Page, keys: readonly string[]): Promise<string[]> => page.locator('body').innerText().then((text) => keys.filter((key) => text.includes(TEXTS[key]!)))
+
+/** Who sees the page does not have to look for what went wrong: the sentence, or its beginning, is in the window, and nothing lies over it. */
+const isInSight = (page: Page, says: readonly string[]): Promise<boolean> =>
+  page.evaluate((sentences) => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!sentences.some((one) => node!.textContent!.includes(one))) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const { left, top } = range.getClientRects()[0] ?? { left: -1, top: -1 }
+      const there = document.elementFromPoint(left + 2, top + 2)
+      if (there && top >= 0 && (there.contains(node) || node.parentElement!.contains(there))) return true
+    }
+    return false
+  }, says.map((key) => TEXTS[key]!))
+
+/** What a person sees: the words and the states that stand in the window, and that nothing lies over. */
+const inWindow = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const seen = (one: Element | Node, { left, top, right, bottom, width, height }: DOMRect): boolean => {
+    if (width < 2 || height < 2) return false
+    const [x, y] = [(Math.max(left, 0) + Math.min(right, innerWidth)) / 2, (Math.max(top, 0) + Math.min(bottom, innerHeight)) / 2]
+    if (bottom <= 2 || right <= 2 || top >= innerHeight - 2 || left >= innerWidth - 2) return false
+    const at = document.elementFromPoint(x, y)
+    return !!at && (at.contains(one) || one.contains(at) || (one.parentElement?.contains(at) ?? false))
+  }
+  const all: string[] = []
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const words = node.textContent!.trim()
+    if (!words) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const box = range.getClientRects()[0]
+    if (box && seen(node, box)) all.push(words)
+  }
+  for (const one of document.querySelectorAll<HTMLInputElement>('input, select, textarea, [aria-checked], [aria-pressed], [aria-expanded]')) {
+    if (seen(one, one.getBoundingClientRect())) all.push(`${one.tagName} ${one.name ?? ''} ${one.id} ${one.type === 'password' ? one.value?.length : one.value ?? ''} ${one.checked ?? ''} ${one.ariaChecked} ${one.ariaPressed} ${one.ariaExpanded}`)
+  }
+  return all
+})
 
 const hasKeyboard = (page: Page): Promise<boolean> => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)
 
@@ -104,6 +150,7 @@ async function expectDone({ page, shows, count, before, endsSession, hears }: Wr
 async function expectSecondPress(wrong: Wrong & { before: number }, says: readonly string[]): Promise<void> {
   const { page, written, words, count, before, press, sent } = wrong
   await expect.poll(() => saysOneOf(page, says)).toHaveLength(1)
+  await expect.poll(() => isInSight(page, says)).toBe(true)
   expect(await saysOneOf(page, NOT_KNOWN)).toEqual([])
   expect(await count()).toBe(before)
   if (written) await expect(written()).toHaveValue(words!)
@@ -147,6 +194,8 @@ for (const [name, button] of Object.entries(BUTTONS)) {
       }
       await expectDone(wrong)
       expect(wrong.sent()).toBe(1)
+      // and who sees the page does not have to look for it
+      if (!button.looksAsBefore) await expect.poll(() => inWindow(wrong.page), { message: 'something else is in the window' }).not.toEqual(wrong.saw)
     })
 
     if (!button.endsSession && !button.isOfStranger) {
@@ -156,6 +205,7 @@ for (const [name, button] of Object.entries(BUTTONS)) {
         await expect(dialog).toBeVisible()
         wrong.repair()
         await expect(dialog).toBeHidden()
+        await expect.poll(() => inFields(wrong.page), { message: 'what somebody wrote is still there' }).toEqual(wrong.fields)
         await expectSecondPress(wrong, ['shell.error.wasSignedOut'])
       })
     }
@@ -462,9 +512,9 @@ test('on a phone, the button of a dialog stays under the finger while it is sent
 })
 
 test('each request of the Console that changes something has its button here', () => {
-  // what the checks of a program make of an example (guard.e2e.ts loses its answer), a search whose text is too long for an address, what a link is good for and an entry of a long list, which stand in no address, what a server offers, what became of an action, whose account a connection has, whether a program of an agent comes out the same, a question to the facts of documents, what is in a database, what a search over several bases, a round of judging or a set of tests would take, and whether a record is as it was written. changes-overview.e2e.ts, mcp.e2e.ts, other-agents.e2e.ts, kept-values.e2e.ts, repeat.e2e.ts, calculate.e2e.ts, knowledge-facts-corners.e2e.ts and questions-page.e2e.ts break those answers
+  // what the checks of a program make of an example (guard.e2e.ts loses its answer), a search whose text is too long for an address, what a link is good for and an entry of a long list, which stand in no address, what a server offers, what became of an action, whose account a connection has, whether a program of an agent comes out the same, a question to the facts of documents, what the systems have of a thing in them, what is in a database, what a search over several bases, a round of judging or a set of tests would take, and whether a record is as it was written. changes-overview.e2e.ts, mcp.e2e.ts, other-agents.e2e.ts, kept-values.e2e.ts, repeat.e2e.ts, calculate.e2e.ts, knowledge-facts-corners.e2e.ts, company-map-records.e2e.ts and questions-page.e2e.ts break those answers
   // What a maker of models has, and a try of one before it is saved, keep nothing: makers.e2e.ts loses their answer. What an agent would get from the memory is only shown, and so are the tools that a server has for a memory: memory-tools.e2e.ts loses that answer. A trial of an account outside begins one machine there and ends it, and changes nothing here: outside-places.e2e.ts loses its answer.
-  const CHANGES_NOTHING: readonly string[] = ['models.look_at_maker', 'models.look_again', 'models.try_model', 'page_reading.try', 'memory.try', 'memory.service_tools', 'guard.ask', 'case_sets.look', 'case_sets.open', 'connections.check.account', 'event_addresses.look', 'knowledge_bases.search', 'knowledge_bases.try_page', 'actions.look', 'pages.find', 'outside_page.look', 'kept.look', 'connections.questions.look', 'connections.questions.draft', 'knowledge_facts.ask', 'knowledge_groups.search', 'outside_places.try', 'quality_rounds.look', 'mcp_servers.look', 'mcp_servers.look_again', 'mcp_servers.for_package', 'other_agents.look', 'other_agents.look_again', 'other_agents.for_package', 'runs.program_again', 'schedules.look', 'changes.check_seal']
+  const CHANGES_NOTHING: readonly string[] = ['models.look_at_maker', 'models.look_again', 'models.try_model', 'page_reading.try', 'memory.try', 'memory.service_tools', 'guard.ask', 'case_sets.look', 'case_sets.open', 'connections.check.account', 'event_addresses.look', 'knowledge_bases.search', 'knowledge_bases.try_page', 'actions.look', 'pages.find', 'outside_page.look', 'kept.look', 'connections.questions.look', 'connections.questions.draft', 'knowledge_facts.ask', 'knowledge_facts.records', 'knowledge_facts.records_list', 'knowledge_groups.search', 'outside_places.try', 'quality_rounds.look', 'mcp_servers.look', 'mcp_servers.look_again', 'mcp_servers.for_package', 'other_agents.look', 'other_agents.look_again', 'other_agents.for_package', 'runs.program_again', 'schedules.look', 'changes.check_seal']
   // a file goes on by itself after each of these faults, without a press. start-with-file.e2e.ts and knowledge-base-files.e2e.ts break it at each place.
   // A measure of a model asks for its next texts by itself, and what was judged is not judged twice: judged-rules.e2e.ts
   // Where somebody is in a short tour is kept without a word, and nothing is lost when it is not: tours.e2e.ts

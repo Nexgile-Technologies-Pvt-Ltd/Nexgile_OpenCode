@@ -168,6 +168,9 @@ describe('the fields of an item', () => {
     expect(attributes(html, 'data-item-field-open')).toEqual([])
     expect(textOf(html)).toContain(en('specs.workItems.page.setByTask', { task: '2.1' }))
     expect(html).toMatch(/<a [^>]*href="\/spec"[^>]*>Saved basket 1\.2<\/a>/)
+    // The address of the task list comes later: the words have their line from the start, and push nothing down then
+    expect(textOf(screen(owned))).toContain(en('specs.workItems.page.setByTask', { task: '2.1' }))
+    expect(screen(owned)).not.toContain('data-item-task-link')
   })
 
   test('what the ticket sets is text, with the way to the ticket', () => {

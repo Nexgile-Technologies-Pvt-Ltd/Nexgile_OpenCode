@@ -19,6 +19,7 @@ import { BrowserMetrics } from '@nexgile/browser-host'
 import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
 import { startEgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import { setTryOutBrowsing } from '@nexgile/server-core/browser/try-out-sessions'
+import { lineIn } from './helpers/line-in.ts'
 import { startRunnerBrowserNetwork, type RunnerBrowserNetwork } from '../browser.ts'
 import type { RunnerBrowserConfig } from '../config.ts'
 import {
@@ -260,6 +261,9 @@ describe('the route and the screen, on their own', () => {
 })
 
 describe('the route of a command that asked for the dev servers', () => {
+  // a command has a `localhost` of its own in the sandbox of Linux alone: on Windows and macOS all share the machine's
+  const hasOwn = process.platform !== 'win32'
+
   it('asks the command\'s own sandbox, then the workspace\'s dev servers; the allow-list and the origin rule hold', async () => {
     const own = await devServer('a server the test started')
     const terminal = await devServer('the dev server')
@@ -274,11 +278,11 @@ describe('the route of a command that asked for the dev servers', () => {
       })
       client.on('error', () => undefined)
     })
-    const socket = join(folder, 'in.sock')
+    const socket = lineIn(folder, 'in.sock')
     await new Promise<void>(resolve => bridge.listen(socket, resolve))
     const { router, asked } = fakeRouter(new Map([[8123, terminal.port], [4000, terminal.port]]))
     const refused: unknown[] = []
-    const route = commandDevServerRoute({ ports: router, sessionId: 's1', ownSockets: () => [join(folder, 'gone.sock'), socket], refused: (...args) => refused.push(args) })
+    const route = commandDevServerRoute({ ports: router, sessionId: 's1', ownSockets: () => (hasOwn ? [join(folder, 'gone.sock'), socket] : []), refused: (...args) => refused.push(args) })
     const proxy = await startEgressProxy({ port: 0 }, { isAllowed: () => false, route, upstream: null })
     const get = (url: string, headers = '') => new Promise<string>((resolve) => {
       const client = net.connect(proxy.port!, '127.0.0.1', () => client.write(`GET ${url} HTTP/1.1\r\nHost: ${new URL(url).host}\r\nConnection: close\r\n${headers}\r\n`))
@@ -287,7 +291,7 @@ describe('the route of a command that asked for the dev servers', () => {
       client.on('close', () => resolve(out))
     })
     try {
-      expect(await get('http://localhost:4000/')).toContain('a server the test started')
+      if (hasOwn) expect(await get('http://localhost:4000/')).toContain('a server the test started')
       expect(asked).toEqual([])
       expect(await get('http://localhost:8123/')).toContain('the dev server')
       expect(asked).toEqual([{ port: 8123, preferOwner: 's1' }])

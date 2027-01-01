@@ -16,6 +16,7 @@ export const QUESTION = 'How many customers do we have?'
 const [BERLIN, BOTH] = ['100 customers', '200 customers']
 const ME = 'Ask with my rights, only for me'
 const WRONG = 'This is wrong'
+const NOTE = 'Write it down as a note'
 
 export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>, { hasPrograms, findsOwn }: {
   /** Other programs stand in the list of a channel. */
@@ -292,19 +293,19 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       await says(who.dana, at, QUESTION)
       await press(who.ravi, at, last(at), WRONG)
       const form = last(at)
-      expect(form.text).toContain('What is right?')
-      await press(who.ravi, at, form, 'Write it down', { right: ' ' })
+      expect(form.text).toContain('What is wrong?')
+      await press(who.ravi, at, form, NOTE, { right: ' ' })
       expect(last(at).text).toContain('Write a sentence first.')
       // where the field itself does not hold it back
-      const isHeld = await press(who.ravi, at, last(at), 'Write it down', { right: 'x'.repeat(601) }).then(() => false, () => true)
+      const isHeld = await press(who.ravi, at, last(at), NOTE, { right: 'x'.repeat(601) }).then(() => false, () => true)
       if (!isHeld) expect(last(at).text).toContain('at most 600 characters')
       const right = `Customers of the test ${n} are no customers.`
-      await press(who.ravi, at, last(at), 'Write it down', { right })
+      await press(who.ravi, at, last(at), NOTE, { right })
       expect(last(at).text).toContain('Ravi R. wrote down what is right about sales.customers in shop')
       const notes = await X.w.t.admin`select note, state, person_id as "personId" from data_notes where note = ${right}`
       expect(notes.map((one: object) => ({ ...one }))).toEqual([{ note: right, state: 'kept', personId: P.ravi.userId }])
       // who presses the old form again writes nothing twice
-      await press(who.ravi, at, form, 'Write it down', { right })
+      await press(who.ravi, at, form, NOTE, { right })
       expect(await X.w.t.admin`select 1 from data_notes where note = ${right}`).toHaveLength(1)
       const before = W.fake.shown(at)[0]!
       await press(who.ravi, at, last(at), 'Ask again')
@@ -312,6 +313,60 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect(words(at)).toContain(BERLIN)
       expect(before.text).toContain(BERLIN)
       await X.w.t.admin`delete from data_notes where note = ${right}`
+      expect(W.errors).toEqual([])
+    })
+
+    test('this is wrong: the agent looks why, with the rights of whoever pressed it, also below the question of somebody else, and nothing of what they wrote stays in the chat on our side', async () => {
+      const { at } = await asRoom('dana', 'ravi')
+      counts()
+      await says(who.dana, at, QUESTION)
+      const answer = last(at)
+      await press(who.ravi, at, answer, WRONG)
+      const form = last(at)
+      await press(who.ravi, at, form, 'Send', { right: ' ', number: '' })
+      expect(last(at).text).toContain('Say what is wrong, or write the right number.')
+      await press(who.ravi, at, last(at), 'Send', { right: 'Too few.', number: 'twelve' })
+      expect(last(at).text).toContain('with digits alone, such as 1234.5')
+      const said = `Those of ${tag} who left are counted too.`
+      const calledWrong = async () => (await X.w.t.admin`
+        select s.said, s.right_is as "right", s.person_id as "personId", s.about_kind as "kind", s.about_id as "about", w.looker_id as "lookerId", w.state, w.id from company_wrong_said s
+        join company_wrong_answers w on w.org_id = s.org_id and w.id = s.wrong_id where s.org_id = ${X.A} order by s.at`).map((one: object) => ({ ...one }))
+      expect(await calledWrong()).toEqual([])
+      await press(who.ravi, at, last(at), 'Send', { right: said, number: '1,200' })
+      const [asked] = await X.w.t.admin`select id from company_map_asked where org_id = ${X.A} order by created_at desc limit 1`
+      const [one] = await calledWrong()
+      expect(one).toMatchObject({ said, right: '1200', personId: P.ravi.userId, kind: 'asked', about: asked!.id, lookerId: P.ravi.userId, state: 'looking' })
+      expect(last(at).text).toContain('Ravi R. said that this is wrong. The agent looks why, and Ravi R. hears in the app what comes of it.')
+      expect(JSON.stringify(last(at).buttons)).toContain(`/map/quality?wrong=${(one as { id: string }).id}`)
+      // the old form twice, and the note after it, change nothing
+      await press(who.ravi, at, form, 'Send', { right: said, number: '1,200' })
+      await press(who.ravi, at, form, NOTE, { right: said })
+      expect([(await calledWrong()).length, (await X.w.t.admin`select 1 from data_notes where note = ${said}`).length]).toEqual([1, 0])
+      // whoever asked says the same: it is looked at once, with two voices
+      await press(who.dana, at, answer, WRONG)
+      await press(who.dana, at, last(at), 'Send', { right: '', number: '1200' })
+      const both = await calledWrong() as Array<{ id: string; personId: string }>
+      expect([both.map(({ personId }) => personId), new Set(both.map(({ id }) => id)).size]).toEqual([[P.ravi.userId, P.dana.userId], 1])
+      const kept = JSON.stringify(await X.w.t.admin`select content, sent from cowork_chat_messages where org_id = ${X.A}`)
+      expect([kept.includes(said), kept.includes('1,200'), kept.includes('"1200"')]).toEqual([false, false, false])
+      await X.w.t.admin`delete from company_wrong_answers where org_id = ${X.A}`
+      expect(W.errors).toEqual([])
+    })
+
+    test('this is wrong, of an answer that is old: what is left is the note, and where there is none either whoever pressed hears why, alone', async () => {
+      const { at } = await asRoom('dana', 'ravi')
+      counts()
+      await says(who.dana, at, QUESTION)
+      const answer = last(at)
+      await X.w.t.admin`delete from company_map_asked where org_id = ${X.A}`
+      await press(who.dana, at, answer, WRONG)
+      expect([last(at).text.includes('What is right?'), labels(last(at))]).toEqual([true, ['Write it down']])
+      await X.w.t.admin`update cowork_chat_messages set content = content - 'source' where org_id = ${X.A} and kind = 'data'`
+      const before = W.fake.shown(at).length
+      await press(who.ravi, at, answer, WRONG)
+      await press(who.ravi, at, answer, WRONG)
+      expect(W.fake.shown(at)).toHaveLength(before)
+      expect(W.fake.shown(own(who.ravi)).filter(({ text }) => text.includes('This answer cannot be looked at any more'))).toHaveLength(1)
       expect(W.errors).toEqual([])
     })
 
@@ -360,6 +415,27 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect([X.model.asked.length, await starts()]).toEqual([0, before])
       await says(who.dana, at, 'data: our customers')
       expect(last(at).text).toContain(BOTH)
+    })
+
+    test('a word of the company map in a question with a time makes it a question for a number, from the moment that the map has it', async () => {
+      const text = 'What did buyers bring us in 2026?'
+      const map = async (person: Person, method: string, rest: string, body?: unknown) => { const got = await X.app.call(person, method, `/api/v1/orgs/${X.A}/company-map${rest}`, body); expect([got.status, got.text.slice(0, 300)]).toEqual([method === 'POST' && rest === '/entries' ? 201 : 200, expect.any(String)]); return got.body }
+      const { room } = await asRoom('dana')
+      counts()
+      const isAsked = async (words: string): Promise<boolean> => {
+        const [at, before] = [thread(room), X.model.asked.length]
+        await says(who.dana, at, words)
+        return X.model.asked.length > before && last(at).text.includes(BOTH)
+      }
+      expect(await isAsked(text)).toBe(false)
+      const word = { id: 'buyer', title: 'Buyer', description: 'Who buys from us.', source: { kind: 'person', ref: 'Adam' }, owner: 'role:sales', valid: { from: '2026-01-01', until: null } }
+      await map(X.P.editor, 'POST', '/entries', { kind: 'word', content: word })
+      expect(await isAsked(text)).toBe(false)
+      const { digest: seen, revision } = await map(X.P.admin, 'GET', '/entries/word/buyer')
+      await map(X.P.admin, 'POST', '/entries/word/buyer', { decision: 'approve', seen, revision })
+      expect([await isAsked(text), await isAsked('What happens when a buyer signs in twice?'), await isAsked('Repair the list of buyers of 2026')]).toEqual([true, false, false])
+      await map(X.P.admin, 'POST', '/entries/word/buyer', { decision: 'take_out', revision: (await map(X.P.admin, 'GET', '/entries/word/buyer')).revision, note: '' })
+      expect(await isAsked(text)).toBe(false)
     })
 
     test('below the work of a thread everything is for that work, also a question for a number; only "data:" is not', async () => {

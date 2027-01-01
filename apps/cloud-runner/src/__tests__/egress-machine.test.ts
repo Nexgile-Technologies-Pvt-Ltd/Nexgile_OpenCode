@@ -58,7 +58,7 @@ describe('the networks of the company', () => {
 
   it('never hold a metadata service, this machine, its neighbours on the cable, or the containers beside the gateway', () => {
     const rules = rulesOf({ NEXGILE_EGRESS_MACHINE_NETWORKS: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7' }, ['172.18.0.5/16', '127.0.0.1/8'])
-    for (const address of ['169.254.169.254', '100.100.100.200', 'fd00:ec2::254']) expect(refusal(rules, address), address).toBe('metadata')
+    for (const address of ['169.254.169.254', '100.100.100.200', '168.63.129.16', 'fd00:ec2::254', 'fd20:ce::254']) expect(refusal(rules, address), address).toBe('metadata')
     for (const address of ['127.0.0.1', '::1', '0.0.0.0', '169.254.9.9', 'fe80::1', '224.0.0.1', '255.255.255.255', '172.18.0.1', '172.18.9.9', '64:ff9b::a14:304']) expect(refusal(rules, address), address).toBe('private_address')
     expect(refusal(rules, '172.19.0.1')).toBeNull()
   })
@@ -221,7 +221,8 @@ describe('the gateway on a machine', () => {
     }
   })
 
-  it('leads a port to a Unix socket, and to one that is made anew', async () => {
+  // The gateway runs in containers alone, and those are Linux
+  it.skipIf(process.platform === 'win32')('leads a port to a Unix socket, and to one that is made anew', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'egress-'))
     const path = join(folder, 'platform.sock')
     try {

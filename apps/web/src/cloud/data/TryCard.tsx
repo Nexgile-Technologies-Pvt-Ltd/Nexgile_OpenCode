@@ -15,7 +15,7 @@ import { FIELD } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
 import { NotRead, Pill, Refused } from './parts'
-import { inOrder, linesOf, openAndClosed, type Holds, type Tried, type TryLine } from './try-rows'
+import { doesNotAnswer, inOrder, linesOf, openAndClosed, type Holds, type Tried, type TryLine } from './try-rows'
 import { dataProblem, listOf, namesOf, type Said } from './words'
 
 /** People in the choice at once. Of more, a part of the name finds them. */
@@ -56,7 +56,7 @@ export function TryCard({ connection, connections }: { connection: DataConnectio
         const one = waiting[at]!
         const found = await platform.call('data.tryRows', { params: { orgId, connectionId: one.id }, body: { personId: person.id } }, { signal }).then((answer) => answer.try, (refused: unknown) => {
           // the same for all of them: the person is gone, or the right of whoever looks
-          if (signal.aborted || (!dataProblem(refused).gone && dataProblem(refused).key !== 'cloud.common.offline')) throw refused
+          if (signal.aborted || (!dataProblem(refused).gone && !doesNotAnswer(refused))) throw refused
           return null
         })
         if (signal.aborted) return

@@ -37,11 +37,6 @@ export async function listScheduleCalls(tx: AreaTx, runIds: readonly string[]): 
   return Map.groupBy(rows, ({ runId }) => runId)
 }
 
-/** With the values of these runs. */
-export async function forgetScheduleCalls(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from schedule_calls where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
-}
-
 export async function deleteOldScheduleCalls(tx: AreaTx, before: Date): Promise<number> {
   return (await sqlOf(tx)`delete from schedule_calls where area_id = ${tx.area} and at < ${before} returning id`).length
 }

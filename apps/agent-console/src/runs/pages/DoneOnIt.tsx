@@ -1,5 +1,6 @@
 /** Everything that was done on a workbench (TOL-4), the newest first. What a command printed, reached and loaded comes when somebody opens its line. */
 import { lookedFor } from '@nexgile/agent-spec/signs'
+import { LookFor } from '@nexgile/ui/look-for'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -46,7 +47,7 @@ export function DoneOnIt({ of, known, failure, isAsked, earlier, ...place }: Nam
       {isLong && (
         <label className="mb-2 block text-label">
           <span className="mb-1 block text-secondary">{t('workbenches.acts.find')}</span>
-          <input type="search" value={looked} maxLength={200} autoComplete="off" onChange={(event) => setLooked(event.target.value)} className={FIELD} />
+          <LookFor value={looked} maxLength={200} autoComplete="off" onLook={setLooked} className={FIELD} />
         </label>
       )}
       <Said className="mb-2 text-label text-secondary empty:hidden">{words !== '' && t(hasEarlier ? 'workbenches.acts.looks' : 'workbenches.acts.found', { count: shown.length })}</Said>

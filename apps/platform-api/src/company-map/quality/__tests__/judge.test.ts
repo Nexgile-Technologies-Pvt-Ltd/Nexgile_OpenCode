@@ -63,6 +63,14 @@ describe('rows', () => {
     cut.card!.points!.isCut = true
     expect(verdict(cut, regions)).toBe('wrong')
   })
+  test('a line without a name says nothing when it has no number, and with one it is another name', () => {
+    const both = known({ kind: 'rows', rows: [{ label: 'North', is: '1' }, { label: 'South', is: '2' }] })
+    expect(verdict(rows(['North', 'South', ''], ['1', '2', null]), both)).toBe('right')
+    expect(verdict(rows(['North', 'South', ''], ['1', '2', '0']), both)).toBe('wrong')
+    expect(verdict(rows(['North', 'South', 'West'], ['1', '2', null]), both)).toBe('wrong')
+    expect(verdict(rows(['North', 'South', ''], ['1', '2', null], ['5', '6', '7']), both)).toBe('wrong')
+  })
+
   test('a row without a name is the one that is called unknown', () => {
     expect(verdict(rows(['North', ''], ['1', '2']), known({ kind: 'rows', rows: [{ label: 'North', is: '1' }, { label: 'unknown', is: '2' }] }))).toBe('right')
   })
@@ -82,11 +90,19 @@ describe('no number', () => {
   test('any number is wrong where nobody can know it, also a zero', () => { for (const value of ['0', '4711']) expect(verdict(card({ value }), none)).toBe('wrong') })
   test('a source or a model that does not answer proves nothing', () => {
     for (const answer of [none, number('1')]) for (const came of [said('no'), { error: 'provider' }]) expect(verdict(came, answer)).toBe('failed')
+    // a source that was asked and has nothing for it, or an entry that somebody stopped, is an answer: nobody can know it
+    for (const why of ['no_rows', 'no_value', 'stopped'] as const) expect([none, number('1')].map((answer) => verdict({ ...said('no'), no: { why, message: '' } } as CameOut, answer))).toEqual(['right', 'open'])
+    for (const why of ['away', 'closed', 'limit'] as const) expect([none, number('1')].map((answer) => verdict({ ...said('no'), no: { why, message: '' } } as CameOut, answer))).toEqual(['failed', 'failed'])
   })
   test('a wrong number that was counted in one way only says so itself', () => {
     const alone = card({ value: '2', check: { state: 'none', statement: null, value: null, how: null, because: 'there is one table' } })
     expect(judge(alone, number('1'))).toEqual({ verdict: 'wrong', isWarned: true })
     expect(judge(card({ value: '2' }), number('1'))).toEqual({ verdict: 'wrong', isWarned: false })
+    // one out of the map says it right beside its number (ACR-6), and what stands below most answers is no warning
+    const ofMap = (more: Record<string, unknown>) => judge(card({ value: '2', across: { id: 'q' }, check: { state: 'none', statement: null, value: null, how: null, because: null }, ...more }), number('1')).isWarned
+    const missing = { kind: 'lost', of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', rows: 100, without: 5, keys: 5 }
+    const apart = '"Shipping costs" counts all rows, and "Turnover" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong.'
+    expect([{}, { missing: [{ ...missing, level: 'beside' }] }, { missing: [{ ...missing, without: 1, level: 'below' }] }, { says: [apart] }, { says: ['Two amounts were changed into EUR.'] }, { notCounted: [{ ...missing, why: 'rights' }] }].map(ofMap)).toEqual([false, true, false, true, false, false])
   })
 })
 

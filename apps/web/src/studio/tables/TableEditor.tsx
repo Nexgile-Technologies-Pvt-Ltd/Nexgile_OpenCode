@@ -487,7 +487,8 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
     // a cell that is not right yet keeps the table from being saved, and the list beside it says which
     setRefused(!isSaved && refused === null && both.length === 0)
     if (isSaved) {
-      setMessage('')
+      // what somebody writes about the next one meanwhile stays
+      setMessage((now) => (now === message ? '' : now))
       // The bar goes with the last change, and the focus must not go with it: not to the page, and not to `main`, which has it after a second
       // press of a button that waits
       const { activeElement } = document
@@ -642,7 +643,7 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
             <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2 sm:px-4" role="group" aria-label={t('studio.tables.tools.label')}>
               <label className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-secondary">{t(hasAllWays ? 'studio.tables.ways.label' : 'studio.tables.fits.label')}</span>
-                <select value={draft.fits} disabled={!mayEdit || part !== null} aria-describedby={part === null ? undefined : `${id}-ways`} onChange={(event) => chooseWay(event.target.value as Fits)} className={`min-h-8 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-1 leading-tight ${FOCUS}`} data-table-fits="">
+                <select value={draft.fits} disabled={!mayEdit || part !== null} aria-describedby={part === null ? undefined : `${id}-ways`} onChange={(event) => chooseWay(event.target.value as Fits)} className={`min-h-8 min-w-0 max-w-full rounded-lg border border-[color:var(--border-control)] bg-background px-2 py-1 leading-tight ${FOCUS}`} data-table-fits="">
                   {waysFor(hasAllWays, draft.fits).map((fits) => <option key={fits} value={fits}>{wayWords(t, fits, hasAllWays)}</option>)}
                 </select>
               </label>

@@ -49,7 +49,7 @@ export function AskRuntime({ client, orgId, orgSlug, lacks, unit, isBusy, isAski
       {isAsking
         ? <SecondaryButton onClick={onStop} className="h-9 max-md:h-11" data-rules-stop-asking="">{t('studio.contentRules.try.runtime.stop')}</SecondaryButton>
         : <SecondaryButton onClick={() => onAsk({ runtimeId: place.runtimeId, area: place.area, name: place.name })} disabled={isBusy} className="h-9 max-md:h-11" data-rules-ask-there="">{t('studio.contentRules.try.runtime.ask')}</SecondaryButton>}
-      <p role="status" className="basis-full text-label-sm text-secondary empty:sr-only">{isAsking && t('studio.contentRules.try.runtime.waiting', { name: place.name })}</p>
+      <p role="status" data-press-result="" className="basis-full text-label-sm text-secondary empty:sr-only">{isAsking && t('studio.contentRules.try.runtime.waiting', { name: place.name })}</p>
     </div>
   )
 }

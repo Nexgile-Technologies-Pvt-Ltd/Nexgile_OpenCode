@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import type { MapKnownNew } from '@nexgile/platform-client'
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
-import { answersWith, askable, counted, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { answersWith, askable, counted, forgetOwnModel, ownSpace, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { ask, bodyOf, change, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -198,7 +198,7 @@ test('the longest words, other scripts and markup; 1280 pixels, 200 %, 390 and 3
       await expect(row(page, 'Größe').locator('p').first()).toHaveText(ODD)
       await expect(page.locator('main b')).toHaveCount(0)
       await row(page, 'Größe').locator('[data-why]').click()
-      for (const [viewport, what] of [[{ width: 1280, height: 720 }, '1280 pixels'], [{ width: 640, height: 450 }, '200 %'], [{ width: 390, height: 844 }, '390 pixels'], [{ width: 360, height: 780 }, '360 pixels']] as const) {
+      for (const [viewport, what] of [[{ width: 1280, height: 720 }, '1280 pixels'], [{ width: 1366, height: 768 }, '1366 pixels'], [{ width: 640, height: 450 }, '200 %'], [{ width: 390, height: 844 }, '390 pixels'], [{ width: 360, height: 780 }, '360 pixels']] as const) {
         await page.setViewportSize(viewport)
         await expectNoSidewaysScroll(page, `the page at ${what} (${language})`)
         expect([what, language, (await onPhone(page)).wide]).toEqual([what, language, []])
@@ -291,16 +291,19 @@ test('the whole way with the keyboard alone, with less movement: add, measure, l
 test('a personal space: one person has the whole of it, and no word is about an organisation', async ({ org, browser, scriptedModel }) => {
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const email = 'member@acme.test'
-  await signInAs(page, email)
+  const space = await ownSpace(page, org)
   const client = platformClient(page.request)
-  const { org: personal } = await client.call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
   const speaksOfNoOrganisation = async (where: string) =>
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((texts) => texts.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever|\bothers\b/i)
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
+  await forgetOwnModel(page, space)
   const own = { connection: '', model: '' }
   try {
+    // the space of this person is the same one in every run: a source, a question or a measurement of an earlier one is not of this one
+    const { running } = await client.call('companyMap.quality.get', { params: { orgId: space.id } })
+    if (running) await client.call('companyMap.quality.stop', { params: { orgId: space.id, measureId: running.id }, body: {} })
+    for (const { id } of (await client.call('companyMap.quality.questions', { params: { orgId: space.id }, query: {} })).items) await client.call('companyMap.quality.remove', { params: { orgId: space.id, questionId: id } })
+    for (const { key } of (await client.call('companySources.list', { params: { orgId: space.id }, query: {} })).items) await client.call('companySources.delete', { params: { orgId: space.id, source: key } })
     await open(page, space)
     await speaksOfNoOrganisation('nothing there yet')
     own.connection = (await connect(page.request, space, bodyOf(shop!, { name: 'company' }))).id
@@ -345,6 +348,7 @@ test('@speed with 1,000 questions the page stands within a second and finds one'
   // as many as there may be: it says so, and no more can be written
   await expect(page.locator('[data-add-question]')).toBeDisabled()
   await expect(page.getByText(words('refused.tooMany'))).toBeVisible()
+  await expect(page.locator('[data-more-questions]')).toBeVisible()
   const first = await page.locator('[data-question]').count()
   await page.locator('[data-more-questions]').click()
   await expect(page.locator('[data-question]')).toHaveCount(first * 2)

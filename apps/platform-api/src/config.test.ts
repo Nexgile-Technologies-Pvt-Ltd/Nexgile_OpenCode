@@ -596,6 +596,7 @@ describe('runner settings (PLT-07)', () => {
       otlpEndpoint: null,
       layersUrl: null,
       phonesOnTrial: null,
+      onOneHost: 1,
       extensionStoreUrl: null,
       tlsCaFile: null,
       dialProxy: null,
@@ -709,6 +710,13 @@ describe('runner settings (PLT-07)', () => {
     for (const region of ['EU-WEST-1', 'eu_west_1', 'x', '-eu', `eu-${'x'.repeat(40)}`]) expect(problems({ BACKUP_REGION: region }).join('\n')).toContain('BACKUP_REGION: must be a region name')
     expect(problems({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'on' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots')
     expect(loadConfig({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'off' }).backups.volumeSnapshots).toBe(false)
+  })
+
+  test('RUNNERS_ON_ONE_HOST: a whole number from 1, more than one in development and test only', () => {
+    expect(loadConfig({ RUNNERS_ON_ONE_HOST: '12' }).runners.onOneHost).toBe(12)
+    expect(loadConfig({ ...prod, RUNNERS_ON_ONE_HOST: '1' }).runners.onOneHost).toBe(1)
+    expect(() => loadConfig({ ...prod, RUNNERS_ON_ONE_HOST: '2' })).toThrow('RUNNERS_ON_ONE_HOST')
+    for (const bad of ['0', '-1', '1.5', '65', 'many']) expect(() => loadConfig({ RUNNERS_ON_ONE_HOST: bad })).toThrow('RUNNERS_ON_ONE_HOST')
   })
 
   test('RUNNER_PHONES_ON_TRIAL (MCH-8): two values, in development and test only', () => {
@@ -1558,7 +1566,7 @@ describe('email settings (PLT-12)', () => {
 
   test('defaults: log in development (files in .data/emails of the service folder), memory in test, smtp in staging and production; 600 a minute, 20 an hour to one person', () => {
     const dev = load({ ...noEmail }).email
-    expect(dev).toEqual({ provider: 'log', smtpUrl: null, requireTls: false, from: 'Nexgile <no-reply@nexgile.localhost>', replyTo: null, dir: resolve(process.cwd(), '.data/emails'), maxPerMinute: 600, maxPerPersonHour: 20 })
+    expect(dev).toEqual({ provider: 'log', smtpUrl: null, microsoft: null, requireTls: false, from: 'Nexgile <no-reply@nexgile.localhost>', replyTo: null, dir: resolve(process.cwd(), '.data/emails'), maxPerMinute: 600, maxPerPersonHour: 20 })
     expect(load({ ...noEmail, NEXGILE_ENV: 'test' }).email.provider).toBe('memory')
     expect(load({ ...BASE, ...prod }).email).toMatchObject({ provider: 'smtp', smtpUrl: 'smtps://smtp.example.com:465', requireTls: true, from: 'Nexgile <no-reply@example.com>' })
     // the local stack: smtp to Mailpit without TLS is fine in development
@@ -1586,6 +1594,31 @@ describe('email settings (PLT-12)', () => {
     for (const NEXGILE_ENV of ['staging', 'production']) expect(problems({ ...prod, NEXGILE_ENV, PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: '10000' }).join('\n')).toContain(`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: must be 20 in ${NEXGILE_ENV}`)
     expect(load({ ...BASE, ...prod, PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: '20' }).email.maxPerPersonHour).toBe(20)
     expect(all({ PLATFORM_EMAIL_PROVIDR: 'smtp' })).toContain('PLATFORM_EMAIL_PROVIDR is not a platform-api setting')
+  })
+
+  test('a mailbox of Microsoft 365 that takes no password: an application signs in, with one proof and no password beside it', () => {
+    const of = (env: Record<string, string>): Record<string, string> => ({ ...prod, PLATFORM_SMTP_URL: 'smtp://agents%40example.com@smtp.office365.com:587?requireTLS=true', PLATFORM_SMTP_MICROSOFT_TENANT: 'acme.example', PLATFORM_SMTP_MICROSOFT_CLIENT_ID: 'mail-app', ...env })
+    const secret = { PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET: 'hidden-word' }
+    const config = load({ ...BASE, ...of(secret) })
+    expect(config.email).toMatchObject({ smtpUrl: 'smtp://agents%40example.com@smtp.office365.com:587?requireTLS=true', microsoft: { tenant: 'acme.example', clientId: 'mail-app', proof: { secret: 'hidden-word' } } })
+    const shown = JSON.stringify(redactedConfig(config))
+    expect(shown).toContain('"email_signs_in_at_microsoft":true')
+    expect(shown).not.toMatch(/hidden-word|agents%40/)
+    const file = join(dir, 'mail-secret')
+    writeFileSync(file, 'from-a-file\n')
+    expect(load({ ...BASE, ...of({ PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET_FILE: file }) }).email.microsoft?.proof).toEqual({ secret: 'from-a-file' })
+    expect(load({ ...BASE, ...of({ PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: '/var/run/secrets/token' }) }).email.microsoft?.proof).toEqual({ tokenFile: '/var/run/secrets/token' })
+    const wrong = (env: Record<string, string>) => problems(of(env)).join('\n')
+    expect(wrong({})).toContain('and only one of them')
+    expect(wrong({ ...secret, PLATFORM_SMTP_MICROSOFT_CERTIFICATE: 'made-up' })).toContain('and only one of them')
+    expect(wrong({ ...secret, PLATFORM_SMTP_MICROSOFT_TENANT: '' })).toContain('PLATFORM_SMTP_MICROSOFT_TENANT: required')
+    expect(wrong({ ...secret, PLATFORM_SMTP_MICROSOFT_CLIENT_ID: ' ' })).toContain('PLATFORM_SMTP_MICROSOFT_CLIENT_ID: required')
+    expect(wrong({ PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: 'token' })).toContain('PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: must be an absolute path')
+    for (const user of ['', 'agents%40example.com:hidden-word@']) {
+      const said = wrong({ ...secret, PLATFORM_SMTP_URL: `smtp://${user}smtp.office365.com:587?requireTLS=true` })
+      expect(said).toContain('PLATFORM_SMTP_URL: with PLATFORM_SMTP_MICROSOFT_TENANT it names the mailbox and no password')
+      expect(said).not.toContain('hidden-word')
+    }
   })
 
   test('an installation for one organisation can do without a mail server, when nobody signs in with a code by email', () => {

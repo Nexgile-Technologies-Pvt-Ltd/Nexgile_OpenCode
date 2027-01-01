@@ -4,7 +4,7 @@
  */
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { exampleProblems } from '@nexgile/agent-ontology/checks'
-import { fieldOf, namedInNumber, referencesIn, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { currenciesElsewhere, fieldOf, namedInNumber, referencesIn, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { namedIn } from '@nexgile/agent-spec/asked'
 import { checkAcross, checkNumber } from '@nexgile/agent-spec/meanings'
 import { checkRatesOf, checkRowsOfRoles } from '@nexgile/agent-spec/places'
@@ -138,7 +138,7 @@ function namesOf(kind: 'object' | 'thing' | 'link' | 'number', content: EntryCon
   const named = kind === 'number' ? namedInNumber(content) : null
   return [
     ...referencesIn(kind, content).flatMap(([field, to]) => { const id = fieldOf(content, field); return typeof id === 'string' ? [`${to}/${id}`] : [] }),
-    ...(named?.tables ?? []).flatMap(({ id }) => [`thing/${id}`, `object/${id}`]), ...(named?.numbers ?? []).map((id) => `number/${id}`),
+    ...(kind === 'object' ? currenciesElsewhere(content) : (named?.tables ?? [])).flatMap(({ id }) => [`thing/${id}`, `object/${id}`]), ...(named?.numbers ?? []).map((id) => `number/${id}`),
   ]
 }
 

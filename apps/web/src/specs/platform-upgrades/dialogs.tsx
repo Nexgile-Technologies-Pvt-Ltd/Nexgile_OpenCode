@@ -93,6 +93,7 @@ export function UpgradeDialog({ client, params, platforms, upgrade, onClose, onS
       busy={busy}
       wide="lg"
       scrollBody
+      steady
       onClose={onClose}
       onSubmit={submit}
       actions={

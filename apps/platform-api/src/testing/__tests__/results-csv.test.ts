@@ -36,6 +36,45 @@ describe('a file of results', () => {
     }
   })
 
+  test('rows whose last cells are empty end earlier where Excel saved them, and later where there are more separators than headings', () => {
+    // Excel leaves the last columns out of a block of 16 rows in which they are empty
+    const block = Array.from({ length: 16 }, (_, i) => `${i + 1};pass`).join('\r\n')
+    expect(readResults(new TextEncoder().encode(`case;result;comment\r\n${block}\r\n17;fail;Too late\r\n`))).toMatchObject({ refused: [], rows: { length: 17, 15: { number: 16, comment: null }, 16: { number: 17, comment: 'Too late' } } })
+    expect(rows('case,result,comment\nTC-1,pass,,,\n')).toEqual([[2, 1, 'pass', null]])
+    // what ends before its result says none
+    expect(refused('case,comment,result\nTC-1,Fine\n')).toEqual([[2, 'TC-1', 'cells']])
+  })
+
+  describe('the table of the cases, filled in by hand', () => {
+    const filled = (...lines: string[]) => ['case,step,title,result,comment', ...lines.map((l) => l.replace(/^(\S+?),(\d),/, '$1,$2,A case,'))].join('\n')
+
+    test('the results of the steps are one result: a case does not pass with a step that fails', () => {
+      expect(rows(filled('TC-1,1,pass,', 'TC-1,2,pass,Slow', 'TC-1,3,fail,4.90 instead of 0.00', 'TC-2,1,pass,', 'TC-2,2,ok,', 'TC-3,1,skipped,No data', 'TC-3,2,blocked,Host is down'))).toEqual([
+        [4, 1, 'fail', 'Slow\n4.90 instead of 0.00'], [5, 2, 'pass', null], [8, 3, 'blocked', 'No data\nHost is down'],
+      ])
+      // after a step that failed nobody goes on, and in Excel the rows stand in any order
+      const stopped = filled('TC-1,2,fail,Wrong sum', 'TC-2,1,pass,', 'TC-1,1,pass,', 'TC-1,3,,')
+      expect([rows(stopped), refused(stopped)]).toEqual([[[2, 1, 'fail', 'Wrong sum'], [3, 2, 'pass', null]], []])
+    })
+
+    test('a result in the first row alone is that of the case, and a case without any was not run', () => {
+      const file = filled('TC-1,1,pass,', 'TC-1,2,,', 'TC-2,1,,', 'TC-2,2,,', 'TC-3,1,fail,No answer', 'TC-3,2,,')
+      expect([rows(file), refused(file)]).toEqual([[[2, 1, 'pass', null], [4, 2, 'untested', null], [6, 3, 'fail', 'No answer']], []])
+    })
+
+    test('a case with a step that says nothing, or nothing that can be read, has not passed, and its row is named', () => {
+      const file = filled('TC-1,1,pass,', 'TC-1,2,pass,', 'TC-1,3,,', 'TC-2,1,pass,', 'TC-2,2,green,', 'TC-3,1,,Who knows', 'TC-4,1,pass,', 'TC-4,1,fail,Again', 'TC-5,1,fail,a', 'TC-5,2,nope,')
+      expect(rows(file)).toEqual([[8, 4, 'pass', null], [10, 5, 'fail', 'a']])
+      expect(refused(file)).toEqual([[4, 'TC-1', 'result_unknown'], [6, 'TC-2', 'result_unknown'], [7, 'TC-3', 'result_unknown'], [9, 'TC-4', 'case_twice'], [11, 'TC-5', 'result_unknown']])
+    })
+
+    test('comments that are too long together are not cut', () => {
+      const half = 'x'.repeat(TEST_RUN_LIMITS.commentChars / 2)
+      const file = filled(`TC-1,1,fail,${half}a`, `TC-1,2,fail,${half}b`)
+      expect([rows(file), refused(file)]).toEqual([[], [[2, 'TC-1', 'comment_too_long']]])
+    })
+  })
+
   test('a file that is no table has its reason', () => {
     for (const [reason, files] of Object.entries(NO_TABLES)) for (const file of files) expect(fault(() => readResults(file))).toEqual([reason, undefined])
   })
@@ -74,6 +113,7 @@ describe('the file of cases', () => {
     expect(lines[1]).toBe('TC-3,1,"At 50 EUR, ""free""",,Order for 50.00 EUR,Shipping is 0.00 EUR,REQ-OLD-001 (at 50 EUR); REQ-OLD-002')
     expect(lines[2]).toMatch(/^TC-3,2,/)
     expect(lines[2]).toContain("'=HYPERLINK")
-    expect(lines[2]).toContain("'-1")
+    // an amount is one: a script that compares with `'-1` finds every right answer wrong
+    expect(lines[2]).toMatch(/,-1,$|,-1,REQ/)
   })
 })

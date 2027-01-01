@@ -8,14 +8,17 @@
  *   a minute, or the line breaks, the question is over for both sides: the platform stops it, and the chat hears that there are no rows.
  * - **The platform is not there** when a question begins: it is tried again for a minute, with the same id, so that it is asked once whatever arrived.
  * - **The company map** (ACR-3, docs/cloud/questions-over-several-sources.md): `company_map_search`, `company_map_read` and `data_ask` are offered while the same answer says that there is a map
- *   to ask with. A question over several sources is one line to the platform, as a question to one database is, and ends in the same way.
+ *   to ask with. A question over several sources is one line to the platform, as a question to one database is, and ends in the same way. Which words of a person mean several things in the map,
+ *   and what they chose, goes the same way (#2465).
+ * - **A number that measures the goal of a workstream** (#2470, workstream-goals.ts) is asked in the same way, in the name of whoever set the goal.
  * - **Off:** the operator's switch `cloud.data_agent` (the heartbeat names it), and `cloud.company_map` for the map alone. A platform that does not know the routes has no databases and no map.
  *
  * No name, statement or row goes into a log line.
  */
-import { DATA_ASK_ACROSS_ROUTE, DATA_ASK_ROUTE, DATA_MAP_ROUTE, DATA_NOTE_ROUTE, DATA_ROUTE, DATA_SILENCE_MS, RunnerData, RunnerDataAcrossLine, RunnerDataLine, RunnerDataMap, RunnerDataProposed } from '@nexgile/platform-client/internal'
+import { DATA_ASK_ACROSS_ROUTE, DATA_ASK_ROUTE, DATA_MAP_NUMBERS_ROUTE, DATA_MAP_ROUTE, DATA_MAP_WORDS_ROUTE, DATA_NOTE_ROUTE, DATA_NUMBER_ROUTE, DATA_ROUTE, DATA_SILENCE_MS, RunnerData, RunnerDataAcrossLine, RunnerDataLine, RunnerDataMap, RunnerDataMapNumbers, RunnerDataMapWords, type RunnerDataNumber, RunnerDataNumberLine, RunnerDataProposed } from '@nexgile/platform-client/internal'
 import type { AcrossAsked, AcrossQuestion, DatabaseAsked, DatabaseQuestion, DatabasesHost, DatabasesLook, DatabasesSeen } from '@nexgile/server-core/sessions'
 import { setDatabasesHost } from '@nexgile/shared/databases/offered'
+import type { GoalNumbersHost, NumberAnswered } from '@nexgile/server-core/threads/goal-numbers'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 import { INTERNAL_RUNNER_PREFIX, PlatformApiError, type PlatformApi } from './platform-api.ts'
@@ -47,6 +50,8 @@ export interface DatabasesOptions {
 }
 
 export interface RunnerDatabases extends DatabasesHost {
+  /** #2470: numbers of the company map that measure a goal. */
+  numbers: Omit<GoalNumbersHost, 'stands'>
   stop(): void
 }
 
@@ -62,6 +67,15 @@ const readOne = (text: unknown): DatabaseAsked | null => {
 const readAcross = (text: unknown): AcrossAsked | null => {
   const line = RunnerDataAcrossLine.parse(text)
   return line.line === 'answer' ? { answer: line.answer } : line.line === 'no' ? line.why : null
+}
+const readNumber = (text: unknown): NumberAnswered | null => {
+  const line = RunnerDataNumberLine.parse(text)
+  if (line.line === 'wait') return null
+  if (line.line === 'answer') {
+    const value = Number(line.value)
+    return line.value.trim() === '' || !Number.isFinite(value) ? { no: 'What the sources gave is no number.', isAway: false } : { value, meaning: line.meaning }
+  }
+  return line.why === 'off' ? 'off' : { no: line.message || 'The number could not be asked.', isAway: line.why === 'away' || line.why === 'failed' }
 }
 
 export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (url, init) => fetch(url, init), silenceMs = DATA_SILENCE_MS, againMs = DATABASES_AGAIN_MS }: DatabasesOptions): RunnerDatabases {
@@ -99,7 +113,7 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
   }
 
   /** One try. `again`: nobody was there, and nothing was asked as far as we know. `read`: what the last line says; null for a line that is not the last one. */
-  async function once<Question extends Pick<DatabaseQuestion, 'chatId' | 'from'>, Asked>(route: string, question: Question, read: (line: unknown) => Asked | null, signal: AbortSignal): Promise<Asked | 'again' | 'no_connection' | 'failed' | 'lost' | 'stopped'> {
+  async function once<Question extends object & Partial<Pick<DatabaseQuestion, 'chatId' | 'from'>>, Asked>(route: string, question: Question, read: (line: unknown) => Asked | null, signal: AbortSignal): Promise<Asked | 'again' | 'no_connection' | 'failed' | 'lost' | 'stopped'> {
     const silence = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const heard = () => {
@@ -196,6 +210,15 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
         return error instanceof PlatformApiError && (error.status === 404 || error.status === 400) ? NO_MAP : 'unreachable'
       }
     },
+    async words(ask) {
+      if (isMapOff()) return 'off'
+      try {
+        return await api.call({ method: 'POST', route: DATA_MAP_WORDS_ROUTE, token: token(), body: ask, schema: RunnerDataMapWords })
+      } catch (error) {
+        // a platform from before #2465 knows of no word, and the agent reads beside the tables what is unclear
+        return error instanceof PlatformApiError && (error.status === 404 || error.status === 400) ? { several: [], kept: false } : 'unreachable'
+      }
+    },
     async askAcross(question, signal) {
       const begun = performance.now()
       const asked = await patiently(isMapOff, () => once(DATA_ASK_ACROSS_ROUTE, question, readAcross, signal), signal)
@@ -219,6 +242,25 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
       const asked: DatabaseAsked = await patiently(isOff, () => once(DATA_ASK_ROUTE, question, readOne, signal), signal)
       logEvent('runner.database_asked', { end: typeof asked === 'string' ? asked : 'estimate' in asked ? 'estimate' : asked.answer.state, ms: Math.round(performance.now() - begun) })
       return asked
+    },
+    numbers: {
+      isOn: () => !isMapOff(),
+      async find(personId, words) {
+        if (isMapOff()) return 'off'
+        try {
+          return await api.call({ method: 'POST', route: DATA_MAP_NUMBERS_ROUTE, token: token(), body: { personId, words }, schema: RunnerDataMapNumbers })
+        } catch (error) {
+          return error instanceof PlatformApiError && (error.status === 404 || error.status === 400) ? { numbers: [], isMore: false } : 'unreachable'
+        }
+      },
+      async ask({ goal, ...question }, signal) {
+        const begun = performance.now()
+        const body: RunnerDataNumber = { ...question, goal: goal && { projectId: goal.projectId, goalId: goal.goalId, version: goal.version, now: goal.now } }
+        const asked = await patiently(isMapOff, () => once(DATA_NUMBER_ROUTE, body, readNumber, signal), signal)
+        const end: NumberAnswered = asked === 'no_connection' ? 'off' : asked === 'failed' || asked === 'lost' ? { no: 'The platform gave no answer that can be read.', isAway: true } : asked
+        logEvent('runner.goal_number_asked', { end: typeof end === 'string' ? end : 'no' in end ? (end.isAway ? 'away' : 'no') : 'answer', ms: Math.round(performance.now() - begun) })
+        return end
+      },
     },
     stop() {
       stopListening()

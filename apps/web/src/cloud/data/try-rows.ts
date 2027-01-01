@@ -1,5 +1,6 @@
 /** What a try as somebody says of the databases of an organisation (ACR-5): a line for each table with a rule, and what it means for a question over several of them. */
 import type { DataConnection, DataRowsTry } from '@nexgile/platform-client'
+import { codeOf, serviceWords } from '../../shell/errors'
 
 /** What one database answered. Null: it could not be tried. */
 export type Tried = { connection: Pick<DataConnection, 'id' | 'name' | 'rows'>; found: DataRowsTry | null }
@@ -30,6 +31,9 @@ export function linesOf({ connection: { id, name }, found }: Tried): TryLine[] {
     holds: rows === null ? { is: 'refused' } : only ? { is: 'only', ...only } : { is: 'only_theirs' },
   }))
 }
+
+/** Nobody answered for this one database, so it stands in the list as not tried. That the service itself changes nothing now is the same for all of them. */
+export const doesNotAnswer = (error: unknown): boolean => ['network', 'timeout', 'unavailable'].includes(codeOf(error) ?? '') && serviceWords(error) === null
 
 /** Which databases give this person an answer, and which ones refuse: a question over one of each is refused. */
 export function openAndClosed(tried: readonly Tried[]): { open: string[]; closed: string[] } {

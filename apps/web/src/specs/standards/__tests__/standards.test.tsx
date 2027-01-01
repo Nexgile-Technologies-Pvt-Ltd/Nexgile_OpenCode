@@ -4,7 +4,7 @@
  * for everyone else; a project's Standards settings; the days an exception may last; each refusal's sentence; and when
  * the panel's tab shows. The clicks are checked in a browser (`e2e/specs/specs-standards.e2e.ts`).
  */
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setSystemTime, test } from 'bun:test'
 import { PlatformApiError, type PlatformErrorCode, STANDARDS_API_LIMITS, type DesignStandardRow, type DesignStandards, type ProjectStandards, type StandardException, type StandardRuleRef, type Standards, type StandardsOverview } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
@@ -333,13 +333,15 @@ describe('the store of a design', () => {
 
   test('somebody who comes back to it sees what was decided meanwhile', async () => {
     const client = clientOf({ 'specs.standards.design': [design('checked')] })
-    const store = new DesignStandardsStore(client, params, 1, 20)
+    const store = new DesignStandardsStore(client, params, 1, 60_000)
     store.subscribe(noop)()
     await tick()
     store.subscribe(noop)()
     expect(client.calls).toHaveLength(1)
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    // a minute goes by, on a busy computer too
+    setSystemTime(Date.now() + 60_000)
     store.subscribe(noop)()
+    setSystemTime()
     expect(client.calls).toHaveLength(2)
   })
 

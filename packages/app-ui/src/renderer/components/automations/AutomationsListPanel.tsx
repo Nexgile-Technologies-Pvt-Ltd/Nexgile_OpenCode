@@ -104,7 +104,7 @@ function AutomationItem({
       separatorClassName="pl-10 pr-4"
       isSelected={isSelected}
       isInMultiSelect={isInMultiSelect}
-      onMouseDown={handleClick}
+      onPress={handleClick}
       icon={<AutomationAvatar event={automation.event} size="sm" className={!automation.enabled ? 'opacity-50' : undefined} />}
       title={automation.name}
       // Trigger · actions as one quiet line (it was two pills per row): the same anatomy as the session

@@ -17,7 +17,7 @@ import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
 import { oftenFor } from '../often.ts'
-import { deedOf } from '../own-question.ts'
+import { deedOf } from '../own-title.ts'
 import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
 import { ASKED_OUTSIDE } from '../asked-outside.ts'
 import type { AskedOutsideProps } from './AskedOutside.tsx'
@@ -30,7 +30,8 @@ import type { OnChangeProps } from './OnChange.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
-import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
+import { AllSeen, WhyAsked } from './Reasons.tsx'
+import { Undo } from './Undo.tsx'
 import { useReadFirst } from '../read-first.ts'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
@@ -38,14 +39,14 @@ import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 /** The sentences of a run with their texts are larger than the rest of the page. They come after it, as what comes of a yes does. */
-const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inside', 'outside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'severity')).Before }
+const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inbox.before', 'inside', 'outside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'severity')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */
 const ON_WORKBENCH = { path: 'inbox/workbench', load: async () => (await withLateTexts(import('./OnWorkbench.tsx'), 'content.kind', 'plans', 'runs.fact', 'workbenches')).OnWorkbench }
 
 /** And for the files that an agent wants to bring into a repository. */
-const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'inbox.change', 'inbox.problem')).OnChange }
+const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'inbox.change', 'inbox.problem', 'inbox.values')).OnChange }
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
@@ -166,7 +167,7 @@ function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view
           </OutsideBox>
         </Section>
       )}
-      {view.sentences.map((one, index) => <Sentences key={index} view={one} />)}
+      {view.sentences.map((one, index) => <Sentences key={index} nth={index} view={one} />)}
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>

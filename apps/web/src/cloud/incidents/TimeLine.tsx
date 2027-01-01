@@ -1,13 +1,13 @@
 /** What happened and when, each entry with the place that shows it, and the draft of the report afterwards that is made from it. */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { INCIDENT_LIMITS, type Incident, type IncidentTime } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
-import { useUnsentText } from '../../studio/unsent'
+import { keepUnsent, useUnsentText } from '../../studio/unsent'
 import { useStep } from '../use-step'
-import { CARD, FIELD, HEADING, Refused, SMALL_BUTTON, Source } from './parts'
+import { CARD, FIELD, FOCUS, HEADING, Refused, SMALL_BUTTON, Source } from './parts'
 import { incidentProblem } from './problems'
 import type { IncidentsClient } from './use-incidents'
 import { eventWords, minutesAfter, timeWord } from './words'
@@ -51,13 +51,14 @@ export function TimeLine({ incident, action }: { incident: Incident; action?: Re
 
 type DraftNow = NonNullable<Incident['draft']>
 
-function DraftForm({ client, orgId, incident, draft, isOld, said, onTyped, onSaved, onOther }: {
-  client: IncidentsClient; orgId: string; incident: Incident; draft: DraftNow; /** Somebody else has changed it since. */ isOld: boolean; said: string
+function DraftForm({ client, orgId, incident, title, draft, isOld, said, onTyped, onSaved, onOther }: {
+  client: IncidentsClient; orgId: string; incident: Incident; title: RefObject<HTMLHeadingElement>; draft: DraftNow; /** Somebody else has changed it since. */ isOld: boolean; said: string
   onTyped(isChanged: boolean): void; onSaved(incident: Incident): void; onOther(): void
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [text, setText] = useUnsentText(`incident.${incident.id}.draft.${draft.version}`, draft.text)
+  const place = `incident.${incident.id}.draft.${draft.version}`
+  const [text, setText] = useUnsentText(place, draft.text)
   const [copied, setCopied] = useState('')
   const { busy, error, run, clear } = useStep()
   const isChanged = text !== draft.text
@@ -65,14 +66,15 @@ function DraftForm({ client, orgId, incident, draft, isOld, said, onTyped, onSav
   const at = timeWord(draft.at, serverNow())
   const save = () => run(async () => {
     const after = await client.call('incidents.draft.save', { params: { orgId, incidentId: incident.id }, body: { text, version: draft.version } })
-    setText(draft.text)
+    // what was sent goes on standing here as the new draft, and is unsent no more
+    keepUnsent(place, null)
     onSaved(after)
   })
   const copy = () => navigator.clipboard.writeText(text).then(() => setCopied(t('web.incidents.draft.copied')), () => setCopied(t('web.incidents.draft.notCopied')))
   const isBehind = isOld || (error !== null && incidentProblem(error).isOld === true)
   return (
     <section className={`${CARD} flex flex-col gap-3 p-4 sm:p-6`} aria-labelledby={id} data-draft={draft.version}>
-      <h2 id={id} className={HEADING}>{t('web.incidents.draft.title')}</h2>
+      <h2 id={id} ref={title} tabIndex={-1} className={`${HEADING} rounded-sm ${FOCUS}`}>{t('web.incidents.draft.title')}</h2>
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{draft.by ? t('web.incidents.draft.changedBy', { name: draft.by.displayName ?? t('web.incidents.somebody'), at }) : t('web.incidents.draft.made', { at })}</p>
       <textarea aria-labelledby={id} aria-describedby={`${id}-hint`} value={text} readOnly={!incident.mayWrite || busy} maxLength={INCIDENT_LIMITS.draft} rows={Math.min(30, Math.max(12, text.split('\n').length + 1))} dir="auto" spellCheck
         onChange={({ target }) => { setText(target.value); setCopied(''); clear() }} className={`${FIELD} w-full resize-y px-3 py-2 font-mono text-label-sm`} data-draft-text="" />
@@ -93,8 +95,11 @@ function DraftForm({ client, orgId, incident, draft, isOld, said, onTyped, onSav
   )
 }
 
-/** The draft: a person writes on in it, and copies it to where such reports are kept. What they type stays when somebody else saves meanwhile. */
-export function Draft({ client, orgId, incident, onChanged }: { client: IncidentsClient; orgId: string; incident: Incident; onChanged(incident?: Incident): void }) {
+/**
+ * The draft: a person writes on in it, and copies it to where such reports are kept. What they type stays when somebody else saves meanwhile. What
+ * they saved themselves is the same form with the same button: a new one would take the focus, and "Saved" would not be read out.
+ */
+export function Draft({ client, orgId, incident, title, onChanged }: { client: IncidentsClient; orgId: string; incident: Incident; title: RefObject<HTMLHeadingElement>; onChanged(incident?: Incident): void }) {
   const { t } = useTranslation()
   const newest = incident.draft!
   const [held, setHeld] = useState<DraftNow | null>(null)
@@ -103,8 +108,10 @@ export function Draft({ client, orgId, incident, onChanged }: { client: Incident
   const now = useRef(draft)
   now.current = draft
   const typed = useCallback((isChanged: boolean) => setHeld(isChanged ? now.current : null), [])
+  const [own, setOwn] = useState({ began: draft.version, saved: draft.version })
+  const form = draft.version === own.saved ? own.began : draft.version
   return (
-    <DraftForm key={draft.version} client={client} orgId={orgId} incident={incident} draft={draft} isOld={draft.version !== newest.version} said={said} onTyped={typed}
-      onSaved={(after) => { setHeld(null); setSaid(t('web.incidents.draft.saved')); onChanged(after) }} onOther={() => { setHeld(null); setSaid(''); onChanged() }} />
+    <DraftForm key={form} client={client} orgId={orgId} incident={incident} title={title} draft={draft} isOld={draft.version !== newest.version} said={said} onTyped={typed}
+      onSaved={(after) => { setOwn({ began: form, saved: after.draft!.version }); setHeld(null); setSaid(t('web.incidents.draft.saved')); onChanged(after) }} onOther={() => { setHeld(null); setSaid(''); onChanged() }} />
   )
 }

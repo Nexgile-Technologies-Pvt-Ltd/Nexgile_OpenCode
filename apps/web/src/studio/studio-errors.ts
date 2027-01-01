@@ -5,7 +5,7 @@
 import { ANSWERED_ON_THE_WAY, type StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
-import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, lastWords, reasonOf, retryAfterOf, serviceWords, statusOf, wasDoneUnread } from '../shell/errors'
 import { writtenMeanwhile } from './opened'
 
 export interface StudioProblem {
@@ -36,6 +36,9 @@ const LIMITS: Readonly<Record<string, string>> = {
   comparison: 'studio.changes.note.tooLarge',
   studio_locks: 'studio.locks.refused.limit',
   studio_branches: 'studio.branches.errors.limit',
+  studio_ways: 'studio.ways.refused.limit',
+  studio_step_values: 'studio.ways.refused.valueLimit',
+  studio_tool_texts_calls: 'studio.map.texts.refused.limit',
 }
 
 /** What a unit of the organisation keeps from happening (ORG-3), by the reason. */
@@ -49,8 +52,8 @@ export const unitProblem = (error: unknown): StudioProblem | null => {
   return key === undefined ? null : { key }
 }
 
-/** Nobody answered. What was asked for may have been done: only what is there now says whether. */
-export const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '')
+/** Nobody answered, or nobody can read the answer. What was asked for may have been done: only what is there now says whether. */
+export const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '') || wasDoneUnread(error)
 
 /** The service was not there or had too much to do. The same can work a moment later. */
 export const isPassing = (error: unknown): boolean => {
@@ -71,6 +74,14 @@ export const untilGone = (deleting: Promise<unknown>, read?: () => Promise<unkno
     throw error
   }).then(() => {}, (error: unknown) => {
     if (codeOf(error) !== 'not_found') throw error
+  })
+
+/** For what deletes in one of several ways: what somebody else has deleted meanwhile may have gone another way, so only an answer that got lost is looked after. */
+export const untilGoneIfLost = <T>(deleting: Promise<T>, read: () => Promise<unknown>): Promise<T | undefined> =>
+  deleting.catch(async (error: unknown) => {
+    const isGone = isUnanswered(error) && (await read().then(() => false, (one: unknown) => codeOf(one) === 'not_found'))
+    if (!isGone) throw error
+    return undefined
   })
 
 /**
@@ -112,11 +123,14 @@ export function studioProblem(error: unknown): StudioProblem {
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
-  if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }
+  const max = detailNumber(error, 'max')
+  if (limit) return { key: limit, values: { max: max ?? '' } }
+  if (code === 'limit_reached' && max !== undefined) return { key: 'studio.errors.full', values: { max } }
   if (reasonOf(error) === ANSWERED_ON_THE_WAY) return { key: 'studio.errors.onTheWay' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   // the service said so itself, or what stands before it while it starts again
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable' || status === 502 || status === 503 || status === 504) return { key: 'cloud.errors.unavailable' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }

@@ -23,8 +23,6 @@ const HEADER_HEIGHT = 72
 /** So many rows stay in sight on a low screen. The page scrolls instead. */
 const ROWS_IN_SIGHT = 5
 const HEAD_WIDTH = 132
-/** On paper the columns share the width of the sheet, each with at least so many pixels, and a row is as high as its longest cell. */
-const PAPER_WIDTH = 82
 const PAPER_ROW = 'print:h-auto! print:grid-cols-(--paper-columns)!'
 const [NARROWEST, NARROWEST_GROUP, WIDEST] = [186, 136, 320]
 /** Rows that say how wide a column has to be. */
@@ -82,7 +80,22 @@ export function widthsOf(columns: readonly TableColumn[], { rows }: TableDraft, 
   ]
 }
 
-const CELL = 'relative flex min-w-0 items-center overflow-hidden border-b border-e border-border px-2'
+/** In pixels: what a sheet has for a table, and a letter with its room on both sides of a cell. */
+const [SHEET, LETTER, AROUND] = [690, 7.5, 15]
+const [PAPER_NARROWEST, PAPER_WIDEST] = [44, 100]
+/**
+ * On paper the columns share the width of the sheet, and a row is as high as its longest cell. Each column has room for its longest word, so that none is cut in two.
+ * Where that is more than a sheet has, the columns with the longest words give way first.
+ */
+export function paperColumnsOf(widths: readonly number[], texts: ReadonlyArray<readonly string[]>): string {
+  const longest = texts.map((column) => Math.ceil(AROUND + LETTER * Math.max(0, ...column.flatMap((text) => text.split(/[\s-]+/)).map((word) => word.length))))
+  let most = PAPER_WIDEST
+  const least = (one: number) => Math.max(PAPER_NARROWEST, Math.min(most, one))
+  while (most > PAPER_NARROWEST && longest.reduce((sum, one) => sum + least(one), 0) > SHEET) most -= 1
+  return longest.map((one, index) => `minmax(${least(one)}px, ${widths[index]}fr)`).join(' ')
+}
+
+const CELL = 'relative flex min-w-0 items-center overflow-hidden border-b border-e border-border px-2 print:px-1'
 /** A line has no room to grow, so the cell that is being written lies over its neighbours. */
 const TEXT = 'absolute start-0 top-0 z-[1] block w-full resize-none bg-background px-2 text-label-sm leading-5 text-foreground outline-none ring-2 ring-inset ring-accent aria-[invalid]:ring-destructive print:static print:px-0 print:whitespace-pre-wrap'
 
@@ -291,7 +304,15 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
     ...(initialRect && { initialRect }),
   })
   const template = useMemo(() => [HEAD_WIDTH, ...widths].map((width) => `${width}px`).join(' '), [widths])
-  const paperColumns = useMemo(() => [HEAD_WIDTH, ...widths].map((width) => `minmax(${Math.min(width, PAPER_WIDTH)}px, ${width}fr)`).join(' '), [widths])
+  const paperColumns = useMemo(() => {
+    const some = draft.rows.slice(0, LOOKED_AT)
+    return paperColumnsOf([HEAD_WIDTH, ...widths], [
+      // the number of a row stands before its name
+      [t('studio.tables.column.row'), t('studio.tables.row.otherwise'), ...some.map(({ id }) => `${id}123`)],
+      ...columns.map(({ title, schema }, index) => [title, columnWords(t, schema), draft.otherwise?.[index] ?? '', ...some.map(({ cells }) => cells[index] ?? '')]),
+      [t('studio.tables.column.note'), ...some.map(({ note }) => note)],
+    ])
+  }, [widths, columns, draft, t])
   const width = HEAD_WIDTH + widths.reduce((sum, one) => sum + one, 0)
   const nameOf = (row: number): string => (row === newRow ? t('studio.tables.row.new') : row === otherwiseRow ? t('studio.tables.row.otherwise') : t('studio.tables.row.number', { number: row + 1 }))
   const columnName = columns[active.column]?.title ?? t('studio.tables.column.note')

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloudRun } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
-import { statusOf } from '../../../shell/errors'
+import { serviceWords, statusOf } from '../../../shell/errors'
 import { SecondaryButton } from '../../../pages/page-parts'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { specsProblem } from '../../specs-errors'
@@ -48,7 +48,7 @@ export function TryNow({ client, orgId, run }: { client: SpecsClient; orgId: str
     } catch (error) {
       if (!isThere.current) return
       const problem = specsProblem(error)
-      setSaid(problem.silent ? null : statusOf(error) === 503 ? { is: 'refused', key: 'specs.cloudRun.waits.notReached' } : { is: 'refused', key: problem.key, values: problem.values })
+      setSaid(problem.silent ? null : statusOf(error) === 503 && !serviceWords(error) ? { is: 'refused', key: 'specs.cloudRun.waits.notReached' } : { is: 'refused', key: problem.key, values: problem.values })
     }
   }
 

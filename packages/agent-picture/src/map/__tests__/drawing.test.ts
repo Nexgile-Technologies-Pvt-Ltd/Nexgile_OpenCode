@@ -3,7 +3,7 @@ import { onScreen } from '../../stage/camera.ts'
 import { arrange, BOX, closedUp } from '../arrange.ts'
 import { ICONS } from '../icons.ts'
 import { type MapBox, type MapInput, type MapLine, type Scene, sceneOf } from '../scene.ts'
-import { cut, headOf, heightAt, isFromRight, type MapLook, type MapMarked, markAt, type Measure, portsOf, rectOf, type Shape, shapesOf, UNMARKED, wayOf, wordsOf } from '../shapes.ts'
+import { alongAt, cut, headOf, heightAt, isFromRight, type MapLook, type MapMarked, markAt, type Measure, portsOf, rectOf, type Shape, shapesOf, UNMARKED, wayOf, wordsOf } from '../shapes.ts'
 import { freeNear } from '../map-stage.ts'
 import { svgOf } from '../svg.ts'
 
@@ -104,6 +104,24 @@ describe('what is seen at the first view', () => {
       }
     }
   })
+  test('a short name lies in the frame of its box: from far away too each box is drawn once, and no text is under its name', () => {
+    const scene = sceneOf({ boxes: [box('a', { title: 'Claim' }), box('b', { title: 'Share of cancelled orders' }), box('c', { title: 'Stock', state: 'draft' })], lines: [line('a', 'b'), line('b', 'c')] })
+    for (const zoom of [0.22, 0.3, 0.36, 0.41]) {
+      const camera = { ...fits(scene), zoom }
+      for (const chosen of [null, 'a']) {
+        const shapes = shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, chosen }, measure)
+        const frames = shapes.flatMap((shape): (Rect & { stroke?: string })[] => (shape.is === 'rect' && shape.fill === LOOK.box ? [shape] : []))
+        expect(frames).toHaveLength(3)
+        expect(textsIn(shapes).filter(({ text }) => 'Claim'.startsWith(text[0]!)).map(({ text }) => text)).toEqual(['Claim'])
+        for (const key of ['a', 'b', 'c']) {
+          const own = rectOf(scene.box.get(key)!, camera, SIZE)
+          expect(frames.filter((one) => one.x <= own.x + 0.01 && one.y <= own.y + 0.01 && one.x + one.width >= own.x + own.width - 0.01 && one.y + one.height >= own.y + own.height - 0.01)).toHaveLength(1)
+        }
+        // who chose it sees that in the frame
+        expect(frames.filter(({ stroke }) => stroke === LOOK.accent)).toHaveLength(chosen === null ? 0 : 1)
+      }
+    }
+  })
   test('the name of a group lies above its boxes and on no other group, also from far away', () => {
     const { boxes, lines } = large(60)
     const scene = sceneOf({ boxes, lines, groups: [0, 1, 2, 3].map((n) => ({ key: `group/${n}`, title: `Source ${n}`, note: '15 entries', boxes: boxes.slice(n * 15, n * 15 + 15).map(({ key }) => key) })) })
@@ -185,6 +203,55 @@ describe('lines', () => {
     const middles = scene.lines.filter(({ a, b }) => a !== b).map((one) => wayOf(one, 1)![1])
     for (const [p, q] of pairs(middles)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(40)
     expect(wordsOf(scene, 1, UNMARKED, measure).map(({ text }) => text.join(' ')).sort()).toEqual(['itself', 'one', 'three', 'two'])
+  })
+  describe('one that would go behind a box', () => {
+    const places = (all: ReadonlyArray<readonly [string, number, number]>) => new Map(all.map(([key, x, y]) => [key, { x, y }]))
+    /** The boxes that a line touches on its way, without its own. */
+    const touched = (scene: Scene, one: Scene['lines'][number]): string[] => {
+      const way = wayOf(one, 1)!
+      const at = Array.from({ length: 101 }, (_, i) => alongAt(way, i / 100))
+      return scene.boxes.filter((other) => other !== one.a && other !== one.b && at.some(({ x, y }) => Math.abs(x - other.x) < other.width / 2 && Math.abs(y - other.y) < other.height / 2)).map(({ key }) => key)
+    }
+    test.each([
+      ['below each other', [['a', 0, 0], ['b', 0, 128], ['c', 0, 256]]],
+      ['beside each other', [['a', 0, 0], ['b', 288, 0], ['c', 576, 0]]],
+      ['on a slope', [['a', 0, 0], ['b', 288, 128], ['c', 576, 256]]],
+      ['with two in the way', [['a', 0, 0], ['b', 0, 128], ['d', 0, 256], ['c', 0, 384]]],
+      ['with one more on the side where it would go first', [['a', 0, 0], ['b', 0, 128], ['d', 150, 128], ['c', 0, 256]]],
+    ] as const)('goes past it, and its word is seen: %s', (_, all) => {
+      const scene = sceneOf({ boxes: all.map(([key]) => box(key)), lines: [line('a', 'c', 'is about')], places: places(all) })
+      expect(touched(scene, scene.lines[0]!)).toEqual([])
+      expect(wordsOf(scene, 1, UNMARKED, measure).map(({ text }) => text.join(' '))).toEqual(['is about'])
+      // the line is where somebody presses it
+      const [x, y] = [alongAt(wayOf(scene.lines[0]!, 1)!, 0.5).x, alongAt(wayOf(scene.lines[0]!, 1)!, 0.5).y]
+      expect(markAt(scene, { x, y, zoom: 1 }, SIZE, { x: SIZE.width / 2, y: SIZE.height / 2 }, 2)?.key).toBe(scene.lines[0]!.key)
+    })
+    test('both of two go past it, and not on each other', () => {
+      const all = [['a', 0, 0], ['b', 0, 128], ['c', 0, 256]] as const
+      const scene = sceneOf({ boxes: all.map(([key]) => box(key)), lines: [line('a', 'c', 'one', { nth: 0, of: 2 }), line('c', 'a', 'two', { nth: 1, of: 2 })], places: places(all) })
+      for (const one of scene.lines) expect(touched(scene, one)).toEqual([])
+      const [one, two] = scene.lines.map((each) => alongAt(wayOf(each, 1)!, 0.5))
+      expect(Math.hypot(one!.x - two!.x, one!.y - two!.y)).toBeGreaterThan(20)
+    })
+    test('goes to where more of the picture is, and one that has to go outside is still in the picture', () => {
+      const all = [['a', 0, 0], ['b', 0, 128], ['c', 0, 256]] as const
+      const draw = (more: ReadonlyArray<readonly [string, number, number]>) => {
+        const scene = sceneOf({ boxes: [...all, ...more].map(([key]) => box(key)), lines: [line('a', 'c', 'is about')], places: places([...all, ...more]) })
+        return { scene, x: alongAt(wayOf(scene.lines[0]!, 1)!, 0.5).x }
+      }
+      expect(draw([['d', 576, 0]]).x).toBeGreaterThan(84)
+      expect(draw([['d', -576, 0]]).x).toBeLessThan(-84)
+      const { scene, x } = draw([['d', 170, 128], ['e', 340, 128]])
+      expect(x).toBeLessThan(-84)
+      expect(scene.edges.left).toBeLessThan(x - 40)
+    })
+    test('stays straight where nothing is in the way, and where there is no room at all', () => {
+      const free = sceneOf({ boxes: ['a', 'b', 'c'].map((key) => box(key)), lines: [line('a', 'c')], places: places([['a', 0, 0], ['b', 288, 128], ['c', 0, 256]]) })
+      expect(free.lines[0]!.past).toBeUndefined()
+      const wall = Array.from({ length: 9 }, (_, i) => [`w${i}`, (i - 4) * 160, 128] as const)
+      const full = sceneOf({ boxes: ['a', 'c', ...wall.map(([key]) => key)].map((key) => box(key)), lines: [line('a', 'c')], places: places([['a', 0, 0], ['c', 0, 256], ...wall]) })
+      expect(full.lines[0]!.past).toBeUndefined()
+    })
   })
   test('each one ends at the border of its boxes', () => {
     const scene = sceneOf(example())

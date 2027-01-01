@@ -3,6 +3,7 @@
  * become a `Channel`. Whoever adds one writes an entry of `PROGRAMS` here and its form in the Console. docs/agents/channels.md is the page.
  */
 import { CurrencySchema, IdSchema, PositiveDecimalSchema } from '@nexgile/agent-spec/schema'
+import { isSeenLine } from '@nexgile/agent-spec/signs'
 import type { Channel, RawEvent } from '@nexgile/agent-runtime/channels'
 import { appFile as slackAppFile, greets, makeAppAddress, RIGHTS, SlackChannel, type SlackApp } from '@nexgile/agent-runtime/channels/slack'
 import { appFile, readCertificate, TeamsChannel } from '@nexgile/agent-runtime/channels/teams'
@@ -47,7 +48,7 @@ const place = secretPlace.optional()
 const isForSomething = (settings: Partial<AnswersThere> & { agents: string[] }): boolean => settings.agents.length > 0 || asksThere({ ...NOTHING_THERE, ...settings })
 const FOR_NOTHING = { path: ['agents'], message: 'names no agent, and people may answer no approval and no question there either' }
 const colour = z.string().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'is no colour such as "#00857a"').optional()
-const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine((text) => !/[\p{Cc}\p{Cf}]/u.test(text), 'has a sign in it that nobody can see')
+const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine(isSeenLine, 'has a sign in it that nobody can see')
 
 /** What every program has, whatever stands beside it. */
 export type ChannelSettings = { agents: string[]; inChannels?: boolean; madeUp?: string | undefined } & Partial<AnswersThere> & Record<string, unknown>
@@ -71,9 +72,10 @@ export interface ChannelParts {
   now: () => Date
 }
 
-/** `area`: its name. `address`: where people open the Runtime. `events`: where the chat program sends what happens there. */
+/** `area`: its name. `areaId` stands in the name of the file, where a name could have any letter. `address`: where people open the Runtime. `events`: where the chat program sends what happens there. */
 export interface AppAbout {
   area: string
+  areaId: string
   address: string
   events: string
   at: Date
@@ -149,8 +151,8 @@ const microsoftTeams: ChannelProgram<Teams> = {
   isReady: (has) => has('secret') || has('certificate'),
   make: ({ appId, tenant, name, knowsPeople, madeUp }, { secretOf, mostOfAFile, fetch, now }) =>
     new TeamsChannel({ appId, tenant, name, knowsPeople, mostOfAFile, secret: () => secretOf('secret'), certificate: () => secretOf('certificate') }, { fetch, now, ...(madeUp !== undefined && { at: madeUp }) }),
-  appFile: ({ appId, name, company, colour, knowsPeople }, { area, address, at }) => ({
-    name: 'teams-app.zip', type: 'application/zip',
+  appFile: ({ appId, name, company, colour, knowsPeople }, { area, areaId, address, at }) => ({
+    name: `teams-app-${areaId}.zip`, type: 'application/zip',
     bytes: appFile({ appId, name, company: company ?? [...area].slice(0, 32).join(''), colour: colour ?? OUR_COLOUR, address, knowsPeople, at }),
   }),
   // Teams names a person by the number in the directory, and only a sign-in at this directory itself says which account here has it
@@ -193,7 +195,7 @@ const slackProgram: ChannelProgram<Slack> = {
       { botToken: () => secretOf('botToken'), signingSecret: () => secretOf('signingSecret'), appToken: () => secretOf('appToken'), isOverSocket: overSocket, shared, mostOfAFile },
       { fetch, socket, now, ...(madeUp !== undefined && { at: madeUp }) },
     ),
-  appFile: (settings, about) => ({ name: 'slack-app.json', type: 'application/json', bytes: slackAppFile(asSlackApp(settings, about)) }),
+  appFile: (settings, about) => ({ name: `slack-app-${about.areaId}.json`, type: 'application/json', bytes: slackAppFile(asSlackApp(settings, about)) }),
   appLink: (settings, about) => makeAppAddress(asSlackApp(settings, about)),
   rights: RIGHTS,
   greets,

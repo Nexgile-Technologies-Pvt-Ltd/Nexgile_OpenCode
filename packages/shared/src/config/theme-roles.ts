@@ -434,7 +434,6 @@ export function deriveThemeRoles(theme: ThemeRoleInput, mode: ThemeRoleMode): Th
   const secondary = solveMix(text, B, textSurfaces, CONTRAST_TARGETS.secondary).color
   const tertiary = solveMix(text, B, textSurfaces, CONTRAST_TARGETS.tertiary).color
   const disabled = solveMix(text, B, [paper], CONTRAST_TARGETS.disabled).color
-  const control = solveMix(text, B, [paper, raised, floating, navigator], CONTRAST_TARGETS.control).color // switch-off track, checkbox
 
   const ink = dark ? B : text // dark label for light fills
 
@@ -444,7 +443,11 @@ export function deriveThemeRoles(theme: ThemeRoleInput, mode: ThemeRoleMode): Th
   // Fill states a chip/label can sit on: plain surfaces + hover/selected rows.
   const stateBases = [...bases, ...bases.map((s) => over(F0, A.selected, s)), ...bases.map((s) => over(F0, A.hover, s))]
   const accText = solveTextColor(acc, text, [...textSurfaces, ...stateBases.map((s) => over(acc, A.tint, s))])
-  const focus = solveTextColor(acc, text, [navigator, paper, raised, floating, sunken], CONTRAST_TARGETS.focus)
+  // A field, a switch and whatever has the focus can also lie in a well, and on a card or a bar in the tint of a status.
+  const tinted = [acc, ...(['info', 'success', 'destructive'] as const).map((k) => flatten(parseColor(theme[k]), B))].flatMap((c) => bases.map((s) => over(c, A.tint, s)))
+  const controlSurfaces = [...bases, ...tinted]
+  const control = solveMix(text, B, controlSurfaces, CONTRAST_TARGETS.control).color // edge of a field, switch-off track, checkbox
+  const focus = solveTextColor(acc, text, controlSurfaces, CONTRAST_TARGETS.focus)
 
   const vars: Record<string, string> = {
     '--surface-navigator': toHex(navigator),
@@ -472,10 +475,10 @@ export function deriveThemeRoles(theme: ThemeRoleInput, mode: ThemeRoleMode): Th
     textOnPaper: contrastRatio(q(text), paper),
     secondary: minContrast(q(secondary), textSurfaces),
     tertiary: minContrast(q(tertiary), textSurfaces),
-    control: minContrast(q(control), [paper, raised, floating, navigator]),
+    control: minContrast(q(control), controlSurfaces),
     onAccent: contrastRatio(q(accSolid.on), q(accSolid.solid)),
     accentText: minContrast(q(accText), textSurfaces),
-    focus: minContrast(q(focus), [navigator, paper, raised, floating, sunken]),
+    focus: minContrast(q(focus), controlSurfaces),
     baseContrast: contrastRatio(F0, B),
     textNudged: text !== F0,
     accentSolidShifted: Math.abs(accSolid.solid.L - acc.L) > 0.005,

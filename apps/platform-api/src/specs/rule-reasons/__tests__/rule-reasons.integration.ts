@@ -799,6 +799,9 @@ describe('who may what, and what is there to compare', () => {
     expect(rules).toContain("'=HYPERLINK")
     expect(odd).toContain('SHP-12')
     expect(odd).not.toContain('SHP-77')
+    // a day is a day, by which Excel sorts, filters and counts, and no text that looks like one
+    const serial = (day: string) => Date.parse(day) / 86_400_000 + 25_569
+    expect(sheets[2]![1].find((cells) => cells.A === 'SHP-12')).toMatchObject({ D: serial('2021-02-01'), E: serial('2021-03-10') })
   })
 })
 

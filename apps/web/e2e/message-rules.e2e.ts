@@ -582,7 +582,7 @@ test('the chat without a workspace: a model and the browser get what the rules l
 
   const chat = page.locator('[data-direct-chat]')
   const input = chat.getByRole('textbox')
-  const [bubbles, answers, notes, ask] = [chat.locator('.home-chat-bubble'), chat.locator('[data-direct-answer]'), chat.getByTestId('message-under-rules'), chat.getByTestId('message-rule-card')]
+  const [bubbles, answers, notes, ask] = [chat.locator('.home-chat-bubble'), chat.locator('[data-direct-answer] [data-answer-body]'), chat.getByTestId('message-under-rules'), chat.getByTestId('message-rule-card')]
   const say = async (text: string) => {
     await input.fill(text)
     await input.press('Enter')
@@ -625,6 +625,7 @@ test('the chat without a workspace: a model and the browser get what the rules l
   await expect(ask).toBeFocused()
   // another Enter sends nothing, Escape goes back to the words, and the first Tab is at the first answer
   await page.keyboard.press('Enter')
+  await expect(ask).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(ask).toHaveCount(0)
   await expect(input).toBeFocused()

@@ -265,6 +265,8 @@ test('an answer that failed and is tried again while this window has no network 
   const again = (page: Page): Locator => main(page).getByRole('button', { name: 'Try again' })
   const answers = async (): Promise<string[]> => (await heardOn(talk.page)).filter(({ by, text }) => by === 'voice' && text.startsWith('Refunds:')).map(({ text }) => text)
   await expect(again(talk.page)).toBeVisible()
+  // the page shows it first, and says it a moment later
+  await expect.poll(answers).toHaveLength(1)
   const heard = await answers()
   await talk.page.route('**/api/**', (route) => route.abort())
   await cutStreams(talk.page)

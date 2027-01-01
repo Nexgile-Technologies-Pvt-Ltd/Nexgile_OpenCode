@@ -21,7 +21,7 @@ import { EntryStore } from '../studio/ontology/entry-store'
 import { EntryView } from '../studio/ontology/EntryView'
 import { MapList } from '../studio/ontology/MapList'
 import type { MapKey } from '../studio/ontology/map-entry'
-import { MapStore, waitingOf, waits } from '../studio/ontology/map-store'
+import { entriesOf, MapStore, waitingOf, waits } from '../studio/ontology/map-store'
 import { MapWords, useMapText } from '../studio/ontology/map-text'
 import { LINK, Problem } from '../studio/ontology/parts'
 import { keyText, sameKey } from '../studio/ontology/place'
@@ -38,11 +38,17 @@ import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
 import { MatchOfEntry } from './matches/MatchOfEntry'
 import type { MatchClient } from './matches/use-match'
+import { GivenFrom } from './GivenFrom'
+import { LeadingFields } from './leads/LeadingFields'
+import { readAhead, type LeadsClient } from './leads/use-leading'
 import { FromNotes, useNotesOf } from './notes/FromNotes'
 import type { NotesClient } from './notes/words'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
-import { mapPath, notesPath } from './paths'
+import { mapPath, notesPath, PROPOSALS } from './paths'
 import { problemWords } from './problem-words'
+import { type NumbersClient, SplitBy } from './SplitBy'
+import type { WatchClient } from './watched/tasks'
+import { NumberAtWork } from './watched/NumberAtWork'
 import { Uses, placesIn } from './versions/Uses'
 import { useUses, type VersionsClient } from './versions/use-versions'
 import type { ValuesSeen } from './versions/Values'
@@ -62,21 +68,36 @@ export interface EntriesTabProps {
   client: MapClient & EventsClient & StudioClient
   /** What compares the lists of a match. The made-up company has none: nothing stands behind its sources. */
   matches?: MatchClient
+  /** What counts where the systems of a thing differ, and lists these records. The made-up company has none. */
+  leads?: LeadsClient
   /** What knows who uses an entry, and what a change does to a number. The made-up company has none. */
   versions?: VersionsClient
   /** What knows the notes and terms that people wrote about the same words. The made-up company has none. */
   notes?: NotesClient
+  /** What says by what a number can be split. The made-up company has no sources that could say it. */
+  numbers?: NumbersClient
+  /** Asks for the numbers that this person watches (USE-6). Left out: nothing of it is there. */
+  watches?: WatchClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
   /** The made-up company, whose decisions stand in no audit log. */
   isExample?: boolean
 }
 
+/** Brings a row into sight in the list that scrolls by itself. In a low window the page scrolls instead, and then the name of the entry, which begins beside the first row, would go above the edge. */
+function showInList(row: Element | null | undefined) {
+  const list = row?.closest('[data-keeps-place="list"]')
+  if (!row || !list || list.scrollHeight <= list.clientHeight) return
+  const [at, edge] = [row.getBoundingClientRect(), list.getBoundingClientRect()]
+  if (at.top < edge.top) list.scrollTop -= edge.top - at.top
+  else if (at.bottom > edge.bottom) list.scrollTop += at.bottom - edge.bottom
+}
+
 export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, matches, versions, notes, pathOf, isExample = false }: EntriesTabProps) {
+function Entries({ org, client, matches, leads, versions, notes, numbers, watches, pathOf, isExample = false }: EntriesTabProps) {
   const leadOn = useWayFromHere()
   const t = useMapText()
   const search = useShellSearch()
@@ -104,6 +125,9 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
     // whoever may not approve has nothing to decide next, and looks at what they wrote
     staysAfter: () => about?.may?.approve !== true,
   })
+  // a link to a thing: its fields come together with it
+  const isThing = openKey?.kind === 'thing'
+  useEffect(() => { if (leads && isThing && openKey && !isShown) readAhead(leads, org.orgId, openKey.id) }, [leads, org.orgId, openText]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each address
   /** The entry whose form is open. */
   const [writes, setWrites] = useState<string | null>(null)
   const again = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -118,7 +142,21 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
   // whoever comes with a link to an entry, or to the next one, sees its place in the list too
   const listing = useRef<HTMLDivElement>(null)
   const isListed = openKey !== null && entries.some((item) => sameKey(openKey, item))
-  useEffect(() => { if (isListed) listing.current?.querySelector('[data-row-open]')?.scrollIntoView({ block: 'nearest' }) }, [openText, isListed])
+  useEffect(() => { if (isListed) showInList(listing.current?.querySelector('[data-row-open]')) }, [openText, isListed])
+  // whoever was sent here to decide about a change lands on it, and not on what counts today
+  const isForProposals = useRef(window.location.hash === PROPOSALS)
+  useEffect(() => {
+    if (!isShown || !isForProposals.current) return
+    isForProposals.current = false
+    const later = setTimeout(() => {
+      const waits = document.querySelector<HTMLElement>('[data-entry-part="proposals"]')
+      if (!waits) return
+      waits.tabIndex = -1
+      waits.scrollIntoView({ block: 'center' })
+      waits.focus({ preventScroll: true })
+    })
+    return () => clearTimeout(later)
+  }, [isShown])
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
 
   const used = useUses(versions ?? null, org.orgId, isShown && openText && shown.entry!.state !== 'removed' ? [openText] : [])
@@ -137,7 +175,7 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
   /** What can be asked. A document is a source too, and nobody asks it. */
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
   const waiting = about ? waitingOf(about) : 0
-  useSayFacts(about && { entries: waiting + about.states.approved - (about.leaving ?? 0), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
+  useSayFacts(about && { entries: entriesOf(about), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   /** Somebody came for a group of a draft, and nothing of it waits any more. */
   const isDraftDecided = filters.draft !== null && filters.state === 'open' && filters.search === ''
   const isBeside = openKey !== null || page !== null || isFinished
@@ -173,7 +211,7 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
         </MapWords.Provider>
       </div>
       <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
-        <div role="status" className="empty:sr-only">
+        <div role="status" data-press-result="" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
               <span className="min-w-0 wrap-anywhere">{done.words}</span>{' '}
@@ -196,9 +234,12 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
                   {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })}
                 >{below}</EntryCard>
               )
-              const { kind, revision, state } = shown.entry!
+              const { kind, id, revision, state, counts } = shown.entry!
               if (kind === 'match' && matches) return <MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
-              return <>{card()}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}</>
+              if (kind === 'thing' && leads && state !== 'removed') {
+                return <>{card()}<LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={change} /></>
+              }
+              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}{kind === 'number' && counts && watches && memberAllows(org, 'data.ask') && <NumberAtWork key={`${openText} watched`} place={{ orgId: org.orgId, slug: org.slug, client: watches, isPersonal: org.personal }} id={id} title={shown.entry!.title} revision={revision} hasRows={typeof shown.entry!.content.object === 'string'} />}</>
             }}
             uses={!versions ? <p className="text-secondary">{t('companyMap.uses.notKnown')}</p> : (
               <>
@@ -208,6 +249,7 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
             )}
             {...(notes && shown.entry!.state !== 'removed' && { from: <FromNotes key={openText} entry={shown.entry!} read={noted} client={notes} orgId={org.orgId} allHref={notesPath(org.slug, { entry: openText })} onChanged={() => void one.read()} /> })}
             sayProblem={(problem) => problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<AsFile entry={shown.entry!} />}
+            givenFrom={(from) => <p className="text-label-sm"><GivenFrom {...from} /></p>}
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
           >

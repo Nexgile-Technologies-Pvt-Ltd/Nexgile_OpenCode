@@ -85,7 +85,7 @@ It is signed with Ed25519 in an envelope of the open format
 | `digest_differs` | A file or the test report was changed after the signature | Get the file again from its source |
 | `format_too_new` | A newer program has made it | Use a newer version of this program |
 | `test_report_missing` | There is no test report | Test it first. An area for tests passes `test_report: 'optional'` |
-| `package_invalid` | It is signed, but its files are not valid. `problems` says where | Repair the package and sign it again |
+| `package_invalid` | It is signed, but its files are not valid for this program. `problems` says where | When it was signed for a newer version of the program, use that one. Otherwise repair the package and sign it again |
 
 With several signatures, one good signature of a trusted key is enough. `signed_by` names every key that fits.
 

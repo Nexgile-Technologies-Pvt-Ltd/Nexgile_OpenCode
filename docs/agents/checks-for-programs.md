@@ -138,6 +138,8 @@ A rule names a tool, a value in the call, and what makes it hold:
 One of the conditions stands in a rule. A rule without any holds each call of this tool: `{ "tool": "delete*", "then": "refuse" }`.
 A value that is missing, `null` or empty is compared with nothing: where a tool takes the whole invoice when no amount is given, hold each call of it.
 
+A sign that nobody sees, such as a space without a width, helps nobody around a rule: an amount of 9000 with one in its middle is more than 1,000, and an IBAN with one is the same IBAN. Where a rule names what is allowed (`isNot`), the value has to be written without one.
+
 The values are judged **with the true values in them**, not with the signs. So a rule for an IBAN works also when the model has only seen `[iban 1 kfzqt]`.
 
 After something in the talk has looked like an [order from outside](content-checks.md#marks-for-hidden-orders), the next call of a tool asks a person, as with an agent of ours. Write `"onlyReads": true` into the call of a tool that changes nothing, as in `"tool": { "name": "search", "values": { … }, "onlyReads": true }`: then it goes on.

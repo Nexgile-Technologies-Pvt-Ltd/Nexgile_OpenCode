@@ -189,7 +189,9 @@ export async function addPerson(env: AccessEnv, tx: OrgTx, actor: AccessActor, i
   // whoever comes in has what the own roles of the group open, so it takes somebody who has that themselves
   mustHave(actor, 'studio.people.manage', await rightsOfGroup(tx, id))
   if (!(await isThere(tx, { kind: 'person', id: userId }))) throw new ApiError('not_found', 'There is no such person in the organisation.', { details: { reason: 'who_not_found' } })
-  if ((await groupOf(tx, id)).people >= L.groupPeople) throw new ApiError('limit_reached', `A group can have at most ${L.groupPeople} people.`, { details: { limit: 'org_group_people', max: L.groupPeople } })
+  const { people } = await groupOf(tx, id)
+  const [there] = await tx.named('studio.groups.is_in')`select 1 from org_group_members where org_id = ${tx.orgId} and group_id = ${id} and user_id = ${userId}`
+  if (!there && people >= L.groupPeople) throw new ApiError('limit_reached', `A group can have at most ${L.groupPeople} people.`, { details: { limit: 'org_group_people', max: L.groupPeople } })
   const added = await tx.named('studio.groups.add')`
     insert into org_group_members (org_id, group_id, user_id, added_by, added_at) values (${tx.orgId}, ${id}, ${userId}, ${actor.userId}, ${new Date(env.now())}) on conflict do nothing returning 1`
   if (added.length > 0) {

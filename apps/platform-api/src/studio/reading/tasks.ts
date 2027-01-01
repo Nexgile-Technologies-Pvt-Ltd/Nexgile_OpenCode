@@ -1,14 +1,14 @@
 /** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread (`worker.ts`), in a process (`child.ts`), or at once for a small text (`index.ts`). */
-import { bytesOfWords, type FileProblem, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import { joinPackages, type Decision, type JoinedPackage, type Single, type Words } from '@nexgile/agent-spec/merge'
+import { bytesOfWords, type FileProblem } from '@nexgile/agent-spec/files'
+import type { Decision, JoinedPackage, Single, Words } from '@nexgile/agent-spec/merge'
 import { newlyNamed, type NewlyNamed } from '@nexgile/agent-spec/notes'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { saveAsFile, type SavedAsFile, type SaveAsFileTask } from '../projects/as-file.ts'
-import { partsSay, type PartSays } from '../agents/parts.ts'
-import { agentsSay, type AgentSays } from '../agents/says.ts'
+import type { PartSays } from '../agents/parts.ts'
+import type { AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
 import { keepApprovals, type KeepApprovalsTask } from '../programs/keep-approvals.ts'
-import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
+import { isSound, receive, type Received, type ReceiveTask } from '../programs/receive.ts'
 import { templateWords } from '../assistant/template-words.ts'
 import { lookBeforeGiving, type LookedForOthers, type LookForOthersTask } from '../given/check.ts'
 import { readValuesTable, type ReadValuesTable } from '../registry/values-table.ts'
@@ -18,6 +18,8 @@ import { keepSingles, putSingle, readSingles, settingsOf, type FoundSettings, ty
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { shelveTable, tableEffect, takeTable, type FoundEffect, type ShelvedTable, type ShelveTableTask, type TableEffectTask, type TakenTable, type TakeTableTask } from '../decision-tables/reading.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
+import { mapEffect, takeFromMap, type MapEffect, type MapEffectTask, type TakenFromMap, type TakeFromMapTask } from '../company-map/reading.ts'
+import { readLight } from './light.ts'
 
 export type Texts = Array<[path: string, content: string]>
 
@@ -50,6 +52,8 @@ export type ReadingTask =
   | ({ task: 'lookBeforeGiving' } & LookForOthersTask)
   /** A package that a program sends whole (OPN-1): unpacked and checked. */
   | ({ task: 'receive' } & ReceiveTask)
+  /** Whether the check of a whole package finds no mistake in these files. What waits for a person is none. */
+  | { task: 'isSound'; files: Texts }
   /** The people whom notes name now and did not name before (FLW-8). */
   | { task: 'named'; before: Texts; after: Texts }
   /** The approvals that stay with a package that a program sends (OPN-1). */
@@ -61,6 +65,9 @@ export type ReadingTask =
   | ({ task: 'takeTable' } & TakeTableTask)
   /** What a version of such a table would change in a project. */
   | ({ task: 'tableEffect' } & TableEffectTask)
+  /** The files of a project with entries of the company map (CMP-5), and what they would change there. */
+  | ({ task: 'takeFromMap' } & TakeFromMapTask)
+  | ({ task: 'mapEffect' } & MapEffectTask)
   /** What stands at some places of files, what can be a value of a step, and files with other values at such places (BLD-9). */
   | ({ task: 'singles' } & SinglesTask)
   | ({ task: 'settings' } & SettingsTask)
@@ -82,6 +89,8 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
           ? SavedAsFile
         : T extends { task: 'receive' }
           ? Received
+        : T extends { task: 'isSound' }
+          ? boolean
         : T extends { task: 'keepApprovals' }
           ? Texts
         : T extends { task: 'propose' }
@@ -120,25 +129,25 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                                   ? Differences
                                   : T extends { task: 'said' }
                                     ? Array<Array<Single | undefined>>
-                                    : Compared
+                                    : T extends { task: 'takeFromMap' }
+                                      ? TakenFromMap
+                                      : T extends { task: 'mapEffect' }
+                                        ? Promise<MapEffect>
+                                        : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> | TakenFromMap | boolean | Promise<MapEffect> {
   switch (task.task) {
     case 'problems':
-      return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
     case 'values':
-      return task.files.map(([path, content]) => valueOfFile(path, bytesOfWords(content)) ?? null)
     case 'agents':
-      return agentsSay(task.files)
     case 'parts':
-      return partsSay(task.files)
+    case 'join':
+      return readLight(task)
     case 'valuesTable':
       return readValuesTable(task.content)
     case 'templates':
       return templateWords(task.files)
-    case 'join':
-      return joinPackages(new Map(task.base), new Map(task.theirs), new Map(task.mine), task.prefer)
     case 'compare':
       return compareVersions(task)
     case 'pack': {
@@ -155,6 +164,8 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return lookBeforeGiving(task)
     case 'receive':
       return receive(task)
+    case 'isSound':
+      return isSound(task.files)
     case 'named': {
       const filesOf = (texts: Texts) => new Map(texts.map(([path, content]) => [path, bytesOfWords(content)]))
       return newlyNamed(filesOf(task.before), filesOf(task.after))
@@ -181,5 +192,9 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return differencesOf(task)
     case 'said':
       return saidIn(task)
+    case 'takeFromMap':
+      return takeFromMap(task)
+    case 'mapEffect':
+      return mapEffect(task)
   }
 }

@@ -12,6 +12,7 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import type { IndexNow } from '../index-names.ts'
 import { nameOfIndex } from '../name-of-index.ts'
 import { Refused } from './Refused.tsx'
@@ -89,6 +90,7 @@ function TakeAway({ area, base, me, waits, setting, at, refresh, replaces, isOur
   const { client } = useConsole()
   const [leave, setLeave] = useState(false)
   const done = useRef<'changed' | 'waits' | null>(null)
+  const { open, send } = useSaw(replaces)
   const isAway = (error: Failure['error']): boolean => error instanceof ApiError && error.reason === 'index_away'
   return (
     <ReasonDialog
@@ -99,10 +101,11 @@ function TakeAway({ area, base, me, waits, setting, at, refresh, replaces, isOur
       confirmLook="danger"
       reasonLabel={t('changes.reason')}
       onOpen={() => {
+        open()
         done.current = null
         setLeave(false)
       }}
-      send={async (reason) => void (done.current = (await client('knowledge_bases.take_index_away', { params: { area, base }, body: { replaces, reason, leave } }, { timeoutMs: 90_000 })).state)}
+      send={async (reason) => void (done.current = (await send((seen) => client('knowledge_bases.take_index_away', { params: { area, base }, body: { replaces: seen, reason, leave } }, { timeoutMs: 90_000 }))).state)}
       failed={(failure) => (
         <div className="space-y-2">
           {isAway(failure.error) ? <Notice kind="bad">{t('bases.index.takeAway.away')}</Notice> : <Refused failure={failure} />}

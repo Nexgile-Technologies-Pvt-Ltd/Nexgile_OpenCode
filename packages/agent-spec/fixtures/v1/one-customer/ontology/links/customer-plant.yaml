@@ -3,6 +3,7 @@ title: gets its goods from
 from: { thing: customer, fields: [delivering_plant], key_rule: { zeros: 4 } }
 to: { thing: plant }
 many: from
+missing: { beside: 5, no_number: 40 }
 state: approved
 source: { kind: person, ref: The head of the warehouse }
 owner: role:sales-head

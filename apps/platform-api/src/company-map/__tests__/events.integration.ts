@@ -11,7 +11,7 @@ beforeAll(async () => {
   await m.source('CRM')
   await m.source('ERP', [])
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 const open: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of open.splice(0)) await close() })
 

@@ -23,8 +23,9 @@ import {
   RunnerThreadLineAnswer, RunnerThreadMachineAnswer, RunnerThreadMachines, THREAD_HOME_ROUTE, THREAD_MACHINES_ROUTE,
   type RunnerThreadHome, type RunnerThreadMachineCall, type RunnerThreadMachineRest, type RunnerThreadMachineStart,
 } from '@nexgile/platform-client/internal'
-import { PLAIN_RESOURCE_CLASS_NAMES, RESOURCE_CLASS_SIZES } from '@nexgile/platform-client'
-import { CodedError, RPC_CHANNELS, type MachineHomeCall, type MachineThreadCall, type PushTarget } from '@nexgile/shared/protocol'
+import { PLAIN_RESOURCE_CLASS_NAMES, RESOURCE_CLASS_SIZES } from '@nexgile/platform-client/schemas/workspaces'
+import type { IScreenHost } from '@nexgile/server-core/handlers'
+import { CodedError, RPC_CHANNELS, type MachineHomeCall, type MachineThreadCall, type PushTarget, type ScreenState } from '@nexgile/shared/protocol'
 import type { z } from 'zod'
 import type { ChannelGuard } from './channel-guard.ts'
 import { logEvent } from './log.ts'
@@ -140,6 +141,10 @@ export function createHome({ api, cfg, workspaces, credentials, farThreads, serv
   const router = new FarRouter({
     far: farThreads,
     threadOfChat: id => chats?.farThreadOf(id),
+    chatsOfThread: (threadId) => {
+      const place = farThreads()?.placeOf(threadId)
+      return place && chats ? chats.sessionIdsOf(place.workspaceId).filter(id => chats!.farThreadOf(id) === threadId) : []
+    },
     tell: (channel, ...args) => server()?.push(channel, { to: 'all' }, ...args),
     log,
   })
@@ -156,8 +161,7 @@ export function createHome({ api, cfg, workspaces, credentials, farThreads, serv
         scratch: join(cfg.configDir, 'thread-packs'),
         isPerson,
         push: (workspaceId, event, threadId) => {
-          const args = decodeWire(event.args) as unknown[]
-          router.pushed(threadId, { ...event, args })
+          const args = router.pushed(threadId, { ...event, args: decodeWire(event.args) as unknown[] })
           const target: PushTarget = event.to
             ? { to: 'client', clientId: event.to }
             : event.channel === RPC_CHANNELS.sessions.EVENT ? { to: 'workspace', workspaceId, ...(event.except ? { exclude: event.except } : {}) } : { to: 'all' }
@@ -199,6 +203,8 @@ export interface GuestSide {
     releaseClient(clientId: string): void
     /** The browsers that are open here. */
     browsers(): unknown[]
+    /** The screen here for programs that are no web page (MCH-7), where this machine has one. */
+    screen: Pick<IScreenHost, 'state' | 'onState'> | null
     /** Somebody works here from the workspace. */
     used(): void
     orgId: string
@@ -229,6 +235,8 @@ export async function bringGuest({ api, cfg, run, isOver }: GuestOptions): Promi
   let started!: () => void
   const isStarted = new Promise<void>((resolve) => { started = resolve })
   const pages = new Set<string>()
+  let screenHere: Pick<IScreenHost, 'state' | 'onState'> | null = null
+  const tellScreen = (state: ScreenState) => { guest?.push({ channel: RPC_CHANNELS.screen.THREAD_STATE_CHANGED, args: [state] }) }
   const signIns = async (renew?: SignIn['id']): Promise<SignIn[]> => {
     const message: HomeMessage = { kind: 'credentials', ...(renew ? { renew } : {}) }
     return (await line.home(message, { wake: true, timeoutMs: 60_000 }) as { items?: SignIn[] }).items ?? []
@@ -254,7 +262,7 @@ export async function bringGuest({ api, cfg, run, isOver }: GuestOptions): Promi
       manager.setRenewer(async id => (await signIns(id))[0]?.credential ?? null)
     },
 
-    create({ guard, releaseClient, browsers, used, orgId, ...host }) {
+    create({ guard, releaseClient, browsers, screen, used, orgId, ...host }) {
       if (!brought) return undefined
       const { workspaceId } = brought.state.now
       const contextOf = (client: string, as: Person): RequestContext => ({
@@ -267,6 +275,8 @@ export async function bringGuest({ api, cfg, run, isOver }: GuestOptions): Promi
           releaseClient(pageHere(client))
         }
       }
+      screenHere = screen
+      screen?.onState(tellScreen)
       guest = new ThreadGuest({
         ...host, line, run, log, browserFolder,
         async projectChanged() {
@@ -294,6 +304,7 @@ export async function bringGuest({ api, cfg, run, isOver }: GuestOptions): Promi
         newHome: () => {
           leave([...pages])
           for (const info of browsers()) guest?.push({ channel: RPC_CHANNELS.browserPane.STATE_CHANGED, args: [info] })
+          if (screenHere) tellScreen(screenHere.state())
         },
         notKnown: () => { log.warn('the workspace does not know this machine any more') },
       }, brought.state)
@@ -302,6 +313,7 @@ export async function bringGuest({ api, cfg, run, isOver }: GuestOptions): Promi
 
     async start() {
       if (brought) await guest?.start(brought.answer)
+      if (screenHere) tellScreen(screenHere.state())
       started()
     },
 

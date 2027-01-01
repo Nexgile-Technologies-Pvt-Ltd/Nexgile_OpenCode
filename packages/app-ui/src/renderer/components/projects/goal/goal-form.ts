@@ -1,5 +1,5 @@
 /** The form of a workstream's goal (AUT-7): what is typed, what it means, and what is said of it. No React, no window. */
-import { dayIn, GOAL_LIMITS, goalInputSchema, type Goal, type GoalInput, type GoalMeasure } from '@nexgile/shared/threads/goals'
+import { dayIn, GOAL_LIMITS, goalInputSchema, isAskedOnce, type Goal, type GoalInput, type GoalMeasure, type GoalNumber } from '@nexgile/shared/threads/goals'
 import { parseTypedDollars } from '@nexgile/shared/projects/usage'
 
 export interface MeasureDraft {
@@ -11,6 +11,11 @@ export interface MeasureDraft {
   tool: string
   input: string
   path: string
+  /** #2470: the id of a number of the company map, and what it is called. */
+  number: string
+  numberTitle: string
+  /** Over so many whole days before the round; null: over everything that there is. */
+  days: number | null
 }
 
 export interface GuardDraft extends MeasureDraft {
@@ -40,7 +45,7 @@ export interface GoalDraft extends MeasureDraft {
   weeklyUsd: string
 }
 
-const NO_MEASURE: MeasureDraft = { kind: 'command', command: '', check: '', what: 'minutes', source: '', tool: '', input: '', path: '' }
+const NO_MEASURE: MeasureDraft = { kind: 'command', command: '', check: '', what: 'minutes', source: '', tool: '', input: '', path: '', number: '', numberTitle: '', days: 7 }
 
 export const newGoalDraft = (timeZone: string): GoalDraft => ({
   ...NO_MEASURE, title: '', runs: 3, way: 'under', target: '', unit: '', until: '', guards: [], measuredBy: '', every: 'week', day: 1, at: '08:00', timeZone, weeklyUsd: '20',
@@ -53,7 +58,16 @@ const measureDraft = (measure: GoalMeasure): MeasureDraft => ({
   kind: measure.kind,
   ...(measure.kind === 'command' ? { command: measure.command } : {}),
   ...(measure.kind === 'check' ? { check: measure.name, what: measure.what } : {}),
+  ...(measure.kind === 'map' ? { number: measure.number, numberTitle: measure.title, days: measure.days } : {}),
   ...(measure.kind === 'source' ? { source: measure.source, tool: measure.tool, input: measure.input, path: measure.path } : {}),
+})
+
+/** Over how many days a number of the company map can be asked, as its watches have it. */
+export const NUMBER_DAYS = [1, 7, 30, 90, 365] as const
+/** What the form has once this number is chosen. Its unit is taken too, while nobody typed another one than that of the number `before` it. */
+export const chosenNumber = (draft: MeasureDraft & { unit?: string }, { id, title, unit, noDays }: GoalNumber, before: GoalNumber | null = null): Partial<MeasureDraft & { unit: string }> => ({
+  number: id, numberTitle: title, ...(noDays !== null ? { days: null } : draft.number === '' && draft.days === null ? { days: NO_MEASURE.days } : {}),
+  ...(draft.unit !== undefined && ['', before?.unit].includes(draft.unit.trim()) && (unit ?? '').length <= GOAL_LIMITS.unit ? { unit: unit ?? '' } : {}),
 })
 
 /** The form with a goal in it. */
@@ -92,6 +106,10 @@ function readMeasure(draft: MeasureDraft, at: string, problems: GoalProblems): G
   }
   if (draft.kind === 'command') return { kind: 'command', command: text('command', L.command) }
   if (draft.kind === 'check') return { kind: 'check', name: text('check', L.checkName), what: draft.what }
+  if (draft.kind === 'map') {
+    if (!draft.number) problems[`${at}number`] = { why: 'missing' }
+    return { kind: 'map', number: draft.number, title: draft.numberTitle.slice(0, L.numberTitle), days: draft.days }
+  }
   const input = text('input', L.toolInput, false)
   if (input && !isObject(input)) problems[`${at}input`] ??= { why: 'json' }
   return { kind: 'source', source: text('source', L.sourceName), tool: text('tool', L.sourceName), input, path: text('path', L.sourceName, false) }
@@ -137,7 +155,7 @@ export function readGoalDraft(draft: GoalDraft, now: number): { goal: GoalInput;
     return { name, measure: readMeasure(guard, at, problems), way: guard.way, ...(guard.from.trim() ? { from } : {}) }
   })
   const input: GoalInput = {
-    title, measure, runs: measure.kind === 'check' ? 1 : draft.runs, unit: draft.unit.trim(), way: draft.way, target,
+    title, measure, runs: isAskedOnce(measure) ? 1 : draft.runs, unit: draft.unit.trim(), way: draft.way, target,
     ...(draft.until ? { until: draft.until } : {}),
     guards, measuredBy, every: draft.every, day: draft.day, at: draft.at, timeZone: draft.timeZone, weeklyUsd: Math.round(weeklyUsd * 100) / 100,
   }
@@ -161,8 +179,8 @@ const storeKey = (workspaceId: string, projectId: string): string => `nexgile:go
 
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isMeasureDraft = (value: Record<string, unknown>): boolean =>
-  ['command', 'check', 'source'].includes(value.kind as string) && ['minutes', 'number'].includes(value.what as string)
-  && [value.command, value.check, value.source, value.tool, value.input, value.path].every(isText)
+  ['command', 'check', 'source', 'map'].includes(value.kind as string) && ['minutes', 'number'].includes(value.what as string)
+  && [value.command, value.check, value.source, value.tool, value.input, value.path, value.number, value.numberTitle].every(isText) && (value.days === null || typeof value.days === 'number')
 
 function isGoalDraft(value: unknown): value is GoalDraft {
   if (typeof value !== 'object' || value === null) return false
@@ -176,6 +194,14 @@ function isGoalDraft(value: unknown): value is GoalDraft {
     })
 }
 
+/** What an earlier version of the app kept had no numbers of the company map. */
+function withNumbers(kept: unknown): unknown {
+  if (typeof kept !== 'object' || kept === null) return kept
+  const { number, numberTitle, days } = NO_MEASURE
+  const { guards } = kept as { guards?: unknown }
+  return { number, numberTitle, days, ...kept, ...(Array.isArray(guards) ? { guards: guards.map((guard: unknown) => (typeof guard === 'object' && guard !== null ? { number, numberTitle, days, ...guard } : guard)) } : {}) }
+}
+
 /** What was typed before and not saved, so that it is there again after a new sign-in, a reload or a look elsewhere. `version`: of the goal that it was typed over; null for a new one. */
 export interface KeptGoalDraft {
   draft: GoalDraft
@@ -185,7 +211,8 @@ export interface KeptGoalDraft {
 export function keptGoalDraft(workspaceId: string, projectId: string, storage: () => Store = () => window.sessionStorage): KeptGoalDraft | null {
   try {
     const kept = JSON.parse(storage().getItem(storeKey(workspaceId, projectId)) ?? 'null') as { draft?: unknown; version?: unknown } | null
-    return kept && isGoalDraft(kept.draft) ? { draft: kept.draft, version: typeof kept.version === 'number' ? kept.version : null } : null
+    const draft = withNumbers(kept?.draft)
+    return kept && isGoalDraft(draft) ? { draft, version: typeof kept.version === 'number' ? kept.version : null } : null
   } catch {
     return null
   }

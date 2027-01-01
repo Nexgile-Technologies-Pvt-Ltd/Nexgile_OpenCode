@@ -1,4 +1,5 @@
 /** What agents speak about, and texts without sense (GRD-5): the rules of the area and of the organisation, as the page and each package show them. */
+import { inWords } from '../i18n/in-words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { visible } from '../ui/outside.ts'
@@ -51,7 +52,7 @@ export function FitRules({ onlyTopics, sense, topicsBy, organization }: Pick<Con
                   <dt className="font-medium break-words">
                     {t('content.onlyTopics.else')} {from.has(`onlyTopics.${index}`) && <OfOrganization />}
                   </dt>
-                  <dd className="text-secondary">{t(FIT_WORDS[list.then])}</dd>
+                  <dd className="text-secondary">{inWords(t, FIT_WORDS, list.then)}</dd>
                   {[...saysIn(texts, list.says), ...heldAs(texts, list)].map((words) => (
                     <dd key={words} className="text-secondary break-words">
                       {words}
@@ -69,7 +70,7 @@ export function FitRules({ onlyTopics, sense, topicsBy, organization }: Pick<Con
             {t('content.sense')} {from.has('sense') && <OfOrganization />}
           </h3>
           <p className="max-w-3xl text-secondary">
-            {t('content.sense.about', { least: percentIn(texts, sense.least) })} {t(FIT_WORDS[sense.then])}
+            {t('content.sense.about', { least: percentIn(texts, sense.least) })} {inWords(t, FIT_WORDS, sense.then)}
           </p>
           {saysIn(texts, sense.says).map((words) => (
             <p key={words} className="max-w-3xl text-secondary break-words">

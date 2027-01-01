@@ -151,6 +151,18 @@ describe('there is no card', () => {
     expect(problem(make({}, one, parts([['North', '10.25'], ['South', '2.25']], { isCut: true })))).toContain('several rows without the label_column')
     expect(problem(make({}, one, { ...second(['n', 'm'], [['1', '2'], ['3', '4']]), across: { id: 'b' } }))).toContain('Several columns of the second question have numbers')
   })
+  test('a second question to another source says which one: the number stands in two systems', () => {
+    const from = (...names: string[]) => ({ from: names.map((name) => ({ source: name, about: 'Orders', rows: 1, at: '2027-01-01T08:00:00.000Z' })) })
+    const of = (base: AnswerSource, ...names: string[]): AnswerSource => ({ ...base, rows: { ...base.rows, ...from(...names) } })
+    const [one, same, other] = [source(['n'], [['12']]), second(['n'], [['12']]), second(['n'], [['13']])]
+    expect(card(make({}, of(one, 'ERP'), of(same, 'CRM', 'ERP', 'CRM'))).check).toEqual({ state: 'same', statement: 'select 2', value: '12', how: null, because: null, sources: ['CRM'] })
+    expect(card(make({ because: 'The CRM has the tests too' }, of(one, 'ERP'), of(other, 'CRM'))).check).toMatchObject({ state: 'differs', value: '13', sources: ['CRM'] })
+    // the same source in another statement is no other system, and a number that was counted once has no second one
+    for (const check of [card(make({}, of(one, 'ERP', 'CRM'), of(same, 'CRM'))).check, card(make({}, one, same)).check, card(make({ because: 'There is one table' }, of(one, 'ERP'), null)).check]) expect(check).not.toHaveProperty('sources')
+    const whole = card(make({}, of(one, 'ERP'), of(same, 'CRM')))
+    expect(cardOf(JSON.parse(JSON.stringify(whole)))).toEqual(whole)
+    for (const sources of ['CRM', [5], null]) expect(cardOf({ ...JSON.parse(JSON.stringify(whole)), check: { ...whole.check, sources } })).toBeNull()
+  })
   test('the sum of rows keeps its digits, with cents and below zero', () => {
     const look = { labelColumn: 'w', row: 'all' as const }
     expect(card(make(look, source(['w', 'n'], [['a', '0.10'], ['b', '0.2'], ['c', '-0.05'], ['d', null]]), second(['n'], [['0.25']]))).check.state).toBe('same')
@@ -190,6 +202,11 @@ describe('what of the company map counted (USE-1)', () => {
     expect(made.counted).toEqual([{ kind: 'number', id: 'turnover', title: 'Turnover', approvedAt: AT, sources: 1 }, { kind: 'thing', id: 'customer', title: 'Customer', approvedAt: AT, sources: 3 }, { kind: 'word', id: 'open-complaint', title: 'Open complaint' }])
     expect([made.mapAt, made.notes.length]).toEqual([AT, 3])
     expect(nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: ofMap('turnover'), notes: [] }).counted).toHaveLength(2)
+    // what else the record knows of an entry, such as the card of a number, stays there: nobody reads a card with a field that they do not know
+    const withMore = { ...ofMap('turnover'), uses: ofMap('turnover').uses!.map((use) => ({ ...use, number: { formula: 'sum(amount)' } })) }
+    const { counted } = nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: withMore, notes: [] })
+    expect(counted).toHaveLength(2)
+    for (const one of counted!) expect(Object.keys(one).toSorted()).toEqual(['approvedAt', 'id', 'kind', 'sources', 'title'])
   })
   test('an approved number as it stands there is a checked one and needs no second way, and one that was worked out beside it is none', () => {
     const made = make({}, ofMap('turnover'))

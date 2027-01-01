@@ -12,7 +12,7 @@ import { FOCUS } from '../changes/parts'
 import { roleWords } from '../words'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { giveGit, takeGit, type GitToolsNow, type GitWords } from './git-tools'
-import { today } from './new-things'
+import { startsOn } from './new-things'
 import { SwitchRow } from './SwitchRow'
 import { titleOfThing } from './things'
 import type { Editing } from './use-editing'
@@ -59,7 +59,7 @@ export function GitRow({ editing: { files, findings, run, isLocked }, file, titl
   const turn = (): void => {
     setIsAsked(!isOn)
     if (isOn) run(takeGit(partOfPath(file)!.id!, now), t('studio.edit.did.taken', { field: name, title }))
-    else run(giveGit(files, partOfPath(file)!.id!, words, today()), t('studio.edit.did.changed', { field: name, title }))
+    else run(giveGit(files, partOfPath(file)!.id!, words, startsOn(files)), t('studio.edit.did.changed', { field: name, title }))
   }
   /** Of an action behind it, or of its place in the list: here is where somebody looks for it. */
   const mistakes = findings.filter((finding) => isError(finding) && !ABOUT_RIGHTS.has(finding.code))

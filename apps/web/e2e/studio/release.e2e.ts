@@ -132,6 +132,8 @@ test('from what is missing to a signed file, and back again', async ({ page, org
     await chooseReport(theirs, await reportOf(draft))
     await expect(theirs.locator('[data-add-report]')).toContainText('This report is about other files than the newest version.')
     await expect(theirs.locator('[data-ask-form]')).toHaveCount(0)
+    await chooseReport(theirs, '')
+    await expect(theirs.locator('[data-add-report]')).toContainText('This file isn’t a test report.')
     // The tests fail today: the report of yesterday, when they passed, does not hide it (#1482)
     await chooseReport(theirs, await reportOf(files, { failed: testsOf(files).slice(0, 1), at: new Date(Date.now() - 2 * 3_600_000) }))
     await expect(theirs.locator('[data-test-report="failed"]')).toBeVisible()
@@ -568,6 +570,8 @@ test('two projects with one package name: the editor and the second person read 
   await shot(page, 'two-projects-phone')
   await words(page, 'review').fill('It takes over from the old project.')
   await page.locator('[data-approve]').click()
+  // No pointer rests on a phone: under one, the short notices that come up here would stay, and cover the button
+  await page.mouse.move(0, 0)
   await expect(state(page)).toHaveAttribute('data-state', 'approved')
   await expect(elsewhere(part(page, 'different'))).toHaveText(says)
   await page.locator('[data-sign-release]').click()
@@ -679,6 +683,9 @@ test('a key that stays with the customer signs a file, and a private key does no
   await shot(page, 'sign-elsewhere')
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-load-to-sign]').click()])
   const toSign = await bytesOf(download)
+  // the second file of a day must not be saved as a "(1)" while the command signs the first
+  expect(download.suggestedFilename()).toMatch(/^to-sign-.*-[0-9a-f]{8}\.bin$/)
+  await expect(page.locator('[data-sign-elsewhere]')).toContainText(download.suggestedFilename())
   await page.locator('[data-signature]').fill(sign(null, Buffer.from('other bytes'), keys.privateKey).toString('base64'))
   await page.locator('[data-sign-release]').click()
   await expect(part(page, 'sign')).toContainText('This signature doesn’t fit the file and the key.')

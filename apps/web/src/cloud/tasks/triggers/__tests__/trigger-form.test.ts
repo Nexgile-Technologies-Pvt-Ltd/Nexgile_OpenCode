@@ -7,7 +7,7 @@ import { changedRule, draftOf, fieldsOf, FORMS, newDraft, refusedFields, ruleNam
 import { FULL, REPOSITORY, SPEC, THEME } from './examples'
 
 const filled = (type: TaskTriggerType, values: Record<string, unknown>): Draft => Object.entries(values).reduce((draft, [name, value]) => withValue(draft, name, value), newDraft(type))
-const PLACES = ['projectId', 'repositoryId', 'trackerId', 'roomId']
+const PLACES = ['projectId', 'repositoryId', 'trackerId', 'roomId', 'watchId']
 
 describe('the fields', () => {
   test('every kind asks for its place and for every filter of the catalogue, and for nothing else', () => {
@@ -33,7 +33,7 @@ describe('what it makes', () => {
   })
   test('a new one with only what is needed: what is left empty is left out', () => {
     const needed: Partial<Record<TaskTriggerType, Record<string, unknown>>> = {
-      chat_message: { roomId: SOURCE, words: ['error'] }, chat_marked: { roomId: SOURCE, marks: ['bug'] },
+      chat_message: { roomId: SOURCE, words: ['error'] }, chat_marked: { roomId: SOURCE, marks: ['bug'] }, number_watched: { watchId: SOURCE },
       ticket_labeled: { trackerId: SOURCE, labels: ['error'] }, ticket_assigned: { trackerId: SOURCE }, ticket_status: { trackerId: SOURCE, to: ['Done'] },
       code_push: { repositoryId: REPOSITORY }, work_item_labeled: { projectId: SOURCE, labels: ['error'] }, work_item_status: { projectId: SOURCE, to: ['ready'] },
     }

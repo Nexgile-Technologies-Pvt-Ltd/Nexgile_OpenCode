@@ -8,7 +8,7 @@
 import { type Camera, inPicture, onScreen, type Point, type Size } from '../stage/camera.ts'
 import type { IconName } from './icons.ts'
 import { BOX } from './arrange.ts'
-import { ABOVE, BETWEEN, type MapState, type Scene, type SceneBox, type SceneGroup, type SceneLine } from './scene.ts'
+import { ABOVE, asideOf, BETWEEN, type MapState, type Scene, type SceneBox, type SceneGroup, type SceneLine } from './scene.ts'
 
 export type Shape =
   | { is: 'dots'; x: number; y: number; gap: number; fill: string }
@@ -90,7 +90,7 @@ export function heightAt(box: Pick<SceneBox, 'height' | 'most' | 'rows'>, zoom: 
 }
 const spotOf = (box: SceneBox, { held }: MapMarked): Point => (held?.key === box.key ? held.at : box)
 
-interface Rect {
+export interface Rect {
   x: number
   y: number
   width: number
@@ -103,7 +103,7 @@ export function rectOf(box: SceneBox, camera: Camera, size: Size, marked: MapMar
   return { x: x - width / 2, y: y - height / 2, width, height }
 }
 
-/** How a line goes, from edge to edge: with a point that bends it when there are several between the same two. Null: the boxes lie on each other. */
+/** How a line goes, from edge to edge: with a point that bends it when there are several between the same two, or a box is in the way. Null: the boxes lie on each other. */
 export function wayOf(line: SceneLine, zoom: number, marked: MapMarked = UNMARKED): [Point, Point, Point] | null {
   const [a, b] = [spotOf(line.a, marked), spotOf(line.b, marked)]
   const [ha, hb] = [heightAt(line.a, zoom), heightAt(line.b, zoom)]
@@ -116,9 +116,7 @@ export function wayOf(line: SceneLine, zoom: number, marked: MapMarked = UNMARKE
   const [x, y] = [b.x - a.x, b.y - a.y]
   const long = Math.hypot(x, y)
   if (long < 1) return null
-  // the same side for both directions: the second one of two must not lie on the first
-  const turned = line.from < line.to ? 1 : -1
-  const aside = (line.nth - (line.of - 1) / 2) * 56 * turned
+  const aside = asideOf(line)
   const middle = { x: (a.x + b.x) / 2 - (y / long) * aside, y: (a.y + b.y) / 2 + (x / long) * aside }
   const from = leaves(a, line.a.width, ha, middle)
   const to = leaves(b, line.b.width, hb, middle)
@@ -236,6 +234,7 @@ interface NameText {
   width: number
   height: number
 }
+/** `width` and `height`: of what is seen of its box, which is never less than the box itself. */
 interface NamePlace extends NameText {
   /** So far beside the middle of its box: it stays in the group of its box, and in the picture. */
   aside: number
@@ -309,7 +308,8 @@ function namesOf(scene: Scene, zoom: number, measure: Measure): NamePlace[] {
     write(box, writtenAs(scene, box.title, measure))
     if (isTiny && names.size === FEW_NAMES) break
   }
-  return [...names.values()]
+  // a short name has the frame of its box, which is then seen once and not as two
+  return [...names.values()].map((name) => ({ ...name, width: Math.max(name.width, name.box.width * zoom), height: Math.max(name.height, name.box.height * zoom) }))
 }
 
 /** What is worked out once for a picture that only moves. */
@@ -324,9 +324,25 @@ function textsOf(scene: Scene, zoom: number, marked: MapMarked, measure: Measure
   const name = `${zoom} ${marked.chosen} ${marked.pointed} ${marked.held ? `${marked.held.at.x} ${marked.held.at.y}` : ''}`
   const before = kept.get(scene)
   if (before?.name === name && before.way === marked.way) return before
-  const now = { name, way: marked.way, words: wordsOf(scene, zoom, marked, measure), names: zoom < NAMES && !scene.isFar ? namesOf(scene, zoom, measure) : [] }
+  const now = { name, way: marked.way, words: wordsOf(scene, zoom, marked, measure), names: [...namesAt(scene, zoom, measure).values()] }
   kept.set(scene, now)
   return now
+}
+const keptNames = new WeakMap<Scene, { zoom: number; measure: Measure; names: ReadonlyMap<string, NamePlace> }>()
+/** From so far away that a box is no more than its name: where the names stand. It does not depend on what is marked. */
+function namesAt(scene: Scene, zoom: number, measure: Measure): ReadonlyMap<string, NamePlace> {
+  const before = keptNames.get(scene)
+  if (before?.zoom === zoom && before.measure === measure) return before.names
+  const names = new Map(zoom < NAMES && !scene.isFar ? namesOf(scene, zoom, measure).map((name) => [name.box.key, name] as const) : [])
+  keptNames.set(scene, { zoom, measure, names })
+  return names
+}
+/** What is seen of a box from here, in the picture: itself, and its name where that is wider. */
+export function spanOf(scene: Scene, box: SceneBox, zoom: number, measure: Measure): Rect {
+  const [width, height] = [box.width, heightAt(box, zoom)]
+  const name = namesAt(scene, zoom, measure).get(box.key)
+  const [left, right, half] = [Math.min(-width / 2, name ? (name.aside - name.width / 2) / zoom : 0), Math.max(width / 2, name ? (name.aside + name.width / 2) / zoom : 0), Math.max(height, name ? name.height / zoom : 0) / 2]
+  return { x: box.x + left, y: box.y - half, width: right - left, height: 2 * half }
 }
 
 /** Everything that is seen from here, in the order in which it lies over each other. */
@@ -370,22 +386,20 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
     text.forEach((one, i) => shapes.push({ is: 'text', x: at.x, y: rect.y + 1 + (i + 0.5) * (letters + 2), text: one, size: letters, weight: 450, fill, align: 'center' }))
   }
   const last: Shape[] = []
+  const add = (box: SceneBox, some: readonly Shape[]): void => { (box.key === marked.chosen || box.key === marked.held?.key ? last : shapes).push(...some) }
+  const named = new Set(names.map(({ box }) => box))
   for (const box of scene.boxes) {
     const rect = rectOf(box, camera, size, marked)
-    if (!isSeen(rect)) continue
-    const isOnTop = box.key === marked.chosen || box.key === marked.held?.key
-    ;(isOnTop ? last : shapes).push(...(scene.isFar && box.holds !== undefined ? farShapes(box, rect, look, marked, measure) : boxShapes(box, rect, zoom, look, marked, measure)))
+    if (named.has(box) || !isSeen(rect)) continue
+    add(box, scene.isFar && box.holds !== undefined ? farShapes(box, rect, look, marked, measure) : boxShapes(box, rect, zoom, look, marked, measure))
+  }
+  // those with a name over them come last: it is wider than some of them
+  for (const name of names) {
+    const { x, y } = onScreen(camera, size, spotOf(name.box, marked))
+    const rect = { x: x + name.aside - name.width / 2, y: y - name.height / 2, width: name.width, height: name.height }
+    if (isSeen(rect)) add(name.box, boxShapes(name.box, rect, zoom, look, marked, measure, name))
   }
   shapes.push(...last)
-  for (const { box, aside, text, size: letters, width, height } of names) {
-    const spot = onScreen(camera, size, spotOf(box, marked))
-    const [x, y] = [spot.x + aside, spot.y]
-    const rect = { x: x - width / 2, y: y - height / 2, width, height }
-    if (!isSeen(rect)) continue
-    const dash = DASH[box.state]
-    shapes.push({ is: 'rect', ...rect, r: 6, fill: look.box, stroke: edgeOf(box.state, look), wide: 1, ...(dash && { dash: dash.map((part) => part / 2 + 1) }) })
-    text.forEach((line, i) => shapes.push({ is: 'text', x, y: rect.y + 3 + (i + 0.5) * (letters + 1.5), text: line, size: letters, weight: 600, fill: look.text, align: 'center' }))
-  }
   return [...shapes, ...drawnShapes(scene, camera, size, look, marked)]
 }
 
@@ -393,7 +407,7 @@ const PORT = 5
 /** What is seen of a box on the screen: from far away only its name. Null: there was no room for it. */
 function seenOf(scene: Scene, box: SceneBox, camera: Camera, size: Size): Rect | null {
   if (camera.zoom >= NAMES) return rectOf(box, camera, size)
-  const name = kept.get(scene)?.names.find((one) => one.box.key === box.key)
+  const name = keptNames.get(scene)?.names.get(box.key)
   if (!name) return null
   const { x, y } = onScreen(camera, size, box)
   return { x: x + name.aside - name.width / 2, y: y - name.height / 2, width: name.width, height: name.height }
@@ -486,23 +500,30 @@ function farShapes(box: SceneBox, rect: Rect, look: MapLook, marked: MapMarked, 
   return shapes
 }
 
-function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marked: MapMarked, measure: Measure): Shape[] {
+/** `name`: from far away a box is no more than that, in the middle of `rect`. */
+function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marked: MapMarked, measure: Measure, name?: NameText): Shape[] {
   const isChosen = box.key === marked.chosen
   const isLit = isChosen || box.key === marked.pointed || marked.way.has(box.key) || box.key === marked.held?.key
   const scale = Math.min(Math.max(zoom, 0.3), 1)
-  const r = 10 * scale
+  const r = name ? 6 : 10 * scale
   const stroke = isLit ? look.accent : edgeOf(box.state, look)
   const dash = DASH[box.state]
   const shapes: Shape[] = []
   if (isChosen) shapes.push({ is: 'rect', x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6, r: r + 3, stroke: look.glow, wide: 4 })
   // a folded group looks like a stack
   if (box.holds !== undefined) for (const by of [6, 3]) shapes.push({ is: 'rect', x: rect.x + by * scale, y: rect.y + by * scale, width: rect.width, height: rect.height, r, fill: look.box, stroke, wide: 1 })
-  shapes.push({ is: 'rect', ...rect, r, fill: look.box, stroke, wide: isLit ? 1.8 : 1.3 * Math.max(scale, 0.6), ...(dash && { dash: dash.map((part) => part * Math.max(scale, 0.5)) }) })
+  shapes.push({ is: 'rect', ...rect, r, fill: look.box, stroke, wide: isLit ? 1.8 : name ? 1 : 1.3 * Math.max(scale, 0.6), ...(dash && { dash: dash.map((part) => (name ? part / 2 + 1 : part * Math.max(scale, 0.5))) }) })
   const hue = box.hue === undefined ? undefined : look.hues[box.hue]
   const strip = Math.max(4 * scale, 2)
   if (hue) shapes.push({ is: 'rect', x: rect.x + 1, y: rect.y + Math.min(r, rect.height / 4), width: strip, height: rect.height - 2 * Math.min(r, rect.height / 4), r: strip / 2, fill: hue })
   const dot = 11 * Math.max(scale, 0.6)
   if (box.isMine) shapes.push({ is: 'rect', x: rect.x + rect.width - dot * 0.6, y: rect.y - dot * 0.4, width: dot, height: dot, r: dot / 2, fill: look.accent, stroke: look.box, wide: 2 })
+  if (name) {
+    const high = name.size + 1.5
+    const [x, top] = [rect.x + rect.width / 2, rect.y + (rect.height - name.text.length * high) / 2]
+    name.text.forEach((line, i) => shapes.push({ is: 'text', x, y: top + (i + 0.5) * high, text: line, size: name.size, weight: 600, fill: look.text, align: 'center' }))
+    return shapes
+  }
   const pad = 11 * Math.min(zoom, 1.1)
   const title = zoom >= 0.8 ? TITLE * Math.min(zoom, 1.1) : Math.min(Math.max(TITLE * zoom, 11), rect.height * 0.56)
   if (title < LEAST) return shapes
@@ -517,8 +538,8 @@ function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marke
   const y = hasUnder ? middle - under * 0.62 : middle
   const x = rect.x + pad
   if (hasIcon) shapes.push({ is: 'icon', x, y: y - icon / 2, size: icon, name: box.icon, stroke: look.accent })
-  const name = cut(box.title, room, (one) => measure(one, title, 600))
-  if (name) shapes.push({ is: 'text', x: x + (hasIcon ? icon + 6 : 0), y, text: name, size: title, weight: 600, fill: look.text, align: 'left' })
+  const called = cut(box.title, room, (one) => measure(one, title, 600))
+  if (called) shapes.push({ is: 'text', x: x + (hasIcon ? icon + 6 : 0), y, text: called, size: title, weight: 600, fill: look.text, align: 'left' })
   if (hasUnder) shapes.push({ is: 'text', x, y: middle + title * 0.66, text: cut(box.under, rect.width - 2 * pad, (one) => measure(one, under, 400)), size: under, weight: 400, fill: look.second, align: 'left' })
   const rows = box.rows ?? []
   const fits = Math.floor((rect.height - head - 8) / ROW)

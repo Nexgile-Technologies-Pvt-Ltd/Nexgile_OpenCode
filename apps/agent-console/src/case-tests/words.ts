@@ -1,5 +1,6 @@
 /** What a test out of a real case is called on the pages, how far it is, and why it waits (docs/agents/case-tests.md). */
 import type { Answer, ApiError } from '../api/client.ts'
+import { inWords } from '../i18n/in-words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { areaPath } from '../state/address.ts'
 import { visible } from '../ui/outside.ts'
@@ -57,5 +58,5 @@ const REFUSED: Readonly<Record<string, TextKey>> = {
 /** Null: the page has no words of its own for it. `more`: what somebody else has said, or what a program found, as it came. */
 export function refusalOf({ t }: Pick<Texts, 't'>, { reason, say, message }: Pick<ApiError, 'reason' | 'say' | 'message'>): { text: string; more: string | null } | null {
   if (reason === null || !Object.hasOwn(REFUSED, reason)) return null
-  return { text: t(REFUSED[reason]!), more: reason === 'refused' ? say : reason === 'no_test' ? message : null }
+  return { text: inWords(t, REFUSED, reason), more: reason === 'refused' ? say : reason === 'no_test' ? message : null }
 }

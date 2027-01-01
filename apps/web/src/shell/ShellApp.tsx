@@ -14,6 +14,7 @@
  * WEB-12: each page's title (`titles.ts`: the route's, or the page's own) and the route announcer, which reads the new
  * title after a route change.
  */
+import { watchMovedUnder } from '@nexgile/ui/moved-under'
 import { watchSecondClick } from '@nexgile/ui/second-click'
 import { Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { CoworkFallback } from '../cloud/agents/HomeChatFrame'
@@ -97,6 +98,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
   const entryPath = membership && !membership.suspended ? (inWorkspace ? path : retained) : undefined
   const here = session?.memberships.find(item => item.slug === route.params.orgSlug)
   useEffect(() => watchSecondClick(), [])
+  useEffect(() => watchMovedUnder(), [])
   // CTL-10: a company's own installation sends nothing home, from its browsers neither
   const isOwnInstallation = !!session?.isSingleOrg
   useLayoutEffect(() => { if (isOwnInstallation) webCrashReporter.forbid() }, [isOwnInstallation])

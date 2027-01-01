@@ -14,6 +14,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { isRepositoryTrigger, type TaskRepositoryTrigger } from '@nexgile/platform-client'
 import { githubEventMark } from '@nexgile/shared/threads/github-events'
+import { unlessHalted } from '../../authz/halted.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { getRepository, type RepositoryRow } from '../../modules/git/github/store.ts'
 import { hostFailureOf, type HostFailure } from '../../specs/repo-sync/host-errors.ts'
@@ -321,11 +322,11 @@ export function registerLookJobs(registry: JobRegistry, envOf: () => NewsEnv): v
   registry.register(LOOK_JOB, {
     samplePayload: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c98', part: 'pulls' },
     maxAttempts: 3,
-    async handler(payload, ctx) {
+    handler: unlessHalted(async (payload, ctx) => {
       const part = NEWS_PARTS.find((one) => one === payload.part)
       if (!ctx.orgId || typeof payload.repositoryId !== 'string' || !UUID.test(payload.repositoryId) || !part) throw new Error(`${LOOK_JOB} needs the job's organisation, a repository and what to look at`)
       await lookAt(envOf(), ctx.orgId, { repositoryId: payload.repositoryId, part })
-    },
+    }),
   })
   registry.register(LOOK_SWEEP_JOB, {
     samplePayload: {},

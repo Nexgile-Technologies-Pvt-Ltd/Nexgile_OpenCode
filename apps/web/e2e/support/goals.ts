@@ -14,7 +14,7 @@ import { containerOf } from './killed-runner.ts'
 import { recordOrg } from './people.ts'
 import { platformClient } from './platform.ts'
 import { askedBy } from './scripted.ts'
-import { createAndOpen, deleteWorkspaces, shareModels } from './workspace.ts'
+import { createAndOpen, deleteWorkspaces, onlySharedModels, shareModels } from './workspace.ts'
 
 export const GOAL_FLAG = 'cloud.workstream_goal'
 /** The address of an app's own page in the workspace. */
@@ -49,22 +49,20 @@ export async function withGoalWorkspace(browser: Browser, web: string, worker: n
   recordOrg(org)
   try {
     if (isOn) await setFlag(flag, '--enabled', 'true', '--allow-org', org.slug)
+    // Off here too when every new part is on for everybody (NEXGILE_TEST_PARTS)
+    else await setFlag(flag, '--deny-org', org.slug)
     await shareModels(org, model, { [model.model]: prices }, model.model)
     const installed = await fake.helpers.installApp(org, { repositories: ['hello-world'] })
     const repository = installed.repositories[0]!
     for (const commit of Array.isArray(files) ? files : [files]) await fake.helpers.pushCommit(repository.fullName, commit, 'Files for these tests')
     const { workspace, route } = await createAndOpen(page, org, { model }, { name: 'shop-demo', repositoryIds: [repository.id] })
     // A connection of the workspace's own has no prices: the organisation's one takes its place
-    if (Object.keys(prices).length > 0) {
-      await page.evaluate(async () => {
-        await (window as unknown as { electronAPI: { deleteLlmConnection(slug: string): Promise<unknown> } }).electronAPI.deleteLlmConnection('pi-api-key')
-      })
-    }
+    if (Object.keys(prices).length > 0) await onlySharedModels(page)
     await context.close()
     await use({ org, workspace, route, repository: repository.fullName, script: next => { respond = next }, github: fake.helpers })
   } finally {
     await context.close().catch(() => {})
-    await setFlag(flag, '--remove-allow-org', org.slug).catch(() => '')
+    await setFlag(flag, isOn ? '--remove-allow-org' : '--remove-deny-org', org.slug).catch(() => '')
     await deleteWorkspaces(org).catch(() => {})
     await deleteOrg(org).catch((error: unknown) => console.warn(`[goals] organisation ${org.slug} not deleted:`, error))
     await fake.dispose()

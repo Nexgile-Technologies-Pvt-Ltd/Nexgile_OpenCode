@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, GitCompare } from 'lucide-react'
 import { OLD_SPEC_LIMITS, OLD_SPEC_VERDICTS, type OldSpecDifferenceState, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
 import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideOldSpecs } from '../inside'
 import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { JobTrouble } from '../agent/JobTrouble'
@@ -282,7 +283,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       </div>
       {unread && <SpecsProblemNotice problem={unread} onRetry={readAgain} />}
       {refused && <SpecsProblemNotice problem={refused} />}
-      <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-specs-said="">{said ?? ''}</p>
+      <p role="status" data-press-result="" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-specs-said="">{said ?? ''}</p>
       <PlanSummary projectId={params.projectId} plan={plan} busy={busy} onStart={() => setDialog('start')} onStop={onStop} onDelete={() => setDialog('delete')} />
       {plan.state !== 'draft' && differences.numbers && (
         <KindBars kinds={differences.numbers.kinds} same={differences.numbers.same} kind={ofKinds ? query.kind : null} hrefOf={differencesHref} />
@@ -338,25 +339,24 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
         />
       )}
       {dialog === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="old-specs-delete"
+          row={plan}
+          read={() => client.call('specs.oldSpecs.get', { params })}
+          inside={insideOldSpecs}
           title={t('specs.oldSpecs.delete.title', { name: plan.name })}
-          description={<p>{t('specs.oldSpecs.delete.text')}</p>}
+          description={() => <p>{t('specs.oldSpecs.delete.text')}</p>}
           confirmLabel={t('specs.oldSpecs.delete.confirm')}
           busyLabel={t('specs.oldSpecs.delete.busy')}
-          danger
           describe={oldSpecsProblem}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
+          remove={() => {
             deleting.current = true
-            try {
-              await unlessGone(client.call('specs.oldSpecs.delete', { params }))
-            } catch (error) {
+            return unlessGone(client.call('specs.oldSpecs.delete', { params })).catch((error: unknown) => {
               deleting.current = false
               throw error
-            }
-            leadOn(oldSpecsPath(org.slug, project.key), { isGone: true })
+            })
           }}
+          onDeleted={(leadOn) => leadOn(oldSpecsPath(org.slug, project.key), { isGone: true })}
           onClose={() => {
             setDialog(null)
             readAgain()

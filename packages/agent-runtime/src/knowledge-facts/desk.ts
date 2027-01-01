@@ -66,6 +66,8 @@ export interface FactsView {
 
 export interface AroundThing {
   thing: ThingRow
+  /** How the kinds of this base call it: "Customer". */
+  kindTitle: string
   facts: Array<FactRow & { contradicts: boolean }>
   counts: Array<{ link: string; isBack: boolean; count: number }>
   drafts: number
@@ -242,9 +244,10 @@ export class KnowledgeFacts {
       const row = await getThing(tx, who, thing)
       if (!row) return null
       const { facts, counts } = await factsAround(tx, who, row.id, { each })
-      const others = await contradicting(tx, who, mapFrom(await getFactMap(tx, id)), facts)
+      const map = mapFrom(await getFactMap(tx, id))
+      const others = await contradicting(tx, who, map, facts)
       const drafts = (await factsAround(tx, who, row.id, { states: ['draft'], each: 1 })).counts.reduce((sum, { count }) => sum + count, 0)
-      return { thing: row, facts: facts.map((fact) => ({ ...fact, contradicts: others.has(fact.id) })), counts, drafts }
+      return { thing: row, kindTitle: map.kinds.find(({ id: kind }) => kind === row.kind)?.title ?? row.kind, facts: facts.map((fact) => ({ ...fact, contradicts: others.has(fact.id) })), counts, drafts }
     }, (one) => (one?.facts ?? []).map((fact) => fact.document.name), 'facts.around')
     if (!found) throw new BaseRefused('not_there', 'There is no such thing in this knowledge base, or it is not for you.')
     return { ...found, notAsked }

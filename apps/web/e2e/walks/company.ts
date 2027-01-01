@@ -197,8 +197,11 @@ export function openLine(person: Person, orgId: string, workspaceId: string): Pr
       if (message.type === 'handshake_ack') {
         clearTimeout(timer)
         done(line)
-      } else if (message.type === 'event' && message.channel) line.events.push({ channel: message.channel, args: message.args ?? [] })
-      else if (message.id && waiting.has(message.id)) {
+      } else if (message.type === 'event' && message.channel) {
+        line.events.push({ channel: message.channel, args: message.args ?? [] })
+        // nobody looks for what came long ago
+        if (line.events.length > 20_000) line.events.splice(0, 10_000)
+      } else if (message.id && waiting.has(message.id)) {
         const one = waiting.get(message.id)!
         waiting.delete(message.id)
         if (message.type === 'response' && !message.error) one.done(message.result)
@@ -281,12 +284,13 @@ const DESK_GUIDE = '/data/config/workspaces/cloud/.nexgile/sources/ticket-desk/g
  */
 export function walkingModel(triesOf: (label: string) => readonly Try[]) {
   const rounds = new Map<number, Round>()
-  /** Every text that a model got, with the time. */
+  /** Every text that a model got in the last quarter of an hour, with the time: a walk of an hour asks it thousands of times with long texts. */
   const heard: Array<{ at: number; text: string }> = []
   let last = 0
   const respond = (body: unknown): FakeTurn | undefined => {
     const text = allMessagesText(body)
     heard.push({ at: Date.now(), text })
+    while (heard[0]!.at < Date.now() - 15 * 60_000) heard.shift()
     const who = askedBy(body)
     if (who === 'reviewer') return { content: autoModeVerdict('allow') }
     if (!hasTools(body)) return { text: 'A walk' }

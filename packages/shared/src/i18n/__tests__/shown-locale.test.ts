@@ -77,7 +77,8 @@ describe('no date and no number is written without the language of the page', ()
   it('in the screens of Cowork, the chat, the account and the settings', () => {
     const found: string[] = []
     for (const [folder, not] of Object.entries(FOLDERS)) {
-      for (const file of new Glob('**/*.{ts,tsx}').scanSync({ cwd: resolve(ROOT, folder) })) {
+      for (const path of new Glob('**/*.{ts,tsx}').scanSync({ cwd: resolve(ROOT, folder) })) {
+        const file = path.replaceAll('\\', '/')
         if (not.test(file)) continue
         readFileSync(resolve(ROOT, folder, file), 'utf-8').split('\n').forEach((line, at) => {
           if (FORMS.test(line) && !KEEPS.has(`${folder}/${file}`)) found.push(`${folder}/${file}:${at + 1}: ${line.trim().slice(0, 120)}`)

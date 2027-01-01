@@ -10,7 +10,7 @@
  * Every entry of the browser's history has a name in `history.state`; what is kept is in the tab only (`sessionStorage`), and gone when the
  * person signs out. It holds numbers, ids and addresses, and no text of anybody.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LISTS } from '../steady-place'
 import { keepPlaces } from './router'
@@ -49,7 +49,9 @@ function entries(): Map<string, Kept> {
   return known
 }
 /** A tab that is open since another version of the page may have kept it in another form. */
-const isKept = (kept: Partial<Kept> | null): boolean => typeof kept?.spots === 'object' && Object.values(kept.spots).every((spot) => Array.isArray(spot.path)) && Array.isArray(kept.unfolded) && typeof kept.values === 'object'
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isSpot = (spot: unknown): boolean => isGroup(spot) && Array.isArray(spot.path) && typeof spot.top === 'number' && typeof spot.off === 'number'
+const isKept = (kept: unknown): boolean => isGroup(kept) && isGroup(kept.spots) && Object.values(kept.spots).every(isSpot) && Array.isArray(kept.unfolded) && isGroup(kept.values)
 function store(): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify([...entries()].slice(-MOST)))
@@ -266,6 +268,12 @@ export function keptCount(name: string): number {
   return typeof count === 'number' ? Math.min(count, KEPT_AT_MOST) : 0
 }
 
+/** Pairs of a name and a value, as a `Map` takes them. */
+export function keptPairs<Value>(name: string): [string, Value][] {
+  const kept = keptPlace(name)
+  return Array.isArray(kept) ? kept.filter((one): one is [string, Value] => Array.isArray(one) && one.length === 2 && typeof one[0] === 'string') : []
+}
+
 /** Keeps `value` with the place. Undefined: nothing. While a list is still read again, give what `keptPlace` said. */
 export function useKeepPlace(name: string, value: unknown): void {
   const now = useRef(value)
@@ -279,6 +287,39 @@ export function useKeepPlace(name: string, value: unknown): void {
       if (values.get(name) === get) values.delete(name)
     }
   }, [name])
+}
+
+/** How many lines of a list are shown that grows with a button: as many as there were for whoever comes back. Another question (`of`) begins with `first` again. */
+export function useKeptMost(name: string, first: number, of = ''): [most: number, setMost: (next: number) => void] {
+  const [now, setNow] = useState(() => ({ of, most: Math.max(first, keptCount(name)) }))
+  const most = now.of === of ? now.most : first
+  useKeepPlace(name, most > first ? most : undefined)
+  return [most, useCallback((next: number) => setNow({ of, most: next }), [of])]
+}
+
+/** What the person opened (true) and closed in a list, by the ids of its lines. */
+export function useKeptTurned(name: string): [turned: ReadonlyMap<string, boolean>, setTurned: (next: ReadonlyMap<string, boolean>) => void] {
+  const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(() => new Map(keptPairs<boolean>(name)))
+  useKeepPlace(name, turned.size > 0 ? [...turned] : undefined)
+  return [turned, setTurned]
+}
+
+/**
+ * For a list that asks for its next part itself: whoever comes back gets as many lines as there were, one part after the other. `count`: the lines that stand
+ * there, null before the first answer. `more`: asks for the next part; null while there is none, or while one is on its way.
+ */
+export function useMoreAgain(name: string, count: number | null, more: (() => void) | null): void {
+  const wanted = useRef(keptCount(name))
+  const isShort = count === null || (count < wanted.current && count > 0)
+  useKeepPlace(name, isShort && wanted.current > 0 ? wanted.current : count)
+  const ask = useRef(more)
+  useLayoutEffect(() => { ask.current = more })
+  const isFree = more !== null
+  useEffect(() => {
+    if (count === null) return
+    if (!isShort) wanted.current = 0
+    else ask.current?.()
+  }, [count, isShort, isFree])
 }
 
 /** Something that was opened, such as a row of a list. */

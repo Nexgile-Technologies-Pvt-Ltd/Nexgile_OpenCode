@@ -6,7 +6,7 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { fakeDb } from '../../../test/helpers/fake-db.ts'
 import { JobRegistry, RetryJobAt } from '../registry.ts'
-import { createRanJobs, DISK_FULL_AGAIN_MS, RAN_MS, startWorker } from '../worker.ts'
+import { createRanJobs, DISK_FULL_AGAIN_MS, LATER_MS, RAN_MS, startWorker } from '../worker.ts'
 
 describe('worker', () => {
   test('logs worker_started, registers its shutdown hook, and stops once', async () => {
@@ -39,6 +39,9 @@ describe('worker', () => {
     expect(Number(failures[0]!.retry_ms)).toBeGreaterThan(10)
   })
 
+  /** Says of each kind that one of its jobs is due. */
+  const every: ReadonlySet<string> = Object.assign(new Set<string>(), { has: () => true })
+
   /** A queue in memory with `waiting` jobs; each claim takes `claimMs`, as a database does. */
   function memoryQueue(waiting: number, claimMs: number): { queue: JobQueue; done: () => number; add: (jobs: number) => void } {
     let next = 0
@@ -48,8 +51,11 @@ describe('worker', () => {
       schedule: () => {},
       enqueue: async () => 'job',
       putOff: async () => true,
+      isDue: async () => false,
+      settle: async () => 0,
       enqueueDue: async () => {},
       now: async () => new Date(),
+      dueKinds: async () => every,
       claim: async (_worker, kinds, limit) => {
         const jobs: ClaimedJob[] = []
         if (kinds.includes('quick.job')) while (jobs.length < limit && next < waiting) jobs.push({ id: `job-${next++}`, orgId: null, kind: 'quick.job', payload: {}, attempt: 1, maxAttempts: 8 })
@@ -150,6 +156,51 @@ describe('worker', () => {
     // work for later still waits for all of them
     expect(count('later.job')).toBe(0)
   })
+
+  test('work for later has one place of eight when it waited for some seconds behind lines that never end, and its lines take turns', async () => {
+    const registry = new JobRegistry()
+    const ran: Array<{ kind: string; at: number }> = []
+    let atWork = 0
+    let most = 0
+    const began = performance.now()
+    registry.register('noisy.job', { handler: async () => { ran.push({ kind: 'noisy.job', at: performance.now() - began }); await Bun.sleep(5) }, samplePayload: {} })
+    for (const kind of ['later.one', 'later.two', 'later.none']) {
+      registry.register(kind, {
+        handler: async () => {
+          ran.push({ kind, at: performance.now() - began })
+          most = Math.max(most, ++atWork)
+          await Bun.sleep(20)
+          atWork -= 1
+        },
+        samplePayload: {},
+        places: { most: () => 2 },
+      })
+    }
+    let n = 0
+    const asked = new Set<string>()
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      dueKinds: async () => new Set(['noisy.job', 'later.one', 'later.two']),
+      claim: async (_worker, kinds, limit) => {
+        kinds.forEach((kind) => asked.add(kind))
+        await Bun.sleep(1)
+        return Array.from({ length: limit }, () => ({ id: `job-${n++}`, orgId: null, kind: kinds[0]!, payload: {}, attempt: 1, maxAttempts: 8 }))
+      },
+    }
+    const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 1_000, concurrency: 8, lockSeconds: 30 }, registry })
+    const of = (kind: string) => ran.filter((one) => one.kind === kind)
+    for (let i = 0; i < 900 && (of('later.one').length < 5 || of('later.two').length < 5); i++) await Bun.sleep(10)
+    await w.stop()
+    const [one, two] = [of('later.one'), of('later.two')]
+    expect(one.length).toBeGreaterThanOrEqual(5)
+    expect(two.length).toBeGreaterThanOrEqual(5)
+    expect(Math.abs(one.length - two.length)).toBeLessThanOrEqual(1)
+    expect(Math.min(one[0]!.at, two[0]!.at)).toBeGreaterThanOrEqual(LATER_MS)
+    expect(most).toBe(1)
+    // the line that was full goes on meanwhile, and where nothing waits no claim is made
+    expect(of('noisy.job').filter((job) => job.at > one[0]!.at).length).toBeGreaterThan(one.length)
+    expect([...asked].sort()).toEqual(['later.one', 'later.two', 'noisy.job'])
+  }, 20_000)
 
   test('a job that found no room on the disk waits for it, and its attempt does not count, nor does the one of a job that says so', async () => {
     const at = new Date(Date.now() + 5_000)

@@ -22,6 +22,6 @@ test('of two changes at one place the longer one counts, and one inside of anoth
 test('a backslash is a sign like every other one, and two statements are not read', async () => {
   const query = await treeOf("select 'a\\' as x, '\\'' or 1 = 1' as y")
   expect(JSON.stringify(query)).toContain(JSON.stringify("\\' or 1 = 1"))
-  expect(treeOf('select 1; select 2')).rejects.toThrow('A read is one statement')
-  expect(treeOf('delete from t')).rejects.toThrow('A read is one statement')
+  await expect(treeOf('select 1; select 2')).rejects.toThrow('A read is one statement')
+  await expect(treeOf('delete from t')).rejects.toThrow('A read is one statement')
 })

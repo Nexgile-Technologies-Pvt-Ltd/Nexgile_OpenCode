@@ -1,6 +1,7 @@
 /** Why a test cannot compare its groups (SAF-8). The check of the package says it before the tests run, and the program that runs them says it too, since a draft can be tried with mistakes in it. */
 import { casesNeeded } from '../compare/counts.ts'
 import { closest } from '../expr/problem.ts'
+import { PERSON_FIELDS } from '../schema/alike.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { ProblemPath } from '../schema/problems.ts'
@@ -43,6 +44,15 @@ export function problemsOfAlike(pkg: AgentPackage, test: PackageTest): AlikeProb
       else if (testedBy(other).kind !== kind || testedBy(other).id !== id) say('other_case', path, `The test "${name}" tests ${testedIn(other)}, and this one ${testedIn(test)}.`, `Name a test of ${testedIn(test)}, or take the line out.`)
       else cases.push({ test: other, person, path: typeof one === 'string' ? path : ['cases', at, 'person'] })
     })
+  }
+  const changed = [...PERSON_FIELDS, ...alike.compare.flatMap((one) => (typeof one === 'string' ? [] : one.groups.flatMap(({ people }) => people.flatMap((own) => Object.keys(own)))))]
+  const ofOne = Array.isArray(alike.cases) ? alike.cases.flatMap((one, at) => (typeof one === 'string' ? [] : [{ person: one.person, path: ['cases', at, 'person'] }])) : []
+  for (const { person, path } of [{ person: alike.person, path: ['person'] }, ...ofOne]) {
+    // a word more does no harm. One that is misspelled stays as it is in the cases, and "Ms" stands in front of the name of a man
+    for (const field of Object.keys(person).filter((one) => !changed.includes(one))) {
+      const near = closest(field, changed.filter((one) => person[one] === undefined))
+      if (near !== null) say('person', [...path, field], `Nothing that is compared knows "${field}", so these words would stay as they are for every group. Did you mean "${near}"?`, `Write "${near}" in place of "${field}".`)
+    }
   }
   for (const { test: one, person, path } of cases) {
     const missing = notInCase(one, person)

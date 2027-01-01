@@ -128,11 +128,38 @@ describe('the way of a project', () => {
     expect((await s.of(id, adam)).may).toEqual({ choose: false, change: true })
     refused(await s.call(adam, 'PUT', `/projects/${id}/way`, { choice: 'own', wayId: own.id }), 403, 'forbidden')
     await admin`update studio_projects set access = 'everyone' where id = ${id}`
+    // and whoever does not see it is told that there is one more that goes this way
+    await s.choose(id, { choice: 'own', wayId: own.id })
+    await admin`update studio_projects set access = 'people' where id = ${id}`
+    const seen = async (who: Person) => (await s.list(who)).ways.filter((way) => way.id === own.id).map(({ projects, unseen }) => [projects, unseen])
+    expect([await seen(olivia), await seen(adam)]).toEqual([[[0, 1]], [[1, 0]]])
+    // who may not delete it hears nothing of that one
+    expect(await seen(victor)).toEqual([[0, 0]])
+    await admin`update studio_projects set access = 'everyone' where id = ${id}`
     // a way that is deleted is no choice any more
     await s.choose(id, { choice: 'own', wayId: own.id })
     expect((await s.call(olivia, 'DELETE', `/ways/${own.id}?version=1`)).status).toBe(204)
     expect(await s.of(id)).toMatchObject({ choice: 'default', way: { id: usual.id } })
     expect((await s.call(olivia, 'DELETE', `/ways/${usual.id}?version=1`)).status).toBe(204)
+  })
+
+  test('two people choose at the same time: the second one is told, and the first choice holds', async () => {
+    const id = await s.r.m.project()
+    const [one, other] = [await s.make(three()), await s.make(three())]
+    const own = (wayId: string) => ({ choice: 'own', wayId })
+    const choose = (who: Person, body: object, was: object) => s.call(who, 'PUT', `/projects/${id}/way`, { ...body, was })
+    expect((await choose(olivia, own(one.id), { choice: 'default' })).body).toMatchObject({ choice: 'own', way: { id: one.id } })
+    // the page of the second one still says "default"
+    expect(refused(await choose(adam, { choice: 'none' }, { choice: 'default' }), 409, 'conflict')).toEqual({ reason: 'changed_meanwhile', now: { way: one.id } })
+    expect(refused(await choose(adam, own(other.id), { choice: 'default' }), 409, 'conflict')).toEqual({ reason: 'changed_meanwhile', now: { way: one.id } })
+    expect(await s.of(id)).toMatchObject({ way: { id: one.id } })
+    // the same wish, or the same request twice, is no conflict
+    expect((await choose(adam, own(one.id), { choice: 'default' })).status).toBe(200)
+    // whoever knows it replaces it
+    expect((await choose(adam, { choice: 'none' }, own(one.id))).body).toMatchObject({ choice: 'none' })
+    expect(refused(await choose(olivia, { choice: 'default' }, own(one.id)), 409, 'conflict')).toEqual({ reason: 'changed_meanwhile', now: { way: 'none' } })
+    expect((await choose(olivia, { choice: 'default' }, { choice: 'none' })).body).toMatchObject({ choice: 'default' })
+    refused(await choose(olivia, { choice: 'none' }, { choice: 'own' }), 400, 'validation_failed')
   })
 
   test('its steps say which branch each one is, what waits before it, and what was released there', async () => {

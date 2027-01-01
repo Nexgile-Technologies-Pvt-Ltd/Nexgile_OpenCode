@@ -18,7 +18,6 @@ import {
   readyKey,
   readyToMerge,
   summarizePr,
-  threadMergeRefusal,
   threadPrBadge,
   type PrCheck,
   type PrView,
@@ -265,30 +264,6 @@ describe('how often', () => {
     const quiet = { polledAt: new Date(now - 5 * 60_000).toISOString(), changedAt: new Date(now - 2 * 60 * 60_000).toISOString() }
     expect(isPrDue(quiet, now, 2)).toBe(false)
     expect(isPrDue({ ...quiet, polledAt: new Date(now - PR_POLL_BACKOFF_MINUTES * 60_000).toISOString() }, now, 2)).toBe(true)
-  })
-})
-
-describe('Merge it allows one merge, for an hour', () => {
-  const now = Date.parse(AT)
-  const grant = { pr: 7, until: now + THREAD_MERGE_GRANT_MS }
-  it('refuses gh pr merge without the person\'s click, or after the hour', () => {
-    expect(threadMergeRefusal('gh pr merge 7 --squash', undefined, now)).toContain('never merges a pull request on its own')
-    expect(threadMergeRefusal('gh pr merge 7', { pr: 7, until: now - 1 }, now)).toBeDefined()
-    expect(threadMergeRefusal('cd /w && GH_HOST=github.com gh pr merge', undefined, now)).toBeDefined()
-  })
-  it('allows that pull request\'s merge only, never with --admin, never through gh api', () => {
-    expect(threadMergeRefusal('gh pr merge 7 --squash', grant, now)).toBeUndefined()
-    expect(threadMergeRefusal('gh pr merge https://github.com/acme/shop/pull/7 --merge', grant, now)).toBeUndefined()
-    expect(threadMergeRefusal('gh pr merge --merge', grant, now)).toBeUndefined()
-    expect(threadMergeRefusal('gh pr merge 8', grant, now)).toContain('#7 only, not #8')
-    expect(threadMergeRefusal('gh pr merge 7 --admin', grant, now)).toContain('--admin')
-    expect(threadMergeRefusal('gh api -X PUT repos/acme/shop/pulls/7/merge', grant, now)).toContain('gh api')
-    expect(threadMergeRefusal("gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", grant, now)).toContain('gh api')
-  })
-  it('leaves other commands alone', () => {
-    expect(threadMergeRefusal('gh pr view 7 --json state', undefined, now)).toBeUndefined()
-    expect(threadMergeRefusal('git merge origin/main', undefined, now)).toBeUndefined()
-    expect(threadMergeRefusal('echo "gh pr merge is not run here"', undefined, now)).toBeUndefined()
   })
 })
 

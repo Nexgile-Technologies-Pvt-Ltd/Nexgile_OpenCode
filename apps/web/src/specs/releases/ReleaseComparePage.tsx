@@ -105,6 +105,7 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
       current="releases"
       title={t('specs.releases.compare.title')}
       own={{
+        waits: release.status === 'loading' || others.status === 'loading',
         action: code !== null && compareCodeShown(org.orgId, code.from, code.to) && { id: 'code', label: t('specs.releases.code.compare'), icon: Bot, data: { 'data-release-compare-code': '' }, onSelect: () => compareCode(org.orgId, project.id, code.from, code.to) },
         entries: [{ id: 'releases', label: t('specs.releases.back'), icon: Package, href: releasesPath(org.slug, project.key), data: { 'data-releases-back': '' } }],
       }}

@@ -17,6 +17,7 @@ import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { AGAIN, type AlertDraft, type AlertValue, type DraftWay, draftOf, emptyDraft, fieldOf, isSame, newName, valueOf, waysOn, wayValue } from '../form.ts'
 import { type Alert, type AlertsOfArea, minutesIn, ruleOf, tellWords, whenTitle } from '../words.ts'
 import { type Changing, isThere, settingOf } from './AlertList.tsx'
@@ -160,14 +161,16 @@ export function AlertForm({ area, all, one, changing, onSaved, onRemoved }: Aler
     </Notice>
   )
   const sent = useRef<{ alert: string; replaces: number | null }>({ alert: '', replaces: null })
+  /** Behind the dialog nobody reads that somebody was faster: then the Runtime refuses, the dialog says it, and the next press saves over it. */
+  const saw = useSaw(number)
   const done = useRef<Answer<'alerts.save'>['state']>('changed')
   const send = async (reason: string): Promise<void> => {
     const found = valueOf(draft)
     if ('problems' in found) return
     const alert = one?.alert ?? nameOfNew(found.value)
-    sent.current = { alert, replaces: number }
+    sent.current = { alert, replaces: saw.saw }
     try {
-      done.current = (await client('alerts.save', { params: { area: area.id, alert }, body: { rule: { ...found.value.rule }, secrets: found.value.secrets, replaces: number, reason } })).state
+      done.current = (await saw.send((replaces) => client('alerts.save', { params: { area: area.id, alert }, body: { rule: { ...found.value.rule }, secrets: found.value.secrets, replaces, reason } }))).state
     } catch (error) {
       if (error instanceof ApiError) sayAt(error)
       throw error
@@ -237,6 +240,7 @@ export function AlertForm({ area, all, one, changing, onSaved, onRemoved }: Aler
               reasonLabel={t('changes.reason')}
               mayOpen={() => read() !== null}
               onOpen={() => {
+                saw.open()
                 done.current = 'changed'
                 setAsking(true)
               }}
@@ -257,6 +261,7 @@ export function AlertForm({ area, all, one, changing, onSaved, onRemoved }: Aler
                 changing.refresh()
                 onSaved(done.current === 'waits' ? 'alerts.said.waits' : 'alerts.said.kept', sent.current.alert)
               }}
+              stays={one !== null}
               goesAway={() => document.getElementById(ALERT_HEADING)}
             >
               {rule && <Summary rule={rule} hasSecret={'value' in now && draft.ways.some((way) => way.isOn && way.kind === 'webhook' && way.secret !== '')} isTwo={one?.twoPeople ?? all.twoPeople} />}

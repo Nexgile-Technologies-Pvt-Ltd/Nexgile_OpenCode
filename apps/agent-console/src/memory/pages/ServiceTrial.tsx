@@ -17,6 +17,7 @@ import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { type Call, callsNow, type Kept, type Offer, PROBLEMS, servicesOf, TRY_TAKES, type WhereKept } from '../service.ts'
 import { CARD } from './AroundMemory.tsx'
@@ -167,6 +168,7 @@ function ChangeCalls({ area, known, service, change, calls, toCard }: { area: Ar
   const { t } = useTexts()
   const { client } = useConsole()
   const waits = useRef(false)
+  const saw = useSaw(change)
   return (
     <ReasonDialog
       label={t('memoryService.calls')}
@@ -174,9 +176,12 @@ function ChangeCalls({ area, known, service, change, calls, toCard }: { area: Ar
       title={t('memoryService.calls.title')}
       confirm={t('memoryService.calls.now')}
       reasonLabel={t('changes.reason')}
-      onOpen={() => (waits.current = false)}
+      onOpen={() => {
+        saw.open()
+        waits.current = false
+      }}
       send={async (reason) => {
-        const { state } = await client('memory.connect_service', { params: { area: area.id, service: service.id }, body: { ...(service.address !== null && { address: service.address }), without: [...calls], textsLeaveTheNetwork: true, replaces: change, reason } }, { timeoutMs: TRY_TAKES })
+        const { state } = await saw.send((replaces) => client('memory.connect_service', { params: { area: area.id, service: service.id }, body: { ...(service.address !== null && { address: service.address }), without: [...calls], textsLeaveTheNetwork: true, replaces, reason } }, { timeoutMs: TRY_TAKES }))
         waits.current = state === 'waits'
       }}
       failed={(failure) => <Refused failure={failure} />}

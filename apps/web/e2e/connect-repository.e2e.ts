@@ -174,6 +174,9 @@ test.describe('creating a workspace', () => {
 })
 
 test.describe('the New workspace form', () => {
+  // the repositories are made up in the page, so the platform would know no environment for them
+  test.use({ partsOff: ['cloud.environments'] })
+
   /** Answers the organisation's installations and repositories from the test (1 installation, `count` repositories). */
   async function mockRepositories(page: Page, org: TestOrg, count: number): Promise<void> {
     const installationId = '00000000-0000-4000-8000-00000000a001'

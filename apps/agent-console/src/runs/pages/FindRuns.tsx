@@ -10,6 +10,7 @@ import { isHere, isInNavigation, maySee, seesAllRuns, type ConsolePageProps } fr
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
@@ -24,7 +25,7 @@ import { afterOf, type Arranged, arrangedBy, arrangedOf, isSameLook, ROWS_BY, wo
 import { makePath } from '../../case-tests/sets/address.ts'
 import { judgePath, MOST_TICKED } from '../../quality/rounds/address.ts'
 import { besideTime } from '../cards.ts'
-import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
+import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
 import { cardsFor, RunCards, useRunNumbers } from './RunCards.tsx'
@@ -32,7 +33,7 @@ import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
 import { RunColumns } from './RunColumns.tsx'
 import { RunFilter } from './RunFilter.tsx'
 import { RunTable } from './RunTable.tsx'
-import { RunUses } from './RunUses.tsx'
+import type { RunUsesProps } from './RunUses.tsx'
 import { RunViews } from './RunViews.tsx'
 import { useColumns } from './use-columns.ts'
 
@@ -48,10 +49,19 @@ const SLOW_MS = 5_000
 const HIDDEN: ReadonlySet<Arranged['sort']> = new Set(['cost', 'saved', 'score'])
 /** From this width on the questions stand beside the list. */
 const BESIDE = 1280
+const NONE: ReadonlySet<string> = new Set()
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity', 'usage')).AskRuns }
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity', 'usage')).RunFiles }
-const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity', 'usage')).RunBeside }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
+/** Below the charts, after a press. */
+const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'inbox.problem', 'runs.find')).RunUses }
+const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+
+/** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
+const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
+  const asked = new Set(valuesOf(filter, 'has').map((one) => one.replace(/^-/, '')))
+  return HAS.filter((one) => asked.has(one) || (one === 'score' ? cardsFor(area).includes('scores') : !(OF_SOURCES as readonly string[]).includes(one) || isHere({ feature: 'across' }, area)))
+}
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const texts = useTexts()
@@ -92,9 +102,9 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   /** What is open below the charts. */
   /** What the filter finds is wanted as such a file. */
   const [files, setFiles] = useState<'csv' | 'jsonl' | null>(null)
-  const [detail, setDetail] = useState<'table' | 'uses' | null>(null)
+  const [detail, setDetail] = useOpened<'table' | 'uses' | null>('detail', null)
   /** The runs that somebody has chosen to compare, by their id. They stay while the list goes on. */
-  const [compared, setCompared] = useState<ReadonlySet<string>>(new Set())
+  const [compared, setCompared] = useOpened<ReadonlySet<string>>('compared', NONE)
 
   const pathOf = (next: Filter, beside: Partial<Beside> = {}): string => areaPath(area.id, 'runs') + addressOf(next, { isList, view: viewId, against, isPale, more: wordsOf(arranged), ...beside })
   const go = (next: Filter, beside?: Partial<Beside>): void => address.go(pathOf(next, beside))
@@ -145,7 +155,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
       {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
       <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
-        <RunFilter filter={filter} choices={choices} has={HAS.filter((one) => one !== 'score' || cardsFor(area).includes('scores'))} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
+        <RunFilter filter={filter} choices={choices} has={hasFor(area, filter)} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />
         <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="inline-flex min-h-9 items-center text-label whitespace-nowrap text-secondary tabular-nums">{count}</p>
@@ -179,7 +189,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           </div>
           {detail !== null && (
             <div id="detail" className="mt-2">
-              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <RunUses area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
+              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <OpenPage<RunUsesProps> page={USES} area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
             </div>
           )}
         </div>
@@ -262,7 +272,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
               )}
             </Notice>
           )}
-          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} filter={filter} onNone={() => setCompared(new Set())} />
+          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} filter={filter} onNone={() => setCompared(NONE)} />
           <ListPages
             label={t('runs.list.pages')}
             back={before ? { text: t(sort === 'at' && order === 'desc' ? 'runs.list.newest' : 'runs.rows.first'), go: () => go(filter) } : null}

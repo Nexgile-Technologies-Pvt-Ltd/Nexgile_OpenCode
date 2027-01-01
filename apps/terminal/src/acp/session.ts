@@ -11,7 +11,8 @@ import type { Talk } from '../talk/talk'
 import { t } from '../words'
 import { Asks } from './asks'
 import { Bridge } from './bridge'
-import type { Written } from './content'
+import { named, type Written } from './content'
+import { showsOlderText } from './editor'
 import { RPC_ERROR, RpcError, type Peer } from './json-rpc'
 import type { ClientCapabilities, ConfigOption, SessionState, SessionUpdate, StopReason } from './protocol'
 import { CommandTerminals } from './terminals'
@@ -59,6 +60,8 @@ export class AcpSession {
   /** Everybody who waits for something to change */
   private waiters: Array<() => void> = []
   private changes = 0
+  /** Files that the editor wrote: whether its window is being looked at, or the person was told that it is older */
+  private readonly windows = new Map<string, 'looks' | 'told'>()
 
   constructor(private readonly place: SessionPlace) {
     const { talk, peer, client } = place
@@ -107,6 +110,17 @@ export class AcpSession {
 
   /** A command of the agent begins to run. */
   show(command: ShownCommand): void { void this.terminals?.open(command) }
+
+  /** The editor wrote a file. Where its window keeps an older text, the person hears of it, once for each file until both are the same again. */
+  async wrote(path: string): Promise<void> {
+    const before = this.windows.get(path)
+    if (before === 'looks') return
+    this.windows.set(path, 'looks')
+    if (!await showsOlderText(this.place.peer, this.id, path)) { this.windows.delete(path); return }
+    this.windows.set(path, 'told')
+    if (before === 'told' || !this.isOpen) return
+    this.bridge.tell({ text: `Your editor still shows an older text of ${named(path, this.folder)}, because something in it was not saved. The file itself has the change of the agent. Load it again in the editor before you type on in it (in VS Code: "File: Revert File"), or the change is lost when you save.`, tone: 'warn' })
+  }
 
   /** The editor knows the session now: what happens in it is told from here on. */
   open(remarks: string[] = []): void {
@@ -200,6 +214,7 @@ export class AcpSession {
   async prompt({ text, files }: Written, signal: AbortSignal): Promise<{ stopReason: StopReason }> {
     if (this.turn) throw new RpcError(RPC_ERROR.invalidRequest, 'This session is at work on a prompt. Stop it, or wait for its end.')
     const turn = this.turn = { isStopped: false }
+    this.bridge.begins()
     const onAbort = () => { void this.cancel() }
     signal.addEventListener('abort', onAbort, { once: true })
     try {

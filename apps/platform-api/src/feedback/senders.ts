@@ -140,7 +140,7 @@ export async function openSender(tx: OrgTx, key: string, opts: { forUpdate?: boo
     select ${COLUMNS(tx)} from feedback_senders s
       join spec_projects p on p.org_id = s.org_id and p.id = s.project_id
       join organizations o on o.id = s.org_id
-    where s.org_id = ${tx.orgId} and s.public_key = ${key} and s.enabled and o.deleted_at is null and p.archived_at is null and not ${readOnlyRow(tx)}
+    where s.org_id = ${tx.orgId} and s.public_key = ${key} and s.enabled and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.archived_at is null and not ${readOnlyRow(tx)}
     ${opts.forUpdate ? tx.fragment`for no key update of s` : tx.fragment``}`
   return rows[0] ?? null
 }

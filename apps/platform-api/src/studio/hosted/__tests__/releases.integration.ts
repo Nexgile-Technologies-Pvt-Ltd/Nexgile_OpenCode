@@ -8,6 +8,7 @@ import { filesOfReady, type ReadyId } from '@nexgile/agent-spec/app-store'
 import { TRIAL_OBSTACLES, TRIAL_SYSTEMS } from '@nexgile/agent-spec/trial'
 import { STUDIO_TRIAL_OBSTACLES, STUDIO_TRIAL_SYSTEMS, type StudioFileInput, StudioProject, StudioRelease, StudioTrialOffer } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { addMember, type Answer, type Person, uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { reportOf } from '../../releases/__tests__/releases-world.ts'
@@ -152,6 +153,25 @@ describe('the normal way', () => {
     await send(id, release.id)
     await later()
     expect(await nextLook()).toBe(began)
+  })
+
+  test('nor does one that comes in the very moment in which the program writes down when it looks again', async () => {
+    const id = await project()
+    const [release, trial, program] = [await released(id), await t.ready(), crypto.randomUUID()]
+    const [began, admin] = [new Date(t.w.clock.now), t.w.t.admin]
+    await admin`update studio_trials set next_at = ${began} where id = ${trial}`
+    await claimTrial(t.w.t.db, program, began, trial)
+    await oneAfterTheOther(
+      t.w,
+      (tx) => tx`select from studio_trials where id = ${trial} for update`,
+      () => t.w.t.db.withOrg(t.c.orgA.id, async (tx) => setNext(tx, program, (await readTrial(tx, trial))!, new Date(began.getTime() + 60_000))),
+      // as `sendToTrial` does it
+      async (tx) => {
+        await tx`insert into studio_trial_releases (org_id, trial_id, release_id, project_id, asked_by, asked_at, next_at, plan) values (${t.c.orgA.id}, ${trial}, ${release.id}, ${id}, ${A.editor.userId}, ${began}, ${began}, '{}')`
+        await tx`update studio_trials set next_at = least(next_at, ${began}) where id = ${trial}`
+      },
+    )
+    expect((await admin`select next_at as at from studio_trials where id = ${trial}`)[0].at).toEqual(began)
   })
 
   test('a newer version takes the place of the active one, says so before, and the older one can come back', async () => {

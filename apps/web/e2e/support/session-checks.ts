@@ -3,10 +3,11 @@
  * CSRF header, the browser storage of a tab, and the English text of a locale key (tests name the
  * strings a person reads, from `en.json`).
  */
-import { expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type BrowserContext, type Page, type Request } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { QUANTITY_NAMES, writeQuantity, writeWait } from '../../../../packages/shared/src/i18n/quantities.ts'
+import { partsOn } from './parts.ts'
 import { REPO_ROOT } from './people.ts'
 import { stack } from './stack.ts'
 
@@ -45,12 +46,15 @@ export interface UnsafeApiCall {
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
+/** With the app's languages on, a page tells by itself which one the browser speaks (`AppLanguage.tsx`): no step of a journey, and it can come at any time. */
+const tellsLanguage = (request: Request): boolean => partsOn().length > 0 && request.method() === 'PATCH' && /^\{"browserLanguage":"[\w-]+"\}$/.test(request.postData() ?? '')
+
 /** Records every POST, PUT, PATCH and DELETE the pages of `context` send to `/api/v1/`, with their headers. */
 export function recordUnsafeApiCalls(context: BrowserContext): UnsafeApiCall[] {
   const calls: UnsafeApiCall[] = []
   context.on('request', request => {
     const url = new URL(request.url())
-    if (!UNSAFE.has(request.method()) || url.origin !== new URL(stack.web).origin || !url.pathname.startsWith('/api/v1/')) return
+    if (!UNSAFE.has(request.method()) || url.origin !== new URL(stack.web).origin || !url.pathname.startsWith('/api/v1/') || tellsLanguage(request)) return
     // The entry exists at once (order kept); its headers are read as they were sent
     const call: UnsafeApiCall = { method: request.method(), url: request.url(), csrf: null, body: request.postData() }
     calls.push(call)

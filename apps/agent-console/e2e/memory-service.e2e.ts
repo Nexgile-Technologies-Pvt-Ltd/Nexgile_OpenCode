@@ -206,10 +206,17 @@ test('what somebody changes or deletes there is said on the card, and an adminis
   await expect(main(seen).getByRole('listitem')).toHaveCount(2)
   await expect(main(seen).getByRole('button')).toHaveCount(0)
   await expect(main(seen).getByRole('checkbox')).toHaveCount(0)
+  await expect(main(seen)).toContainText('Whoever is an administrator as well says here what holds.')
   // and finds it among what has to be repaired
   await seen.goto(`${bench.address}/areas/${area}/problems`)
   await expect(main(seen)).toContainText('Changed in the memory service')
   await other.close()
+  // what stands there is nothing for somebody who is an administrator and no more, and the card says who goes on
+  const alone = await browser.newContext()
+  const theirs = await open(bench, alone, area, { roles: ['administrator'], name: 'Ada' })
+  await expect(card(theirs)).toContainText('Whoever is an administrator as well says on their page what holds.')
+  await expect(card(theirs).getByRole('link', { name: 'Look at them' })).toHaveCount(0)
+  await alone.close()
 
   const write = main(page).getByRole('button', { name: 'Write them there again' })
   await expect(write).toHaveAttribute('aria-disabled', 'true')
@@ -378,7 +385,7 @@ test('where a second person has to agree nothing leaves before, and where pages 
   await other.close()
 
   const closed = await open(bench, context, 'gatehouse')
-  await expect(card(closed)).toContainText('Pages change no settings in this area, so nobody can connect one here.')
+  await expect(card(closed)).toContainText('Pages may not change settings in this area, so nothing can be set up here.')
   await expect(card(closed).getByRole('button')).toHaveCount(0)
   await expect(service(closed).getByRole('button')).toHaveCount(0)
 })

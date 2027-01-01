@@ -309,7 +309,13 @@ export async function deleteWrongCases(tx: AreaTx, runIds: readonly string[]): P
   const sql = sqlOf(tx)
   const gone = await sql`delete from wrong_cases where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) returning 1`
   if (gone.length === 0) return
-  const empty = await sql`delete from wrong_groups g where g.area_id = ${tx.area} and not exists (select 1 from wrong_cases w where w.area_id = g.area_id and w.group_id = g.id) returning 1`
+  // whoever puts cases into a group now holds it: it is not empty, and who waited here for them could be waited for by them
+  const left = JSON.stringify(all(await sql<{ id: string }>`
+    select g.id::text as id from wrong_groups g where g.area_id = ${tx.area} and not exists (select 1 from wrong_cases w where w.area_id = g.area_id and w.group_id = g.id) order by g.id for update skip locked`).map(({ id }) => id))
+  if (left === '[]') return
+  const empty = await sql`
+    delete from wrong_groups g where g.area_id = ${tx.area} and g.id = any(array(select jsonb_array_elements_text(${left}::text::jsonb)::uuid))
+      and not exists (select 1 from wrong_cases w where w.area_id = g.area_id and w.group_id = g.id) returning 1`
   // that it took in others says nothing any more
   if (empty.length > 0) await sql`delete from wrong_group_joins j where j.area_id = ${tx.area} and not exists (select 1 from wrong_groups g where g.area_id = j.area_id and g.id = j.into_id)
     and not exists (select 1 from wrong_group_joins later where later.area_id = j.area_id and later.from_id = j.into_id)`

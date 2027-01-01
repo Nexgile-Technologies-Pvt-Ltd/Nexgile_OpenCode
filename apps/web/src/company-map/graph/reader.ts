@@ -242,4 +242,4 @@ export class MapReader {
 }
 
 const withPlaces = (answer: MapAnswer, view: MapView, places: Places): MapAnswer => ({ ...answer, places: { ...answer.places, [view]: new Map([...answer.places[view], ...places]) } })
-const textOf = ({ entries, places, names, mayWrite, isShort }: MapAnswer): string => JSON.stringify([entries, names, VIEWS.map((view) => [...places[view]].sort(([a], [b]) => (a < b ? -1 : 1))), mayWrite, isShort])
+const textOf = ({ entries, places, names, mayWrite, mayApprove, isShort }: MapAnswer): string => JSON.stringify([entries, names, VIEWS.map((view) => [...places[view]].sort(([a], [b]) => (a < b ? -1 : 1))), mayWrite, mayApprove, isShort])

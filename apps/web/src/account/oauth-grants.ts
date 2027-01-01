@@ -5,7 +5,7 @@
  */
 import { formatList } from '../format'
 import type { OAuthGrantItem, OAuthGrantsList, PlatformClient } from '@nexgile/platform-client'
-import { codeOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, lastWords, retryAfterOf, statusOf } from '../shell/errors'
 
 export type GrantsProblem = { key: string; values?: Record<string, string | number>; gone?: boolean }
 
@@ -16,8 +16,7 @@ export function grantsProblem(error: unknown): GrantsProblem {
   if (code === 'not_found') return { key: 'web.oauth.connectedApps.alreadyGone', gone: true }
   if (code === 'rate_limited' || statusOf(error) === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 export async function loadGrants(client: Pick<PlatformClient, 'call'>): Promise<OAuthGrantsList> {

@@ -47,8 +47,6 @@ export const CHAT_DATA_LIMITS = {
   /** Of one channel, and of one person in every chat together, in 24 hours. */
   roomDay: 200,
   personDay: 100,
-  /** A longer message is no name of a number or of a kept answer. */
-  nameChars: 80,
   /** What a button for one of several meanings may say. */
   optionChars: 200,
 } as const

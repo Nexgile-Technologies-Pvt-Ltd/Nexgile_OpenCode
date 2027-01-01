@@ -2,6 +2,7 @@
 import { serverNow } from '@nexgile/ui/server-clock'
 import { useState } from 'react'
 import { ApiError } from '../../api/client.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -40,7 +41,7 @@ export function sealWords(texts: Texts, seal: Seal, timeZone: string, until: str
   const moment = (at: string): string => momentIn(language, Date.parse(at), timeZone)
   if (broken) {
     return {
-      state: 'bad', title: t(PLACES[broken.what], { number: numberIn(texts, broken.number) }),
+      state: 'bad', title: inWords(t, PLACES, broken.what, { number: numberIn(texts, broken.number) }),
       lines: [t(WHYS[broken.why] ?? 'changes.over.seal.why.changed'), ...(broken.at === null ? [] : [t('changes.over.seal.of', { at: moment(broken.at) })]), t('changes.over.seal.next')],
     }
   }

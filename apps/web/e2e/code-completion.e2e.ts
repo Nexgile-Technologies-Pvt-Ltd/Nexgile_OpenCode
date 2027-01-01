@@ -12,6 +12,7 @@ import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { budgetsOn } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { pressCommand } from './support/keys.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { loadUntilShown } from './support/load.ts'
@@ -65,7 +66,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
 
     // Saved now, the file has what was typed and nothing of the suggestion
     const written = (...lines: string[]) => TYPED_SHOP[file].replace('sumOf(items)\n}', ['sumOf(items)', ...lines, '}'].join('\n'))
-    await page.keyboard.press('Control+s')
+    await pressCommand(page, 's')
     await expect.poll(() => savedText(page)).toMatch(/const rest =\s*\n}/)
 
     // Typed again, the same is there without another question. The next word, then the rest with the other key, and everything of it back in two steps
@@ -74,16 +75,16 @@ test.describe('suggestions while typing (SHW-7)', () => {
     await page.keyboard.type(' ')
     await showsGrey(page, says)
     expect(asked.slice(questions).filter(one => one.includes(`${typed}<cursor/>`))).toEqual([])
-    await page.keyboard.press('Control+ArrowRight')
+    await pressCommand(page, 'ArrowRight')
     await showsGrey(page, says.slice('sum'.length))
     await page.keyboard.press('Tab')
     await expect(ghost(page)).toHaveCount(0)
-    await page.keyboard.press('Control+s')
+    await pressCommand(page, 's')
     await expect.poll(() => savedText(page)).toBe(written(...`  ${typed}${says}`.split('\n')))
-    await page.keyboard.press('Control+z')
+    await pressCommand(page, 'z')
     await expect(editor(page).locator('.view-lines')).not.toContainText('Math.max')
     await expect(editor(page).locator('.view-lines')).toContainText(/const\s+rest\s+=\s+sum/)
-    await page.keyboard.press('Control+y')
+    await pressCommand(page, 'Shift+z')
     await expect(editor(page).locator('.view-lines')).toContainText('Math.max')
 
     // What was sent: the file, and the open one beside it
@@ -108,7 +109,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
       await expect.poll(() => asked.length).toBeGreaterThan(before)
     }
     expect(asked.at(-1)).toMatch(/<names>[^<]*sumOf/)
-    await page.keyboard.press('Control+z')
+    await pressCommand(page, 'z')
 
     // Off for this language only
     await head(page).getByRole('button', { name: s('options') }).click()
@@ -118,7 +119,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
     const before = asked.length
     await newLineAfter(page, 1)
     await page.keyboard.type(PLACES.typescript.typed)
-    await page.keyboard.press('Control+s')
+    await pressCommand(page, 's')
     await openFile(page, 'vouchers.md', PLACES.markdown.line)
     await newLineAfter(page, PLACES.markdown.line)
     await page.keyboard.type(PLACES.markdown.typed)
@@ -127,7 +128,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
     // With the button too, and the cursor stays in the text
     await keys(page).getByRole('button', { name: s('take') }).click()
     await page.keyboard.type(' Always.')
-    await page.keyboard.press('Control+s')
+    await pressCommand(page, 's')
     await expect.poll(() => savedText(page)).toContain(`${PLACES.markdown.typed}${PLACES.markdown.says} Always.`)
 
     // After a reload the choice holds, and the use counts for this person
@@ -152,11 +153,11 @@ test.describe('suggestions while typing (SHW-7)', () => {
       await page.keyboard.type(typed)
       await showsGrey(page, says)
       await page.keyboard.press('Tab')
-      await page.keyboard.press('Control+s')
+      await pressCommand(page, 's')
       await expect.poll(() => savedText(page), { message: language }).toContain(`${typed}${says}`)
       // Twice more, timed from the last key to the first grey letter on the screen
       for (let time = 0; time < 4; time++) {
-        await page.keyboard.press('Control+End')
+        await pressCommand(page, 'End')
         await page.keyboard.press('Enter')
         await page.keyboard.type(typed.slice(0, -1))
         await page.evaluate(() => {
@@ -189,7 +190,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
     await expect(head(page)).toContainText(s('hidden'))
     await expect(keys(page)).toHaveCount(0)
     expect(asked).toEqual([])
-    await page.keyboard.press('Control+s')
+    await pressCommand(page, 's')
     const { file, line, typed, says } = PLACES.typescript
     await openFile(page, 'total.ts', line)
     await newLineAfter(page, line)
@@ -199,7 +200,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
     await page.keyboard.press('Escape')
 
     const typesOn = async (words: string) => {
-      await page.keyboard.press('Control+End')
+      await pressCommand(page, 'End')
       await page.keyboard.press('Enter')
       await page.keyboard.type(words)
       await expect(editor(page).locator('.view-line', { hasText: words })).toBeVisible()
@@ -228,7 +229,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
     for (const word of ['four = ', 'five = ', 'six = ']) await typesOn(word)
     await expect(head(page).getByRole('status')).toHaveText(new RegExp(`${s('failed')}|${s('slow')}`), { timeout: 40_000 })
     // All that was typed is there
-    await page.keyboard.press('Control+s')
+    await pressCommand(page, 's')
     await expect.poll(() => savedText(page)).toMatch(/one = \n+two = \n+three = \n+four = \n+five = \n+six = /)
   })
 
@@ -273,7 +274,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
     await eddie.page.keyboard.type(`// ${typed}`)
     await expect(editor(eddie.page).locator('.view-lines')).toContainText('const rest')
     await eddie.page.keyboard.press('Enter')
-    await eddie.page.keyboard.press('Control+/')
+    await pressCommand(eddie.page, '/')
     await eddie.page.keyboard.press('Home')
     await eddie.page.keyboard.press('Shift+End')
     await eddie.page.keyboard.type(typed)
@@ -320,7 +321,7 @@ test.describe('suggestions while typing (SHW-7)', () => {
     await openFile(page, 'total.ts', line)
     await newLineAfter(page, line)
     await page.keyboard.type(`${typed}1`)
-    await page.keyboard.press('Control+s')
+    await pressCommand(page, 's')
     await expect.poll(() => savedText(page)).toContain(`${typed}1`)
     await expect(head(page)).toHaveCount(0)
     await expect(keys(page)).toHaveCount(0)

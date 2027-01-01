@@ -11,6 +11,7 @@
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { BENEFIT_LIMITS } from '@nexgile/platform-client'
+import { isOpenOrg, unlessHalted } from '../authz/halted.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { dayText, localDayOf, parseDay, startOfDay } from '../modules/usage/local-days.ts'
 import { countAll, monthsLater, reachOf } from './count.ts'
@@ -44,7 +45,7 @@ interface Standing {
 export async function orderDue(env: BenefitEnv, signal?: AbortSignal): Promise<number> {
   const now = env.now()
   const rows = await env.db.system('benefit.due', (tx: Tx) => tx.named('benefit.due')<Standing>`
-    select o.id as "orgId", coalesce(o.settings->>'timeZone', 'UTC') as "timeZone", b.counted_until::text as "countedUntil", b.asked_at as "askedAt" from organizations o left join benefit_orgs b on b.org_id = o.id where o.deleted_at is null order by o.id`, { name: 'benefit.due' })
+    select o.id as "orgId", coalesce(o.settings->>'timeZone', 'UTC') as "timeZone", b.counted_until::text as "countedUntil", b.asked_at as "askedAt" from organizations o left join benefit_orgs b on b.org_id = o.id where ${isOpenOrg(tx, tx.fragment`o.id`)} order by o.id`, { name: 'benefit.due' })
   let ordered = 0
   for (const { orgId, timeZone, countedUntil, askedAt } of rows) {
     if (signal?.aborted) break
@@ -105,11 +106,11 @@ export function registerBenefitJobs(registry: JobRegistry, envOf: () => BenefitE
     samplePayload: {},
     maxAttempts: 5,
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
-    async handler(_payload, ctx) {
+    handler: unlessHalted(async (_payload, ctx) => {
       const env = envOf()
       if (!ctx.orgId || !env.isOn(ctx.orgId)) return
       if (!(await runCount(env, ctx.orgId, ctx.signal))) await orderCount(env, ctx.orgId, { key: `on:${env.now()}`, at: new Date(env.now()) })
-    },
+    }),
   })
   registry.register(BENEFIT_DUE_JOB, {
     samplePayload: {},

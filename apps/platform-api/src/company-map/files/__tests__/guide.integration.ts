@@ -20,7 +20,7 @@ beforeAll(async () => {
   server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (request) => m.w.fetch(request.url.replace(server.url.origin, m.c.baseUrl), { method: request.method, headers: request.headers, ...(request.body && { body: await request.arrayBuffer() }) }) })
   dir = mkdtempSync(join(tmpdir(), 'map-guide-'))
 }, 60_000)
-afterAll(async () => { await server?.stop(true); rmSync(dir, { recursive: true, force: true }); await m?.w.close() })
+afterAll(async () => { await server?.stop(true); rmSync(dir, { recursive: true, force: true }); await m?.w.close() }, 60_000)
 
 async function inShell(command: string, env: Record<string, string>): Promise<string> {
   const shell = Bun.spawn(['bash', '-c', `set -euo pipefail\n${command}`], { cwd: dir, stdout: 'pipe', stderr: 'pipe', env: { PATH: process.env.PATH!, no_proxy: '127.0.0.1', MAP: `${server.url.origin}${m.url()}`, ...env } })

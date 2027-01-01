@@ -302,9 +302,8 @@ export class MemoryHealth {
       return Array.isArray(second) ? [...first, ...second] : second
     }
     if (got instanceof NoDraft) {
-      // a rule of the area, or the vendor, does not take this text: it is one of these, and the others can be asked without it
-      const isOfText = got.why === 'kept' || (got.failure !== null && ['filtered', 'too_long', 'bad_request'].includes(got.failure))
-      if (isOfText) return pairs.length > 1 ? inTwo(pairs) : [{ id: pairs[0]!.id, what: 'not' }]
+      // it is one of these, and the others can be asked without it
+      if (got.isOfText) return pairs.length > 1 ? inTwo(pairs) : [{ id: pairs[0]!.id, what: 'not' }]
       if (got.why === 'no_money') {
         // there is money, and another program has the look by now
         if (!(await store.inArea(areaId, (tx) => holdMemoryLook(tx, look, this.holder, new Date(this.parts.clock.now().getTime() + this.heldMs)), 'memory.look_hold'))) throw new NotOurs()

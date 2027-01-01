@@ -1,0 +1,63 @@
+/**
+ * A red notice (`notifications/notices.css`): each button in it shows that the keyboard stands on it, in light and in dark. On the red, the colour that the line of
+ * the focus has on a page cannot be seen.
+ *
+ * Needs Chromium (`npx playwright install chromium`); without it the test is skipped with that reason.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Browser } from '@playwright/test'
+import { compile } from 'tailwindcss'
+import { palePartsOf } from '@nexgile/ui/pale-parts'
+
+const SRC = join(import.meta.dir, '../..')
+const read = (file: string) => readFileSync(join(SRC, file), 'utf8')
+const shared = (file: string) => read(`../../../packages/ui/src/styles/${file}`)
+
+async function launch(): Promise<Browser | string> {
+  if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
+  try {
+    const { chromium } = await import('@playwright/test')
+    return await chromium.launch()
+  } catch (error) {
+    return error instanceof Error ? error.message.split('\n')[0]! : String(error)
+  }
+}
+
+const browser = await launch()
+if (typeof browser === 'string') console.warn(`[red-notice.browser.test] skipped: Chromium is not installed (${browser})`)
+afterAll(async () => {
+  if (typeof browser !== 'string') await Promise.race([browser.close().catch(() => {}), Bun.sleep(15_000)])
+})
+
+const styles = [
+  readFileSync(Bun.resolveSync('sonner/dist/styles.css', SRC), 'utf8'),
+  (await compile(`@layer theme, base, components, utilities; ${shared('tokens.css')} ${shared('base.css')}`)).build([]),
+  // the web app's own rules for a notice
+  ...(read('notifications/notices.css').match(/^\[data-sonner-toast\][^{}]*\{[^}]*\}/gm) ?? []),
+].join('\n')
+
+const notice = (theme: string) => `<!doctype html><html class="${theme}" data-theme="${theme}"><head><style>${styles}</style></head><body>
+  <ol data-sonner-toaster data-sonner-theme="${theme}" data-x-position="right" data-y-position="bottom" style="--width: 356px; position: static">
+    <li data-sonner-toast class="web-request-error" data-styled="true" data-mounted="true" data-visible="true" data-front="true" data-type="error" tabindex="0" style="position: static">
+      <button data-close-button aria-label="Dismiss"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <div data-content><div data-title>Not done: Delete test case</div><div data-description>The server did not answer.</div></div>
+      <button data-button data-action="true">Open</button>
+    </li>
+  </ol></body></html>`
+
+describe.skipIf(typeof browser === 'string')('a red notice', () => {
+  test.each(['light', 'dark'])('one sees on which of its buttons the keyboard stands, in %s', async (theme) => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(notice(theme))
+      await page.keyboard.press('Tab')
+      const ground = await page.locator('[data-sonner-toast]').evaluate((one) => getComputedStyle(one).backgroundColor)
+      expect(ground, 'the rules of the web app are there').toBe('rgba(225, 8, 34, 0.92)')
+      expect(await palePartsOf(page, { stops: 4 })).toEqual([])
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+})

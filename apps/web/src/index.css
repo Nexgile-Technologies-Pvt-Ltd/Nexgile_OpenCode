@@ -96,6 +96,12 @@ html {
   --webui-css-zoom: 1;
 }
 
+/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`) */
+[data-comes-below] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 /* For the moment in which the page turns light or dark (`shell/theme.ts`) */
 .theme-turns, .theme-turns *, .theme-turns ::before, .theme-turns ::after {
   transition: none !important;
@@ -259,7 +265,8 @@ html {
  * filters, a work item's fields and the settings pages' selects are plain inputs, selects and textareas, not packages/ui's
  * `.field-surface`, and base.css takes the outline off text entry, so a keyboard user could not see which one had the
  * focus (UXQ-001 of the corner-case scenarios, 2026-12-21). A field that styles its own focus (a `focus:` or
- * `focus-visible:` ring, outline or border) keeps it. Not the shared app's screens, which render outside the frame. */
+ * `focus-visible:` ring, outline or border) keeps it. Their windows too: a `<dialog>` stands outside of the frame. Not the
+ * shared app's screens, which render outside of it as well. */
 @layer base {
   /* Keep utility focus rings inside text controls so zoom does not leave a line below them. */
   :where(
@@ -270,7 +277,7 @@ html {
     --tw-ring-inset: inset;
   }
 
-  [data-shell-frame]
+  :is([data-shell-frame], dialog)
     :where(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select):not(
       .field-surface,
       [class*="focus-visible:ring"],
@@ -282,7 +289,7 @@ html {
     ):focus-visible,
   /* A date or time field's calendar button is inside the browser's own part of the field: while it has the focus,
    * the field matches :focus-within only. */
-  [data-shell-frame]
+  :is([data-shell-frame], dialog)
     :where(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]):not(
       .field-surface,
       [class*="focus-visible:ring"],
@@ -298,7 +305,7 @@ html {
 }
 
 /* A field that a link leads to (`useAskedField`) shows its focus also when the link was pressed with a mouse, where `:focus-visible` says nothing. */
-[data-shell-frame] [data-asked-field]:focus {
+:is([data-shell-frame], dialog) [data-asked-field]:focus {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
@@ -324,178 +331,6 @@ html {
   [class*="group-hover/row:flex"] {
     display: flex;
   }
-}
-
-/* The web host's notices (host/page.ts, HOST_NOTICE_CLASS): an upload's reason with its wait, a
- * storage failure's reference or a file's path is needed whole, so their title shows all its lines and
- * their description up to four. The app's own toasts stop their title at four. */
-[data-sonner-toast].web-host-notice [data-title] {
-  -webkit-line-clamp: unset !important;
-}
-
-[data-sonner-toast].web-host-notice [data-description] {
-  -webkit-line-clamp: 4 !important;
-  overflow-wrap: anywhere !important;
-}
-
-/* A notice with two buttons (a file's path, its Copy path and Download) keeps its whole width for the words: beside the
-   buttons a path had 120 px and was cut off. */
-[data-sonner-toast].web-host-notice:has(button[data-cancel]):has(button[data-action]) {
-  flex-wrap: wrap !important;
-}
-
-[data-sonner-toast].web-host-notice:has(button[data-cancel]):has(button[data-action]) [data-content] {
-  flex: 1 1 100% !important;
-  padding-inline-end: 28px;
-}
-
-[data-sonner-toast].web-host-notice:has(button[data-cancel]):has(button[data-action]) [data-cancel] {
-  margin-inline: auto 0 !important;
-}
-
-[data-sonner-toast].web-host-notice:has(button[data-cancel]):has(button[data-action]) [data-action] {
-  margin-inline: 0 !important;
-}
-
-[data-sonner-toast].web-host-notice:has(button[data-cancel]):has(button[data-action]) [data-close-button] {
-  top: 8px !important;
-  transform: none !important;
-}
-
-/* The workspace loads its own Sonner styles later. Keep errors consistent across both hosts. */
-[data-sonner-toast][data-type="error"] {
-  background: rgb(225 8 34 / 92%) !important;
-  color: var(--on-destructive) !important;
-  border: 0 !important;
-  border-radius: var(--radius-md) !important;
-  box-shadow: var(--elev-2) !important;
-  font: var(--fs-label)/var(--lh-label) var(--font-sans) !important;
-  padding: 12px 40px 12px 14px !important;
-  gap: 10px !important;
-}
-
-/* Leave mobile sizing and the position of stacked toasts to Sonner. */
-@media (min-width: 601px) {
-  [data-sonner-toast].web-request-error[data-styled="true"] {
-    width: min(25rem, calc(100vw - 4rem));
-  }
-}
-
-[data-sonner-toast][data-type="error"] [data-icon] {
-  align-self: flex-start;
-  width: 18px !important;
-  height: 18px !important;
-  margin: calc((var(--lh-label) - 18px) / 2) 0 0 !important;
-  color: inherit !important;
-}
-
-[data-sonner-toast][data-type="error"] [data-icon] svg {
-  width: 18px;
-  height: 18px;
-  margin: 0 !important;
-}
-
-[data-sonner-toast][data-type="error"] [data-content] {
-  min-width: 0;
-  gap: 2px !important;
-}
-
-[data-sonner-toast][data-type="error"] :is([data-title], [data-description]) {
-  color: inherit !important;
-  white-space: normal !important;
-  overflow-wrap: anywhere !important;
-  -webkit-line-clamp: unset !important;
-}
-
-/* In a contrast theme the red area is not there, and the words of a filled area would have the colour of the page */
-@media (forced-colors: active) {
-  [data-sonner-toast][data-type="error"] {
-    border: 2px solid CanvasText !important;
-    color: CanvasText !important;
-  }
-}
-
-[data-sonner-toast][data-type="error"] [data-title] {
-  font-weight: 600 !important;
-  line-height: var(--lh-label) !important;
-  text-wrap: pretty !important;
-}
-
-/* Sonner makes it 20 px wide. A finger needs 24 px (WCAG 2.5.8), above all beside the button of the page that lies next to it. */
-[data-sonner-toast] [data-close-button] {
-  width: 24px !important;
-  height: 24px !important;
-}
-
-/* For a finger it is 44 px (finger-room.css), and on the corner it would cover the first word: it stands inside, as in a workspace. */
-@media (pointer: coarse) {
-  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) {
-    padding-inline-end: 52px !important;
-  }
-  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) [data-close-button] {
-    inset: 50% 4px auto auto !important;
-    width: 44px !important;
-    height: 44px !important;
-    transform: translateY(-50%) !important;
-    border: none !important;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
-}
-
-[data-sonner-toast][data-type="error"] [data-close-button] {
-  inset: 8px 7px auto auto !important;
-  width: 28px !important;
-  height: 28px !important;
-  transform: none !important;
-  border: none !important;
-  border-radius: var(--radius-sm) !important;
-  background: transparent !important;
-  color: inherit !important;
-  box-shadow: none !important;
-}
-
-[data-sonner-toast][data-type="error"] [data-close-button] svg {
-  width: 16px;
-  height: 16px;
-}
-
-[data-sonner-toast][data-type="error"] :is([data-close-button], .web-error-reference button):hover {
-  background: color-mix(in srgb, currentColor 16%, transparent) !important;
-}
-
-[data-sonner-toast][data-type="error"] :is([data-close-button], .web-error-reference button):focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
-}
-
-[data-sonner-toast].web-request-error [data-description] {
-  display: block !important;
-  font-size: var(--fs-label-sm);
-  line-height: var(--lh-label-sm);
-}
-
-.web-error-reference code {
-  font-size: 0.75rem;
-}
-
-/* Change only the starting transform. Sonner still owns stacking, swipes and dismissal. */
-[data-sonner-toast][data-type="error"][data-mounted="false"] {
-  --y: translateX(calc(100% + var(--offset-right, 32px)));
-}
-
-[data-sonner-toast][data-type="error"][data-swiping="false"] {
-  transition: transform var(--dur-slow) var(--ease-out-subtle), opacity var(--dur-base) ease-out !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) [data-sonner-toast][data-type="error"] {
-    transition: none !important;
-  }
-}
-
-:root[data-motion="reduced"] [data-sonner-toast][data-type="error"] {
-  transition: none !important;
 }
 
 /* Safari: `steady-place.ts` holds the row that somebody reads, where the browser's own way forgets it */

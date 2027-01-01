@@ -34,10 +34,13 @@ export function useSideTabMark(tab: SideTab, mark: SideTabMark | null): void {
 export type OfferedTabList = PageList<{ id: OfferedTab }>
 export const OfferedTabsContext = createContext<OfferedTabList | null>(null)
 
-/** The tab is there while `isThere`; when it goes, the tab of before is open again. */
-export function useSideTabThere(tab: OfferedTab, isThere: boolean): void {
-  useGiven(useContext(OfferedTabsContext), tab, [isThere && { id: tab }])
+/** The tab is there while `isThere`; when it goes, the tab of before is open again. `waits`: it is not known yet, so the others do not stand in its place meanwhile. */
+export function useSideTabThere(tab: OfferedTab, isThere: boolean, waits = false): void {
+  useGiven(useContext(OfferedTabsContext), tab, [isThere && { id: tab }], waits)
 }
+
+/** In the place of a document that is still to come: with it come its tabs. */
+export const useSideTabsToCome = (): void => useGiven(useContext(OfferedTabsContext), 'to-come', [], true)
 
 export function useSideTabMarks(list: SideTabMarkList): ReadonlyMap<SideTab, SideTabMark> {
   return new Map(usePageList(list).map((mark) => [mark.id, mark]))

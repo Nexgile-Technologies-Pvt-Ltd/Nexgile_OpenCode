@@ -153,6 +153,10 @@ export async function installInPostgres({ adminUrl, database, company, systems =
     }
     const [everything, byPerson] = [[LOGINS.reader.name, LOGINS.writer.name], LOGINS.person.name]
     for (const statement of [...(systems.includes('crm') ? crmRowRights(everything, byPerson) : []), ...(systems.includes('erp') ? erpRowRights('postgresql', everything, byPerson) : [])]) await client.query(statement)
+    // the rules about rows of the ERP look up each line in the list of orders that somebody may see. With 1,200,000 of them that list has to fit into the memory of a question: else PostgreSQL
+    // goes through all of it again for each line, which takes hours
+    // nosemgrep: sql-built-from-strings
+    await client.query(`alter database ${database} set work_mem = '64MB'`)
     // nosemgrep: sql-built-from-strings
     await client.query(`comment on database ${database} is '${markOf(company)}'`)
   })

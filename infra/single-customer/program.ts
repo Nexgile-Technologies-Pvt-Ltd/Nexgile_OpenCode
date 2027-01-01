@@ -25,7 +25,7 @@ const INSTALLATION = resolve(HERE, '../..')
 const MIGRATE = '/app/packages/db/src/migrate.ts'
 const [HTTPS, HTTP] = [443, 80]
 
-const names = (): SiteNames => ({ app: process.env.COWORK_HOST ?? '', frames: process.env.FRAMES_HOST ?? '', storage: process.env.FILES_HOST ?? '' })
+const names = (): SiteNames => ({ app: process.env.COWORK_HOST ?? '', frames: process.env.FRAMES_HOST ?? '', storage: process.env.FILES_HOST ?? '', previews: process.env.PREVIEWS_HOST || null })
 const given = (name: string): string => readFileSync(`/run/secrets/${name}`, 'utf8').trim()
 const say = (event: string, fields: Record<string, unknown> = {}) => console.log(JSON.stringify({ time: new Date().toISOString(), service: 'front', event, ...fields }))
 

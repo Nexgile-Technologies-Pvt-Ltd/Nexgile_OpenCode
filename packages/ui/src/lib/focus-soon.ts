@@ -111,11 +111,14 @@ let typedIn: HTMLElement | null = null
 let isKey = false
 const isTypingOn = (): boolean => typedIn !== null && typedIn === document.activeElement && !isKey
 
+/** Safari before 17.4 does not know `checkVisibility`. */
+const isSeen = (field: HTMLElement): boolean => field.checkVisibility?.({ visibilityProperty: true }) ?? field.getClientRects().length > 0
+
 /** Their next letters would go to `target`, where nobody reads them. Not from a field that is locked or hidden by now, nor when a dialog, a menu or a list opens. */
 function wouldTakeLetters(target: HTMLElement): boolean {
   if (!typedIn || !isTypingOn() || typedIn.contains(target)) return false
   const opened = target.closest(OPENED)
-  return (!opened || opened.contains(typedIn)) && !typedIn.matches(':disabled') && !typedIn.closest('[inert]') && typedIn.checkVisibility({ visibilityProperty: true })
+  return (!opened || opened.contains(typedIn)) && !typedIn.matches(':disabled') && !typedIn.closest('[inert]') && isSeen(typedIn)
 }
 
 /**
@@ -149,18 +152,19 @@ export function installFocusWhileTyping(): () => void {
   HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
     if (!wouldTakeLetters(this)) focus.call(this, options)
   }
-  document.addEventListener('input', onInput, true)
-  document.addEventListener('keydown', onKey, true)
-  document.addEventListener('pointerdown', forget, true)
+  // at the window, before whoever keeps a key for itself: the bar under a dictated field takes Tab that way
+  window.addEventListener('input', onInput, true)
+  window.addEventListener('keydown', onKey, true)
+  window.addEventListener('pointerdown', forget, true)
   // a screen reader presses without a pointer
-  document.addEventListener('click', forget, true)
+  window.addEventListener('click', forget, true)
   return () => {
     forget()
     port1.close()
     HTMLElement.prototype.focus = focus
-    document.removeEventListener('input', onInput, true)
-    document.removeEventListener('keydown', onKey, true)
-    document.removeEventListener('pointerdown', forget, true)
-    document.removeEventListener('click', forget, true)
+    window.removeEventListener('input', onInput, true)
+    window.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('pointerdown', forget, true)
+    window.removeEventListener('click', forget, true)
   }
 }

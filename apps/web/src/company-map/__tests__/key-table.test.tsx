@@ -43,6 +43,23 @@ describe('the rows', () => {
   })
 })
 
+describe('several rows for one', () => {
+  const moving = { in: { erp: CUSTOMER.in.erp, crm: { ...CUSTOMER.in.crm, moved_to: 'merged', first_by: 'written' } }, leading: 'crm' }
+  const read = new Map<string, Content>([...READ, ['object/account', { ...ACCOUNT, fields: { ...ACCOUNT.fields, merged: { type: 'string', title: 'Goes on as' }, written: { type: 'string', format: 'date-time' } } }]])
+  test('stand beside the rule of their part, and of no other one', () => {
+    expect(keyRows(moving, read).map(({ rows }) => rows)).toEqual([{ moved_to: 'merged', first_by: 'written' }, { moved_to: undefined, first_by: undefined }])
+    const text = textOf(html(moving, read))
+    expect(text.match(/A row with something in “Goes on as” belongs to that number/g)).toHaveLength(1)
+    expect(text.match(/only the first one counts, by “written”/g)).toHaveLength(1)
+  })
+  test('change nothing about how a key is read, and do not count as a field that nobody may see', () => {
+    const [crm] = keyRows(moving, read)
+    expect(countsAs(crm!, ['C-004711'])).toBe('4711')
+    // without the right to see the object its fields have no name, and the table does not say one
+    expect(textOf(html(moving, new Map()))).not.toContain('Goes on as')
+  })
+})
+
 describe('trying the rules', () => {
   const [crm, erp] = keyRows(CUSTOMER, READ)
   test('each key is read as its rule says, and both are the same one', () => {

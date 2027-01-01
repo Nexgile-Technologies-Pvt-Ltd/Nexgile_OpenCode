@@ -3,6 +3,7 @@
  * `store.ts` of the map calls `newVersion` in the transaction that makes one, so there is no moment in which it counts unmeasured.
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
+import { isOpenOrg } from '../../authz/halted.ts'
 
 /** Why a version or a model counts without having been measured. `person`: somebody who may approve stopped it. */
 export type NotMeasured = 'person' | 'right' | 'question' | 'off' | 'model' | 'limit' | 'broken'
@@ -75,8 +76,8 @@ export async function keepModel(tx: OrgTx, { model, personId, at }: { model: str
 
 /** Organisations in which something has rested long enough to be measured, or where nobody looked for another model for a while. */
 export const gatesDue = async (tx: Tx, { restsSince, waitsSince, lookedBefore, most }: { restsSince: Date; waitsSince: Date; lookedBefore: Date; most: number }): Promise<string[]> => (await tx.named('map_gate.due')<{ id: string }>`
-  (select org_id as id, touched_at as due from company_map_gates where state = 'waits' and measure_id is null and (touched_at <= ${restsSince} or since <= ${waitsSince}) order by touched_at limit ${most})
-  union (select org_id, looked_at from company_map_gates where looked_at <= ${lookedBefore} order by looked_at limit ${most})
+  (select g.org_id as id, g.touched_at as due from company_map_gates g where ${isOpenOrg(tx, tx.fragment`g.org_id`)} and state = 'waits' and measure_id is null and (touched_at <= ${restsSince} or since <= ${waitsSince}) order by touched_at limit ${most})
+  union (select g.org_id, g.looked_at from company_map_gates g where ${isOpenOrg(tx, tx.fragment`g.org_id`)} and looked_at <= ${lookedBefore} order by looked_at limit ${most})
   order by due`).map(({ id }) => id)
 
 // ── a question once more ─────────────────────────────────────────────────────

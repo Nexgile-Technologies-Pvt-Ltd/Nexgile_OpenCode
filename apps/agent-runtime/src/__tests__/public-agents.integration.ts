@@ -3,8 +3,10 @@
  * What a visitor can do is tested in `visitors.integration.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { listTroubles } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
+import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { LampWorld, lampFiles, lampsIn, openLamps, SHOP_SITE, soon, TERMS, Visitor, type VisitorMore } from './visitors-world.ts'
 
@@ -237,6 +239,31 @@ describe('one that is open', () => {
     console.log(`[tlk-2] a list of 1,000 opened agents: ${took[10]!.toFixed(0)} ms in the middle, ${took[18]!.toFixed(0)} ms for 95 of 100`)
     expect(took[18]!).toBeLessThan(1_000)
     await t.owner`delete from public_agents where id like ${`${id}-%`}`
+  })
+
+  test('a release that shuts its page says so before, and the operators read it as a problem until it is right again or somebody closes it', async () => {
+    const still = async (release: string, by: string) => (await call(program, ada, 'GET', `/api/v1/areas/finance/releases/${release}/stands-still?by=${by}`)).body.things
+    const shut = async () => (await program.runtime.store.inArea('finance', (tx) => listTroubles(tx))).filter(({ code }) => code === 'public.agent_gone').map(({ about }) => about)
+    const active = (await call(program, ada, 'GET', '/api/v1/areas/finance/releases?only=active')).body.releases.find((one: { package: string }) => one.package === 'lamp-help').id as string
+    const { version } = await now()
+    if ((await now()).state !== 'open') expect((await ask(ada, 'PUT', `/${id}`, { ...TERMS, version, open: true, reason: 'For a test' })).status).toBe(200)
+    const gone = [{ kind: 'public_agent', id: 'help', title: 'Help for the shop', package: 'lamp-help', agent: 'help' }]
+    const forUs = await installedRelease(program, { files: withoutPublic(), models: { main: 'made-up' } }, 'finance')
+    expect(await still(forUs, 'activate')).toEqual(gone)
+    expect(await still(active, 'retire')).toMatchObject(gone)
+    expect(await shut()).toEqual([])
+    const by = { areaId: 'finance', actor: { kind: 'person', id: 'test' }, reason: 'For a test' } as const
+    expect((await program.runtime.releases.activate({ ...by, releaseId: forUs })).kind).toBe('active')
+    await soon('the problem is there', async () => (await shut()).length === 1 || null)
+    expect(await shut()).toEqual([{ name: 'help', package: 'lamp-help', agent: 'help' }])
+    expect((await program.runtime.releases.activate({ ...by, releaseId: active })).kind).toBe('active')
+    await soon('the problem is gone', async () => (await shut()).length === 0 || null)
+    expect((await program.runtime.releases.retire({ ...by, releaseId: active, isConfirmed: true })).kind).toBe('retired')
+    await soon('the problem is there again', async () => (await shut()).length === 1 || null)
+    expect((await ask(ada, 'POST', `/${id}/close`, {})).status).toBe(200)
+    await soon('nobody waits for it any more', async () => (await shut()).length === 0 || null)
+    expect((await program.runtime.releases.activate({ ...by, releaseId: active })).kind).toBe('active')
+    expect((await ask(ada, 'PUT', `/${id}`, { ...TERMS, version: (await now()).version, open: true, reason: 'For a test' })).status).toBe(200)
   })
 
   test('the name of another one is taken, and one that is not there is not found', async () => {

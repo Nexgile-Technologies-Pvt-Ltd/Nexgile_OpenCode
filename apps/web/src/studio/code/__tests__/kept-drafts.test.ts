@@ -105,8 +105,8 @@ describe('what this browser keeps', () => {
     let refuses = true
     const guarded = { open: (name: string, version: number) => { if (refuses) throw new DOMException('denied', 'SecurityError'); return databases.open(name, version) } } as unknown as IDBFactory
     const keeper = draftKeeper(OLIVIA, { databases: guarded, locks: new Locks() as unknown as LockManager, now: () => 5 })
-    expect(keeper.list()).rejects.toThrow('denied')
-    expect(keeper.keep(draft('a', 5))).rejects.toThrow('denied')
+    await expect(keeper.list()).rejects.toThrow('denied')
+    await expect(keeper.keep(draft('a', 5))).rejects.toThrow('denied')
     await Bun.sleep(0)
     refuses = false
     await keeper.keep(draft('a', 5))

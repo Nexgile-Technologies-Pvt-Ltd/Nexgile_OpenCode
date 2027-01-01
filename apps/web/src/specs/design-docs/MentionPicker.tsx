@@ -16,7 +16,7 @@
  * AGT-4.3: Ask the agent's box opens the same dialog for its `@` (`MentionPickerDialog` with `kinds`, without
  * components, and `people`: the project's members, matched by name as the person types).
  */
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
@@ -28,6 +28,7 @@ import { N } from '@nexgile/spec-editor'
 import { MENTION_LIMITS, MENTION_TARGET_KINDS, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
+import { keepsItsPlace } from '../../settings/components/dialog-place'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -261,6 +262,8 @@ export interface MentionPickerProps {
   kinds?: readonly MentionTargetKind[]
   /** AGT-4.3: the project's members, offered after the items (null while they load). */
   people?: readonly MentionPerson[] | null
+  /** That they could not be read, with Retry: "nothing matches" would else say that the project has nobody of this name. */
+  peopleNotRead?: ReactNode
   onChoosePerson?(person: MentionPerson): void
   /** AGT-4.3: the dialog's title, instead of "Mention". */
   title?: string
@@ -269,7 +272,7 @@ export interface MentionPickerProps {
   onClose(): void
 }
 
-export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item', initialQuery = '', typedSoFar, client = platform, kinds, people, onChoosePerson, title: titleOverride, onChoose, onClose }: MentionPickerProps) {
+export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item', initialQuery = '', typedSoFar, client = platform, kinds, people, peopleNotRead, onChoosePerson, title: titleOverride, onChoose, onClose }: MentionPickerProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -303,7 +306,12 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
       const field = dialog?.querySelector<HTMLInputElement>('[data-mention-query]')
       if (field) field.value = typed
     }
-    return () => dialog?.close()
+    // the results change with every letter, and the field stays where somebody types
+    const end = dialog?.open ? keepsItsPlace(dialog) : undefined
+    return () => {
+      end?.()
+      dialog?.close()
+    }
     // once: from here on the keys are the dialog's
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -515,6 +523,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
             })}
           </ul>
           <p className="text-label-sm text-foreground/70" aria-live="polite" data-mention-status="">{status}</p>
+          {!chosen && peopleNotRead}
         </DialogSections>
       </div>
     </dialog>

@@ -4,10 +4,11 @@
  * same-origin`; documents also have the policy, `X-Frame-Options: DENY`, the opener policy, the
  * Permissions-Policy and `no-cache`; hashed files are immutable; the app's own answers never set a
  * cookie. Against the built app (`cloud:dev --web=dist`, CI's security job) the policy is the
- * production one: one `sha256-` hash, no `'unsafe-inline'` or `'unsafe-eval'` for scripts. The
+ * production one: a `sha256-` hash for each script in the document, no `'unsafe-inline'` or `'unsafe-eval'` for scripts. The
  * fonts are the app's own, loaded from `/assets/` (no request to a font host; WEB-11's
  * `requestGuard` fails the test on any other host).
  */
+import { createHash } from 'node:crypto'
 import type { APIResponse } from '@playwright/test'
 import { expect, test } from '../support/fixtures.ts'
 import { stack } from '../support/stack.ts'
@@ -61,7 +62,8 @@ test.describe('the app\'s headers @security', () => {
     // A shell route and a page of the app fall back to the same document
     for (const path of ['/sign-in', '/o/acme-dev/agents', '/account']) expectDocumentHeaders(await request.get(path, { maxRedirects: 0 }), path)
 
-    const script = /<script[^>]+src="(\/[^"]+)"/.exec(await index.text())?.[1]
+    const html = await index.text()
+    const script = /<script[^>]+src="(\/[^"]+)"/.exec(html)?.[1]
     expect(script, 'index.html loads its entry from the app').toBeDefined()
     const file = await request.get(script!)
     expect(file.status()).toBe(200)
@@ -74,12 +76,14 @@ test.describe('the app\'s headers @security', () => {
     expect(api.headers()).toMatchObject(COMMON)
 
     if (!production) return
-    // The built app: its hashed files are immutable; the policy has the inline script's hash only
+    // The built app: its hashed files are immutable; the policy has the hashes of the scripts that stand in the document, and no other
     expect(script!.startsWith('/assets/')).toBe(true)
     expect(file.headers()['cache-control']).toBe('public, max-age=31536000, immutable')
     const scripts = directives(policyText).get('script-src')!
     expect(scripts).not.toContain("'unsafe-inline'")
-    expect(scripts.filter(source => /^'sha256-[A-Za-z0-9+/]+={0,2}'$/.test(source))).toHaveLength(1)
+    const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, text]) => `'sha256-${createHash('sha256').update(text!).digest('base64')}'`)
+    expect(inline.length).toBeGreaterThan(0)
+    expect(scripts.filter(source => source.startsWith("'sha256-")).sort()).toEqual(inline.sort())
     expect(scripts.filter(source => !source.startsWith("'sha256-"))).toEqual(["'self'", "'wasm-unsafe-eval'"])
     expect(index.headers()['strict-transport-security'] !== undefined).toBe(https)
   })

@@ -33,7 +33,7 @@ async function allWorkspaces(orgId: string): Promise<Workspace[]> {
   const all: Workspace[] = []
   let cursor: string | undefined
   for (let page = 0; page < WORKSPACE_PAGES_MAX; page++) {
-    const answer: { items: Workspace[]; nextCursor: string | null } = await platform.call('workspaces.list', { params: { orgId }, query: { ...wholeList(orgId), limit: 100, ...(cursor ? { cursor } : {}) } })
+    const answer: { items: Workspace[]; nextCursor: string | null } = await platform.call('workspaces.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
     all.push(...answer.items)
     if (!answer.nextCursor) break
     cursor = answer.nextCursor
@@ -47,7 +47,7 @@ function Picker({ orgId, choice, hasSets, disabled, onChange }: { orgId: string;
   const [text, setText] = useState('')
   const search = useSettled(text.trim().slice(0, 100), 250)
   const workspaces = useLoaded(`system-workspaces:${orgId}`, () => allWorkspaces(orgId))
-  const repositories = useLoaded<Repository[]>(`system-repositories:${orgId}:${search}`, async () => (await platform.call('repositories.list', { params: { orgId }, query: { limit: 100, ...(search ? { query: search } : {}) } })).items)
+  const repositories = useLoaded<Repository[]>(`system-repositories:${orgId}:${search}`, async () => (await platform.call('repositories.list', { params: { orgId }, query: { ...wholeList(orgId), limit: 100, ...(search ? { query: search } : {}) } })).items)
   // whoever may not see the sets of rules chooses among the others
   const ruleSets = useLoaded<Named[]>(`system-rule-sets:${orgId}:${hasSets}`, async () => (hasSets ? (await platform.call('ruleSets.list', { params: { orgId } }).catch(() => ({ items: [] as RuleSetList['items'] }))).items : []))
   const [listed, asked, sets] = useMemo(

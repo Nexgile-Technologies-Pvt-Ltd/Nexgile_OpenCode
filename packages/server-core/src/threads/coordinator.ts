@@ -194,6 +194,8 @@ export class ThreadStartRefusal extends Error {
 
 /** How long the coordinator's reaction waits for its chat to start (a project's first message). */
 const REACTION_SESSION_WAIT_MS = 10_000
+/** What a full disk says, also in the words of a program that wraps it. */
+const NO_ROOM = /\b(?:ENOSPC|EDQUOT)\b/
 
 /** A turn of the coordinator that a budget in money stood in the way of. */
 class BudgetEnded extends Error {
@@ -427,6 +429,8 @@ export class ProjectCoordinator {
   })
   /** The projects whose messages an earlier process left unanswered were looked for already. */
   private readonly takenUp = new Set<string>()
+  /** A full disk is asked again this often for a line of the chat that it did not take (`append` is for tests). */
+  readonly room = { againMs: 30_000, append: appendProjectChatEntry }
 
   constructor(
     private readonly host: CoordinatorHost,
@@ -1253,7 +1257,9 @@ export class ProjectCoordinator {
       this.host.sessions.setWork?.(sessionId, { kind: 'thread', goesOnBy: 'sender', ...(payer ? { askedBy: payer } : {}), from })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
-      const chat = readProjectChat(root, config.slug)
+      // What waits for a turn of its own (`ofOnePlace`) is not read before: it would be answered here, in the wrong place and language
+      const waiting = new Set(this.pending.get(key)?.flatMap(event => (event.kind === 'person' ? [event.entry.id] : [])))
+      const chat = readProjectChat(root, config.slug).filter(entry => !waiting.has(entry.id))
       const machines = this.host.machinesOffer?.() ?? null
       const wake = buildCoordinatorWake({
         project: {
@@ -1371,11 +1377,13 @@ export class ProjectCoordinator {
         this.host.changed(workspaceId, config.id)
         return
       }
-      const detail = error instanceof Error ? error.message : String(error)
-      this.host.log?.warn(`[threads] coordinator of ${config.slug} failed: ${detail}`)
+      const cause = error instanceof Error ? error.message : String(error)
+      this.host.log?.warn(`[threads] coordinator of ${config.slug} failed: ${cause}`)
+      // "ENOSPC: no space left on device, write" tells nobody what to do; the cloud workspace has words for its full disk
+      const detail = NO_ROOM.test(cause) ? newWorkRefusal('thread')?.message ?? cause : cause
       // THR-09: Retry sends what it carried again.
       this.failed.set(key, events.filter(e => !(e.kind === 'person' && turn.deleted.has(e.entry.id))))
-      appendProjectChatEntry(root, config.slug, {
+      this.sayOnceThereIsRoom(workspaceId, project, {
         id: newThreadsId('msg'),
         at: new Date().toISOString(),
         kind: 'event',
@@ -1389,6 +1397,25 @@ export class ProjectCoordinator {
       this.noteOwed(key, project)
     }
     this.host.changed(workspaceId, config.id)
+  }
+
+  /** A full disk may take no line of the chat either: then the chat says it as soon as there is room again (#2305). */
+  private sayOnceThereIsRoom(workspaceId: string, project: LoadedProject, entry: ProjectChatEntry): void {
+    try {
+      this.room.append(project.workspaceRootPath, project.config.slug, entry)
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error)
+      if (!NO_ROOM.test(why)) throw error
+      this.host.log?.warn(`[threads] ${project.config.slug}: the chat could not say that the coordinator failed, and says it when there is room: ${why}`)
+      setTimeout(() => {
+        try {
+          this.sayOnceThereIsRoom(workspaceId, this.resolve(workspaceId, project.config.id), entry)
+          this.host.changed(workspaceId, project.config.id)
+        } catch {
+          // The workstream is gone
+        }
+      }, this.room.againMs).unref?.()
+    }
   }
 
   /** AUT-7: what the coordinator reads of the goal that is a number. */

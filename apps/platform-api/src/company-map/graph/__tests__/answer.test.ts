@@ -24,6 +24,10 @@ describe('what the graph is told', () => {
     const entries = graphEntriesOf([seen('word', 'a', {}, { leaving: true }), seen('word', 'b', {}, { leaving: false }), seen('word', 'c', {}, { leaving: true, state: 'draft' })])
     expect(entries.map(({ id, leaving }) => [id, leaving])).toEqual([['a', true], ['b', undefined], ['c', undefined]])
   })
+  test('that a change waits beside an entry is said only of one that counts', () => {
+    const entries = graphEntriesOf([seen('word', 'a', {}, { proposed: true }), seen('word', 'b', {}, { proposed: false }), seen('word', 'c', {}, { proposed: true, state: 'draft' })])
+    expect(entries.map(({ id, proposed }) => [id, proposed])).toEqual([['a', true], ['b', undefined], ['c', undefined]])
+  })
   test('the area is the one of the entry and not the one that its text names, and long texts are cut', () => {
     const [one, two] = graphEntriesOf([seen('word', 'a', { area: 'Somewhere else' }, { area: 'Sales' }), seen('word', 'b', { area: 'Somewhere else' }, { title: 'x'.repeat(2_000) })])
     expect([one?.area, two?.area, two?.title.length]).toEqual(['Sales', undefined, 300])

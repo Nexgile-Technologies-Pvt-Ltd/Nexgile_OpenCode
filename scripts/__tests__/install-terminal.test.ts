@@ -69,8 +69,8 @@ describe.skipIf(process.platform === 'win32')('install-terminal.sh', () => {
     expect(typed()).toBe('1.1.0')
     expect(versions()).toEqual(['1.1.0'])
     expect(host.requests).toEqual(['/releases/latest/manifest.json', '/releases/1.1.0/SHA256SUMS', `/releases/1.1.0/${FILE}`])
-    // Nothing in the home folder but what it said; the made-up program leaves a folder of its runtime
-    expect(readdirSync(home).filter((name) => name !== '.bun')).toEqual(['.local'])
+    // Nothing in the home folder but what it said; the made-up program leaves a folder of its runtime, in Library on a Mac
+    expect(readdirSync(home).filter((name) => name !== '.bun' && !(process.platform === 'darwin' && name === 'Library'))).toEqual(['.local'])
   })
 
   it('installs the version that is named, then the newer one beside it, and the same one once more', async () => {

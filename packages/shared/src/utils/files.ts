@@ -3,6 +3,7 @@ import { extname, basename, resolve, join, relative, sep } from 'path';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 
 /**
  * Strip UTF-8 BOM (Byte Order Mark) from a string.
@@ -579,7 +580,7 @@ function readClipboardWindows(): FileAttachment[] {
         "no_files"
       }
     `;
-    const result = execSync(`powershell -NoProfile -Command "${psScript.replace(/\n/g, ' ')}"`, {
+    const result = execSync(`\"${programOnPath('powershell')}\" -NoProfile -Command "${psScript.replace(/\n/g, ' ')}"`, {
       encoding: 'utf-8',
       stdio: 'pipe',
       timeout: 5000,
@@ -635,7 +636,7 @@ function readClipboardImageDataWindows(): FileAttachment | null {
         "no_image"
       }
     `;
-    const result = execSync(`powershell -NoProfile -Command "${psScript.replace(/\n/g, ' ')}"`, {
+    const result = execSync(`\"${programOnPath('powershell')}\" -NoProfile -Command "${psScript.replace(/\n/g, ' ')}"`, {
       encoding: 'utf-8',
       stdio: 'pipe',
       timeout: 5000,

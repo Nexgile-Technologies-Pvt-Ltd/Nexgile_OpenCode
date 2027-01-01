@@ -394,3 +394,125 @@ run "refused_is_a_secret_s_value_in_place_of_its_name" {
   }
   expect_failures = [var.customer]
 }
+
+# CTL-16: previews of apps have a third registered domain, with nothing else on it.
+run "refused_are_previews_below_the_product_s_domain" {
+  command = plan
+  variables {
+    customer = {
+      name               = "shop1"
+      account            = "111111111111"
+      region             = "eu-central-1"
+      zones              = ["eu-central-1a", "eu-central-1b"]
+      domain             = "nexgile.shop.example"
+      frames_domain      = "nexgile-shown.example"
+      administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd = 1500
+      alert_recipients   = ["it@shop.example"]
+      previews_domain    = "previews.nexgile.shop.example"
+    }
+  }
+  expect_failures = [var.customer]
+}
+
+run "refused_are_previews_beside_the_product_s_domain" {
+  command = plan
+  variables {
+    customer = {
+      name               = "shop1"
+      account            = "111111111111"
+      region             = "eu-central-1"
+      zones              = ["eu-central-1a", "eu-central-1b"]
+      domain             = "nexgile.shop.example"
+      frames_domain      = "nexgile-shown.example"
+      administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd = 1500
+      alert_recipients   = ["it@shop.example"]
+      previews_domain    = "previews.shop.example"
+    }
+  }
+  expect_failures = [var.customer]
+}
+
+run "refused_are_previews_below_the_frames_domain" {
+  command = plan
+  variables {
+    customer = {
+      name               = "shop1"
+      account            = "111111111111"
+      region             = "eu-central-1"
+      zones              = ["eu-central-1a", "eu-central-1b"]
+      domain             = "nexgile.shop.example"
+      frames_domain      = "nexgile-shown.example"
+      administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd = 1500
+      alert_recipients   = ["it@shop.example"]
+      previews_domain    = "previews.nexgile-shown.example"
+    }
+  }
+  expect_failures = [var.customer]
+}
+
+run "refused_is_a_previews_domain_with_a_star" {
+  command = plan
+  variables {
+    customer = {
+      name               = "shop1"
+      account            = "111111111111"
+      region             = "eu-central-1"
+      zones              = ["eu-central-1a", "eu-central-1b"]
+      domain             = "nexgile.shop.example"
+      frames_domain      = "nexgile-shown.example"
+      administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd = 1500
+      alert_recipients   = ["it@shop.example"]
+      previews_domain    = "*.shop-previews.example"
+    }
+  }
+  expect_failures = [var.customer]
+}
+
+run "refused_is_a_certificate_for_previews_on_aws" {
+  command = plan
+  variables {
+    customer = {
+      name                 = "shop1"
+      account              = "111111111111"
+      region               = "eu-central-1"
+      zones                = ["eu-central-1a", "eu-central-1b"]
+      domain               = "nexgile.shop.example"
+      frames_domain        = "nexgile-shown.example"
+      administrators       = ["arn:aws:iam::111111111111:role/installers"]
+      sign_in              = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd   = 1500
+      alert_recipients     = ["it@shop.example"]
+      previews_domain      = "shop-previews.example"
+      previews_certificate = { key_vault_id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/shop/providers/Microsoft.KeyVault/vaults/shop1-previews", name = "previews" }
+    }
+  }
+  expect_failures = [var.customer]
+}
+
+run "refused_is_the_previews_address_as_a_setting" {
+  command = plan
+  variables {
+    customer = {
+      name               = "shop1"
+      account            = "111111111111"
+      region             = "eu-central-1"
+      zones              = ["eu-central-1a", "eu-central-1b"]
+      domain             = "nexgile.shop.example"
+      frames_domain      = "nexgile-shown.example"
+      administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd = 1500
+      alert_recipients   = ["it@shop.example"]
+      settings           = { PLATFORM_PREVIEWS_ADDRESS = "https://previews.shop.example" }
+    }
+  }
+  expect_failures = [var.customer]
+}

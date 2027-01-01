@@ -53,7 +53,7 @@ export const isOnlyDay = (moment: string): boolean => /^\d{4}-\d{2}-\d{2}(T00:00
 export const shortDayIn = (language: Language, day: string): string => formatOf(tagOf(language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(day))
 
 /** `4 Dec`, and of another year than now `4 Dec 2025`: in a sentence or a list, where nothing else says the year. */
-export const nearDayIn = (language: Language, day: string, today = new Date(serverNow()).toISOString()): string => (day.slice(0, 4) === today.slice(0, 4) ? shortDayIn : dayIn)(language, day)
+export const nearDayIn = (language: Language, day: string, today = dayOf(serverNow())): string => (day.slice(0, 4) === today.slice(0, 4) ? shortDayIn : dayIn)(language, day)
 
 /** `Monday` */
 export const weekdayIn = (language: Language, day: string): string => formatOf(tagOf(language), { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(day))

@@ -66,13 +66,15 @@ export function pathAtWork(path: string, area: string): string | null {
 interface Going {
   replace?: boolean
   isByPerson?: boolean
+  /** Which one of the links of the page that lead there was pressed, from 0. */
+  nth?: number
 }
 const withoutQuestion = (path: string): string => path.replace(/\?.*$/s, '')
 
 export interface AddressOptions {
   /** The path of the Runtime with a slash at its end. */
   base: string
-  window?: Pick<Window, 'location' | 'history' | 'addEventListener' | 'removeEventListener'>
+  window?: Pick<Window, 'location' | 'history' | 'scrollY' | 'addEventListener' | 'removeEventListener'>
 }
 
 export class Address {
@@ -87,17 +89,23 @@ export class Address {
   visits = 0
   /** Grows with each other page that shows, whoever has led there. Another search or filter of the same page is the same page. */
   pages = 0
-  /** Where the person went from each address the last time. */
-  private readonly wentTo = new Map<string, string>()
-  /** After the button "back": the address to which they had gone from this page. The link to it is where they were. */
+  /** Where the person went from each address the last time, and by which of its links. */
+  private readonly wentTo = new Map<string, { url: string; nth: number }>()
+  /** After the button "back": the address to which they had gone from this page. The link to it is where they were, or the one with this number when several lead there. */
   cameBackFrom: string | null = null
+  cameBackBy = 0
+  /** What `keepSoon` has still to write. */
+  private readonly soon = new Map<string, unknown>()
+  private timer: ReturnType<typeof setTimeout> | undefined
   private readonly moved = (): void => {
     this.hasMoved = true
     this.visits++
     this.show()
   }
   private readonly popped = (): void => {
-    this.cameBackFrom = this.wentTo.get(this.full()) ?? null
+    this.soon.clear()
+    const went = this.wentTo.get(this.full())
+    ;[this.cameBackFrom, this.cameBackBy] = [went?.url ?? null, went?.nth ?? 0]
     this.moved()
   }
   private readonly show = (): void => {
@@ -143,7 +151,7 @@ export class Address {
    * Goes to a page, `areas/finance/inbox`, also with a question behind it. `replace`: the button "back" does not come here again. `isByPerson`: it still is the
    * person who goes there, by something that is done now, so the keyboard goes along.
    */
-  go(path: string, { replace = false, isByPerson = !replace }: Going = {}): void {
+  go(path: string, { replace = false, isByPerson = !replace, nth = 0 }: Going = {}): void {
     const to = this.leadsTo(path)
     if (to === null) return
     const url = this.base + to
@@ -153,10 +161,31 @@ export class Address {
       return isByPerson ? this.moved() : this.show()
     }
     if (url !== this.full()) {
-      this.wentTo.set(this.full(), url)
+      this.wentTo.set(this.full(), { url, nth })
+      // the browser knows it too, but gives up when the page is not that long yet as it comes back (ui/came-back.ts)
+      this.keepNow()
+      this.keep('down', Math.round(this.window.scrollY))
       this.window.history.pushState(null, '', url)
     }
     this.moved()
+  }
+
+  /** What somebody has opened on the page of this address, such as how many lines of a list: it is there again after "back", "forward" and a reload, and not for a new visit. */
+  kept(name: string): unknown {
+    return (this.window.history.state as Record<string, unknown> | null)?.[name]
+  }
+  keep(name: string, value: unknown): void {
+    this.window.history.replaceState({ ...(this.window.history.state as object | null), [name]: value }, '')
+  }
+  /** The same for words while somebody types them: a browser takes only so many changes of its history in a while, and then the next page does not open either. */
+  keepSoon(name: string, value: unknown): void {
+    this.soon.set(name, value)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(this.keepNow, 300)
+  }
+  private readonly keepNow = (): void => {
+    for (const [name, value] of this.soon) this.keep(name, value)
+    this.soon.clear()
   }
 
   /**

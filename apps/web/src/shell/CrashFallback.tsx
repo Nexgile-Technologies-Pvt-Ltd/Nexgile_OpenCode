@@ -10,15 +10,50 @@ import { filesAreMissing, isLoadFailure } from '@nexgile/ui/lazy-part'
 import { LoadingScreen } from './LoadingScreen'
 import { hasWordsToLose, leaving, loadAgain, mayReloadFor, siteNow, type SiteNow } from './new-build'
 import { usePageHeadingFocus } from './page-heading'
+import { forgetGiven, hasGiven } from './steady-storage'
 
 const WORDS = {
   broken: ['web.shell.crash.title', 'web.shell.crash.description'],
+  brokenAgain: ['web.shell.crash.title', 'web.shell.crash.again'],
   notLoaded: ['web.shell.crash.notLoadedTitle', 'web.shell.crash.notLoaded'],
   newBuild: ['web.shell.crash.newBuildTitle', 'web.shell.crash.newBuild'],
 } as const
 const STAYED_MS = 3_000
+const STOPPED = 'nexgile.web.stopped'
 
-export function CrashFallback({ onReload = loadAgain, problem = 'broken' }: { onReload?: () => void; problem?: keyof typeof WORDS }) {
+/** True: the same page stopped before the app was loaded again, and words that somebody typed in it and did not send were given back to it. Perhaps it cannot read them, as after an update. */
+function stoppedAgain(): boolean {
+  const { pathname, search } = window.location
+  const [here, load] = [pathname + search, String(performance.timeOrigin)]
+  try {
+    const [before, at] = (sessionStorage.getItem(STOPPED) ?? '').split('\n')
+    sessionStorage.setItem(STOPPED, `${load}\n${here}`)
+    return at === here && before !== load && hasGiven()
+  } catch {
+    return false
+  }
+}
+const loadWithout = (): void => {
+  forgetGiven()
+  window.location.reload()
+}
+
+/** With it, whoever looks after the service finds what broke. Nothing when nobody was told, as on a page of somebody who is not signed in. */
+export function BrokenNumber({ error }: { error: unknown }) {
+  const { t } = useTranslation()
+  const [number, setNumber] = useState<string | null>(null)
+  useEffect(() => {
+    let isOpen = true
+    void import('../host/broken-page').then(({ tellBrokenPage }) => tellBrokenPage(error, { isGone: true })).then((said) => isOpen && setNumber(said), () => {})
+    return () => {
+      isOpen = false
+    }
+  }, [error])
+  return number && <p className="text-label-sm text-foreground/65 wrap-anywhere select-all" data-crash-number="">{t('web.shell.crash.number', { number })}</p>
+}
+
+/** `error`: what broke. */
+export function CrashFallback({ onReload = loadAgain, problem = 'broken', error }: { onReload?: () => void; problem?: keyof typeof WORDS; error?: unknown }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const [title, text] = WORDS[problem]
@@ -26,6 +61,7 @@ export function CrashFallback({ onReload = loadAgain, problem = 'broken' }: { on
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center font-sans">
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(title)}</h1>
       <p className="text-label-sm text-foreground/65">{t(text)}</p>
+      {error !== undefined && <BrokenNumber error={error} />}
       <button
         type="button"
         onClick={onReload}
@@ -33,6 +69,9 @@ export function CrashFallback({ onReload = loadAgain, problem = 'broken' }: { on
       >
         {t('web.shell.crash.reload')}
       </button>
+      {problem === 'brokenAgain' && (
+        <button type="button" onClick={loadWithout} className="rounded-md border border-border px-4 py-1.5 text-label font-medium" data-crash-without="">{t('web.shell.crash.without')}</button>
+      )}
     </div>
   )
 }
@@ -70,19 +109,20 @@ export function NotLoaded({ onReload = loadAgain }: { onReload?: () => void }) {
 
 export class ShellErrorBoundary extends Component<
   { children: ReactNode; onError?: (error: unknown, componentStack: string) => void; fallback?: ReactNode },
-  { failed: boolean; notLoaded: boolean }
+  { failed: boolean; notLoaded: boolean; isAgain: boolean; error?: unknown }
 > {
-  override state = { failed: false, notLoaded: false }
+  override state: { failed: boolean; notLoaded: boolean; isAgain: boolean; error?: unknown } = { failed: false, notLoaded: false, isAgain: false }
 
-  static getDerivedStateFromError(error: unknown): { failed: boolean; notLoaded: boolean } {
-    return { failed: true, notLoaded: isLoadFailure(error) }
+  static getDerivedStateFromError(error: unknown): { failed: boolean; notLoaded: boolean; error: unknown } {
+    return { failed: true, notLoaded: isLoadFailure(error), error }
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     this.props.onError?.(error, info.componentStack ?? '')
+    if (!isLoadFailure(error) && stoppedAgain()) this.setState({ isAgain: true })
   }
 
   override render(): ReactNode {
-    return this.state.failed ? (this.props.fallback ?? (this.state.notLoaded ? <NotLoaded /> : <CrashFallback />)) : this.props.children
+    return this.state.failed ? (this.props.fallback ?? (this.state.notLoaded ? <NotLoaded /> : <CrashFallback problem={this.state.isAgain ? 'brokenAgain' : 'broken'} error={this.state.error} />)) : this.props.children
   }
 }

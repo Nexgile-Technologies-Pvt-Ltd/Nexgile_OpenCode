@@ -59,7 +59,7 @@ function Opened<Props extends object>({ page, onShown, ...rest }: Opens<Props>) 
   }, [Loaded])
   if (!Loaded) return hasFailed ? <NotLoaded again={load} /> : <Waiting />
   return (
-    <PageGuard fallback={<Broken />}>
+    <PageGuard>
       <FromHere>
         <Loaded {...props} />
       </FromHere>
@@ -99,22 +99,42 @@ function NotLoaded({ again }: { again(): Promise<boolean> }) {
   )
 }
 
-function Broken() {
+/** `isAll`: nothing else stands there any more. */
+function Broken({ number, isAll }: { number: string | null; isAll: boolean }) {
   const { t } = useTexts()
   return (
-    <div role="alert">
+    <div role="alert" className={isAll ? 'mx-auto max-w-md px-4 py-[12vh]' : undefined}>
       <Notice kind="bad" title={t('shell.pageBroken')}>
-        <p className="mb-3">{t('shell.pageBroken.more')}</p>
+        <p className="mb-3">{t(isAll ? 'shell.pageBroken.all' : 'shell.pageBroken.more')}</p>
+        {number !== null && <p className="mb-3 wrap-anywhere text-secondary select-all">{t('shell.error.number', { number })}</p>}
         <Button onClick={() => location.reload()}>{t('shell.reload')}</Button>
       </Notice>
     </div>
   )
 }
 
-export class PageGuard extends Component<{ children: ReactNode; fallback: ReactNode }, { isBroken: boolean }> {
+interface Guards {
+  children: ReactNode
+  /** Nothing is missing without it, so nothing stands in its place. */
+  isQuiet?: boolean
+  isAll?: boolean
+}
+
+/** A mistake in what is below leaves the rest of the page. No request has failed, so the Runtime would not know of it: it is told, and says under which number it stands in its log. */
+export function PageGuard({ children, isQuiet = false, isAll = false }: Guards) {
+  const shared = useConsole()
+  const [number, setNumber] = useState<string | null>(null)
+  const tell = (error: unknown): void => void import('./broken.ts').then(({ tellBroken }) => tellBroken(shared, error, { isGone: true })).then(setNumber, () => {})
+  return <Guard fallback={isQuiet ? null : <Broken number={number} isAll={isAll} />} tell={tell}>{children}</Guard>
+}
+
+class Guard extends Component<{ children: ReactNode; fallback: ReactNode; tell(error: unknown): void }, { isBroken: boolean }> {
   override state = { isBroken: false }
   static getDerivedStateFromError(): { isBroken: boolean } {
     return { isBroken: true }
+  }
+  override componentDidCatch(error: unknown): void {
+    this.props.tell(error)
   }
   override render(): ReactNode {
     return this.state.isBroken ? this.props.fallback : this.props.children

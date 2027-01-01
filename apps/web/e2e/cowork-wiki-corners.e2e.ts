@@ -16,6 +16,7 @@ import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { connectShop, readWiki, setWikis, shareWikiModel, writeWiki } from './support/wikis.ts'
+import { takeModelBack } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -234,6 +235,7 @@ test('a personal space: one person has the whole of it, and no word is about an 
     // it goes with its rows, so that the next run begins with none
     await platformClient(page.request).call('wiki.delete', { params: { orgId: space.id, repositoryId: shop.id } })
   } finally {
+    await takeModelBack(space)
     await setWikis(page.request, space, false)
     await context.close()
   }

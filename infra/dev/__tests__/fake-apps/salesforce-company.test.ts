@@ -66,7 +66,7 @@ describe('the app in its own name', () => {
     expect([await count('adam'), await count('mia')]).toEqual([2, 0])
     await world.do('salesforce', 'private', { kind: 'Opportunity', back: true })
     expect(await count('mia')).toBe(2)
-    expect(world.do('salesforce', 'private', { kind: 'Group' })).rejects.toThrow()
+    await expect(world.do('salesforce', 'private', { kind: 'Group' })).rejects.toThrow()
   })
 })
 

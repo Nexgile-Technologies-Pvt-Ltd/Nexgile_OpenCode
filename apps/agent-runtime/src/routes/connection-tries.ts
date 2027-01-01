@@ -145,7 +145,7 @@ export const connectionTryRoutes = [
     async handle({ runtime, area, caller, params, body: { ask, answer } }) {
       const { isThere, problem } = await runtime.tries.say(area, params.connection, params.try, { do: 'decide', ask, answer, reason: answer === 'no' ? 'Whoever tried it said no.' : null }, personOf(caller).id)
       if (!isThere) throw noSuchTry()
-      if (problem !== null) throw new HttpError('conflict', problem)
+      if (problem !== null) throw new HttpError('conflict', problem, { reason: 'not_taken' })
       return {}
     },
   }),

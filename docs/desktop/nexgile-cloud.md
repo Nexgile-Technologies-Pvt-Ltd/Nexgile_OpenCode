@@ -34,6 +34,8 @@ a second workspace, or signing in again after **Sign out**, completes without a 
 `nexgile-specs` source off and deletes the changes still waiting to be sent (the outbox, below). **Sign out of
 Nexgile Cloud** signs the computer out, and every workspace with it.
 
+A chat on this computer can also ask the company map of your organisation: [Ask the company map from a chat on your computer](company-map.md).
+
 ## Cloud workspaces
 
 A cloud workspace runs in Nexgile Cloud (its runner), the same workspace your team opens in the web app. The
@@ -228,7 +230,8 @@ sends it with the thread's words as they are then.
 Only statuses (In progress, In review, Blocked with its reason), pull request links and the comment at the
 end of a run (the thread's last summary, with values that look like secrets masked, at most 2,000 characters).
 Nothing from your code, diffs or chats is sent, unless you press **Go on in the cloud** for a chat: then what its panel
-lists is sent, and nothing else.
+lists is sent, and nothing else. A question that an agent of a chat asks the [company map](company-map.md) is sent too: its
+words, and not the chat around it.
 
 ## Files and logs
 

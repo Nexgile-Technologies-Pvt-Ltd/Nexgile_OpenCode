@@ -350,7 +350,7 @@ export function ArtifactsGallery() {
     )
   } else if (artifacts.length === 0) {
     body = (
-      <EntityListEmptyScreen className="min-h-full" icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={t('artifacts.home.empty')}>
+      <EntityListEmptyScreen className="min-h-full" icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={mayMake ? t('artifacts.home.empty') : t('artifacts.home.emptyViewer')}>
         {mayMake && <NewArtifactMenu types={makeNewTypes} onStart={startNew} label={t('artifacts.gallery.newArtifact')} />}
       </EntityListEmptyScreen>
     )

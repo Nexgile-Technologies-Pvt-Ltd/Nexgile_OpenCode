@@ -1,6 +1,6 @@
 /** What the people of the made-up company do in their installation: the steps of the walk (installation.walk.ts). Each one begins on any page, signed in. */
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { COMPANY, type CompanyName, addressOf, MODEL, SITE } from '../../../../../infra/single-customer/walk/names.ts'
+import { COMPANY, type CompanyName, addressOf, MODEL, PREVIEWS, SITE } from '../../../../../infra/single-customer/walk/names.ts'
 import { MACHINE } from '../../../../../infra/single-customer/walk/network.ts'
 import { TASK } from '../../../../../infra/single-customer/walk/model.ts'
 import { m, machinesPage, row } from '../../support/machines-page.ts'
@@ -10,7 +10,7 @@ import { en } from '../../support/session-checks.ts'
 export const APP = `https://${SITE.app}`
 /** What a browser of the company finds: the installation, the sign-in and the Git host. Every other name leads nowhere, as it would from behind its own firewall. */
 const OPEN_TO_BROWSERS: readonly CompanyName[] = ['login', 'github']
-const NAMES = [...Object.values(SITE).map((name) => `MAP ${name} ${MACHINE}`), ...OPEN_TO_BROWSERS.map((name) => `MAP ${COMPANY[name]} ${addressOf(COMPANY[name])}`), 'MAP * ~NOTFOUND']
+const NAMES = [...[...Object.values(SITE), `*.${PREVIEWS}`].map((name) => `MAP ${name} ${MACHINE}`), ...OPEN_TO_BROWSERS.map((name) => `MAP ${COMPANY[name]} ${addressOf(COMPANY[name])}`), 'MAP * ~NOTFOUND']
 export const BROWSER_ARGS = [`--host-resolver-rules=${NAMES.join(', ')}`, '--no-proxy-server']
 
 /** A person at a computer of the company. `asked`: every host that their browser wanted something from. */
@@ -26,6 +26,27 @@ export async function signInThere(page: Page, name: string): Promise<void> {
   await page.waitForURL((url) => url.host === COMPANY.login)
   await page.getByRole('button', { name: new RegExp(name) }).click()
   await page.waitForURL((url) => url.host === SITE.app)
+}
+
+/** On the page of the installation: a line to outside closes at once, and opens again. Whoever signed in more than five minutes ago does it again first, and comes back to the page. */
+export async function closesAndOpens(page: Page, kind: string, name: string): Promise<void> {
+  const line = page.locator(`[data-outgoing="${kind}"]`)
+  const close = async () => {
+    await line.getByRole('switch').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Switch off' }).click()
+  }
+  const isAskedAgain = () => new URL(page.url()).host === COMPANY.login
+  await close()
+  await expect.poll(async () => isAskedAgain() || (await line.and(page.locator('[data-state="off"]')).count()) === 1, { timeout: 30_000, message: 'it is closed, or the sign-in is asked for again' }).toBe(true)
+  if (isAskedAgain()) {
+    await signInThere(page, name)
+    await page.locator('[data-installation-more]').click()
+    await expect(line).toHaveAttribute('data-state', 'on')
+    await close()
+  }
+  await expect(line).toHaveAttribute('data-state', 'off')
+  await line.getByRole('switch').click()
+  await expect(line).toHaveAttribute('data-state', 'on')
 }
 
 /** With a link for somebody new, all in one page: what the link says is kept in this tab alone. */
@@ -54,17 +75,16 @@ export async function pairMachine(page: Page, slug: string, type: (...words: str
   await page.locator('[data-pair-close]').click()
 }
 
-/** The company's own GitHub, with its repository `hello-world`. */
-export async function connectGitHub(page: Page, slug: string, account: string): Promise<string> {
+/** The company's own GitHub, with these of its repositories. */
+export async function connectGitHub(page: Page, slug: string, account: string, repositories: readonly string[]): Promise<void> {
   await page.goto(`/o/${slug}/settings/git`)
   await page.getByRole('button', { name: en('cloud.github.connect') }).first().click()
   await page.waitForURL((url) => url.host === COMPANY.github && url.pathname.endsWith('/installations/new'))
   await page.getByRole('textbox', { name: 'Account', exact: true }).fill(account)
-  await page.getByRole('checkbox', { name: /hello-world/ }).check()
+  for (const name of repositories) await page.getByRole('checkbox', { name: new RegExp(name) }).check()
   // the made-up GitHub makes its repositories at the first time
   await page.getByRole('button', { name: /install/i }).click({ timeout: 90_000 })
   await expect(page.locator('[data-git-installed]')).toContainText(en('cloud.github.installed.title'))
-  return `${account}/hello-world`
 }
 
 /** The company's model, which its workspaces ask from their next start on. */

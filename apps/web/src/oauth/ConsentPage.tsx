@@ -109,7 +109,7 @@ export default function ConsentPage(_props: ShellPageProps) {
   }
 
   const r = state.request
-  if (r.coworkIn) return <ToolConsent request={r} coworkIn={r.coworkIn} email={session?.user.email} busy={busy} heading={heading} onDecide={(allow, some) => void decide(allow, some)} />
+  if (r.coworkIn || r.mapIn) return <ToolConsent request={r} email={session?.user.email} busy={busy} heading={heading} onDecide={(allow, some) => void decide(allow, some)} />
   const scopes = orderedScopes(r.scopes)
   const readOnly = readOnlyScopes(scopes.map((s) => s.scope))
   const name = nameProps(r.client.name)

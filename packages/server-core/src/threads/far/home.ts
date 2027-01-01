@@ -664,10 +664,13 @@ export class FarThreads {
     return this.offered?.offer ?? null
   }
 
-  /** The same for a page: what is known already, asked again behind it; a page waits for the first answer only shortly. */
+  /**
+   * The same for a page: what is known already, asked again behind it. It waits shortly for the first answer, and where there were no machines
+   * the last time: somebody may just have turned them on, and opens this page to see them.
+   */
   async shownOffer(): Promise<ThreadMachinesOffer | null> {
     const asked = this.offer()
-    const offer = this.offered ? this.offered.offer : await Promise.race([asked, new Promise<null>(resolve => setTimeout(resolve, OFFER_SHOWN_MS, null))])
+    const offer = this.offered?.offer ? this.offered.offer : await Promise.race([asked, new Promise<null>(resolve => setTimeout(resolve, OFFER_SHOWN_MS, null))])
     // Without a size the platform did not answer yet
     return offer?.sizes.length ? offer : null
   }

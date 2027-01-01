@@ -51,7 +51,7 @@ export function FindPerson({ area, people, at, refresh, onDone }: { area: string
           )}
         </Field>
       </form>
-      <Said when={state} className="mt-3 empty:hidden">
+      <Said isResult when={state} className="mt-3 empty:hidden">
         {state.kind === 'found' && state.people.length === 0 && <Notice>{t('access.find.nobody')}</Notice>}
         {state.kind === 'lost' && <Notice kind="bad">{t('identities.find.failed')}</Notice>}
       </Said>

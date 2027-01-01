@@ -94,7 +94,7 @@ describe('mistakes', () => {
   test('a good file has none', () => expect(inFile(GOOD)).toEqual([]))
 
   test.each<[string, string, number | null, string, RegExp]>([
-    ['a field without an end', `${GOOD}more: "no end\n`, 9, '', /quote/i],
+    ['a field without an end', `${GOOD}more: "no end\n`, 8, '', /quotation mark that stands here is never closed/],
     ['two fields of one name', `${GOOD}title: Twice\n`, 8, '', /"title" is there twice/],
     ['a name for a part, as it is used for bombs', 'id: client\ntitle: &a Client\ndescription: *a\n', 2, 'title', /gives a name to this part/],
     ['a tab', 'id: client\n\ttitle: x\n', 2, '', /tab/i],

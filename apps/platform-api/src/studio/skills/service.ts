@@ -65,6 +65,7 @@ export async function getSkill(tx: OrgTx, by: Caller, id: string, asked?: number
   if (!shown || !text) throw noVersion()
   // one from before the library was never looked at: what a person has to know of it is found now
   const notices = shown.source === null && text.notices.length === 0 ? (await lookAtSkill(new Map([[SKILL_TEXT, bytesOfWords(text.file)]]))).notices : text.notices
+  const uses = await texts.usesOf(tx, id)
   return {
     skill: db.skillJson(row),
     shown: {
@@ -72,7 +73,8 @@ export async function getSkill(tx: OrgTx, by: Caller, id: string, asked?: number
       list: listOfFiles([{ path: SKILL_TEXT, sizeBytes: Buffer.byteLength(text.file), sha256: text.sha256 }, ...(await db.sumsAt(tx, id, version))]),
     },
     versions: versions.map(db.versionJson),
-    uses: await texts.usesOf(tx, id),
+    uses,
+    unseen: by.writes && mayInUnit(row, 'change') ? await texts.unseenUses(tx, id, uses.length) : 0,
     shares: await db.sharesOf(tx, id),
     mayChange: by.writes && mayInUnit(row, 'change'),
   }

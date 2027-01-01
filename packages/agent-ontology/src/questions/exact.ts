@@ -41,8 +41,12 @@ export function writtenWith(value: Exact, digits: number): string {
 
 /** With as many digits as it needs, and at most so many. */
 export function written(value: Exact, most: number): string {
-  const text = writtenWith(value, most)
-  return most === 0 ? text : text.replace(/\.?0+$/, '')
+  // nearly each number of a row is whole or has the digits of an amount, and there are hundreds of thousands of them
+  if (value.under === 1n) return value.over.toString()
+  const under = value.under.toString()
+  const digits = /^10+$/.test(under) ? Math.min(most, under.length - 1) : most
+  const text = writtenWith(value, digits)
+  return digits === 0 ? text : text.replace(/\.?0+$/, '')
 }
 
 /** Whether a number is the one that somebody wrote, up to the digits that they wrote. A half can have been rounded in both directions. */

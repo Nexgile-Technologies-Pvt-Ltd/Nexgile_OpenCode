@@ -93,6 +93,9 @@ test('an Editor imports a table by keyboard: refusals, personal data left out, a
     await expect(problem(page)).toContainText(c('refused.noRows'))
     await choose(page, { name: 'big.csv', mimeType: 'text/csv', buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 'a') })
     await expect(problem(page)).toContainText(c('refused.tooLarge', { megabytes: '5' }))
+    // as a spreadsheet saves 400000012345678901: another number than the database has
+    await choose(page, file([['CODE', 'ACCOUNT'], ['A', '4.00000012345679E+17'], ['B', '42']], 'accounts.csv'))
+    await expect(dialog(page).locator('[data-config-rounded]')).toHaveText(c('import.rounded', { columns: 'ACCOUNT' }))
     expect((await client.call('specs.configTables.list', { params })).items).toEqual([])
   })
 
@@ -100,6 +103,7 @@ test('an Editor imports a table by keyboard: refusals, personal data left out, a
     await choose(page, file(WITH_PEOPLE))
     await expect(dialog(page).locator('[data-config-chosen]')).toHaveText(c('import.holds_other', { file: 'T_LIMITS_2027-01-04.csv', rows: 4, columns: 6 }))
     await expect(dialog(page).locator('[data-config-name]')).toHaveValue('T_LIMITS')
+    await expect(dialog(page).locator('[data-config-rounded]')).toHaveCount(0)
     await expect(column(page, 'EMAIL')).toHaveAttribute('data-config-found', 'email')
     await expect(column(page, 'EMAIL').locator('[data-config-store]')).not.toBeChecked()
     await expect(column(page, 'API_KEY').locator('[data-config-store]')).toBeDisabled()

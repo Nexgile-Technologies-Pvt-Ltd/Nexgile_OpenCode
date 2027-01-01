@@ -29,6 +29,9 @@ import { browserStorageText, en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
+// each of them is one more way in on the card, or a line under it
+test.use({ partsOff: ['cloud.terminal_program', 'cloud.comment_commands', 'cloud.ticket_agents', 'cloud.chat_programs'] })
+
 const THREADS: ApiTokenScope[] = ['threads:read', 'threads:write']
 const LONG = 120_000
 const tokensPage = (org: TestOrg) => `/o/${org.slug}/settings/api-tokens`

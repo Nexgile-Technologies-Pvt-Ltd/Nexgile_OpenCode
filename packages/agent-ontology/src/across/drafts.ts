@@ -9,15 +9,16 @@ import { canonicalText } from '../entry/canonical.ts'
 import type { BusinessMap, EntryContent, MapEntry } from '../entry/entry.ts'
 import { freeId, idFrom, takenIds } from '../entry/map.ts'
 import { originOf, type Find } from '../entry/merge.ts'
-import type { OpenPoint, Risk } from '../entry/open.ts'
+import type { Evidence, OpenPoint, Risk } from '../entry/open.ts'
 import type { EntryKind } from '../kinds.ts'
 import { columnsPlace, isUnique, placeOf, type TableDescription } from '../from-sql/describe.ts'
 import { Names, titleFrom } from '../from-sql/names.ts'
 import { declaredKey, fieldForColumn, objectDraft, type FoundKey } from '../from-sql/objects.ts'
-import { WITH_A_WARNING } from './judge.ts'
+import { WITH_A_WARNING, type Against, type MetKeys } from './judge.ts'
 import type { LinkEnd, LinkProposal } from './links-across.ts'
-import type { Part, Proposals, SameField, ThingProposal } from './propose.ts'
+import type { Names as Sides, Part, Proposals, SameField, ThingProposal } from './propose.ts'
 import { readingOf, type SideRule } from './rule.ts'
+import type { SideCount } from './meet.ts'
 import { sayAgainst, sayField, sayLink, sayThing } from './say-proposal.ts'
 import { aboutOf, fieldOf, nameOfThing } from './words.ts'
 
@@ -340,8 +341,9 @@ function pointsOf(proposal: ThingProposal, pairs: readonly Beside[], { called }:
     const [own, sure, field] = [said.parts[proposal.parts.indexOf(by.part)]!, by.part.judged?.sure ?? 0, `in.${one.object.connection}`]
     open.push({
       kind: 'guess', code: 'same_thing', field, risk: riskOf(sure), text: `Are the rows of ${nameOf(one.part)} the same things as those of ${nameOf(other.part)}?`, reason: [...own.reasons, sureText(sure), ...byModel(own.model, model)].join(' '),
+      evidence: evidenceOf(sure, by.part.met, { isTurned: by !== one }),
     })
-    if (own.against.length > 0) open.push({ kind: 'warning', code: 'speaks_against', field, risk: riskOf(sure) === 'low' ? 'middle' : 'high', text: own.against.join(' ') })
+    open.push(...doubtsOf(by.part.judged?.against ?? [], sure, by.part.sides!, field))
   }
   if (lead) open.push({ kind: 'guess', code: 'leading_part', field: 'leading', risk: 'middle', text: `Is ${nameOf(lead.part)} right about which ones there are?`, ...(lead.part === proposal.parts[0] ? { reason: said.leads } : {}) })
   const shown = [...called].map(([field, name]) => ({ ...field, name }))
@@ -354,9 +356,35 @@ function pointsOfLink(link: LinkProposal, goal: Goal, model: string | null): Ope
   const names = { left: nameOf(link.to), right: nameOf(link.from) }
   const risk = riskOf(link.sure)
   return [
-    { kind: 'guess', code: 'guessed_link', risk, text: `Does ${link.from.columns.join(' and ')} in ${names.right} hold the number of "${goal.title}"?`, reason: [sayLink({ ...link, against: [] }), ...byModel(link.said?.why, model)].join(' ') },
-    ...(link.against.length > 0 ? [{ kind: 'warning' as const, code: 'speaks_against', risk: risk === 'low' ? 'middle' as const : 'high' as const, text: link.against.map((one) => sayAgainst(one, names)).join(' ') }] : []),
+    { kind: 'guess', code: 'guessed_link', risk, text: `Does ${link.from.columns.join(' and ')} in ${names.right} hold the number of "${goal.title}"?`, reason: [sayLink({ ...link, against: [] }), ...byModel(link.said?.why, model)].join(' '), evidence: evidenceOf(link.sure, link.meeting, { counts: 'other' }) },
+    ...doubtsOf(link.against, link.sure, names),
   ]
+}
+
+/** What speaks against it, and beside that what is only to know: of a very large table a part was looked at. */
+function doubtsOf(all: readonly Against[], sure: number, names: Sides, field?: string): OpenPoint[] {
+  const [notes, against] = [all.filter(({ sign }) => sign === ONLY_A_PART), all.filter(({ sign }) => sign !== ONLY_A_PART)]
+  const say = (some: readonly Against[]) => some.map((one) => sayAgainst(one, names)).join(' ')
+  const at = field === undefined ? {} : { field }
+  return [
+    ...(against.length > 0 ? [{ kind: 'warning' as const, code: 'speaks_against', ...at, risk: riskOf(sure) === 'low' ? 'middle' as const : 'high' as const, text: say(against) }] : []),
+    ...(notes.length > 0 ? [{ kind: 'warning' as const, code: ONLY_A_PART, ...at, risk: 'low' as const, text: say(notes) }] : []),
+  ]
+}
+
+/** Among what speaks against a pair, and no doubt about it. */
+const ONLY_A_PART = 'only_a_part'
+
+const keyAsText = (key: readonly (string | null)[]): string => key.map((text) => text ?? '').join(' ')
+const metOf = ({ one, several, looked }: SideCount): { found: number; of: number } => ({ found: one + several, of: looked })
+/** What was counted. `isTurned`: the person decides about the leading side, and the other one is there already. `counts`: one side, or the one with more partners, as in the sentence beside it. */
+function evidenceOf(sure: number, met: Pick<MetKeys, 'proof' | 'examples'> | undefined, { isTurned = false, counts }: { isTurned?: boolean; counts?: 'other' } = {}): Evidence {
+  if (!met) return { sure }
+  const { lead, other } = met.proof
+  const sides = counts ? [met.proof[counts]] : [[other, lead], [lead, other]].flatMap(([one, there]) => (there!.partOf === undefined ? [one!] : []))
+  const [keys] = sides.filter(({ looked }) => looked > 0).map(metOf).sort((a, b) => b.found / b.of - a.found / a.of)
+  const examples = met.examples.map((one) => { const [own, its] = [keyAsText(one.other), keyAsText(one.lead)]; return { here: isTurned ? its : own, there: isTurned ? own : its, common: one.common } })
+  return { sure, ...(keys && { keys }), ...(examples.length > 0 && { examples }) }
 }
 
 const WHY_NOT: Record<NotDrafted['why'], (things: string) => string> = {

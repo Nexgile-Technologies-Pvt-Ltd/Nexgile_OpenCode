@@ -142,7 +142,7 @@ export const inboxRoutes = [
       const person = await personHere(ctx)
       const names = namesOf(person).filter((name) => {
         const isPerson = name.startsWith('person:')
-        return query.role !== undefined ? name === query.role : query.for === 'me' ? isPerson : query.for === 'role' ? !isPerson : true
+        return (query.role === undefined || name === query.role) && (query.for === undefined || isPerson === (query.for === 'me'))
       })
       const withAskedBack = query.for !== 'role' && query.role === undefined
       return await runtime.store.inArea(area, async (tx) => {
@@ -199,7 +199,7 @@ export const inboxRoutes = [
       const { runtime, area, params } = ctx
       const { values, state, run } = await approvalOf(ctx, params.approval)
       if (values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
-      if (state !== 'open') throw new HttpError('conflict', 'This approval is not open any more, so nobody looks again.')
+      if (state !== 'open') throw new HttpError('conflict', 'This approval is not open any more, so nobody looks again.', { reason: 'not_open' })
       const now = await whatIsNow(runtime, area, { id: params.approval, runId: run.id }, await personHere(ctx))
       if (now === null) throw nothing()
       return now

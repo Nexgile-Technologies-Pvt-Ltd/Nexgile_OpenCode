@@ -12,6 +12,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
+import { useTaken } from '../../shell/use-taken'
 import { FilesWorker, type WorkerLike } from '../../studio/code/files-worker'
 import { CARD } from '../../studio/layout'
 import { focusLater, usePress, type TakeFocus } from '../../studio/meanwhile'
@@ -25,12 +26,13 @@ import { CHIP } from '../Chips'
 import { mapPath } from '../paths'
 import { COMPANY_WORDS } from '../words'
 import { beginNew, startOf } from '../write/new'
+import { takeWanted } from './another'
 import type { LeftOut, ModelAnswer, ModelQuestion } from './answers'
 import { CompareStep } from './CompareStep'
 import { FilesStep } from './FilesStep'
 import { ModelStore, type KeptChoices } from './model-store'
 import { FORMATS, formatWord, modelProblem } from './model-words'
-import { useSayCounts } from './say-counts'
+import { useSayCounts } from '../say-counts'
 import { useRoles } from './use-roles'
 import { TriedStep } from './TriedStep'
 
@@ -56,7 +58,7 @@ function begunBy(orgId: string): NonNullable<typeof begun> {
   return begun!
 }
 /** Whoever is done with one begins with the next one. What is not done yet stays. */
-export function beginAnother(orgId: string): void {
+function beginAnother(orgId: string): void {
   const { store } = begunBy(orgId)
   if (store.getSnapshot().step === 3) store.startAgain()
 }
@@ -67,9 +69,15 @@ export interface BringModelProps {
   backHref: string
 }
 
-export function BringModel(props: BringModelProps) {
+export default function BringModel(props: BringModelProps) {
   const t = useMapText()
   const org = useCurrentOrg()
+  // before anything of it is shown
+  useTaken(`another model ${org.orgId}`, () => {
+    const isWanted = takeWanted()
+    if (isWanted) beginAnother(org.orgId)
+    return isWanted
+  })
   useNameInTitle(t('companyMap.model.title'))
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-3 p-4 text-label sm:p-6" data-bring-model="">

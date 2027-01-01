@@ -38,7 +38,8 @@ const TYPES = mapTypes(mapOf(...MAP), { drafts: true, day: TODAY })
 
 function run(...command: string[]): { exit: number; said: string } {
   const { exitCode, stdout, stderr } = Bun.spawnSync(command, { cwd: folder })
-  return { exit: exitCode, said: stdout.toString() + stderr.toString() }
+  // Python ends its lines as the system does
+  return { exit: exitCode, said: (stdout.toString() + stderr.toString()).replaceAll('\r\n', '\n') }
 }
 
 describe('TypeScript', () => {

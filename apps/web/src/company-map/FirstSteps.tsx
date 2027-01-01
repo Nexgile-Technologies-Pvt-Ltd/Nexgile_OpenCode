@@ -20,6 +20,7 @@ import { EXAMPLE, EXAMPLE_NAME, mapPath } from './paths'
 import { useSources, type KnownSource } from './sources'
 import { MAP_TABS } from './tabs'
 import { useStepFacts } from './use-step-facts'
+import { WalksCard } from './WalksCard'
 
 /** More names are a list, and there is a page for that. */
 const NAMES_SHOWN = 3
@@ -27,7 +28,7 @@ const NAMES_SHOWN = 3
 export interface FirstStepsProps {
   org: Pick<CurrentOrg, 'slug' | 'role' | 'rights'>
   /** Null: they could not be read, or this person may ask none. */
-  sources: readonly Pick<KnownSource, 'name'>[] | null
+  sources: readonly (Pick<KnownSource, 'name'> & Pick<KnownSource, 'ways'>)[] | null
   /** What the map has. Nobody has to have read it for an empty one. */
   facts?: Partial<Omit<StepFacts, 'sources'>>
   /** What this person may do in the map. */
@@ -43,10 +44,12 @@ export function FirstSteps() {
   return <FourSteps org={org} sources={all} facts={useStepFacts(platform, org.orgId, memberAllows(org, 'data.ask'))} may={{ write: memberAllows(org, 'company_map.write'), approve: memberAllows(org, 'company_map.approve') }} />
 }
 
-export function FourSteps({ org, sources, facts = {}, may = { write: true, approve: true }, tabs = MAP_TABS.map(({ id }) => id) }: FirstStepsProps) {
+export function FourSteps({ org, sources: listed, facts = {}, may = { write: true, approve: true }, tabs = MAP_TABS.map(({ id }) => id) }: FirstStepsProps) {
   const { t } = useTranslation()
   const id = useId()
   const { entries = 0, waiting = 0, approved = 0, asked = null } = facts
+  // one whose connections are all deleted stays in the list, because entries may name it. Nobody can ask it, so it is none to begin with
+  const sources = listed?.filter(({ ways }) => ways === undefined || ways.some(({ state }) => state !== 'gone')) ?? null
   const steps = firstSteps({ sources: sources?.length ?? null, entries, waiting, approved, asked })
   const isTheirs: Readonly<Record<FirstStepId, boolean>> = { sources: memberAllows(org, 'data.manage'), draft: may.write, decide: may.approve, ask: memberAllows(org, 'data.ask') }
   const to = (tab: string, query?: string) => (tabs.includes(tab) ? mapPath(org.slug, tab, query) : null)
@@ -58,7 +61,8 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
     ask: (() => { const href = to('ask'); return href === null ? null : { href, label: t('companyMap.first.ask.do') } })(),
   }
   const there: Readonly<Record<FirstStepId, string | null>> = {
-    sources: sources === null ? null : sources.length === 0 ? t('companyMap.first.sources.none') : t('companyMap.first.sources.there', { count: sources.length, number: formatNumber(sources.length), names: namesOf(sources, t('companyMap.first.sources.more')) }),
+    // whoever does not look after them hears of none that is closed to them, so "none is connected" could be wrong
+    sources: sources === null ? null : sources.length === 0 ? t(isTheirs.sources ? 'companyMap.first.sources.none' : 'companyMap.first.sources.noneForYou') : t('companyMap.first.sources.there', { count: sources.length, number: formatNumber(sources.length), names: namesOf(sources, t('companyMap.first.sources.more')) }),
     draft: entries ? t('companyMap.first.draft.there', { count: entries, number: formatNumber(entries) }) : null,
     decide: waiting ? t('companyMap.first.decide.there', { count: waiting, number: formatNumber(waiting) }) : null,
     ask: null,
@@ -68,6 +72,8 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
       <header className="mx-auto flex max-w-xl flex-col gap-1.5 text-center">
         <h2 id={id} className="text-display font-semibold text-balance">{t('companyMap.first.title')}</h2>
         <p className="text-label text-secondary text-pretty">{t('companyMap.first.text')}</p>
+        {/* an empty page for somebody who only reads says nothing of the map of the company: perhaps it is there, and nothing of it is theirs to see */}
+        {!may.write && !may.approve && <p className="text-label text-pretty" data-first-nothing="">{t('companyMap.find.nothingForYou')}</p>}
         <p className="text-label-sm"><a href={guidePath('company-map')} target="_blank" rel="noreferrer noopener" className={`${LINK} inline-flex min-h-7 items-center pointer-coarse:min-h-11`} data-first-guide="">{t('companyMap.first.guide')}</a></p>
       </header>
       <ol role="list" className="grid min-w-0 gap-3 sm:grid-cols-2 min-[64rem]:grid-cols-4">
@@ -97,6 +103,7 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
         </div>
         <ShellLink href={mapPath(org.slug, EXAMPLE)} className={SECONDARY_BUTTON_CLASS}>{t('companyMap.example.try.do')}</ShellLink>
       </div>
+      <WalksCard />
     </section>
   )
 }

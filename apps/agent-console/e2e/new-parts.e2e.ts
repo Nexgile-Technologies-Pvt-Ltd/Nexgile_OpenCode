@@ -299,6 +299,41 @@ test('the list is searched and filtered, the address remembers it, and it is mad
   await expect(main(page).getByRole('link', { name: 'All new parts' })).toBeVisible()
 })
 
+test('in a low window a long question begins with its first sentence, and whoever writes at once or has only the keyboard misses nothing', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'siding')
+  await page.setViewportSize({ width: 1093, height: 500 })
+  const why = dialog(page).getByLabel(WHY)
+  const first = dialog(page).getByText('An agent works in a browser of its own')
+  const long = row(page, 'Computers for agents').getByRole('button')
+  await long.click()
+  await expect(dialog(page)).toContainText('Data can leave your network:')
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await expect(why).toBeFocused()
+  // with the keyboard alone: back to the text, which the arrow keys scroll, and on to the field
+  await page.keyboard.press('Shift+Tab')
+  await expect(why).not.toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(first).not.toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Tab')
+  await expect(why).toBeFocused()
+  await expect(why).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(long).toBeFocused()
+  // whoever knows the question writes at once, and sees it
+  await page.keyboard.press('Enter')
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await page.keyboard.type('We try it')
+  await expect(why).toHaveValue('We try it')
+  await expect(why).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  // what has room is seen whole
+  await row(page, 'Short tours').getByRole('button').click()
+  await expect(why).toBeFocused()
+  await expect(why).toBeInViewport({ ratio: 1 })
+})
+
 test('who has no right to turn a part sees the page without buttons or not at all', async ({ browser, bench }) => {
   const area = 'siding'
   const auditor = await browser.newContext()

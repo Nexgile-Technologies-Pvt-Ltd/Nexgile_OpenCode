@@ -57,17 +57,19 @@ export async function wayToLookAt(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: O
   return wayOf((await waysFor(env, tx, PROGRAM, [sourceId])).get(sourceId) ?? [], look)
 }
 
+/** Whether there are more tables than were read over this way, so that one which is missing is not gone. */
+export async function isCutAt(tx: OrgTx, way: SourceWay): Promise<boolean> {
+  if (way.kind !== 'runtime') return (await connectionById(tx, way.connectionId!))?.catalogueIsCut ?? false
+  const [row] = await tx.named('company_map.told_is_cut')<{ isCut: boolean }>`
+    select contents_cut as "isCut" from studio_runtime_sources where org_id = ${tx.orgId} and runtime_id = ${way.runtimeId} and area = ${way.area} and name = ${way.connection}`
+  return row?.isCut ?? false
+}
+
 async function listOf(tx: OrgTx, way: SourceWay): Promise<{ tables: SourceTable[]; isCut: boolean }> {
-  if (way.kind === 'runtime') {
-    const [row] = await tx.named('company_map.told_is_cut')<{ isCut: boolean }>`
-      select contents_cut as "isCut" from studio_runtime_sources where org_id = ${tx.orgId} and runtime_id = ${way.runtimeId} and area = ${way.area} and name = ${way.connection}`
-    return { tables: (await toldTables(tx, way, null)).map(({ schema, name, kind, columns }) => ({ schema, name, kind, columns: columns.map((one) => ({ name: one.name, type: one.type })) })), isCut: row?.isCut ?? false }
-  }
+  const isCut = await isCutAt(tx, way)
+  if (way.kind === 'runtime') return { tables: (await toldTables(tx, way, null)).map(({ schema, name, kind, columns }) => ({ schema, name, kind, columns: columns.map((one) => ({ name: one.name, type: one.type })) })), isCut }
   const tables = await allTables(tx, way.connectionId!)
-  return {
-    tables: tables.map(({ schema, name, kind, columns, others }) => ({ schema, name, kind, columns: columns.map((one) => ({ name: one.name, type: one.type })), ...(others.length > 0 && { others: [...others] }) })),
-    isCut: (await connectionById(tx, way.connectionId!))?.catalogueIsCut ?? false,
-  }
+  return { tables: tables.map(({ schema, name, kind, columns, others }) => ({ schema, name, kind, columns: columns.map((one) => ({ name: one.name, type: one.type })), ...(others.length > 0 && { others: [...others] }) })), isCut }
 }
 
 const digestOfText = (text: string): string => createHash('sha256').update(text).digest('base64url')

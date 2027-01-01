@@ -4,9 +4,11 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  hasEvent, TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TRIGGER_CATALOGUE, type TaskTriggerChoice, type TaskTriggerChoiceOf, type TaskTriggerChoices, type TaskTriggerOffers, type TrackerConnectionKind, type TriggerSystem,
+  hasEvent, NUMBER_WATCH_LIMITS, TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TRIGGER_CATALOGUE, type TaskTriggerChoice, type TaskTriggerChoiceOf, type TaskTriggerChoices, type TaskTriggerOffers, type TrackerConnectionKind, type TriggerSystem,
 } from '@nexgile/platform-client'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
+import { ruleInWords } from '../../company-map/watched-numbers/says.ts'
+import { countWatches, watchesOf } from '../../company-map/watched-numbers/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { listRepositories } from '../../modules/git/github/store.ts'
 import { mayCreateProjects, mayManageGit, wholeProjectCondition } from '../../specs/authz.ts'
@@ -49,6 +51,7 @@ export async function offersFor(tx: OrgTx, access: Access): Promise<TaskTriggerO
   const places = [...new Set(hosts.map((h) => placeOf(h.provider, h.server)).filter((place) => place !== null))]
   const makesProjects = mayCreateProjects(who)
   const chats = await chatsFor(tx, access)
+  const watches = (await countWatches(tx, access.userId)) > 0
   const systems = {
     code: [...new Set(hosts.flatMap((h) => systemOfHost(h.provider) ?? []))],
     tickets: [...new Set((there!.trackers ?? []).flatMap((kind): TriggerSystem[] => (kind in SYSTEM_OF_TRACKER ? [SYSTEM_OF_TRACKER[kind as TrackerConnectionKind]] : [])))],
@@ -57,6 +60,8 @@ export async function offersFor(tx: OrgTx, access: Access): Promise<TaskTriggerO
   const triggers = TASK_TRIGGER_TYPES.flatMap((type) => {
     const { group, systems: having } = TRIGGER_CATALOGUE[type]
     if (type === 'chat_message' || type === 'chat_marked') return chats === null ? [] : [chatOffer(type, chats, memberAllows(who, 'knowledge.connect'))]
+    // the watch is made on the page of the number, by whoever may ask for it
+    if (type === 'number_watched') return access.numbersOn() && memberAllows(who, 'data.ask') ? [{ type, state: watches ? ('ready' as const) : ('connect' as const), connected: [] }] : []
     if ((group !== 'code' && !specsOn) || !access.isOn(type)) return []
     // a host that has no such event is not connected for it
     const code = having.filter((system) => systems.code.includes(system) && places.some((place) => place.startsWith(system) && hasEvent(place, type)))
@@ -109,6 +114,15 @@ export async function choicesFor(tx: OrgTx, access: Access, { of, in: at, q, sys
         return place ? [{ value: r.id, name: r.fullName.slice(0, 300), more: r.defaultBranch, system: systemOfHost(r.provider), place }] : []
       }),
     )
+  }
+  if (of === 'watched_numbers') {
+    const all = access.numbersOn() ? await watchesOf(tx, access.userId, { limit: NUMBER_WATCH_LIMITS.ofPerson }) : []
+    const offers = all.length === 0 ? null : await access.numbers()
+    const named = all.flatMap((watch): TaskTriggerChoice[] => {
+      const offer = offers?.get(watch.numberId)
+      return offer && (!q || offer.title.toLowerCase().includes(q.toLowerCase())) ? [{ value: watch.id, name: offer.title.slice(0, 300), more: ruleInWords(watch), system: null }] : []
+    })
+    return answer(named)
   }
   if (await access.specsOff()) return answer([])
   if (of === 'projects' || of === 'alarms') {

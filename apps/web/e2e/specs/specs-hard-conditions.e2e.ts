@@ -10,6 +10,8 @@
  *   somebody opens before the page is there, a menu or the agent, stays open and keeps the focus.
  * - The network changes while a file is sent: it is sent again, and is there once.
  * - A document whose text is still on its way does not look like one that nobody wrote yet, and says it when the text cannot come.
+ *   Where only the live connection does not come about, because the server takes no change at the moment or the network lets no such
+ *   connection through, the text that was saved last stands there to read, until the document opens by itself.
  * - The project is full: what makes one more says of what there are too many, how many there can be and what to do, and keeps the words, so
  *   that the same press makes it once there is room.
  * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
@@ -254,12 +256,18 @@ test('the text of a document is on its way: the page shows that it waits, says w
   test.setTimeout(180_000)
   const shop = await buildBigProject(browser, specsTeam)
   const { context, page, base } = await ownTab(shop)
-  let line: 'slow' | 'gone' | 'fine' = 'slow'
+  let line: 'slow' | 'gone' | 'takes no change' | 'no socket' | 'fine' = 'slow'
   let onward = () => {}
   await page.route(/\/collab-ticket$/, async (route) => {
     if (line === 'slow') await new Promise<void>((resolve) => { onward = resolve })
     if (line === 'gone') return route.abort('timedout')
+    if (line === 'takes no change') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Nothing can be changed or saved at the moment.', requestId: 'made-up', details: { reason: 'no_changes' } } }) })
     await route.fallback().catch(() => {})
+  })
+  await page.route(/\/documents\/[0-9a-f-]{36}\/markdown$/, (route) => (line === 'gone' ? route.abort('timedout') : route.fallback()))
+  await page.routeWebSocket(/\/collab\b/, (ws) => {
+    if (line === 'no socket') void ws.close()
+    else ws.connectToServer()
   })
   const area = page.locator('[data-editor-ready]')
   const waits = area.locator('[data-editor-loading]')
@@ -302,6 +310,44 @@ test('the text of a document is on its way: the page shows that it waits, says w
     // it asks by itself
     await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 40_000 })
     await expect(notHere).toHaveCount(0)
+  })
+
+  const stored = area.locator('[data-stored-text]')
+  /** What was saved last stands there to read, under one sentence of its own, and no second text beside it. */
+  const isToRead = async (words: string, status: string) => {
+    await expect(stored.getByRole('note')).toHaveText(en('specs.editor.status.storedText'), { timeout: 30_000 })
+    const text = area.getByRole('textbox')
+    await expect(text).toHaveCount(1)
+    await expect(text).toContainText(words)
+    await expect(text).toHaveAttribute('aria-readonly', 'true')
+    await expect(waits).toHaveCount(0)
+    await expect(page.locator('[data-collab-status]').getByRole('status')).toHaveText(en(status))
+    await expectNoSeriousViolations(page)
+    expect(await sideways(page)).toEqual([])
+  }
+  /** It asks by itself, and the live text takes the place of the other. */
+  const opensByItself = async () => {
+    line = 'fine'
+    await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 40_000 })
+    await expect(stored).toHaveCount(0)
+    await expect(area.getByRole('textbox')).toHaveCount(1)
+    await expect(page.locator('[data-collab-status]')).toHaveAttribute('data-collab-status', 'synced')
+  }
+  await test.step('the server takes no change, and this device has no copy', async () => {
+    line = 'takes no change'
+    await page.goto(`${base}/design/checkout-service`)
+    await isToRead('The checkout service serves the web shop and the app.', 'specs.editor.status.noChangesReading')
+    // the next tries do not take the text away
+    await holds(() => stored.count(), 1, 5_000, 'the stored text')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await isToRead('The checkout service serves the web shop and the app.', 'specs.editor.status.noChangesReading')
+    await opensByItself()
+  })
+  await test.step('the network lets no live connection through, and this device has no copy', async () => {
+    line = 'no socket'
+    await page.goto(`${base}/product/who-buys-here`)
+    await isToRead('What the shop does today for who buys here', 'specs.editor.status.offlineReading')
+    await opensByItself()
   })
 
   await test.step('there is no connection, and this device has a copy', async () => {

@@ -53,13 +53,13 @@ export function AskCard({ orgName, list, save }: { orgName: string } & ListActio
           <textarea
             id={`${id}-ask`} rows={3} dir="auto" value={text} disabled={isBusy} maxLength={ADDRESS_LIST_LIMITS.askChars} placeholder={t('web.settings.addresses.askExample')}
             onChange={(event) => { setText(event.target.value); setSaid(null); setProblem(null) }}
-            className="rounded-md border border-border bg-background px-3 py-2 text-label-sm text-foreground outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent" data-address-ask=""
+            className="rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label-sm text-foreground outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent" data-address-ask=""
           />
         </div>
         <ProblemNotice problem={problem} inline />
         <div className="flex flex-wrap items-center gap-3">
           <PrimaryButton type="submit" className="max-sm:min-h-11 pointer-coarse:min-h-11" disabled={isBusy || !isChanged} data-address-ask-save="">{t(isBusy ? 'web.settings.network.saving' : 'web.settings.network.save')}</PrimaryButton>
-          <span role="status" className="text-label-sm text-secondary" data-address-ask-said="">{said ?? ''}</span>
+          <span role="status" data-press-result="" className="text-label-sm text-secondary" data-address-ask-said="">{said ?? ''}</span>
         </div>
         <figure className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-example`}>
           <figcaption id={`${id}-example`} className="text-label-sm font-medium">{t('web.settings.addresses.askPreview')}</figcaption>

@@ -16,6 +16,11 @@ output "certificate_ids" {
   value       = local.outputs.certificate_ids
 }
 
+output "cdn_own_certificate_ids" {
+  description = "The CDN's identifier of each certificate in cdn_own_certificates, by host name, for own_certificate_ids. Empty on a cloud that makes the certificates itself."
+  value       = local.outputs.cdn_own_certificate_ids
+}
+
 output "records" {
   description = "Every record the zone holds, including the SPF, DKIM and DMARC records."
   value       = local.all_records

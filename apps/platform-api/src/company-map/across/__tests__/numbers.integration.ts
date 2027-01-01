@@ -3,8 +3,12 @@
  * How a sum is made, and what the question language allows, have their own tests; here it is the service: the plans together, the record, the rights, the limits and the middle of a question.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { type AcrossWorld, acrossWorld, accountNo, COMPLAINTS, CUSTOMERS, debtorNo, euros, INVOICES, regionOf } from './across-world.ts'
-import type { AskedAcross } from '../ask.ts'
+import { openShop } from '../../../data-connections/__tests__/data-world.ts'
+import { takeInWhatIsNew } from '../../sources/jobs.ts'
+import { sourcesEnv } from '../../sources/env.ts'
+import { type AcrossWorld, acrossWorld, accountNo, COMPLAINTS, CUSTOMERS, debtorNo, ENTRIES as OF_THE_WORLD, euros, INVOICES, regionOf } from './across-world.ts'
+import { askAcross, type AskedAcross } from '../ask.ts'
+import { acrossView } from '../asked.ts'
 
 const may = (...agents_may: string[]) => ({ agents_may })
 const TEXT = { type: 'string', description: 'A text.', ...may('show', 'group', 'join') }
@@ -75,6 +79,8 @@ describe('an answer', () => {
     expect(question.parts.every(({ id, state, rows, waitsFor }) => /^p\d+$/.test(id) && state === 'ok' && rows! > 0 && (waitsFor === null || question.parts.some((one) => one.id === waitsFor)))).toBe(true)
     expect(new Set(question.parts.map(({ name }) => name))).toEqual(new Set(['CRM', 'ERP']))
     expect(question).toMatchObject({ state: 'ok', rows: 2, question: PER_REGION })
+    // a source that begins later than the other one would give a share of nothing, so each of them is asked for its first day too, and the record says which question that was
+    expect(question.parts.filter(({ isFirstDay }) => isFirstDay).map(({ title, rows }) => [title, rows]).sort()).toEqual([['Call', 1], ['Invoice', 1]])
     // all that it rests on, though the question names nothing but the number
     expect(question.uses.map(({ kind, id }) => `${kind}/${id}`).sort()).toEqual(['link/call-account', 'link/invoice-debtor', 'number/calls', 'number/calls-per-hundred', 'number/invoices', 'object/account', 'object/call', 'object/debtor', 'object/invoice', 'thing/customer'])
     const sent = await a.sent(question.id)
@@ -83,6 +89,29 @@ describe('an answer', () => {
     expect(JSON.stringify([question, sent, asked.answer!.plan])).not.toMatch(A_KEY)
     expect(asked.answer!.plan.at(-1)).toBe('Each sum is worked out by itself, so that no row counts twice. At the end a program puts the sums together, and nothing of the rows is kept.')
     expect((await a.sql`select details from audit_events where action = 'data.asked_across' and target_id = ${question.id}`).map(({ details }: { details: { connections: string[] } }) => details.connections)).toEqual([['CRM', 'ERP']])
+  })
+  test('keeps what each number said, and which of it lies in different sources, for whoever may see all of them', async () => {
+    const said = async (query: string) => {
+      const { question } = await a.ask(query)
+      expect(question.message).toBe(null)
+      return { question, numbers: question.uses.flatMap(({ kind, id, number }) => (kind === 'number' ? [[id, number]] : [])) }
+    }
+    const { question, numbers } = await said(PER_REGION)
+    expect(numbers).toEqual([
+      ['calls-per-hundred', { formula: '100 * calls / invoices', where: null, apart: ['Call', 'Invoice'], isSeveral: true }],
+      // its rows are in the CRM, and so is the region
+      ['calls', { formula: 'count()', where: null, apart: [], isSeveral: false }], ['invoices', { formula: 'count()', where: null, apart: ['Customer', 'Invoice'], isSeveral: false }],
+    ])
+    // the region by which it is split, one in the condition of a question, and one in that of the number itself
+    const turnover = { formula: 'sum(amount)', where: null, apart: ['Customer', 'Invoice'], isSeveral: false }
+    expect((await said('SELECT region, turnover FROM customer GROUP BY region')).numbers).toEqual([['turnover', turnover]])
+    expect((await said("SELECT turnover FROM invoice i JOIN customer c ON i.customer_no = c.customer_no WHERE c.region = 'North'")).numbers).toEqual([['turnover', turnover]])
+    expect((await said('SELECT turnover_north')).numbers).toEqual([['turnover-north', { formula: 'sum(invoice.amount)', where: 'customer.region == "North"', apart: ['Customer', 'Invoice'], isSeveral: false }]])
+    expect((await said('SELECT turnover FROM invoice')).numbers).toEqual([['turnover', { ...turnover, apart: [] }]])
+    // the formula says something about every source in it
+    const seenWith = (...open: string[]) => acrossView(question, { userId: a.viewer.userId, manages: false, open: new Set(open) }).map.uses.filter(({ kind }) => kind === 'number').map(({ id }) => id)
+    expect([seenWith(a.crm.id), seenWith(a.erp.id), seenWith(a.crm.id, a.erp.id)]).toEqual([['calls'], ['invoices'], ['calls-per-hundred', 'calls', 'invoices']])
+    expect(JSON.stringify(acrossView(question, { userId: a.viewer.userId, manages: false, open: new Set([a.erp.id]) }).map)).not.toContain('100 *')
   })
   test('beside others, with days of each of them, and the sum of the lines is the whole', async () => {
     const asked = await a.ask("SELECT region, calls, turnover, calls_per_hundred FROM customer WHERE during('2026-03 to 2026-06') GROUP BY region ORDER BY region")
@@ -139,7 +168,7 @@ describe('an answer', () => {
     expect(before).toEqual(all)
     await a.limits(a.crm, { rows: 90 })
     await a.limits(a.erp, { rows: 70 })
-    const asked = await a.ask(MONTHS)
+    const asked = await a.ask(MONTHS, { env: { linesAtOnce: 70 } })
     expect([asked.question.message, asked.answer?.rows]).toEqual([null, before])
     expect(asked.question.parts.reduce((sum, { questions }) => sum + questions, 0)).toBeGreaterThan(asked.question.parts.length)
   }, 30_000)
@@ -160,6 +189,75 @@ describe('an answer', () => {
   }, 60_000)
 })
 
+test('for somebody who sees only their invoices and all calls, a number of both says that the two do not count the same, and one of them alone does not', async () => {
+  await a.fields(a.editor, { own_invoices: [debtorNo(1)] })
+  const all = (name: string) => ({ schema: 'sales', name, sees: 'all' as const, column: null, is: null, field: null })
+  await a.set(a.erp, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'invoices', sees: 'own', column: 'customer_no', is: 'field', field: 'own_invoices' }, ...['debtors', 'abroad', 'rates'].map(all)] } })
+  const { answer } = await a.ask('SELECT calls_per_hundred')
+  const own = INVOICES.filter(({ customer }) => customer === 1).length
+  expect(answer!.rows).toEqual([[perHundred(CALLS.length, own)]])
+  expect(answer!.notes[0]).toBe('"Calls" counts all rows, and "Invoices" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.')
+  const apart = async (query: string): Promise<boolean> => { const asked = await a.ask(query); expect(asked.question.message).toBe(null); return asked.answer!.notes.some((note) => note.includes('not about the same')) }
+  expect([await apart('SELECT calls, turnover'), await apart('SELECT calls, minutes'), await apart('SELECT turnover, invoices'), await apart('SELECT turnover')]).toEqual([true, false, false, false])
+  await a.set(a.erp, { rows: { by: 'column', tables: ['invoices', 'debtors', 'abroad', 'rates'].map(all) } })
+  expect(await apart('SELECT calls_per_hundred')).toBe(false)
+}, 60_000)
+test('for somebody who sees all invoices and only their accounts, a number that looks for the account of each invoice says beside it that it can be wrong', async () => {
+  const NOTE = '"Turnover in the North" counts all rows of "Invoice", and the person who asks may see only some rows of "Account". What they may not see counts here as if it were not there, so this number can be wrong. Say this right beside the number.'
+  const north = INVOICES.find(({ customer }) => regionOf(customer) === 'North')!.customer
+  const ofOne = euros(INVOICES.filter(({ customer }) => customer === north).reduce((sum, { cents }) => sum + cents, 0))
+  await a.fields(a.editor, { own_accounts: [accountNo(north)] })
+  const sees = (own: boolean) => a.set(a.crm, { rows: { by: 'column', tables: ['accounts', 'complaints', 'calls'].map((name) => (own && name === 'accounts'
+    ? { schema: 'sales', name, sees: 'own' as const, column: 'account_no', is: 'field' as const, field: 'own_accounts' } : { schema: 'sales', name, sees: 'all' as const, column: null, is: null, field: null })) } })
+  await sees(true)
+  const { answer } = await a.ask('SELECT turnover_north')
+  expect([answer!.rows, answer!.notes.filter((note) => note === NOTE)]).toEqual([[[ofOne]], [NOTE]])
+  expect((await a.ask('SELECT turnover')).answer!.notes).not.toContain(NOTE)
+  await sees(false)
+  const whole = (await a.ask('SELECT turnover_north')).answer!
+  expect([whole.rows, whole.notes.filter((note) => note === NOTE)]).toEqual([[[euros(centsOf((n) => regionOf(n) === 'North'))]], []])
+}, 60_000)
+test('two organisations with the same names and the same question at the same moment: each gets the number of its own rows, and nothing of the other', async () => {
+  const shop = await openShop()
+  try {
+    const [B, owner] = [a.x.c.orgB.id, a.x.outsider]
+    // the same systems, with three customers: 5 calls in the West, 4 invoices of 10.01 each
+    await shop.admin.query(`
+      create table sales.accounts (account_no text primary key, name text, region text, email text); create table sales.calls (id int primary key, account_no text, called_on date, minutes int);
+      create table sales.debtors (customer_no text primary key, "limit" numeric(20, 2)); create table sales.invoices (no int primary key, customer_no text, amount numeric(20, 2), sent_on date);
+      insert into sales.accounts select 'C-' || lpad(n::text, 6, '0'), 'Only theirs ' || n, 'West', null from generate_series(1, 3) n; insert into sales.debtors select lpad(n::text, 10, '0'), 1 from generate_series(1, 3) n;
+      insert into sales.calls select n, 'C-00000' || 1 + n % 3, date '2026-03-15', 1 from generate_series(1, 5) n; insert into sales.invoices select n, '000000000' || 1 + n % 3, 10.01, date '2026-03-15' from generate_series(1, 4) n;
+      grant select on all tables in schema sales to ${shop.reader}; analyze`)
+    for (const name of ['CRM', 'ERP']) {
+      const { connection: { id } } = await a.x.call(owner, 'POST', a.x.at('', B), shop.body({ name }), 201)
+      await a.x.work()
+      const { connection: { version: expectedVersion } } = await a.x.call(owner, 'GET', a.x.at(id, B), undefined, 200)
+      await a.x.call(owner, 'PATCH', a.x.at(id, B), { expectedVersion, seen: { schemas: ['sales'], tables: [] } }, 200)
+    }
+    await takeInWhatIsNew(sourcesEnv(a.deps))
+    const at = async (who: typeof owner, method: string, rest: string, body: unknown, status: number) => {
+      const answer = await a.x.api.call(who, method, `/api/v1/orgs/${B}/company-map${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 800)]).toEqual([rest, status, expect.any(String)])
+      return answer.body
+    }
+    const head = { description: 'Made up.', source: { kind: 'person', ref: 'Grace' }, owner: 'role:finance-lead', valid: { from: '2026-01-01', until: null } }
+    for (const key of ['object/account', 'object/debtor', 'object/invoice', 'object/call', 'thing/customer', 'link/invoice-debtor', 'link/call-account', 'number/calls', 'number/invoices', 'number/turnover', 'number/calls-per-hundred']) {
+      const [kind, id] = key.split('/')
+      await at(a.x.c.members.B.editor, 'POST', '/entries', { kind, content: { id, ...head, ...(OF_THE_WORLD[key] ?? ENTRIES[key]) } }, 201)
+      const { digest: seen, revision } = await at(owner, 'GET', `/entries/${key}`, undefined, 200)
+      await at(owner, 'POST', `/entries/${key}`, { decision: 'approve', seen, revision }, 200)
+    }
+    const question = 'SELECT region, calls_per_hundred, turnover FROM customer GROUP BY region ORDER BY region'
+    const ask = (orgId: string, userId: string) => askAcross(a.x.env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: 'The same words', question }, new AbortController().signal)
+    const ours = regions.map((region) => { const is = (n: number) => regionOf(n) === region; return [region, perHundred(callsOf(is), invoicesOf(is)), euros(centsOf(is))] })
+    const all = await Promise.all(Array.from({ length: 6 }, (_, n) => (n % 2 === 0 ? ask(a.x.A, a.editor.userId) : ask(B, owner.userId))))
+    expect(all.map(({ question: { state, message }, answer }) => [state, message, answer?.rows])).toEqual(all.map((_, n) => ['ok', null, n % 2 === 0 ? ours : [['West', '125', '40.04']]]))
+    // somebody of the one is nobody in the other
+    for (const [orgId, who] of [[B, a.editor], [a.x.A, owner]] as const) expect(await ask(orgId, who.userId).then(({ answer }) => answer, ({ code }) => code)).toBe('forbidden')
+    // and what is kept of it stands in the organisation that asked
+    for (const [orgId, name] of [[a.x.A, 'Only theirs'], [B, "South's"]] as const) expect(JSON.stringify(await a.sql`select * from data_questions_across where org_id = ${orgId}`)).not.toContain(name)
+  } finally { await shop.close() }
+}, 120_000)
 test('an example about such a number can be written and approved, and one that nobody can ask cannot', async () => {
   const example = (query: string) => ({ title: 'Calls by region', question: 'Where do customers call the most?', query })
   for (const [id, query] of Object.entries({ 'calls-by-region': PER_REGION, 'turnover-of-callers': MONTHS, 'north': 'SELECT turnover_north' })) { await a.write(`example/${id}`, example(query)); await a.approve(`example/${id}`) }

@@ -51,7 +51,7 @@ export async function readAsThere<T>(there: RightsThere, areaId: string, base: s
 }
 
 /** The names of all documents that an answer of the search names. */
-export const documentsIn = ({ parts, under, alike }: SearchAnswer): string[] => [...new Set([...parts, ...under, ...alike].flatMap(({ of, alsoIn }) => [of.name, ...alsoIn.map(({ name }) => name)]))]
+export const documentsIn = ({ parts, under, alike, begins = [] }: SearchAnswer): string[] => [...new Set([...parts, ...under, ...alike, ...begins].flatMap(({ of, alsoIn }) => [of.name, ...alsoIn.map(({ name }) => name)]))]
 
 /** Without these documents. Another one with the same parts can stand for one of them. */
 export function withoutDocuments(answer: SearchAnswer, closed: ReadonlySet<string>): SearchAnswer {
@@ -63,5 +63,5 @@ export function withoutDocuments(answer: SearchAnswer, closed: ReadonlySet<strin
   const [parts, under, alike] = [againByAge(open(answer.parts)), open(answer.under), open(answer.alike)]
   const counts = { words: 0, meaning: 0, both: 0 }
   for (const { by } of parts) counts[by]++
-  return { ...answer, parts, under, alike, counts, underCount: answer.underCount - (answer.under.length - under.length) }
+  return { ...answer, parts, under, alike, ...(answer.begins && { begins: open(answer.begins) }), counts, underCount: answer.underCount - (answer.under.length - under.length) }
 }

@@ -376,7 +376,7 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average;
  * - `pages_left_out`: pages of a PDF, or parts of a long Word file or text, that are not here: they could not be read, or the
  *   file has more text than is kept of one (DRD-12); the places name them, `page 57` or `pages 801 to 900`;
- * - `struck_text`: passages of a Word file, a presentation, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
+ * - `struck_text`: passages of a Word file, a presentation, a PDF, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
  * - `open_changes`: tracked changes of a Word file that nobody accepted or rejected yet; both texts are there, marked;
  * - `comments`: comments of a Word file, each written after its paragraph, notes and comments on the cells of a workbook, or comments on the slides of a presentation;
  * - `hidden_sheets`, `hidden_cells`: sheets, rows and columns of a workbook that Excel does not show, marked in the text;

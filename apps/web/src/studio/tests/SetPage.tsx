@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -139,7 +140,7 @@ export function CaseSearch({ search, onSearch, found, notSearched }: Pick<SetPag
     <div role="search" className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className={LABEL}>{t('studio.tests.search.label')}</label>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-        <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} aria-describedby={`${id}-hint`} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 sm:max-w-80`} data-find-case="" />
+        <LookFor id={id} dir="auto" maxLength={200} value={words} onLook={setWords} aria-describedby={`${id}-hint`} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 sm:max-w-80`} data-find-case="" />
         <p role="status" className="text-label-sm text-secondary" data-found={found ?? undefined}>{found === null ? '' : t('studio.tests.search.found', { count: found, number: formatNumber(found) })}</p>
       </div>
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('studio.tests.search.hint')}{notSearched > 0 && ` ${t('studio.tests.search.notLocked', { count: notSearched, number: formatNumber(notSearched) })}`}</p>

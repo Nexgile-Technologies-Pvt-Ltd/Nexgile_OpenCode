@@ -62,6 +62,12 @@ describe.skipIf(typeof browser === 'string')('wider spaces', () => {
     expect((await found(body)).map((one) => one.kind)).toEqual([kind as 'cut'])
   })
 
+  test('a bar that decides itself what stands in it is no fault: it is told that the letters are wider after this look', async () => {
+    const bar = (mark: string) => `<div style="display: flex; width: 560px">${mark}<button style="flex: none">${WORDS}</button><button style="flex: none">${WORDS}</button></div><button style="position: absolute; left: 585px; top: 20px">Depth</button>`
+    expect((await found(bar(''))).map(({ kind }) => kind)).toEqual(['on'])
+    expect(await found(bar('<span data-width-of-letters></span>'))).toEqual([])
+  }, 20_000)
+
   test('what grows with its text, what scrolls and what was cut before are no faults', async () => {
     expect(await found(`<button style="min-height: 32px">${WORDS}</button><div style="height: 20px; width: 200px; overflow: auto">${WORDS}</div>
       <div style="width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${WORDS}</div><p>${WORDS}</p><p>${WORDS}</p>

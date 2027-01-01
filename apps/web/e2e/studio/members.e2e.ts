@@ -173,7 +173,7 @@ test('a private project: a group may change it, one person approve it, and for e
     await expect(theirs.locator('main')).not.toContainText('Refunds of the pilot')
     for (const address of [projectPath(org, project), membersPath(org, project)]) {
       await theirs.goto(address)
-      await expect(theirs.locator('main')).toContainText(en('studio.errors.gone'))
+      await expect(theirs.locator('main')).toContainText(en('web.shell.notFound.description'))
       await expect(theirs.locator('body')).not.toContainText('Refunds of the pilot')
     }
     await shot(theirs, 'not-there')
@@ -213,7 +213,7 @@ test('a right that is taken away closes the page that is open, and gives nothing
     await expect(theirs.locator('body')).not.toContainText('Refunds of the pilot')
     await theirs.goBack()
     await theirs.goto(projectPath(org, project))
-    await expect(theirs.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(theirs.locator('main')).toContainText(en('web.shell.notFound.description'))
   })
   // The only one who manages it stays
   await row(page, 'Olivia Owner').locator('[data-access-take]').click()
@@ -645,7 +645,7 @@ test('with the switch off nothing of it shows, and a private project stays priva
   await colleagueSaves(page, org, project, 1, [{ path: 'policies/new.cedar', content: 'forbid (principal, action, resource);\n' }])
   await as(browser, EDITOR, async (theirs) => {
     await theirs.goto(projectPath(org, project))
-    await expect(theirs.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(theirs.locator('main')).toContainText(en('web.shell.notFound.description'))
   })
   await setGaps(page.request, org, 'org', true)
 })

@@ -288,25 +288,39 @@ test('who may only read, who may not ask the source, and another organisation', 
   await context.close()
 })
 
-test('the sure ones are approved together, and one that somebody decided meanwhile is said', async ({ page, browser, org, addMember }) => {
+test('the sure ones are approved together, two with one name and two meanings are not, and one that somebody decided meanwhile is said', async ({ page, browser, org, addMember }) => {
   await addMember(org, SECOND, 'admin')
   await addMember(org, THIRD, 'admin')
   const names = Array.from({ length: 12 }, (_, n) => `word-${n + 1}`)
-  await sendDrafts(page, org, names.map((id) => ({ kind: 'word' as const, content: { id, title: `Word ${id.slice(5)}`, description: 'A word of the shop.', source: { kind: 'person', ref: 'Olivia' } } })))
+  const word = (id: string, title: string, description = 'A word of the shop.') => ({ kind: 'word' as const, content: { id, title, description, source: { kind: 'person', ref: 'Olivia' } } })
+  await sendDrafts(page, org, [...names.map((id) => word(id, `Word ${id.slice(5)}`)), word('word-1-of-the-store', 'Word 1', 'A word of the store.')])
   await asPerson(browser, org, SECOND, async (theirs) => {
-    await expect(theirs.locator('[data-map-row]')).toHaveCount(12)
+    await expect(theirs.locator('[data-map-row]')).toHaveCount(13)
+    // whether both mean the same only a person knows, who reads each of them by itself: the list offers neither of them
+    await expect(theirs.locator('[data-map-row="word/word-1"] input, [data-map-row="word/word-1-of-the-store"] input')).toHaveCount(0)
     await theirs.locator('[data-choose-all]').click()
+    // and one more comes in while somebody chooses
+    await sendDrafts(page, org, [word('word-2-of-the-store', 'Word 2', 'A word of the store.')])
     await theirs.locator('[data-look-at-chosen]').click()
-    await expect(theirs.locator('[data-together-entry]')).toHaveCount(12)
+    await expect(theirs.locator('[data-together-entry]')).toHaveCount(11)
+    await expect(theirs.locator('[data-together-blocked="1"]')).toBeVisible()
+    await expect(theirs.locator('[data-together-entry="word/word-2"] [data-together-why="alone"]')).toHaveText(en('studio.map.refused.alone'))
+    await expect(theirs.locator('[data-together-entry="word/word-2"] [data-together-against]')).toContainText('The map also has the word "Word 2". It says: "A word of the store."')
+    await expect(theirs.locator('[data-approve-together]')).toBeDisabled()
+    await theirs.locator('[data-take-out-blocked]').click()
+    await expect(theirs.locator('[data-together-entry]')).toHaveCount(10)
     await asPerson(browser, org, THIRD, (fast) => approveAll(fast, org, ['word/word-3']))
     await theirs.locator('[data-approve-together]').click()
     await expect(theirs.locator('[data-together-entry="word/word-3"]')).toContainText(en('studio.map.refused.nothing_to_approve'))
     // one click decides all or none
-    expect((await readEntry(theirs, org, 'word/word-1')).state).toBe('draft')
+    expect((await readEntry(theirs, org, 'word/word-2')).state).toBe('draft')
     await theirs.locator('[data-together-entry="word/word-3"] [data-together-out]').click()
     await theirs.locator('[data-approve-together]').click()
-    await expect(theirs.getByText(en('studio.map.done.together_other', { count: 11 }))).toBeVisible()
-    await expect.poll(async () => (await platformClient(theirs.request).call('companyMap.list', { params: { orgId: org.id }, query: { state: 'approved' } } as never) as { entries: unknown[] }).entries.length).toBe(12)
+    await expect(theirs.getByText(en('studio.map.done.together_other', { count: 9 }))).toBeVisible()
+    await expect.poll(async () => (await platformClient(theirs.request).call('companyMap.list', { params: { orgId: org.id }, query: { state: 'approved' } } as never) as { entries: unknown[] }).entries.length).toBe(10)
+    // each of the two can be approved by itself
+    await approveAll(theirs, org, ['word/word-1'])
+    expect((await readEntry(theirs, org, 'word/word-1')).state).toBe('approved')
   })
 })
 

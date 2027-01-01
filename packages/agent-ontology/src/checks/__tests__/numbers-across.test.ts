@@ -43,7 +43,7 @@ async function check({ made = company(), rows = fewRows(), of = 'turnover', ask 
     const memory = new Memory(one.map, rows, one.today)
     memories.push(memory)
     const other = ask(memory)
-    return { part: other.part ?? ((question) => memory.part(question)), rates: other.rates ?? ((question) => memory.rates(question)), firstDay: other.firstDay ?? ((field) => memory.firstDay(field)) }
+    return { today: one.today, part: other.part ?? ((question) => memory.part(question)), rates: other.rates ?? ((question) => memory.rates(question)), firstDay: other.firstDay ?? ((field) => memory.firstDay(field)) }
   }
   const looks = await checkMap({ map: mapOf(made), databases: databasesOf(made), today: '2027-01-02', only: ({ kind, content }) => kind === 'number' && content.id === of, several, ...more })
   const look = looks.get(`number/${of}`)!
@@ -176,6 +176,33 @@ describe('a number that cannot be worked out', () => {
     expect(said).toEqual({ formula: expect.stringMatching(/^not_run: "erp" did not answer\. ./), 'known answer': NOT })
     const later = await check({ made: known('497.87'), ask: (memory) => ({ part: async (question) => { if (isSplit(question)) throw new NotHeard('erp', 'too_slow'); return memory.part(question) } }) })
     expect(later.said).toEqual({ formula: 'passed', 'known answer': 'passed', 'second way': expect.stringMatching(/^not_run: "erp" did not answer\. ./) })
+  })
+  // the sources hear the signal and say so at once, often before the clock of the check itself
+  const waits = (signal: AbortSignal) => new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  const slowFor = (slow: string, until: { stop?: AbortController } = {}): AskSeveral => (one) => {
+    const memory = new Memory(one.map, fewRows(), one.today)
+    const wait = () => { setTimeout(() => until.stop?.abort(new DOMException('Stopped by a person', 'AbortError')), 5); return waits(one.signal) }
+    return { today: one.today, part: (question) => (question.object === slow || slow === '' ? wait() : memory.part(question)), rates: (question) => memory.rates(question), firstDay: (field) => memory.firstDay(field) }
+  }
+  test('a number that takes longer than its time says so, and the others are looked at all the same', async () => {
+    const { looks } = await check({ timeoutMs: 400, only: ({ kind }) => kind === 'number', several: slowFor('order') })
+    const said = [...looks].map(([key, { results }]) => [key, results[0]!.outcome, results[0]!.note ?? ''])
+    const slow = said.filter(([, outcome, note]) => outcome === 'not_run' && note!.includes('took too long'))
+    expect(slow.map(([key]) => key)).toContain('number/turnover')
+    expect(said.filter(([, outcome]) => outcome === 'passed').length).toBeGreaterThan(0)
+  })
+  test('a number whose groups take too long keeps what is known of it', async () => {
+    const { said, numbers } = await check({ made: known('497.87'), timeoutMs: 400, several: (one) => {
+      const memory = new Memory(one.map, fewRows(), one.today)
+      return { today: one.today, part: (question) => (isSplit(question) ? waits(one.signal) : memory.part(question)), rates: (question) => memory.rates(question), firstDay: (field) => memory.firstDay(field) }
+    } })
+    expect(said).toEqual({ formula: 'passed', 'known answer': 'passed', 'second way': 'not_run: The time was over before its groups were added up.' })
+    expect(numbers).toEqual({ value: '497.87' })
+  })
+  test('a check that somebody stops ends quietly, and says nothing about the number it was at', async () => {
+    const stop = new AbortController()
+    const looks = await checkMap({ map: mapOf(company()), databases: databasesOf(company()), today: '2027-01-02', only: ({ kind, content }) => kind === 'number' && content.id === 'turnover', several: slowFor('', { stop }), signal: stop.signal })
+    expect(looks.size).toBe(0)
   })
   test('a currency without a rate is named only where values of rows may be', async () => {
     const rows = fewRows()

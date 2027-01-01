@@ -74,7 +74,7 @@ export function Overview({ client, params, place, hrefOf, checkHref, runHref, on
           <Waiting client={client} params={params} hrefOf={hrefOf} onMove={onMove} />
           <Section title={t('studio.judges.title')} name="judges">
             <p className="text-secondary">{t('studio.judges.overview')}</p>
-            <Suspense fallback={null}><FitHint client={client} params={params} version={version} /></Suspense>
+            <Suspense fallback={<div data-answer-waits="" />}><FitHint client={client} params={params} version={version} /></Suspense>
             <ShellLink href={hrefOf({ page: 'judges' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-judges="">{t('studio.judges.toJudges')}</ShellLink>
           </Section>
           <Section title={t('studio.rounds.users')} name="simulate">
@@ -189,7 +189,7 @@ function OfPackage({ client, params, checkHref, tests, mayEdit, onChanged, onRel
       {old.length > 0 && !canMake && <p data-approve-first="">{t('studio.tests.package.approveFirst')}</p>}
       {mayEdit && canMake && <PrimaryButton onClick={() => void make()} disabled={busy} className="w-fit" data-make-tests="">{t(busy ? 'studio.tests.package.making' : 'studio.tests.package.make')}</PrimaryButton>}
       <Refused error={error} />
-      <SaidHere>
+      <SaidHere isResult>
         {made && (
           <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-made-report={made.version}>
             <p className="font-medium">{made.saved ? t('studio.tests.package.saved', { version: made.version, added: formatNumber(made.added), changed: formatNumber(made.changed), removed: formatNumber(made.removed) }) : t('studio.tests.package.nothingNew')}</p>

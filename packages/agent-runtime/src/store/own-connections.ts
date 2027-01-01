@@ -9,7 +9,8 @@ import { openingError, StoreError } from './errors.ts'
 /**
  * One client writes a mark on its connection, and a second one takes a connection for a transaction. Behind such a pooler that is the one with
  * the mark, or the first client gets another one then, or at one of the next two questions: also when the pooler has just two that are free,
- * and whether it gives out the one that became free first or last.
+ * and whether it gives out the one that became free first or last. While many others ask at the same moment, each answer can be as it would be
+ * without a pooler once in a while. So it is looked at three times.
  */
 export async function assertOwnConnections(url: string): Promise<void> {
   const [one, other] = [url, url].map((address) => new SQL(address, { max: 1, connectionTimeout: 5 })) as [SQL, SQL]
@@ -18,7 +19,10 @@ export async function assertOwnConnections(url: string): Promise<void> {
   try {
     const [{ mark }] = (await one`select set_config('agent_runtime.connection', gen_random_uuid()::text, false) as mark`.simple()) as [{ mark: string }]
     const isElsewhere = async () => (await markOf(one)) !== mark
-    const areShared = (await other.begin(async (tx) => (await markOf(tx)) === mark || (await isElsewhere()))) || (await isElsewhere()) || (await isElsewhere())
+    let areShared = false
+    for (let look = 0; look < 3 && !areShared; look++) {
+      areShared = (await other.begin(async (tx) => (await markOf(tx)) === mark || (await isElsewhere()))) || (await isElsewhere()) || (await isElsewhere())
+    }
     if (areShared) {
       throw new StoreError(
         'shared_connections',

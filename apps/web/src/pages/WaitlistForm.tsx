@@ -124,7 +124,7 @@ export function WaitlistForm({ client = platform }: { client?: Parameters<typeof
             onChange={set('useCase')}
             aria-invalid={useCaseError ? true : undefined}
             aria-describedby={useCaseError ? `${fieldId('useCase')}-error` : undefined}
-            className={`rounded-md border bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${useCaseError ? 'border-destructive' : 'border-border'}`}
+            className={`rounded-md border bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${useCaseError ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           />
           {useCaseError && <p id={`${fieldId('useCase')}-error`} className="text-label-sm text-destructive">{useCaseError}</p>}
         </div>

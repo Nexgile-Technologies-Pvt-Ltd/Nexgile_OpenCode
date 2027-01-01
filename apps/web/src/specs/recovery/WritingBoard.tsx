@@ -69,7 +69,7 @@ const percentOf = (n: number, all: number) => formatPercent(share(n, all))
 function Bar({ percent, className = '' }: { percent: number; className?: string }) {
   return (
     <span aria-hidden="true" className={`block h-1.5 w-full overflow-hidden rounded-full bg-foreground/10 ${className}`}>
-      <span className="block h-full rounded-full bg-accent-solid motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
+      <span className="block h-full rounded-full bg-accent motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
     </span>
   )
 }
@@ -479,7 +479,7 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
       {notices}
       {lost && !isOutOfReach(lost) && <SpecsProblemNotice problem={lost} onRetry={readAgain} />}
       {goneSince !== null && isOutOfReach(lost) && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
-      <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
+      <p role="status" data-press-result="" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
       <SaidOnceAMinute words={words} />
       {!work ? (
         error ? <SpecsProblemNotice problem={recoveryProblem(error)} onRetry={readAgain} /> : <SkeletonRows rows={8} label={t('specs.recovery.work.loading')} />

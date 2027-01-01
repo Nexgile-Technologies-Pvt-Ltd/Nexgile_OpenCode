@@ -20,7 +20,8 @@ import { createProject, loadProject, loadProjectById, updateProject } from '@nex
 import { forgetThreadSessions, getThreadMergeGrant } from '@nexgile/shared/agent'
 import { setPersonRights } from '@nexgile/shared/agent/person-rights'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
-import { THREAD_MERGE_GRANT_MS, prNewsKey, threadMergeRefusal, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
+import { threadMergeRefusal } from '@nexgile/shared/agent/thread-merge'
+import { THREAD_MERGE_GRANT_MS, prNewsKey, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -414,6 +415,23 @@ describe('after the cloud runner wakes (RUN-08)', () => {
     endTurn()
     await watcher.readAllNow()
     await runner.settled()
+    expect(told()).toHaveLength(1)
+  })
+})
+
+describe('when the platform says that something happened (LST-6)', () => {
+  it('reads the PR that it names at once, by its repository in any case, and no other', async () => {
+    const th = threadWithPr()
+    await watcher.tick()
+    const { repo, number } = get(th.id).pr!
+    const reads = github.reads
+    await watcher.readNow([{ repo, number: number + 1 }, { repo: 'acme/other', number }])
+    await watcher.readNow([])
+    expect(github.reads).toBe(reads)
+    github.view.statusCheckRollup = [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/9' }]
+    await watcher.readNow([{ repo: repo.toLowerCase(), number }])
+    await runner.settled()
+    expect(github.reads).toBe(reads + 1)
     expect(told()).toHaveLength(1)
   })
 })

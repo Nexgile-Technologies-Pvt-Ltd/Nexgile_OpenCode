@@ -165,7 +165,7 @@ function LongList({ params, kept, mayChange, at, refresh }: { params: { area: st
       <p id={`${id}-hint`} className="text-label text-secondary">
         {t('keeps.look.hint')}
       </p>
-      <Said when={found} className="font-medium break-words empty:hidden">
+      <Said isResult when={found} className="font-medium break-words empty:hidden">
         {found && t(found.wasThere ? 'keeps.look.there' : 'keeps.look.not', { entry: visible(found.entry) })}
       </Said>
       <div role="alert" className="empty:hidden">

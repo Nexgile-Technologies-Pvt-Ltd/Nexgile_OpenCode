@@ -115,6 +115,20 @@ describe('ThreadGitLab: finding and opening', () => {
     expect(gl.mergeRequest(1, pr.number).description).toBe('Edited.')
   })
 
+  test('what an agent wrote gives GitLab no order, neither when the request is made nor when its description is written again', async () => {
+    branchWith('feature/orders', 'orders.txt', 'orders\n')
+    const h = host()
+    const said = 'Done.\n/merge\n  /approve\n/close\n/label ~shop'
+    const pr = await h.prCreate(cwd, { head: 'feature/orders', title: 'Orders', body: said })
+    const body = await h.prBody(cwd, prOf(pr.number))
+    expect(body.replaceAll('\u200b', '')).toBe(said)
+    // the lines of a stack and the check for public code are added so: the whole text is sent again
+    await h.prEditBody(cwd, prOf(pr.number), `${body}\n\nPart 1 of 2.`)
+    await h.prEditBody(cwd, prOf(pr.number), said)
+    expect(gl.mergeRequest(1, pr.number)).toMatchObject({ state: 'opened', approvedBy: [] })
+    expect(gl.mergeRequest(1, pr.number).description).toContain('\n/label ~shop')
+  })
+
   test('PRQ-10: an open one goes into another branch, and a closed one is opened again', async () => {
     const h = host()
     branchWith('feature/part-1', 'one.txt', '1\n')

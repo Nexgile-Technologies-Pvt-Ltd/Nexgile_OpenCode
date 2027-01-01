@@ -13,10 +13,12 @@ import { createDraftTabs, DRAFT_TABS_CHANNEL, forgetIn, type DraftTabs, type Sen
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { folded } from '../../shell/find-words'
 import { steadyStorage } from '../../shell/steady-storage'
+import { tabsChannel } from '../../shell/tabs-channel'
 import { byName } from '../by-name'
 import { limitWords, planWords } from '../refusal-words'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
+import type { SpecsProblem } from '../specs-errors'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -126,6 +128,13 @@ export interface CommentPeople {
   guestsRead: boolean
   /** Those of `mention` who are guests: none is mentioned in a comment for members only. */
   guests: ReadonlySet<string>
+  /** They could not be read: whom one can mention and whether guests read is not known, which is not the same as nobody. */
+  unread?: UnreadPeople | undefined
+}
+export interface UnreadPeople {
+  error: unknown
+  problem: SpecsProblem
+  again(): void
 }
 export const NOBODY: CommentPeople = { mention: [], guestsRead: false, guests: new Set() }
 
@@ -345,6 +354,6 @@ export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 're
 
 let tabsOfBrowser: DraftTabs | null = null
 function draftTabs(): DraftTabs {
-  tabsOfBrowser ??= createDraftTabs(typeof window === 'undefined' || typeof BroadcastChannel !== 'function' ? null : new BroadcastChannel(DRAFT_TABS_CHANNEL), forgetIn(steadyStorage('session')))
+  tabsOfBrowser ??= createDraftTabs(tabsChannel(DRAFT_TABS_CHANNEL), forgetIn(steadyStorage('session')))
   return tabsOfBrowser
 }

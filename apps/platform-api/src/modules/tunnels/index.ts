@@ -8,6 +8,7 @@ import type { Counter, Gauge } from '../../observability/metrics.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { type LinesDeps, TunnelLines } from './line.ts'
 import { TunnelService, type TunnelsDeps, TUNNELS_FLAG } from './service.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export { TUNNELS_FLAG }
 export { tunnelHandlers, tunnelRunnerHandlers } from './handlers.ts'
@@ -42,7 +43,7 @@ export class Tunnels {
     this.service = new TunnelService(o)
     this.lines = new TunnelLines({
       config: o.config, service: this.service, runners, keys: o.keys, logger, now: o.now, ...(timing ? { timing } : {}),
-      mayKnock: async (clientIp, perMinute) => (await rateLimitStore.hit(`tunnels.line:${clientIp}`, perMinute, 60)).allowed,
+      mayKnock: async (clientIp, perMinute) => (await rateLimitStore.hit(`tunnels.line:${networkOf(clientIp)}`, perMinute, 60)).allowed,
       metrics: { open: (n) => metrics.open.set(n), ended: (kind, reason) => metrics.ended.inc({ kind, reason }), bytes: (direction, n) => metrics.bytes.inc({ direction }, n) },
     })
   }

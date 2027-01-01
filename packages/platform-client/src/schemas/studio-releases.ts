@@ -30,6 +30,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { CompanyMapVersionMark } from './company-map.ts'
 import { OrgRoleSchema } from './roles.ts'
 import { StudioFinding } from './studio-finding.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
@@ -447,8 +448,16 @@ export type StudioReleasePage = z.infer<typeof StudioReleasePage>
 export const STUDIO_REVIEW_REFUSALS = ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space', 'not_open'] as const
 export type StudioReviewRefusal = (typeof STUDIO_REVIEW_REFUSALS)[number]
 
+/**
+ * With which version of the company map a release was made: the last one, when somebody asked for the release, in which everything counted that the release has of the map. `copies`: how many entries that are.
+ */
+export const StudioMadeWith = z.strictObject({ version: CompanyMapVersionMark, copies: Count })
+export type StudioMadeWith = z.infer<typeof StudioMadeWith>
+
 export const StudioReleaseDetails = z.strictObject({
   release: StudioRelease,
+  /** Null: it has no entry of the company map. */
+  companyMap: StudioMadeWith.nullable(),
   /** What is missing now, for one that is open and not outdated. Else empty. */
   needs: z.array(StudioReleaseNeed).max(STUDIO_RELEASE_NEEDS.length),
   before: StudioReleaseBefore.nullable(),
@@ -509,6 +518,10 @@ export const StudioSigning = z.strictObject({
   mayChange: z.boolean(),
 })
 export type StudioSigning = z.infer<typeof StudioSigning>
+
+/** `was`: what the person saw. When somebody else has set something else since, the service says so and keeps that. */
+export const StudioSigningSet = z.strictObject({ reportDays: ReportDays, was: z.strictObject({ reportDays: ReportDays }).optional() })
+export type StudioSigningSet = z.infer<typeof StudioSigningSet>
 
 export const StudioKeyName = z.string().trim().min(1).max(L.keyName).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine((text) => !/\p{Cc}/u.test(text), 'must not contain control characters')
 
@@ -589,5 +602,5 @@ export const STUDIO_RELEASE_ROUTES = {
   }),
   'studio.signing.get': defineRoute({ id: 'studio.signing.get', method: 'GET', path: SIGNING, params: OrgParams, response: StudioSigning, ...studioRead }),
   'studio.signing.setKey': defineRoute({ id: 'studio.signing.setKey', method: 'POST', path: `${SIGNING}/key`, params: OrgParams, body: StudioSetKey, response: StudioSigning, idempotency: 'supported', ...studioPeople('signing_key') }),
-  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', repeatable: true, path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...studioPeople('signing_key') }),
+  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', repeatable: true, path: SIGNING, params: OrgParams, body: StudioSigningSet, response: StudioSigning, ...studioPeople('signing_key') }),
 } as const

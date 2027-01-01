@@ -6,7 +6,7 @@ import type { Json } from '@nexgile/agent-spec/schema'
 import type { StudioRuleTry } from '@nexgile/platform-client'
 import type { FitChange, FitRules } from '../../content-rules/fit-rules'
 import { type Changed, runAll } from '../../own-tables/asking'
-import { isGroup, isText, keepUnsent, unsentOf } from '../../unsent'
+import { isGroup, isText, isTyped, keepUnsent, unsentOf } from '../../unsent'
 
 const HEAD = 'agent-package.yaml'
 
@@ -34,8 +34,12 @@ export const isSame = (a: unknown, b: unknown): boolean => textOf(a) === textOf(
 /** What the person has changed and not saved. `was`: what the project said when they began. */
 export interface Mine { was: FitRules; is: FitRules }
 const PARTS = ['onlyTopics', 'sense'] as const
-const isRules = (kept: unknown): kept is FitRules => isGroup(kept) && PARTS.every((part) => kept[part] === null || isGroup(kept[part]))
-const isMine = (kept: unknown): kept is Mine => isGroup(kept) && isRules(kept.was) && isRules(kept.is)
+const isSaid = (value: unknown): boolean => value === undefined || isText(value) || isTyped(value)
+const isTopic = (value: unknown): boolean => isGroup(value) && isText(value.name) && isText(value.about) && (value.examples === undefined || (Array.isArray(value.examples) && value.examples.every(isText)))
+/** A tab that is open since before an update may have kept them in another form, and a page that stops on it would stop each time. */
+const isRules = (kept: unknown): kept is FitRules =>
+  isGroup(kept) && PARTS.every((part) => kept[part] === null || (isGroup(kept[part]) && isSaid(kept[part].says))) && (kept.onlyTopics === null || (isGroup(kept.onlyTopics) && Array.isArray(kept.onlyTopics.topics) && kept.onlyTopics.topics.every(isTopic)))
+export const isMine = (kept: unknown): kept is Mine => isGroup(kept) && isRules(kept.was) && isRules(kept.is)
 
 /** The rules that count for the person: theirs where they changed something, and what the project says now everywhere else. `isMoved`: somebody else changed the same part to something else. */
 export function together(mine: Mine | null, saved: FitRules): { rules: FitRules; isChanged: boolean; isMoved: boolean } {

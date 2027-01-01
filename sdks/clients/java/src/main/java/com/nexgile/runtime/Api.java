@@ -59,6 +59,7 @@ public final class Api {
         agents.list GET /api/v1/areas/{area}/agents
         agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
         costs.list GET /api/v1/areas/{area}/costs
+        costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
         budgets.list GET /api/v1/areas/{area}/budgets
         alerts.list GET /api/v1/areas/{area}/alerts
         alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -101,6 +102,7 @@ public final class Api {
         releases.get GET /api/v1/areas/{area}/releases/{release}
         releases.report GET /api/v1/areas/{area}/releases/{release}/report
         releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+        releases.stands_still GET /api/v1/areas/{area}/releases/{release}/stands-still
         releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
         releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
@@ -168,6 +170,8 @@ public final class Api {
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+        knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
         knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
         knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
         knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -1811,12 +1815,13 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
+     * @param connections can be null
      * @param others can be null
      */
-    public record RunInfoNames(Map<String, String> workflows, Map<String, RunInfoNamesSteps> steps, Map<String, String> tools, List<String> undo, Map<String, RunInfoNamesRules> rules, Map<String, String> agents, Map<String, RunInfoNamesOthers> others) {
+    public record RunInfoNames(Map<String, String> workflows, Map<String, RunInfoNamesSteps> steps, Map<String, String> tools, List<String> undo, Map<String, RunInfoNamesRules> rules, Map<String, String> agents, Map<String, String> connections, Map<String, RunInfoNamesOthers> others) {
         static RunInfoNames of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoNames(As.read(it, "workflows", As.map(As::text)), As.read(it, "steps", As.map(RunInfoNamesSteps::of)), As.read(it, "tools", As.map(As::text)), As.read(it, "undo", As.list(As::text)), As.read(it, "rules", As.map(RunInfoNamesRules::of)), As.read(it, "agents", As.map(As::text)), As.read(it, "others", As.map(RunInfoNamesOthers::of)));
+            return new RunInfoNames(As.read(it, "workflows", As.map(As::text)), As.read(it, "steps", As.map(RunInfoNamesSteps::of)), As.read(it, "tools", As.map(As::text)), As.read(it, "undo", As.list(As::text)), As.read(it, "rules", As.map(RunInfoNamesRules::of)), As.read(it, "agents", As.map(As::text)), As.read(it, "connections", As.map(As::text)), As.read(it, "others", As.map(RunInfoNamesOthers::of)));
         }
     }
 
@@ -1920,14 +1925,15 @@ public final class Api {
      * @param values shown, own, own_conversation, hidden, conversation, deleted
      * @param conversation can be null
      * @param searches can be null
+     * @param bases can be null
      * @param knowledge can be null
      * @param facts can be null
      * @param budget can be null
      */
-    public record RunInfo(String id, String caseKey, String subject, String package_, String workflow, String state, RunInfoStartedBy startedBy, Boolean isTest, OffsetDateTime createdAt, OffsetDateTime endedAt, OffsetDateTime deadlineAt, String costUsd, List<RunInfoWaitsFor> waitsFor, RunInfoDoor door, List<RunInfoConnections> connections, RunInfoRelease release, String parentRunId, List<RunInfoChildren> children, RunInfoOthers others, RunInfoError error, RunInfoGoesOnFrom goesOnFrom, RunInfoRepeats repeats, List<RunInfoRepeatedBy> repeatedBy, Boolean hasTries, RunInfoThroughKey throughKey, Boolean isSettled, Long events, OffsetDateTime lastEventAt, String values, String conversation, Boolean recordDeleted, Boolean hasDecisionRecord, RunInfoNames names, Map<String, String> searches, List<RunInfoKnowledge> knowledge, RunInfoFacts facts, RunInfoBudget budget) {
+    public record RunInfo(String id, String caseKey, String subject, String package_, String workflow, String state, RunInfoStartedBy startedBy, Boolean isTest, OffsetDateTime createdAt, OffsetDateTime endedAt, OffsetDateTime deadlineAt, String costUsd, List<RunInfoWaitsFor> waitsFor, RunInfoDoor door, List<RunInfoConnections> connections, RunInfoRelease release, String parentRunId, List<RunInfoChildren> children, RunInfoOthers others, RunInfoError error, RunInfoGoesOnFrom goesOnFrom, RunInfoRepeats repeats, List<RunInfoRepeatedBy> repeatedBy, Boolean hasTries, RunInfoThroughKey throughKey, Boolean isSettled, Long events, OffsetDateTime lastEventAt, String values, String conversation, Boolean recordDeleted, Boolean hasDecisionRecord, RunInfoNames names, Map<String, String> searches, Map<String, String> bases, List<RunInfoKnowledge> knowledge, RunInfoFacts facts, RunInfoBudget budget) {
         static RunInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfo(As.read(it, "id", As::text), As.read(it, "caseKey", As::text), As.read(it, "subject", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "state", As::text), As.read(it, "startedBy", RunInfoStartedBy::of), As.read(it, "isTest", As::flag), As.read(it, "createdAt", As::time), As.read(it, "endedAt", As::time), As.read(it, "deadlineAt", As::time), As.read(it, "costUsd", As::text), As.read(it, "waitsFor", As.list(RunInfoWaitsFor::of)), As.read(it, "door", RunInfoDoor::of), As.read(it, "connections", As.list(RunInfoConnections::of)), As.read(it, "release", RunInfoRelease::of), As.read(it, "parentRunId", As::text), As.read(it, "children", As.list(RunInfoChildren::of)), As.read(it, "others", RunInfoOthers::of), As.read(it, "error", RunInfoError::of), As.read(it, "goesOnFrom", RunInfoGoesOnFrom::of), As.read(it, "repeats", RunInfoRepeats::of), As.read(it, "repeatedBy", As.list(RunInfoRepeatedBy::of)), As.read(it, "hasTries", As::flag), As.read(it, "throughKey", RunInfoThroughKey::of), As.read(it, "isSettled", As::flag), As.read(it, "events", As::whole), As.read(it, "lastEventAt", As::time), As.read(it, "values", As::text), As.read(it, "conversation", As::text), As.read(it, "recordDeleted", As::flag), As.read(it, "hasDecisionRecord", As::flag), As.read(it, "names", RunInfoNames::of), As.read(it, "searches", As.map(As::text)), As.read(it, "knowledge", As.list(RunInfoKnowledge::of)), As.read(it, "facts", RunInfoFacts::of), As.read(it, "budget", RunInfoBudget::of));
+            return new RunInfo(As.read(it, "id", As::text), As.read(it, "caseKey", As::text), As.read(it, "subject", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "state", As::text), As.read(it, "startedBy", RunInfoStartedBy::of), As.read(it, "isTest", As::flag), As.read(it, "createdAt", As::time), As.read(it, "endedAt", As::time), As.read(it, "deadlineAt", As::time), As.read(it, "costUsd", As::text), As.read(it, "waitsFor", As.list(RunInfoWaitsFor::of)), As.read(it, "door", RunInfoDoor::of), As.read(it, "connections", As.list(RunInfoConnections::of)), As.read(it, "release", RunInfoRelease::of), As.read(it, "parentRunId", As::text), As.read(it, "children", As.list(RunInfoChildren::of)), As.read(it, "others", RunInfoOthers::of), As.read(it, "error", RunInfoError::of), As.read(it, "goesOnFrom", RunInfoGoesOnFrom::of), As.read(it, "repeats", RunInfoRepeats::of), As.read(it, "repeatedBy", As.list(RunInfoRepeatedBy::of)), As.read(it, "hasTries", As::flag), As.read(it, "throughKey", RunInfoThroughKey::of), As.read(it, "isSettled", As::flag), As.read(it, "events", As::whole), As.read(it, "lastEventAt", As::time), As.read(it, "values", As::text), As.read(it, "conversation", As::text), As.read(it, "recordDeleted", As::flag), As.read(it, "hasDecisionRecord", As::flag), As.read(it, "names", RunInfoNames::of), As.read(it, "searches", As.map(As::text)), As.read(it, "bases", As.map(As::text)), As.read(it, "knowledge", As.list(RunInfoKnowledge::of)), As.read(it, "facts", RunInfoFacts::of), As.read(it, "budget", RunInfoBudget::of));
         }
     }
 

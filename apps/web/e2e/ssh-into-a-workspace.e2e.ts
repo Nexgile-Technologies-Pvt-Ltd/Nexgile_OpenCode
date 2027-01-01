@@ -76,7 +76,7 @@ test('the setting: what it allows, less only after a question, a change of someb
 
 test.describe('with a workspace', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
-  test.skip(spawnSync('ssh', ['-V']).error !== undefined, 'this needs the ssh of OpenSSH on this machine')
+  test.skip(['ssh', 'rsync'].some((program) => spawnSync(program, ['-V']).error !== undefined), 'this needs the ssh of OpenSSH and rsync on this machine')
   test.afterEach(async ({ org }) => { await deleteWorkspaces(org) })
 
   test('the whole way: from the menu to a shell, a port that comes here, and the end when it is switched off', async ({ page, browser, org, fakeGithub, fakeModel, addMember, consoleGuard }) => {

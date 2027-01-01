@@ -10,7 +10,7 @@ import { expectAllConsoleTests } from './support/console-parts'
 const ROOT = resolve(import.meta.dir, '..', '..')
 const FILE = '.github/workflows/every-part-on.yml'
 const text = readFileSync(join(ROOT, FILE), 'utf8')
-interface Job { name: string; 'timeout-minutes': number; strategy: { 'fail-fast': boolean; 'max-parallel': number; matrix: { shard: Array<number | string> } }; steps: Array<{ name?: string; run?: string; env?: Record<string, string> }> }
+interface Job { name: string; 'timeout-minutes': number; services?: Record<string, { options: string }>; strategy: { 'fail-fast': boolean; 'max-parallel': number; matrix: { shard: Array<number | string> } }; steps: Array<{ name?: string; run?: string; env?: Record<string, string> }> }
 const workflow = yaml.load(text) as { on: { schedule: Array<{ cron: string }>; workflow_dispatch: null }; env: Record<string, string>; concurrency: Record<string, unknown>; jobs: Record<string, Job> }
 const runOf = (job: string, name: string): string => workflow.jobs[job]!.steps.find((step) => step.name === name)!.run!
 
@@ -42,6 +42,10 @@ describe('Every part on', () => {
     const all = findIntegrationTests().filter((file) => file.includes('apps/agent-runtime/'))
     const shards = workflow.jobs.runtime!.strategy.matrix.shard
     expect(shards.flatMap((shard) => shardOf(all, `${shard}/${shards.length}`)).sort()).toEqual(all)
+  })
+
+  test('its databases have room for an index that several processes make together, as in cloud-ci.yml', () => {
+    for (const job of ['runtime', 'console']) expect(workflow.jobs[job]!.services!.postgres!.options).toContain('--shm-size 1g')
   })
 
   test('no part of the Runtime is cut off: its files take half as long again with every part on, and the machine needs ten minutes before them', () => {

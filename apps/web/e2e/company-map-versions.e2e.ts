@@ -8,7 +8,7 @@
  */
 import type { Browser, Page } from '@playwright/test'
 import type { CompanyMapVersions } from '@nexgile/platform-client'
-import { askable, setCompanyMap } from './support/company-map-ask.ts'
+import { askable, ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { approveAll, asPerson, card, decide, hasDecided, openEntry, ORDER, readEntry, sendDrafts, TURNOVER } from './support/company-map.ts'
 import { ask, closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
@@ -146,8 +146,11 @@ test('a change of a number is seen before it counts, stands in the versions, and
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await expect(dialog.locator('[data-back-now]')).toBeFocused()
+  // a place that was behind is not any more, though the same entries stand there: who uses them is asked once more
+  const whoUses = page.waitForResponse((one) => one.url().includes('/company-map/uses?') && one.ok())
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-went-back]')).toHaveText(words('goBack.done', { version: words('versions.name', { version: 3 }) }))
+  await whoUses
   await expect(page.locator('[data-version="5"]')).toContainText('The month end still counts them all')
   await expect(comparison(page)).toHaveAttribute('data-comparison', '4-5')
   expect(sameAs(await values(page))).toEqual(Object.fromEntries(Object.entries(wanted).map(([period, two]) => [period, [...two].reverse()])))
@@ -379,13 +382,10 @@ test('the longest name, other scripts and markup; 1280 and 360 pixels, and a zoo
 })
 
 test('a personal space: one person writes, approves and goes back alone, and no word is about an organisation', async ({ page, org }) => {
-  await signInAs(page, VIEWER)
-  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: VIEWER } }
+  const space = await ownSpace(page, org)
   const speaksOfNoOrganisation = async (where: string) =>
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organi[sz]ation|\bowners?\b|\badmins?\b|colleague|everybody|whoever/i)
   await setCompanyMap(page, space, true)
-  // Their space stays, and so does what an earlier run left in it: what somebody took out does not come back as a draft
   const mark = Date.now().toString(36)
   const id = `soap-${mark}`
   const title = `Soap ${mark}`

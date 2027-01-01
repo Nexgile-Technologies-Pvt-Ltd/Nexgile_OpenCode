@@ -22,6 +22,7 @@ import { MapWords } from '../../studio/ontology/map-text'
 import { LINK, Problem } from '../../studio/ontology/parts'
 import { useNameInTitle } from '../../studio/project/title'
 import { FilesCard } from '../files/FilesCard'
+import { HomeCard } from '../files/HomeCard'
 import { mapPath } from '../paths'
 import type { MapTabProps } from '../tabs'
 import { COMPANY_WORDS } from '../words'
@@ -31,15 +32,16 @@ import { StartForm } from './agent/StartForm'
 import { draftProblem } from './agent/problem'
 import { isActive, titleWords } from './agent/run-words'
 import { type RunsState, useRun, useRuns } from './agent/use-runs'
-import { beginAnother, BringModel } from './BringModel'
+import { wantAnother } from './another'
 import { countWords, FORMATS, formatWord } from './model-words'
-import { useSayCounts } from './say-counts'
+import { useSayCounts } from '../say-counts'
 
 const DRAFTS = 'drafts'
 const MODEL = 'model'
 const FILES = 'files'
-/** Of its own: it packs a folder here, for which the tab itself has no use. */
+/** Of their own: the one packs a folder here, the other compares two entries word for word and brings a quarter of the code of Studio for it. The tab itself has no use for either. */
 const FilesIn = lazy(() => import('../files/FilesIn'))
+const BringModel = lazy(() => import('./BringModel'))
 const NEW = 'new'
 const RUN = /^run\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 const PAGE = 'mx-auto flex w-full min-w-0 flex-col gap-5 p-4 text-label sm:p-6'
@@ -133,13 +135,14 @@ function Start() {
             <p className="max-w-2xl text-secondary">{t('companyMap.model.about')}</p>
             <p className="text-label-sm text-secondary">{FORMATS.map((format) => formatWord(t, format)).join(' · ')}</p>
             {mayWrite
-              ? <div><ShellLink href={mapPath(slug, `${DRAFTS}/${MODEL}`)} onClick={() => beginAnother(orgId)} className={SECONDARY_BUTTON_CLASS} data-model-open="">{t('companyMap.model.open')}</ShellLink></div>
+              ? <div><ShellLink href={mapPath(slug, `${DRAFTS}/${MODEL}`)} onClick={wantAnother} className={SECONDARY_BUTTON_CLASS} data-model-open="">{t('companyMap.model.open')}</ShellLink></div>
               : <Notice tone="info">{t('companyMap.model.notAllowed')}</Notice>}
           </div>
         </div>
       </section>
       {mayWrite && <CameIn orgId={orgId} slug={slug} />}
       <FilesCard client={platform} orgId={orgId} inHref={mayWrite ? mapPath(slug, `${DRAFTS}/${FILES}`) : null} />
+      {mayWrite && <HomeCard client={platform} org={{ orgId, slug }} />}
       {mayWrite && (
         <section aria-labelledby={`${id}-hand`} className={CARD}>
           <div className="flex min-w-0 items-start gap-4 max-sm:flex-col">

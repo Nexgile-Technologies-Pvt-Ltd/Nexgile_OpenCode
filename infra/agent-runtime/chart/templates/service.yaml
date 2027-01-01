@@ -49,7 +49,8 @@ kind: Ingress
 metadata:
   name: {{ include "agents.name" . }}
   labels: {{- include "agents.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+  {{- /* OpenShift lets an answer go after 30 seconds. What the installation says itself wins */ -}}
+  {{- with merge (deepCopy .Values.ingress.annotations) (ternary (dict "haproxy.router.openshift.io/timeout" "100s") dict (include "agents.openshift" . | eq "yes")) }}
   annotations: {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
@@ -58,6 +59,11 @@ spec:
   {{- end }}
   {{- with .Values.ingress.tlsSecret }}
   tls: [{ hosts: [{{ $.Values.ingress.host }}], secretName: {{ . }} }]
+  {{- else }}
+  {{- if include "agents.openshift" . }}
+  # with the certificate that OpenShift has for the names below its own. Without this line it would open a way without encryption
+  tls: [{}]
+  {{- end }}
   {{- end }}
   rules:
     - host: {{ required "ingress.host is missing: the host of \"address\" in the settings." .Values.ingress.host }}
@@ -66,4 +72,27 @@ spec:
           - path: {{ .Values.ingress.path }}
             pathType: Prefix
             backend: { service: { name: {{ include "agents.name" . }}, port: { name: http } } }
+{{- end }}
+{{- if .Values.gateway.enabled }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "agents.name" . }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+  {{- with .Values.gateway.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if not .Values.gateway.parents }}
+  {{- fail "gateway.parents is missing: the gateway that leads into your cluster, such as { name: company, namespace: gateways, sectionName: https }." }}
+  {{- end }}
+  parentRefs: {{- toYaml .Values.gateway.parents | nindent 4 }}
+  hostnames: [{{ required "gateway.host is missing: the host of \"address\" in the settings." .Values.gateway.host | quote }}]
+  rules:
+    - matches: [{ path: { type: PathPrefix, value: {{ .Values.gateway.path | quote }} } }]
+      {{- with .Values.gateway.timeouts }}
+      timeouts: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      backendRefs: [{ name: {{ include "agents.name" . }}, port: {{ .Values.service.port }} }]
 {{- end }}

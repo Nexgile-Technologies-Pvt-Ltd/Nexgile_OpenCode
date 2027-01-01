@@ -54,8 +54,10 @@ test('from the call to the first step in under 5 s, p95 of 30 @perf', async ({ p
 
 test('30 threads whose runner is killed at a random moment lose nothing and do nothing twice @perf', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
   test.setTimeout(3_600_000)
-  // the page stands open while its runner is killed: a chat that it was reading in that moment is cut off, and read again later
+  // the page stands open while its runner is killed: a chat that it was reading in that moment is cut off, and read again later;
+  // and until somebody starts the workspace that failed, it has no runner to connect to
   consoleGuard.allow(CUT_OFF_CHAT_READ)
+  consoleGuard.allow(/WebSocket connection to '[^']*\/workspaces\/[^/]+\/rpc(\?[^']*)?' failed: .*Unexpected response code: 409/)
   const RUNS = Number(process.env.NEXGILE_E2E_KILLS ?? 30)
   /** How often the model asked for a step of a thread: `7:b` → 2. A step may be asked for again when its answer was cut off. */
   const asked = new Map<string, number>()

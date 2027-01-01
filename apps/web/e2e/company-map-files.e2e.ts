@@ -14,6 +14,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { noMapTours, setCompanyMap } from './support/company-map-ask.ts'
 import { approveAll, asPerson, decide, openEntry, readEntry, sendDrafts } from './support/company-map.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
+import { savedAt } from './support/downloads'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { layoutProblems } from './support/layout.ts'
 import { STAGING_DIR } from './support/people.ts'
@@ -43,7 +44,7 @@ async function download(page: Page, org: TestOrg): Promise<Files> {
   await page.goto(pathOf(org, 'drafts'))
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-map-files-get]').click()])
   expect(file.suggestedFilename()).toBe('company-map.zip')
-  return Object.fromEntries(Object.entries(unzipSync(readFileSync(await file.path()))).map(([path, bytes]) => [path, strFromU8(bytes)]))
+  return Object.fromEntries(Object.entries(unzipSync(readFileSync(await savedAt(file)))).map(([path, bytes]) => [path, strFromU8(bytes)]))
 }
 const fileOf = (files: Files, id: string) => Object.keys(files).find((path) => path.endsWith(`/${id}.yaml`))!
 const choose = (page: Page, what: 'zip' | 'folder', files: Parameters<ReturnType<Page['locator']>['setInputFiles']>[0]) => page.locator(`[data-files-input="${what}"]`).setInputFiles(files)
@@ -210,7 +211,7 @@ test('who may not write takes the files and brings none in, and without the swit
   await setCompanyMap(page, org, true)
 })
 
-test('1,000 entries are compared and come in', async ({ page, browser, org }) => {
+test('@speed 1,000 entries are compared and come in', async ({ page, browser, org }) => {
   await approved(page, browser, org)
   const files = await download(page, org)
   const takings = fileOf(files, 'takings')

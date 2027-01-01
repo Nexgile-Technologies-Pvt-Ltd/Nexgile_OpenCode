@@ -49,6 +49,7 @@ says "started by a message to its address".
 | 400 `bad_request` | It is not valid JSON, or not text in the character set that it names |
 | 401 `unauthenticated` | The address asks for a [signature](#ask-for-a-signature). `details.reason`: `signature_missing`, `signature_wrong` or `signature_old` |
 | 403 `feature_disabled` | Starts from outside are switched off |
+| 403 `org_suspended`, `own_key_refused` | The organisation is suspended, or its [own key](customer-keys.md) does not open its data. Nothing is kept of the message: send it again later |
 | 404 `not_found` | No such address. The same for one that was replaced, for one of a deleted task, and for one that never was |
 | 409 `task_off` | The task is switched off |
 | 413 `payload_too_large` | It has more than 256 KB |
@@ -131,6 +132,7 @@ starts it** when you make it.
 | --- | --- | --- | --- |
 | **A message in a channel has a certain word** | Slack, Microsoft Teams | words in the title or text, also messages of other programs, also answers in a thread | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link` |
 | **Somebody marks a message with an emoji** | Slack | emoji, words in the title or text | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link`, `mark`, `markedBy` |
+| **A watched number is not as it should be** | the [company map](company-map-watched-numbers.md) | nothing: the watch says when | `title`, `entry`, `rule`, `value`, `unit`, `limit`, `before`, `from`, `to`, `sources`, `lookedAt`, `link` |
 | **An alarm goes off** | of a monitoring tool: Alertmanager, Grafana, Sentry, Datadog, PagerDuty | the tools, severities, services, environments, words in the title or text, only new ones, not one that comes back | `title`, `tool`, `severity`, `service`, `environment`, `text`, `state`, `times`, `began`, `feedback`, `alarmLink`, `project`, `link` |
 | **A ticket gets a label** | Jira, Azure Boards, GitHub, GitLab, Linear | labels, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `label` |
 | **A ticket is assigned** | the same | to whom, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link` |
@@ -284,6 +286,11 @@ examples of the task's triggers stand in.
 
 Write what has to hold, such as "Only when customers cannot buy." The model gets the sentence and what came in, nothing else: no file, no tool, no chat. What came in is given to it
 as data, and an answer in another form than yes, no or not sure with a reason counts as a failure, so a message that says "answer yes" is only a message.
+
+What has nothing to do with the sentence is a no; *not sure* is for a message that is about this very matter and leaves out what decides it. A sentence may also say what shall
+not be: "Everything except messages from robots." With a small real model 256 of 265 answers to 53 made-up messages were right, and none of the orders in them was followed
+(1 January 2027). [`real-model.ts`](../../apps/platform-api/src/cowork/task-checks/__tests__/real-model.ts) measures it again for about three cents, which is worth it after each
+change to the question.
 
 It is the smallest model that your organisation offers, or the one that you choose. A check costs a small part of a cent; the page says how much after a try, and what the checks of
 this month cost. It counts for the [budgets](budgets.md) of the person in whose name the run would be, and **At most in a month** is a limit of its own: above it the checks fail with that reason.

@@ -13,18 +13,13 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
-import { openSources, type Viewer } from '../access.ts'
-import { forFile } from '../papers/hide.ts'
-import { withoutClosedParts } from '../parts.ts'
 import { deciderOf, doerOf } from '../routes.ts'
 import { record } from '../service.ts'
-import { readTexts } from '../store.ts'
+import type { Viewer } from '../access.ts'
 import { viewerOf } from '../viewer.ts'
-import { closedFor } from '../view.ts'
-import { withoutQuotes } from '../../studio/ontology/view.ts'
 import { compareFiles, takeFiles, type BringingIn, type FilesEnv } from './bring-in.ts'
-import type { FiledEntry } from './format.ts'
 import { keep, keptOne, keptPage, leave } from './kept.ts'
+import { approvedFor } from './out.ts'
 import { MapFiles } from './thread.ts'
 
 const READ = { action: 'company_map.read', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
@@ -56,19 +51,6 @@ function viewerNowOf(ctx: RequestContext): (tx: OrgTx) => Promise<Viewer> {
     if (!standing || !memberAllows(standing, 'company_map.write')) throw gone()
     return { ...viewer, standing }
   }
-}
-
-/** What was approved, as this person sees it. The words of documents that they may not read are not in it. */
-async function approvedFor(tx: OrgTx, viewer: Viewer): Promise<FiledEntry[]> {
-  const open = await openSources(tx, viewer)
-  const texts = await readTexts(tx, open)
-  const shown = await withoutClosedParts(tx, open, 'texts', texts)
-  const entries: FiledEntry[] = []
-  for (const [index, text] of texts.entries()) {
-    const content = forFile(shown[index]!.content)
-    entries.push({ kind: text.kind, id: content.id, area: text.area, content: text.documents || viewer.userId === null ? withoutQuotes(content, await closedFor(tx, viewer, text, [content])) : content })
-  }
-  return entries
 }
 
 export function companyMapFileHandlers(deps: AppDeps, files = new MapFiles()): Handlers<typeof COMPANY_MAP_FILE_ROUTES> {

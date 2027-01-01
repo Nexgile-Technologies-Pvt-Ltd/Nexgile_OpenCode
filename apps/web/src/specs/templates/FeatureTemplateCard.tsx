@@ -129,7 +129,7 @@ export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
             </fieldset>
           </div>
           {!editable && <div className="px-4 pb-3 sm:px-5"><Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.readOnlyOrg' : 'specs.project.templates.readOnly')}</Notice></div>}
-          <div className="max-h-[min(44rem,70dvh)] min-w-0 overflow-y-auto border-y border-border [scrollbar-width:thin]" data-template-text-area="">
+          <div className="max-h-[min(44rem,70dvh)] min-w-0 overflow-y-auto border-y border-control [scrollbar-width:thin]" data-template-text-area="">
             {view === 'page' ? (
               <TemplatePage key={draftKey} markdown={text} onChange={editable ? template.edit : undefined} label={label} describedBy={describedBy} invalid={tooLong} />
             ) : (

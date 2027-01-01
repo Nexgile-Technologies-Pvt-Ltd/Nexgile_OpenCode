@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { posix, resolve } from 'node:path';
+import { programsOnPath } from '../program-on-path.ts';
 
 /**
  * The sandbox `script_sandbox` puts around a script on the person's own computer: writes only in the session's folder,
@@ -12,19 +13,13 @@ export interface ScriptIsolationPlan {
   args: string[];
 }
 
-function existsOnPath(binary: string): boolean {
-  const checker = process.platform === 'win32' ? 'where' : 'which';
-  const result = spawnSync(checker, [binary], { stdio: 'ignore' });
-  return result.status === 0;
-}
-
 const usable = new Map<string, boolean>();
 
 /** Whether the backend starts here: it can be installed and still be refused (a sandbox around this one, a kernel setting). */
 function startsHere(binary: string, args: string[]): boolean {
   let known = usable.get(binary);
   if (known === undefined) {
-    known = existsOnPath(binary) && spawnSync(binary, args, { stdio: 'ignore' }).status === 0;
+    known = programsOnPath(binary).length > 0 && spawnSync(binary, args, { stdio: 'ignore' }).status === 0;
     usable.set(binary, known);
   }
   return known;

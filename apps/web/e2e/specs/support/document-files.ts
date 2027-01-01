@@ -41,7 +41,7 @@ export async function savedText(page: Page, act: () => Promise<void>): Promise<{
   const file = await Promise.race([opened, download])
   if ('suggestedFilename' in file) {
     expect(await file.failure()).toBeNull()
-    return { name: file.suggestedFilename(), bytes: new Uint8Array(readFileSync((await file.path())!)) }
+    return { name: file.suggestedFilename(), bytes: new Uint8Array(readFileSync(await savedAt(file))) }
   }
   const said = file.headers()['content-disposition'] ?? ''
   expect(said).toMatch(/^attachment;/)

@@ -23,13 +23,13 @@ export interface Held {
 export type Said = 'same' | 'spelling' | 'different' | 'apart'
 
 type Field = Columns[string]
-/** Null: it holds several values in one, or something else that nobody compares. */
+/** Null: it holds several values in one, or something else that nobody compares, such as an amount whose currency stands in another table. */
 export function heldIn(field: Field, zone: string | null): Held | null {
   const plain = { currency: null, zone }
   switch (field.type) {
     case 'boolean': return { ...plain, sort: 'flag' }
     case 'integer': return { ...plain, sort: 'number' }
-    case 'string': return {
+    case 'string': return field.currency_field?.includes('.') ? null : {
       ...plain, sort: field.format === 'decimal' ? 'number' : field.format === 'date' ? 'day' : field.format === 'date-time' ? 'time' : 'text', ...(field.format === 'decimal' && { currency: field.currency ?? null }),
     }
     default: return null

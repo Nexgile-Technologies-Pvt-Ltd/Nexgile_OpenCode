@@ -9,6 +9,7 @@ import { hashOf } from './keys.ts'
 import { type HostedConfig, regionOf } from './settings.ts'
 import { HOSTED_LIST_PATH } from './steps.ts'
 import type { HostedSignIn } from './store.ts'
+import { networkOf } from '../../../http/middleware/client-ip.ts'
 
 const FRESH_MS = 2_000
 const MOST_KNOWN = 10_000
@@ -37,7 +38,7 @@ export class HostedLists {
     const [, key] = /^Bearer ([\w-]{32,200})$/.exec(request.headers.get('authorization') ?? '') ?? []
     const allow = key === undefined ? null : await this.list(key)
     if (allow) return Response.json({ allow }, { headers })
-    const { allowed } = await this.o.limits.hit(`hosted-list:${clientIp}`, HOSTED_WRONG_KEYS.limit, HOSTED_WRONG_KEYS.windowSeconds).catch(() => ({ allowed: true }))
+    const { allowed } = await this.o.limits.hit(`hosted-list:${networkOf(clientIp)}`, HOSTED_WRONG_KEYS.limit, HOSTED_WRONG_KEYS.windowSeconds).catch(() => ({ allowed: true }))
     return new Response(null, { status: allowed ? 401 : 429, headers })
   }
 

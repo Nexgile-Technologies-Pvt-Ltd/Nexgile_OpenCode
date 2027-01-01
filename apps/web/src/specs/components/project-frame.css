@@ -84,7 +84,8 @@
     &:hover { text-decoration: none; }
     &[aria-current="page"] {
       font-weight: 600;
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-raw) 18%, transparent);
+      /* the line of the focus is a shadow too, and is not covered by this one */
+      &:not(:focus-visible) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-raw) 18%, transparent); }
     }
     @media (pointer: coarse) { min-height: 2.75rem; }
   }
@@ -322,7 +323,7 @@
 }
 
 [data-change-form] {
-  border-color: var(--border);
+  border-color: var(--border-control);
   padding: 0;
   gap: 0;
 
@@ -335,10 +336,7 @@
 
   & > :not(textarea, :last-child) { margin: 0 1rem .75rem; }
 
-  &:focus-within {
-    border-color: var(--accent-raw);
-    box-shadow: 0 0 0 .1875rem color-mix(in srgb, var(--accent-raw) 15%, transparent);
-  }
+  &:focus-within { box-shadow: 0 0 0 2px var(--focus-ring); }
 
   & > textarea {
     field-sizing: fixed;
@@ -1132,6 +1130,22 @@
   accent-color: var(--accent-solid);
 }
 
+/* #2500: a chat that is under way is as high as the window, and its box stands at the lower end: while an answer grows, the box does not sink line by
+   line. A longer chat scrolls as the page does. In a low window (a phone on its side, a large zoom) the box follows the text. */
+@media (height >= 36rem) {
+  [data-page-scroll]:has([data-chat-room]) {
+    & > :has(> [data-project-ask]) { min-height: 100%; }
+
+    & [data-project-ask] {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+    }
+
+    & :is([data-project-ask] > [data-agent-chat], [data-chat-split], [data-chat-column]) { flex: 1 0 auto; }
+  }
+}
+
 /* The list panel owns the surface. The grid, including its empty state, stays inside it. */
 .spec-list-panel {
   display: flex;
@@ -1176,7 +1190,6 @@
   min-height: var(--control, 2.25rem);
   min-width: 0;
   border-radius: var(--radius-md);
-  border-color: var(--border);
 }
 
 @container list-panel (max-width: 64rem) {

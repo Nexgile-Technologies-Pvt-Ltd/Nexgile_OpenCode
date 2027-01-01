@@ -182,6 +182,8 @@ export const StudioSkill = z.strictObject({
   versions: z.array(StudioSkillVersion),
   /** By their titles, those with an older version first. */
   uses: z.array(StudioTextUse),
+  /** More projects that have it and that the person does not see, because they are only for their own people. Only for who may delete it, else 0. */
+  unseen: Count,
   /** The projects that may take it, when only some may: those that the person sees. */
   shares: z.array(z.strictObject({ id: Id, title: z.string() })),
   /** Whether the person may write a version, say who answers for it, and share it. */

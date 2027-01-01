@@ -1,6 +1,7 @@
 /**
  * SRC-17 (#920): the calls that put PDFs into one folder of SharePoint. A file is replaced only by an id that `create`
- * answered (publish.ts keeps them in `published_pages`); another file of the same name is left alone, and ours gets another.
+ * answered (publish.ts keeps them in `published_pages`); another file of the same name is left alone, and ours gets another. The one
+ * file that is looked for by its name is a new one of ours whose answer got lost (`lost`).
  */
 import { PUBLISHING_LIMITS } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
@@ -55,6 +56,15 @@ export class SharePointFiles {
     if (res.status === 404 || res.status === 410) return null
     if (res.status !== 200) throw refusal(res)
     return objectOf(res)?.deleted ? null : this.fileOf(res)
+  }
+
+  /** A file that an earlier run asked for and had no answer about: null when none is there, or one with another number of bytes (`mark`). */
+  async lost(name: string, mark: string): Promise<FileThere | null> {
+    const res = await this.session.request(`${this.drive}/items/${encodeURIComponent(this.place.folderId)}:/${encodeURIComponent(name)}?$select=id,name,webUrl,cTag,size,file`)
+    if (res.status === 404) return null
+    if (res.status !== 200) throw refusal(res)
+    const item = objectOf(res)
+    return item?.file && String(item.size) === mark ? this.fileOf(res) : null
   }
 
   /** `taken`: the folder has a file of this name. */

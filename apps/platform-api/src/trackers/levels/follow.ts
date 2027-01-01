@@ -108,7 +108,9 @@ export function createFollowHandler(deps: LevelsDeps, options: SendOptions = {})
       if (due.length === 0) return await end({ lookedAt })
       const writer = await openWriter(deps.connections, orgId, tracker, ctx.signal)
       const reader = clientOf(tracker.kind, await openConnection(deps.connections, orgId, tracker.connectionId!, ctx.signal))
-      for (let at = 0; at < due.length && performance.now() < until && !ctx.signal.aborted; at += READ_NOW) {
+      let at = 0
+      // each turn gets some of them done, however long the look at all of them took
+      for (; at < due.length && (at === 0 || performance.now() < until) && !ctx.signal.aborted; at += READ_NOW) {
         const some = due.slice(at, at + READ_NOW)
         // against the tickets as they are now, so that somebody's change of a minute ago is seen
         await readAgain(ctx.db, orgId, tracker, reader, some.map((d) => d.pair.externalId), policy, ctx.now)
@@ -132,7 +134,8 @@ export function createFollowHandler(deps: LevelsDeps, options: SendOptions = {})
           }
         })
       }
-      return await end({ lookedAt })
+      // the turn was over before the last ticket: the spec counts as not looked at, so that the next minute goes on with it
+      return await end(at < due.length ? {} : { lookedAt })
     } catch (err) {
       const problem = connectionProblem(err)
       if (problem) return end({ nextAt: PASSES.has(problem.code) ? waitUntil(problem, 5, ctx.now(), options.random ?? Math.random) : new Date(ctx.now().getTime() + CLOSED_WAIT_MS) })

@@ -41,7 +41,8 @@ export function numbersIn(query: Query, tables: Tables, engine: Engine | null = 
   const together = new Together(engine)
   try {
     const level = new Level(query, tables, together)
-    const groups = level.outs.filter((out) => out.is === 'group')
+    // "'Germany' as country" stands in every row and makes no groups
+    const groups = level.outs.filter((out) => out.is === 'group').filter(({ tree }) => !['number', 'text', 'yes', 'nothing', 'day'].includes(tree.is))
     return { refused: null, columns: level.outs.map((out) => columnOf(out, groups, together)) }
   } catch (error) {
     if (error instanceof Untold) return { refused: error.why, columns: [] }

@@ -46,7 +46,7 @@ export function RightsTable({ rights, saved, newRights, mine, busy, onChange }: 
         <h3 className="text-label font-semibold">{t('web.roles.rights.title')} <span className="text-label-sm font-normal tabular-nums text-secondary">{t('web.roles.person.some', { has: formatNumber(rights.length, { locale }), all: formatNumber(RIGHTS_BY_GROUP.reduce((sum, { rights: all }) => sum + all.length, 0), { locale }) })}</span></h3>
         <ListSearch label={t('web.roles.rights.search')} value={search} onChange={setSearch} />
       </div>
-      <p role="status" className="text-label-sm text-secondary empty:hidden" data-role-along="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden" data-role-along="">{said}</p>
       {groups.length === 0 && <p className="text-label-sm text-secondary" role="status">{t('web.roles.rights.nothingFound')}</p>}
       {groups.map(({ group, all, shown }) => (
         <section key={group} aria-labelledby={`${id}-${group}`} className="min-w-0 rounded-lg border border-border" data-role-group={group}>

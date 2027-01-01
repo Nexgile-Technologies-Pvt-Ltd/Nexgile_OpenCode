@@ -140,7 +140,7 @@ function StartRow({ type, name, details, chip, note, actions, ...rest }: { type:
         {note}
       </div>
       {/* below the words where the card is narrow */}
-      {actions && <div className="flex shrink-0 items-center gap-1 max-@md:w-full max-@md:pl-7">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-1 @max-md:w-full @max-md:pl-7">{actions}</div>}
     </li>
   )
 }

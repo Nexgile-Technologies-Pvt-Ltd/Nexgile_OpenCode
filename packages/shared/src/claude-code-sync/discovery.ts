@@ -7,7 +7,7 @@
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { basename, join } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import type { PluginMcpServerEntry } from '../plugins/types.ts';
 import {
   getClaudeConfigDir,

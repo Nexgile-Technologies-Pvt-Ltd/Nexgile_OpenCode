@@ -6,7 +6,7 @@ import { StatePill } from '../parts.tsx'
 import { stateOf } from '../state.ts'
 import { type AccountProps, AccountState } from './AccountState.tsx'
 import { SetUp } from './SetUp.tsx'
-import type { OfSystemProps } from './SystemPage.tsx'
+import type { OfSystemProps } from './OneSystem.tsx'
 
 export function Accounts({ area, app, connections, known, timeZone }: OfSystemProps) {
   const { t } = useTexts()

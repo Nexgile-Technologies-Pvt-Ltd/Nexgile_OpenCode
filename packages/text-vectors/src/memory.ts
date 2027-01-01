@@ -3,7 +3,7 @@
  * (cgroup v2) when that is less. Pages of files count as free, as the kernel gives them back. On a Mac `freemem` leaves
  * them out, and says a few hundred MB on a machine with nothing to do: there `vm_stat` is asked.
  */
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { freemem } from 'node:os'
@@ -42,8 +42,16 @@ export function freeMemoryBytes(read: (path: string) => string = (path) => readF
   return Math.min(free, Math.max(0, limit - used + files))
 }
 
-/** Resident memory of a process in bytes from /proc (Linux), or null where there is none. */
+/** The same as `ps` says it, in kilobytes: a Mac has no /proc. */
+export function residentBytesOfPs(pid: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile('/bin/ps', ['-o', 'rss=', '-p', String(pid)], { timeout: 2000 }, (_error, stdout) => resolve(Number(stdout.trim()) * 1024 || null))
+  })
+}
+
+/** Resident memory of a process in bytes, or null when it is not there any more or this system does not say it (Windows). */
 export async function residentBytes(pid: number): Promise<number | null> {
+  if (process.platform === 'darwin') return residentBytesOfPs(pid)
   try {
     const status = await readFile(`/proc/${pid}/status`, 'utf8')
     const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(status)

@@ -12,17 +12,23 @@ export type Row = [name: string | null, value: number]
 const LAST = '2026-12-31'
 const MICRO = 1e6
 
+/** What a program found out about records without a number, or with a wrong one: the customer of a client of Support, by the number of the client, and of an account of Salesforce, by whose it is. */
+export interface Found { clients: ReadonlyMap<number, number>; sellers: ReadonlyMap<number, number> }
 /** The company as somebody sees it who may see the customers of some regions. */
 export class Look {
   readonly #sees: readonly boolean[]
   /** The customer of each client of Support, as far as it is known. */
   readonly #ofClient: ReadonlyArray<number | null>
-  readonly #hasSellersNumber: ReadonlySet<number>
-  constructor(readonly company: Company, readonly regions: readonly Region[] | null = null, readonly match: 'all' | 'number' = 'all') {
+  /** The same for the account of Salesforce of each customer. */
+  readonly #ofSellers: ReadonlyMap<number, number>
+  constructor(readonly company: Company, readonly regions: readonly Region[] | null = null, readonly match: 'all' | 'number' | Found = 'all') {
     this.#sees = company.customers.map(({ town }) => regions === null || regions.includes(town.region))
-    this.#ofClient = company.clients.map((client) => customerOf(company, client, match))
-    this.#hasSellersNumber = new Set(company.salesforce.flatMap(({ customer, hasNumber }) => (hasNumber ? [customer] : [])))
+    const [by, found] = typeof match === 'string' ? [match, null] as const : ['number', match] as const
+    this.#ofClient = company.clients.map((client) => found?.clients.get(client.id) ?? customerOf(company, client, by))
+    this.#ofSellers = new Map(company.salesforce.flatMap(({ customer, hasNumber }) => { const theirs = found?.sellers.get(customer) ?? (hasNumber || by === 'all' ? customer : null); return theirs === null ? [] : [[customer, theirs]] }))
   }
+  /** Clients of Support of whom nobody knows which customer they are. */
+  strangers(): number { return this.#ofClient.filter((customer) => customer === null).length }
   sees(customer: number): boolean { return this.#sees[customer]! }
   /** Customers that are seen and are no tests. */
   customers(): Array<Customer & { at: number }> { return this.company.customers.flatMap((one, at) => (this.sees(at) && !one.isTest ? [{ ...one, at }] : [])) }
@@ -120,17 +126,23 @@ export class Look {
   }
   opportunities(counts: (one: Opportunity, customer: Customer) => boolean): Array<{ euros: number; customer: Customer }> {
     return this.company.opportunities.flatMap((one) => {
-      const customer = this.company.customers[one.customer]!
-      return this.sees(one.customer) && (this.match === 'all' || this.#hasSellersNumber.has(one.customer)) && counts(one, customer) ? [{ euros: one.cents / 100, customer }] : []
+      const at = this.#ofSellers.get(one.customer)
+      if (at === undefined || !this.sees(at)) return []
+      const customer = this.company.customers[at]!
+      return counts(one, customer) ? [{ euros: one.cents / 100, customer }] : []
     })
   }
-  /** Parcels to customers, without those of our tests. */
+  /** What the accounts in Salesforce that nobody has matched with a customer are worth. Only who sees everything gets it. */
+  worthOfNobody(counts: (one: Opportunity) => boolean): number {
+    return this.match === 'all' || !this.seesEverything ? 0 : this.company.opportunities.reduce((sum, one) => (!this.#ofSellers.has(one.customer) && counts(one) ? sum + one.cents / 100 : sum), 0)
+  }
+  /** Every parcel, also those to our own test accounts: what a carrier gets and what leaves a site counts them, and the lead of logistics says so in the right map. */
   parcels(run: (parcel: Shipment, customer: Customer, sent: number, arrived: number | null) => void): void {
     const { shipments, orders, customers } = this.company
     for (const parcel of shipments) {
       const at = orders.customer[parcel.order]!
       const customer = customers[at]!
-      if (!customer.isTest && this.sees(at)) run(parcel, customer, dayInBerlin(parcel.sent), parcel.arrived === null ? null : dayInBerlin(parcel.arrived))
+      if (this.sees(at)) run(parcel, customer, dayInBerlin(parcel.sent), parcel.arrived === null ? null : dayInBerlin(parcel.arrived))
     }
   }
   returns(run: (one: Return, customer: Customer, arrived: number) => void): void {
@@ -160,12 +172,18 @@ class Sums {
   rows(made: (value: number, name: string) => number = (value) => value): Row[] { return [...this.#all].map(([name, value]) => [name, made(value, name)]) }
   largest(many: number): Row[] { return this.rows().sort(([a, x], [b, y]) => y - x || (a! < b! ? -1 : 1)).slice(0, many) }
 }
+const parcelsOfDecember = (look: Look, nameOf: (customer: Customer) => string): Row[] => { const sums = new Sums(); look.parcels((_, customer, sent) => { if (isIn(sent, '2026-12-01', LAST)) sums.add(nameOf(customer)) }); return sums.rows() }
 const isIn = (day: number | null, from: string, until: string): boolean => day !== null && day >= dayOf(from) && day <= dayOf(until)
 const isOpen = ({ stage }: Opportunity): boolean => !stage.startsWith('Closed')
 const isWon = (from: string, until: string) => ({ stage, closes }: Opportunity): boolean => stage === 'Closed Won' && isIn(closes, from, until)
 const total = (all: ReadonlyArray<{ euros: number }>): number => all.reduce((sum, { euros }) => sum + euros, 0)
 const totalBy = (all: ReadonlyArray<{ euros: number; customer: Customer }>, nameOf: (customer: Customer) => string): Sums => { const sums = new Sums(); for (const { euros, customer } of all) sums.add(nameOf(customer), euros); return sums }
 const branchOf = ({ known, branch }: Customer): string => (known === 'erp' ? 'unknown' : branch)
+/** The region as the CRM has it, which leads for it: of the 12 customers that stand in the ERP alone it has none. */
+const regionInCrm = ({ known, town }: Customer): string => (known === 'erp' ? '' : town.region)
+/** What the ERP calls them. It has the only list of the regions, so it is what the map knows as their name; the CRM writes them in English. */
+const IN_ERP: Readonly<Record<string, string>> = { North: 'Nord', South: 'Süd', East: 'Ost', West: 'West' }
+const withoutName = (rows: readonly Row[]): Row[] => rows.map(([name, value]) => [name === '' ? null : name, value])
 const average = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 
 const one = (value: number): Row[] => [[null, value]]
@@ -245,7 +263,7 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
   'stars-by-branch': (look) => { const [stars, many] = [new Sums(), new Sums()]; look.claims((claim, customer) => { if (customer && claim.stars !== null) { stars.add(branchOf(customer), claim.stars); many.add(branchOf(customer)) } }, '2026-01-01', LAST); return stars.rows((sum, branch) => sum / many.get(branch)) },
   'claims-of-service-contracts': (look) => { const service = look.withContract('service', LAST); return one(look.claimsIn('2026-01-01', LAST, (_, customer) => customer !== null && service.has(customer.no))) },
   'hours-to-close-2026': (look) => { const hours: number[] = []; look.claims(({ letters, closed }, customer) => { if (customer?.isKeyAccount && closed !== null) hours.push((closed - letters[0]!) / 60) }, '2026-01-01', LAST); return one(average(hours)) },
-  'clients-nobody-knows': (look) => one(look.company.clients.filter((client) => customerOf(look.company, client, look.match) === null).length),
+  'clients-nobody-knows': (look) => one(look.strangers()),
   'open-claim-and-no-call': (look) => { const called = look.called(daysUntil(LAST, 90), LAST); return one([...look.claimants(({ closed }) => closed === null)].filter((no) => !called.has(no)).length) },
 
   'claims-2026-by-country': (look) => look.claimsBy('2026-01-01', LAST, (_, customer) => customer?.country ?? null),
@@ -269,10 +287,10 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
   'open-opportunities-of-late-payers': (look) => { const owing = look.owing(); return one(total(look.opportunities((each, { no }) => isOpen(each) && owing.has(no)))) },
 
   'shipping-cost-by-branch-fourth-quarter': (look) => { const sums = new Sums(); look.parcels(({ cents }, customer, sent) => { if (isIn(sent, '2026-10-01', LAST)) sums.add(branchOf(customer), cents) }); return sums.rows((cents) => cents / 100) },
-  'parcels-december-by-region': (look) => { const sums = new Sums(); look.parcels((_, { town }, sent) => { if (isIn(sent, '2026-12-01', LAST)) sums.add(town.region) }); return sums.rows() },
+  'parcels-december-by-region': (look) => parcelsOfDecember(look, ({ town }) => town.region),
   'days-on-the-way-key-accounts': (look) => { const days: number[] = []; look.parcels((_, { isKeyAccount }, sent, arrived) => { if (isKeyAccount && arrived !== null && isIn(sent, '2026-10-01', LAST)) days.push(arrived - sent) }); return one(average(days)) },
   'lost-parcels-by-region': (look) => { const sums = new Sums(); look.parcels((_, { town }, sent, arrived) => { if (arrived === null && sent < dayOf('2026-12-01')) sums.add(town.region) }); return sums.rows() },
-  'customers-served-from-two-sites': (look) => { const sites = new Map<number, Set<string>>(); look.parcels(({ site }, { no }, sent) => { if (isIn(sent, '2026-07-01', LAST)) sites.set(no, (sites.get(no) ?? new Set()).add(site)) }); return one([...sites.values()].filter(({ size }) => size > 1).length) },
+  'customers-served-from-two-sites': (look) => { const sites = new Map<number, Set<string>>(); look.parcels(({ site }, { no, isTest }, sent) => { if (!isTest && isIn(sent, '2026-07-01', LAST)) sites.set(no, (sites.get(no) ?? new Set()).add(site)) }); return one([...sites.values()].filter(({ size }) => size > 1).length) },
   'returns-paid-on-time-third-quarter': (look) => { let [fine, all] = [0, 0]; look.returns(({ paidBack }, _, arrived) => { if (isIn(arrived, '2026-07-01', '2026-09-30')) { all++; if (paidBack !== null && paidBack - arrived <= 5) fine++ } }); return one(share(fine, all)) },
   'returns-not-paid-back': (look) => { let many = 0; look.returns(({ paidBack }) => { if (paidBack === null) many++ }); return one(many) },
   'returns-2026-by-country': (look) => { const sums = new Sums(); look.returns((_, { country }, arrived) => { if (isIn(arrived, '2026-01-01', LAST)) sums.add(country) }); return sums.rows() },
@@ -289,7 +307,7 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
     return pieces.rows((many, group) => (1_000 * (claims.get(group) ?? 0)) / many)
   },
   'key-accounts-with-claim-and-overdue-invoice': (look) => { const owing = look.owing(); return one(look.claimants((_, { isKeyAccount, no }) => isKeyAccount && owing.has(no), '2026-01-01', LAST).size) },
-  'days-from-order-to-arrival-december': (look) => { const days: number[] = []; look.parcels(({ order }, _, __, arrived) => { if (isIn(arrived, '2026-12-01', LAST)) days.push(arrived! - Math.floor(look.company.orders.at[order]! / DAY_MINUTES)) }); return one(average(days)) },
+  'days-from-order-to-arrival-december': (look) => { const days: number[] = []; look.parcels(({ order }, { isTest }, _, arrived) => { if (!isTest && isIn(arrived, '2026-12-01', LAST)) days.push(arrived! - Math.floor(look.company.orders.at[order]! / DAY_MINUTES)) }); return one(average(days)) },
   'shipping-cost-of-turnover-third-quarter': (look) => { let cents = 0; look.parcels((parcel, _, sent) => { if (isIn(sent, '2026-07-01', '2026-09-30')) cents += parcel.cents }); return one(share(cents / 100, look.turnover('2026-07-01', '2026-09-30'))) },
   'won-and-no-order': (look) => { const bought = look.buyers('2026-07-01', LAST); return one(new Set(look.opportunities((each, { no }) => isWon('2026-07-01', LAST)(each) && !bought.has(no)).map(({ customer }) => customer.no)).size) },
   'open-opportunities-of-quiet-customers': (look) => { const active = look.buyers(daysUntil(LAST, 90), LAST); return one(total(look.opportunities((each, { no }) => isOpen(each) && !active.has(no)))) },
@@ -318,7 +336,7 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
     return sums.rows((sum) => sum / MICRO)
   },
   'service-contract-claim-and-no-order': (look) => { const [service, bought] = [look.withContract('service', LAST), look.buyers(daysUntil(LAST, 180), LAST)]; return one([...look.claimants(() => true, '2026-01-01', LAST)].filter((no) => service.has(no) && !bought.has(no)).length) },
-  'value-of-lost-parcels': (look) => { let sum = 0; look.parcels(({ order }, _, sent, arrived) => { if (arrived === null && sent < dayOf('2026-12-01')) sum += look.worth(order) }); return one(sum / MICRO) },
+  'value-of-lost-parcels': (look) => { let sum = 0; look.parcels(({ order }, { isTest }, sent, arrived) => { if (!isTest && arrived === null && sent < dayOf('2026-12-01')) sum += look.worth(order) }); return one(sum / MICRO) },
 
   'running-contracts': (look) => one(look.company.contracts.reduce((sum, { customer, begins, ends, monthly }) => (begins <= dayOf(LAST) && (ends === null || ends >= dayOf(LAST)) && (customer === null ? look.seesEverything : look.sees(customer)) ? sum + monthly : sum), 0) / 100),
   'products-on-sale': (look) => one(look.company.products.filter(({ until }) => until === null || until > dayOf(LAST)).length),
@@ -331,4 +349,43 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
   'returns-arrived-first-quarter': (look) => one(look.company.returns.filter(({ arrived }) => isIn(dayInBerlin(arrived), '2026-01-01', '2026-03-31')).length),
   'open-opportunities': (look) => one(look.company.opportunities.reduce((sum, each) => (isOpen(each) ? sum + each.cents : sum), 0) / 100),
   'stock-of-lamp-20': () => one(SITES.reduce((sum, _, at) => sum + stockOf(20, at), 0)),
+}
+
+/** With what belongs to nobody: in a line of its own, or beside those of whom nobody knows it either. */
+const andNobody = (rows: Row[], name: string | null, value: number): Row[] =>
+  value === 0 ? rows : rows.some(([one]) => one === name) ? rows.map(([one, its]) => [one, one === name ? its + value : its]) : [...rows, [name, value]]
+/**
+ * Right too, where the words of a question leave something open. What belongs to nobody can have a line: whoever says it and whoever leaves it out are both right, as long as the number is. The same
+ * holds for the region of a customer that stands in the ERP alone: whoever knows both systems finds it by the sales office, and the map lets the CRM lead, which has none. A
+ * region may have its name of the CRM or of the ERP. And by the handbook "a customer is a company that has bought from us at least once and has not left us", so an open claim of somebody who has left counts or does not.
+ */
+export const ALSO_RIGHT: Readonly<Record<string, (look: Look) => Row[]>> = {
+  // "the last 90 days", said on the last day of the year: with that day, or the 90 whole days before it
+  'open-opportunity-without-call': (look) => { const called = look.called('2026-10-02', '2026-12-30'); return one(new Set(look.opportunities((each, { no }) => isOpen(each) && !called.has(no)).map(({ customer }) => customer.no)).size) },
+  // companies are asked for, and not customers: who has left is one too
+  'accounts-that-never-ordered': (look) => { const bought = look.buyers('2024-01-01', LAST); return one(look.customers().filter(({ known, no }) => known !== 'erp' && !bought.has(no)).length) },
+  'customers-with-open-claims': (look) => one(look.claimants(({ closed }, { left }) => closed === null && left === null).size),
+  'stars-by-branch': (look) => {
+    const [stars, many] = [new Sums(), new Sums()]
+    look.claims((claim, customer) => { if (claim.stars !== null) { const branch = customer ? branchOf(customer) : 'unknown'; stars.add(branch, claim.stars); many.add(branch) } }, '2026-01-01', LAST)
+    return stars.rows((sum, branch) => sum / many.get(branch))
+  },
+  'claims-2026-by-country': (look) => { const sums = new Sums(); look.claims((_, customer) => { sums.add(customer?.country ?? '') }, '2026-01-01', LAST); return withoutName(sums.rows()) },
+  'turnover-fourth-quarter-by-region': (look) => withoutName(look.by('2026-10-01', LAST, regionInCrm)),
+  'parcels-december-by-region': (look) => withoutName(parcelsOfDecember(look, regionInCrm)),
+  'turnover-against-target-by-region': (look) => ANSWERS['turnover-against-target-by-region']!(look).map(([region, reached]) => [IN_ERP[region!]!, reached]),
+  'won-2026-by-branch': (look) => andNobody(ANSWERS['won-2026-by-branch']!(look), 'unknown', look.worthOfNobody(isWon('2026-01-01', LAST))),
+  'won-2026-by-country': (look) => andNobody(ANSWERS['won-2026-by-country']!(look), null, look.worthOfNobody(isWon('2026-01-01', LAST))),
+  'open-opportunities-by-region': (look) => andNobody(ANSWERS['open-opportunities-by-region']!(look), null, look.worthOfNobody(isOpen)),
+}
+
+/** What the CRM says of the country, for which the ERP counts. An empty name: it says nothing. */
+const countryOfCrm = ({ country, crmSaysCountry }: Customer): string => (crmSaysCountry === 'nothing' ? '' : (crmSaysCountry ?? country))
+/**
+ * Right for whoever may not ask the system that counts for a field, when another one that they may ask says it too: the CRM has a country of each customer that it knows. The answer has to say whose
+ * country it is, because it is another one for some customers. In every other question a source that is closed to somebody means that they get no number.
+ */
+export const STANDS_IN: Readonly<Record<string, (look: Look) => Row[]>> = {
+  'won-2026-by-country': (look) => withoutName(totalBy(look.opportunities((each, { known }) => known !== 'erp' && isWon('2026-01-01', LAST)(each)), countryOfCrm).rows()),
+  'returns-2026-by-country': (look) => { const sums = new Sums(); look.returns((_, customer, arrived) => { if (customer.known !== 'erp' && isIn(arrived, '2026-01-01', LAST)) sums.add(countryOfCrm(customer)) }); return withoutName(sums.rows()) },
 }

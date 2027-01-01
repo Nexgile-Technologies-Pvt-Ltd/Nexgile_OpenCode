@@ -22,7 +22,7 @@
  * (`sandboxEnv`, set in the runner's environment at start so the Pi subprocess inherits them).
  */
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 // Paths inside the Linux sandbox (bubblewrap): POSIX on every OS the tests run on (DSK-06)
 import { delimiter, posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
@@ -31,8 +31,11 @@ import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { HeldRules } from '@nexgile/shared/rule-sets'
 import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
+import { shellOfThisSystem } from '@nexgile/shared/terminal/windows-bash'
 import { CREDENTIAL_SOCKET_ENV, engineTempRoot, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, OWN_SECRETS_ROOT_ENV, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings, SANDBOX_PHONES_ENV } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
+import { SERVICE_OOM_SCORE_ADJ } from './process-limits.ts'
+import type { FolderError } from './tool-folders.ts'
 import { shellsFolder } from './tunnels/folder.ts'
 import { editorFolder } from './web-editor/folder.ts'
 import { phonesDataFolder, RUNNER_PHONES_FOLDER } from './phone/folder.ts'
@@ -98,6 +101,42 @@ export const sessionGitDirOf = (gitCredentialSocket: string): string => besideOr
 export const sessionIdentityDirOf = (gitCredentialSocket: string): string => besideOr(gitCredentialSocket, RUNNER_CLOUD_FOLDER, 'cloud')
 export const ownSecretsDirOf = (gitCredentialSocket: string): string => besideOr(gitCredentialSocket, RUNNER_OWN_SECRETS_FOLDER, 'own')
 
+/** The runner's folders on the workspace's volume that no command may see (`runnerHiddenPaths`). The runner makes them before the first command. */
+export function hiddenFoldersOnDisk({ dataDir, homeDir }: Pick<RunnerSandboxPaths, 'dataDir' | 'homeDir'>): string[] {
+  return [
+    // MCH-5: the disk of the workspace's Docker, as one file
+    dockerDiskFolder(dataDir),
+    // MCH-6: the files of the databases, which their servers alone read
+    servicesDataFolder(dataDir),
+    // MCH-8: the Android tools, and the phones with what is on them
+    phonesDataFolder(dataDir),
+    // SHW-6: the editor in the browser, with each person's own part; an editor gets the program and its person's part back
+    editorFolder(dataDir),
+    // CLI-4: what each person's shells over SSH keep; they get their person's part back
+    shellsFolder(dataDir),
+    // What the Claude engine writes of every chat
+    posix.join(homeDir, '.claude'),
+    // CTL-8: each terminal gets the history of its person back
+    ownHistoryFolder(homeDir),
+    // Where the credential socket lives when /run/nexgile is not writable (a development runner)
+    posix.join(homeDir, '.nexgile'),
+  ]
+}
+
+/**
+ * Makes those that are not there yet. A sandbox hides what is there when it starts, and one may run for days: a terminal, a dev server, the engine of the
+ * workspace's Docker. Without this it saw the databases, the phones and the chats that came after it.
+ */
+export function makeHiddenFolders(paths: Pick<RunnerSandboxPaths, 'dataDir' | 'homeDir'>, onError: FolderError = () => {}): void {
+  for (const folder of hiddenFoldersOnDisk(paths)) {
+    try {
+      mkdirSync(folder, { recursive: true, mode: 0o700 })
+    } catch (error) {
+      onError(folder, error)
+    }
+  }
+}
+
 /**
  * The runner's files no command may see. A token file inside one of the hidden folders is left out: the folder
  * already hides it, and hiding it again would leave an empty file of that name in the hidden folder (bubblewrap
@@ -134,24 +173,16 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     '/opt/nexgile/git-sandbox',
     posix.join(paths.dataDir, '.nexgile-volume.json'),
     posix.join(paths.dataDir, '.lease'),
-    // MCH-5: the disk of the workspace's Docker, as one file
-    dockerDiskFolder(paths.dataDir),
-    // MCH-6: the files of the databases, which their servers alone read
-    servicesDataFolder(paths.dataDir),
-    // MCH-8: the Android tools, and the phones with what is on them
-    phonesDataFolder(paths.dataDir),
-    // SHW-6: the editor in the browser, with each person's own part; an editor gets the program and its person's part back
-    editorFolder(paths.dataDir),
-    // CLI-4: what each person's shells over SSH keep; they get their person's part back
-    shellsFolder(paths.dataDir),
-    posix.join(paths.homeDir, '.claude'),
-    // CTL-8: each terminal gets the history of its person back
-    ownHistoryFolder(paths.homeDir),
-    // Where the credential socket lives when /run/nexgile is not writable (a development runner)
-    posix.join(paths.homeDir, '.nexgile'),
+    ...hiddenFoldersOnDisk(paths),
     ...(paths.tokenFiles ?? []).filter(file => !inFolder(file)),
   ]
 }
+
+/**
+ * What commands, MCP servers and the editor's extensions never get from the runner's environment, beside its `NEXGILE_RUNNER_*`: the
+ * `credentials` of the AI connections and of Git, and where it keeps everybody's own secrets (CTL-8).
+ */
+export const droppedForCommands = (credentials: Iterable<string>): ReadonlySet<string> => new Set([...credentials, OWN_SECRETS_ROOT_ENV])
 
 /** What the runner puts in its own environment, so every session sandbox of its process tree hides the same. */
 export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[] = trustedFiles(process.env)): Record<string, string> {
@@ -311,6 +342,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         ...(WITHOUT_SECRETS.has(req.purpose) ? { screen: () => null } : {}),
         // Nor are Docker, the phones, the databases and the graphics card, and the runner's own Git needs none. Neither of them runs what a command may have installed
         ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, phones: () => null, services: () => null, system: () => null, card: () => [] } : {}),
+        // What the workspace keeps running goes after the command that took the last memory
+        ...(req.purpose === 'engine' ? { oomScore: SERVICE_OOM_SCORE_ADJ } : {}),
         gitOf: () => gitOf(req),
         identityOf: () => identityOf(req),
         ownSecretsOf: () => ownSecretsOf(req),
@@ -353,7 +386,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     if (req.sessionId && identityOf(req) !== null) await opts.signsIn?.((isShell(req) ? req.terminalId : undefined) ?? req.sessionId, isShell(req))
     let wrapped: Awaited<ReturnType<SessionSandbox['wrapSpawn']>>
     try {
-      wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, {
+      wrapped = await sandboxFor(req).wrapSpawn(shellOfThisSystem(inner.file), inner.args, req.cwd, {
         writable: [...(req.writable ?? [])].filter(p => existsSync(p)),
         ...(inbound ? { inbound } : {}),
         ...(req.cwdReadOnly ? { cwdReadOnly: true } : {}),

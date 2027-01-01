@@ -73,11 +73,16 @@ const Item = {
   words: z.string().max(RETURNED_FILE_LIMITS.wordsChars),
   /** The answers in the file (a comment's). */
   answers: z.array(ReturnedAnswer).max(COMMENT_LIMITS.commentsPerThread),
-  /** `after` and `before`: new paragraphs beside the block at `anchor`; `whole`: that block is taken out. */
-  paragraph: z.enum(['after', 'before', 'whole']).nullable(),
+  /**
+   * `after` and `before`: new paragraphs beside the block at `anchor`; `whole`: that block is taken out. `split`: a new
+   * paragraph begins before `words`, with those of `text` between them; `joined`: none begins there any more; `note`:
+   * `text` is a footnote; `picture`: one is added or taken out, and `text` or `words` says what it shows. The last four
+   * are comments.
+   */
+  paragraph: z.enum(['after', 'before', 'whole', 'split', 'joined', 'note', 'picture']).nullable(),
   /** The thread an `answer` belongs to. */
   threadId: Id.nullable(),
-  /** `comment`: a change that no suggestion can hold (in code, a new row of a table, no place) is written down as a comment. */
+  /** `comment`: a change that no suggestion can hold (in code, rows of a table, no place) is written down as a comment. */
   as: z.enum(['comment', 'suggestion']),
   /** null: on the whole document. */
   anchor: Anchor.nullable(),
@@ -107,7 +112,7 @@ export const ReturnedDocument = z.strictObject({
   changedBlocks: z.number().int().min(0),
   /** So many changed that the file is of a much older version. */
   muchOlder: z.boolean(),
-  /** Blocks whose text was changed in Word without tracking: nothing of that is taken over. */
+  /** Blocks whose text was changed or taken out in Word without tracking: nothing of that is taken over. */
   untracked: z.number().int().min(0),
   /** Comments, answers and changes of the file that are in the document already. */
   already: z.number().int().min(0),

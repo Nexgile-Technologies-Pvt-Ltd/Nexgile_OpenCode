@@ -8,6 +8,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { asksForTests, draftOf, keyOf, type ModelsOfArea, type Role, valueOf, wereTestedWith } from '../draft.ts'
 import { levelsAskForTests } from '../levels.ts'
 import type { Line } from '../standing.ts'
@@ -37,6 +38,8 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
   const isBehind = number !== edit.base
   const done = useRef<Saved | null>(null)
   const sent = useRef<number | null>(null)
+  /** Behind the dialog nobody reads that somebody was faster: then the Runtime refuses, the dialog says it, and the next press saves over it. */
+  const saw = useSaw(number)
   /** Such as that the model calls no tools, and agents need them. */
   const doubts = useKnown()
   const other = isBehind && change && (
@@ -62,14 +65,14 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
           confirm={t('models.save.now')}
           reasonLabel={t('changes.reason')}
           onOpen={() => {
+            saw.open()
             done.current = null
             doubts.begin()
           }}
           send={async (reason) => {
-            // the one that stands on the page now: whoever has read that somebody was faster saves over it
-            sent.current = number
+            sent.current = saw.saw
             done.current = null
-            done.current = await client('settings.set', { params: { area, name: `models.${role.role}` }, body: { value: valueOf(edit.draft), replaces: number, reason, ...doubts.knows() } })
+            done.current = await saw.send((replaces) => client('settings.set', { params: { area, name: `models.${role.role}` }, body: { value: valueOf(edit.draft), replaces, reason, ...doubts.knows() } }))
           }}
           failed={(failure) => (
             <div className="space-y-3">
@@ -86,7 +89,8 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
             return isThere || isWaiting
           }}
           said={() => t(done.current?.state === 'waits' ? 'changes.said.waits' : 'models.saved')}
-          onDone={() => void known.refresh().then(onSaved)}
+          onDone={onSaved}
+          stays
           goesAway
         >
           {isOther && (

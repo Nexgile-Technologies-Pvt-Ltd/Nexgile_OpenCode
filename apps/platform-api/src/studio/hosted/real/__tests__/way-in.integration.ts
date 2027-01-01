@@ -254,7 +254,7 @@ test('without buckets the export comes from the machine, to whoever has the addr
     expect(status).toBe(200)
     const to = address
     const file = await own.front(to)!
-    expect([file.status, await file.text(), file.headers.get('content-disposition')]).toEqual([200, `everything of ${one}`, 'attachment; filename="runtime-export.tar"'])
+    expect([file.status, await file.text(), file.headers.get('content-disposition')]).toEqual([200, `everything of ${one}`, `attachment; filename="runtime-export-${new URL(to).hostname.split('.')[0]}.tar"`])
     const { pathname, searchParams, origin } = new URL(to)
     const until = Number(searchParams.get('until'))
     const wrong = [`${origin}${pathname}`, `${origin}${pathname}?until=${until + 1}&proof=${searchParams.get('proof')}`, `${origin}${pathname}?until=${until}&proof=${proofOf('another', pathname.split('/').at(-1)!, until)}`, `${origin}/.nexgile/exports/${crypto.randomUUID()}?${searchParams}`]

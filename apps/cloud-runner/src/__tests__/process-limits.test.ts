@@ -8,6 +8,7 @@ import { describe, expect, it } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { CONTAINERS_LIMITS } from '@nexgile/shared/protocol'
 import {
   AGENT_EXTRA_PIDS,
   AGENT_OOM_SCORE_ADJ,
@@ -22,6 +23,7 @@ import {
   PIDS_MAX_FILES,
   RUNNER_RESERVED_PIDS,
   SANDBOX_NPROC_ENV,
+  SERVICE_OOM_SCORE_ADJ,
   commandLimits,
   commandWrapper,
   limitedArgv,
@@ -180,6 +182,12 @@ describe('commandLimits', () => {
     expect(commandLimits(2048, 'unlimited', 5_000)).toEqual({ nproc: 1792, agentNproc: 1920, nice: 10, oomScoreAdj: 1000 })
     expect(commandLimits(100, 'unlimited', 5_000).nproc).toBe(50)
   })
+
+  it('gives the runners that the kernel counts together a cap that holds for all of them', () => {
+    expect(commandLimits(1024, 'unlimited', 0, 12)).toEqual({ nproc: 9_216, agentNproc: 10_752, nice: 10, oomScoreAdj: 1000 })
+    expect(commandLimits(1024, 'unlimited', 0, 1)).toEqual(commandLimits(1024))
+    expect(commandLimits(1024, 5_000, 0, 12)).toMatchObject({ nproc: 5_000, agentNproc: 5_000 })
+  })
 })
 
 describe('commandLimits: the agent subprocess cap (RUN-16)', () => {
@@ -324,6 +332,11 @@ describe('commandWrapper', () => {
     expect(AGENT_OOM_SCORE_ADJ).toBeLessThan(COMMAND_OOM_SCORE_ADJ)
     expect(commandWrapper(limits, { platform: 'linux', oom: AGENT_OOM_SCORE_ADJ, isExecutable: path => path === LIMIT_RUN, which: () => null }).argv).toEqual([LIMIT_RUN, '--nproc=100', '--oom=500'])
     expect(commandWrapper(limits, { platform: 'linux', oom: AGENT_OOM_SCORE_ADJ, isExecutable: () => false, which: name => `/usr/bin/${name}` }).argv).toContain('echo 500 > /proc/self/oom_score_adj || exit 125; exec "$@"')
+  })
+
+  it('ends a command of any size before Docker with all its containers, and those before the runner', () => {
+    expect(SERVICE_OOM_SCORE_ADJ + CONTAINERS_LIMITS.shareOfMemory * 1000).toBeLessThanOrEqual(COMMAND_OOM_SCORE_ADJ)
+    expect(SERVICE_OOM_SCORE_ADJ).toBeGreaterThan(0)
   })
 
   it('falls back to the inline chain, with the tools by their path, when limit-run is missing', () => {

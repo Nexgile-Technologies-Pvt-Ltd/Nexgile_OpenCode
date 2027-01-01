@@ -144,7 +144,7 @@ export const toolRoutes = [
       const did = await confirmTool(runtime, area, { package: name, entry: `${kind}/${entry}`, account: body.account, digest: body.digest, personId })
       if (did === 'not_there') throw new HttpError('not_found', NOT_THERE)
       if (did === 'not_owner') throw new HttpError('forbidden', 'Only the owner of this entry can confirm its new tool.')
-      if (did === 'changed_again') throw new HttpError('conflict', 'The server has changed the tool again. Read the new text first.')
+      if (did === 'changed_again') throw new HttpError('conflict', 'The server has changed the tool again. Read the new text first.', { reason: 'changed_again' })
       runtime.log.info('tool_confirmed', { area, package: name, entry: `${kind}/${entry}`, by: personId })
     },
   }),

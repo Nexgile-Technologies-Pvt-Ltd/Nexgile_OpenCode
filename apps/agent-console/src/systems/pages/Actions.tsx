@@ -4,11 +4,13 @@ import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '
 import { type ActionDescription, type AppDescription, isList, leavesRecord, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { LookFor } from '@nexgile/ui/look-for'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -25,7 +27,7 @@ import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
 import type { TryItProps } from '../tries/TryIt.tsx'
 import { Leaves, LetIn, NotHere } from './Facts.tsx'
 import { Lacks } from './Lacks.tsx'
-import type { OfSystemProps } from './SystemPage.tsx'
+import type { OfSystemProps } from './OneSystem.tsx'
 
 /** With fewer, everybody sees all of them at once. */
 const MANY = 8
@@ -45,11 +47,11 @@ function WithUses(props: OfSystemProps & { chosen: NonNullable<OfSystemProps['ch
 function Listed({ area, app, connections, chosen: connection, uses, known, timeZone, isForTests }: OfSystemProps & { uses: readonly PackageUse[] | null }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
-  const [text, setText] = useState('')
+  const [text, setText] = useOpened('find an action', '')
   const search = useMemo(() => new CatalogueSearch([summaryOf(app)]), [app])
   const found = text.trim() === '' ? null : new Set(search.find(text, { most: Infinity, inOne: true }).map(({ kind, id }) => `${kind}/${id}`))
-  const [kind, setKind] = useState<Kind>('all')
-  const [part, setPart] = useState('')
+  const [kind, setKind] = useOpened<Kind>('kind of action', 'all')
+  const [part, setPart] = useOpened('part of actions', '')
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
   const now = serverNow()
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)
@@ -82,7 +84,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
           <div className="flex flex-wrap items-end gap-3">
             <label className="block w-full text-label sm:w-72">
               <span className="mb-1 block text-secondary">{t('connections.actions.find')}</span>
-              <input type="search" value={text} maxLength={200} onChange={(event) => setText(event.target.value)} className={FIELD} />
+              <LookFor value={text} maxLength={200} onLook={setText} className={FIELD} />
             </label>
             {app.parts && (
               <label className="block w-full text-label sm:w-60">
@@ -177,7 +179,7 @@ const TRYING: readonly string[] = ['builder', 'operator', 'administrator']
 function TryHere(props: Omit<TryItProps, 'examples'>) {
   const { id } = props.app
   const page = useMemo(() => ({ path: `connections/try/${id}`, load: async (): Promise<ComponentType<Omit<TryItProps, 'examples'>>> => {
-    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'sending', 'starts', 'starts.form')
+    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'inbox.values', 'sending', 'starts', 'starts.form')
     const [{ TryIt }, examples] = await Promise.all([form, loadExamples(id)])
     return (given) => <TryIt {...given} examples={examples} />
   } }), [id])

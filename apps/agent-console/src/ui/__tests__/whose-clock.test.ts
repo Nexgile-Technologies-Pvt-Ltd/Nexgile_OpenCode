@@ -38,6 +38,7 @@ const NEED_NOT: Readonly<Record<string, string>> = {
   'pages/Starts.tsx': 'the city stands beside each time',
   'quality/rounds/JudgeRuns.tsx': 'a name that somebody can change',
   'schedules/pages/ByClock.tsx': 'each schedule has a clock of its own, and its city stands beside it',
+  'systems/pages/SystemPage.tsx': 'it shows no time, and the page that it opens says it',
   'systems/pages/Together.tsx': 'it shows no time',
 }
 

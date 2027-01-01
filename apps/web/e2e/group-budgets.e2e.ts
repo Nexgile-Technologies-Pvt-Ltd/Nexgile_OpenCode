@@ -15,6 +15,7 @@ import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { budgetsOn, seedPeople, seedSpend } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { tabRound } from './support/keys.ts'
 import { localStack } from './support/notifications.ts'
 import { signedInRequestContext, signInEnds } from './support/people.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
@@ -561,7 +562,7 @@ test('with the keyboard only, at a browser zoom of 200 %: give a group a budget,
   const tabTo = async (on: Page, wanted: Locator) => {
     for (let i = 0; i < 90; i++) {
       if (await wanted.evaluate(el => el === document.activeElement).catch(() => false)) break
-      await on.keyboard.press('Tab')
+      await tabRound(on)
     }
     await expect(wanted).toBeFocused()
     await expect(on.locator(':focus')).toBeInViewport()

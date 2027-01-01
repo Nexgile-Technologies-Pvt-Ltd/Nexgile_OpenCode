@@ -20,8 +20,10 @@ these numbers are the server's own, the same from every instance:
   (`db_server_storage_limit_bytes`, from `DATABASE_STORAGE_LIMIT_BYTES`; no limit set, no alert). Above 80% opens a
   ticket, above 90% pages: PostgreSQL stops accepting writes when the disk is full, and every request that writes
   fails with 503 and a `db_disk_full` line. Reading goes on, and so does everything else once there is room.
+  Some providers stop all changes earlier, when the disk is nearly full (`default_transaction_read_only`, or an instance that is set to read only): then the
+  line is `db_no_changes`, people read that nothing can be changed at the moment, and jobs wait. Make room, and take the setting back as the provider says.
 - **Failover**: the server's start time changed (a restart or a failover to the standby) in the last 10 minutes, or an
-  instance is connected to a server in recovery (a standby, which cannot write).
+  instance is connected to a server in recovery (a standby, which cannot write). Until it has left that server, each change fails with 503 and `db_no_changes`.
 - **Pool waiting** (PLT-02): transactions in one instance have waited for a free connection of its pool for 5 minutes
   (`db_pool_waiting`). After `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) a wait fails: 503 `unavailable` and `db_pool_timeout`.
   "No database connection will be free in time" in that line means that the request was sent away at once, because too many waited already: that is how

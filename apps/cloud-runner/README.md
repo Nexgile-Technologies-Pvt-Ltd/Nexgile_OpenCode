@@ -367,8 +367,11 @@ The machine of a thread starts on a copy of its workspace's volume. platform-api
   home folder in which programs and caches live. So `/data/config` with the chats, the other threads, their worktrees and
   `credentials.enc` goes, as do `~/.ssh`, `~/.config`, the shell's history and the files in which package managers keep a
   sign-in.
-- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)): a thread's machine keeps which ones are on, and fills servers of
-  its own. A workspace that begins with a build of an environment keeps their data too, with new passwords.
+- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)) stay with their data. Their servers stood still while the volume was copied, so each opens
+  its files as after a crash. Before that they get new passwords, and after it the databases of the other threads go (`strangers` in `src/side-services/one-service.ts`). A workspace that
+  begins with a build of an environment gets them in the same way. `bun infra/runner/databases-smoke.ts --copy` tries it with real servers that are written to meanwhile.
+- What Git ignores in a checkout gets a second name in the worktree of the thread (`withIgnored` in `packages/server-core/src/threads/worktrees.ts`): hard links, so that
+  a large `node_modules` is there at once.
 - In each repository go the records and branches of the other threads' worktrees, and every credential in a remote's
   address or in Git's settings. A rebase that somebody had begun in the checkout stays as it is.
 - The identity of this machine is written last. A start that was cut off cleans again, and
@@ -1222,10 +1225,11 @@ sent once as `repository.trust_files_changed` (at most 100 file names within 8 K
 `notified` in `cloud-trust.json` keeps a restart from sending the same list again. Trust is not removed (whether it
 should be is an open question for Aryan). A trusted commit Git no longer has counts every listed file as changed.
 
-**JavaScript front matter.** gray-matter, which reads skills, agents, modes and command files, runs `---js` and
-`---javascript` front matter as JavaScript. The runner turns that engine off at start
-(`@nexgile/shared/utils/front-matter-safety`), so such a file fails to load instead of running code inside the engine
-process, which holds the runner's credentials.
+**JavaScript front matter.** gray-matter runs `---js` and `---javascript` front matter as JavaScript. Our own readers of
+skills, agents, modes, plugins and command files use `@nexgile/session-tools-core/front-matter`, which refuses it
+everywhere. The runner turns that engine off for its whole process as well
+(`@nexgile/shared/utils/front-matter-safety`), for a package that brings a reader of its own: this process holds the
+runner's credentials.
 
 **At start**, before the engine starts, the two files are reconciled: a folder on the engine's list without a record,
 or a record without the folder (a crash between the two writes, or a file changed by hand), is untrusted in both (fail
@@ -1787,7 +1791,7 @@ commands. So every `git` of the runner's own process tree also runs in bubblewra
   The runner keeps no Git repository outside a checkout (no bare mirror): RUN-03 clones into the workspace. A folder
   derived from a repository's own files (a `.git` file's `gitdir:`, the linked worktree list) is made writable only
   when it overlaps no hidden path; a thread worktree under `<config>/worktrees` stays read-only to a call made
-  elsewhere.
+  elsewhere, and one that is taken away between the plan and the start of the sandbox is left out of it.
 - **Fail closed.** No socket, no answer within 30 s, an answer it cannot read or a refusal: the shim prints one
   `fatal:` line, exits 128, and Git does not run. When the Git sandbox process dies it is started again (1 s, 2 s, 4 s
   … at most 30 s apart; `runner.git_sandbox` `result: exited`); meanwhile the readiness check `git_sandbox` is false.

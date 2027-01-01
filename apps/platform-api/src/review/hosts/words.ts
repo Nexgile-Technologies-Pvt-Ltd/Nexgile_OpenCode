@@ -7,6 +7,8 @@
  * - **Azure DevOps** hides `<!-- -->`; its guide names `<details>` for a wiki only (https://learn.microsoft.com/en-us/azure/devops/project/wiki/markdown-guidance).
  * - **Bitbucket** shows HTML as text in both products. A reference that nothing uses is not shown there, so that is the hidden line.
  */
+import { withoutQuickActions } from '@nexgile/shared/threads/quick-actions'
+
 export type ReviewProduct = 'github' | 'gitlab' | 'azure_devops' | 'bitbucket_cloud' | 'bitbucket_server'
 
 export interface HostWords {
@@ -35,26 +37,8 @@ const same = (body: string): string => body
 const PRESS_AGAIN = 'somebody presses Review again in Nexgile'
 /** Bitbucket Data Center takes 32,768 characters in a comment. */
 const BITBUCKET_MAX = 30_000
-const NO_WIDTH = '\u200b'
 
 const COMMAND = /^[^\S\n]*\/[a-z]/im
-/** What GitLab leaves alone when it looks for commands in a comment. A longer fence ends for it at the first three backticks on a line. */
-const GITLAB_CODE = /^```[^\n]*\n(?:[\s\S]*?\n)??```[^\S\n]*$/gm
-
-/**
- * GitLab does what a line of a comment says that begins with `/merge`, `/approve` or `/close`, with the rights of the token that wrote it
- * (https://docs.gitlab.com/user/project/quick_actions/). Nothing that an agent wrote, or that stands in the code it read, may do that.
- */
-export function withoutQuickActions(body: string): string {
-  const quiet = (text: string): string => text.replace(/^([^\S\n]*\/)(?=[a-z])/gim, `$1${NO_WIDTH}`)
-  let out = ''
-  let at = 0
-  for (const code of body.matchAll(GITLAB_CODE)) {
-    out += quiet(body.slice(at, code.index)) + code[0]
-    at = code.index + code[0].length
-  }
-  return out + quiet(body.slice(at))
-}
 
 const HOSTS: Readonly<Record<ReviewProduct, HostWords>> = {
   github: { name: 'GitHub', request: 'pull request', hidden: comment, hasHtml: true, hasRanges: true, suggestion: () => 'suggestion', again: 'somebody runs this check again', maxChars: 60_000, safe: same },

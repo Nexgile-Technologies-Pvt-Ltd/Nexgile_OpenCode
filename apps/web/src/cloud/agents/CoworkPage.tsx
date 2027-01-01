@@ -141,7 +141,7 @@ function ReaderStart({ orgId, line }: { orgId: string; line: string }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 overflow-y-auto p-4 sm:p-6">
       <div className="flex flex-col items-center gap-2 text-center">
-        <h2 className="font-serif text-display text-foreground text-balance">{t('session.emptyTitleFirst')}</h2>
+        <h1 className="font-serif text-display text-foreground text-balance">{t('session.emptyTitleFirst')}</h1>
         <p className="max-w-prose text-copy text-secondary text-balance">{line}</p>
       </div>
       <div className="w-full max-w-xl"><AskForEditor orgId={orgId} title={t('cloud.start.askTitle')} /></div>

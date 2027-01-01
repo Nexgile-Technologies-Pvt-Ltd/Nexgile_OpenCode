@@ -231,7 +231,7 @@ const TriesPage = lazy(withSpecsStrings(i18n, () => import('../specs/connection-
 const MemberAnswerPage = lazy(withSpecsStrings(i18n, () => import('../specs/question-sets/MemberAnswerPage')))
 
 /** The development runner (`/__dev/runner`) and the shared pieces of the Specs pages: in a development build only, never in production. */
-const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
+export const DEV_ROUTES: readonly ShellRouteDefinition[] = import.meta.env.DEV
   ? [
       { name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true },
       // A creation's own tab (WEB-09's Open in browser) on the development server

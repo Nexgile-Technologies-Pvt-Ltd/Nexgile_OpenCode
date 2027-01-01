@@ -78,7 +78,7 @@ export function LastDayDialog({ orgId, member, name, onClose, onSaved }: { orgId
             setDay(event.target.value)
             setProblem(null)
           }}
-          className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-52 ${error ? 'border-destructive' : 'border-border'}`}
+          className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-52 ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           data-member-last-day=""
         />
         {error && <p id={`${id}-error`} className="text-label-sm text-destructive">{error}</p>}

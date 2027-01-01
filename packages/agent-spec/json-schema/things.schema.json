@@ -56,6 +56,11 @@
           },
           "description": "Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so."
         },
+        "company_map": {
+          "type": "string",
+          "format": "date-time",
+          "description": "This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it."
+        },
         "state": {
           "type": "string",
           "enum": [
@@ -240,6 +245,18 @@
           },
           "description": "For a key of several fields: a rule for one of them alone, in place of the one here."
         },
+        "moved_to": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "maxLength": 64,
+          "description": "Where a row can get another number, such as a customer who was typed in twice: the field that holds the new one, such as merged_into. A row in which it is filled belongs to the thing with that number, and is none of its own."
+        },
+        "first_by": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "maxLength": 64,
+          "description": "Where several rows are one thing, such as the letters of a claim: the field with the day or the time by which one of them is the first. Only that one counts, with everything that it says."
+        },
         "match": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]*$",
@@ -259,6 +276,25 @@
             "maxLength": 64
           },
           "description": "Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object."
+        },
+        "missing": {
+          "type": "object",
+          "properties": {
+            "beside": {
+              "description": "From more than so many percent on it stands beside the number, and not only below the answer.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "no_number": {
+              "description": "From more than so many percent on there is no number. 100: there is always one.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false,
+          "description": "What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20."
         }
       },
       "required": [

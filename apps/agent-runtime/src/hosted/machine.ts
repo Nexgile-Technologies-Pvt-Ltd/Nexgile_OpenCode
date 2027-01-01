@@ -254,6 +254,8 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
       try: () => ({ aroundObjects: beside(spec, at), parts: (base) => partsOf(base).filter(({ name }) => TRY_PARTS.has(name)) }),
     }
     return startProgram(settings, {
+      // the platform gives it its address, and knows what is a copy of what
+      mayMove: true,
       log, env: { ...process.env, ...env }, signal: ending.signal, stopMs: STOP_MS, ...(spec.signInBack !== null && { signInBack: spec.signInBack }),
       whole: whole(spec), ...ofUse[spec.use](),
       ...of.program,

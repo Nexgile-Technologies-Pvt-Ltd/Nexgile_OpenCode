@@ -6,6 +6,7 @@
  */
 
 import { connectEditorServers } from './editor-servers'
+import { leftOutNote } from './data-words'
 import { takeBackgroundInbox } from './delegation'
 import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
@@ -938,6 +939,8 @@ export async function sendAdmittedMessage(
     }
     const missedNote = isCompactCommand ? null : missedMessagesNote(managed, sentMessageIds)
     if (missedNote) turnContext.push(missedNote)
+    const notShown = isCompactCommand ? null : leftOutNote(managed)
+    if (notShown) turnContext.push(notShown)
     if (!isCompactCommand) {
       // The agent changed mid-conversation: its instructions travel with this turn (the system
       // prompt is pinned per session)
@@ -1397,7 +1400,7 @@ async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSp
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
-  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed), this.lookForComputers(managed)])
+  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed), this.lookForMapQuestions(managed), this.lookForComputers(managed)])
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
   return { agent, sources }

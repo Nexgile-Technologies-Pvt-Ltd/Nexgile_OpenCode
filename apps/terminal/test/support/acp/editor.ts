@@ -79,6 +79,8 @@ export interface EditorOptions {
   mcpServers?: Json[]
   /** What the editor saves goes to the disk, as it does in a real one */
   isOnDisk?: boolean
+  /** It writes the file and leaves its window as it was, as an extension that knows only the disk does */
+  keepsWindow?: boolean
   hasForms?: boolean
   hasPages?: boolean
   hasNotices?: boolean
@@ -373,7 +375,7 @@ export class MadeUpEditor {
       }
       case 'fs/write_text_file': {
         if (!files || this.options.isReadOnly) this.wrong('The editor did not say that it changes files.')
-        files?.set(String(params.path), String(params.content))
+        if (!this.options.keepsWindow) files?.set(String(params.path), String(params.content))
         this.saved.push({ path: String(params.path), text: String(params.content) })
         if (this.options.isOnDisk) {
           this.lookAtDisk(String(params.path))

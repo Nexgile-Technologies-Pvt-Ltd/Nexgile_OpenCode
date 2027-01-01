@@ -308,7 +308,9 @@ jobs:
           POSTGRES_DB: nexgile
         ports:
           - 5432:5432
+        # Several processes make an index for vectors together, in shared memory: a container has 64 MB of it, and the tests need more.
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U nexgile -d nexgile"
           --health-interval 2s
           --health-timeout 5s

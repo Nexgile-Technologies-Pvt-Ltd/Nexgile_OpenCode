@@ -59,6 +59,7 @@ const send = (message) => {
   const text = JSON.stringify({ jsonrpc: '2.0', ...message })
   process.stdout.write('Content-Length: ' + Buffer.byteLength(text) + '\\r\\n\\r\\n' + text)
 }
+const LIBRARY = process.platform === 'win32' ? 'file:///C:/lib/lib.d.ts' : 'file:///usr/local/lib/lib.d.ts'
 const RANGE = { start: { line: 0, character: 6 }, end: { line: 0, character: 7 } }
 const diagnose = (uri, text, changed) => {
   if (changed && text.includes('CRASH')) process.exit(3)
@@ -76,11 +77,11 @@ process.stdin.on('data', (chunk) => {
     if (message.method === 'initialize') send({ id: message.id, result: { capabilities: { textDocumentSync: 1, definitionProvider: true, renameProvider: true } } })
     else if (message.method === 'textDocument/definition') {
       const { uri } = message.params.textDocument
-      send({ id: message.id, result: [{ uri, range: RANGE }, { uri: 'file:///usr/local/lib/lib.d.ts', range: RANGE }] })
+      send({ id: message.id, result: [{ uri, range: RANGE }, { uri: LIBRARY, range: RANGE }] })
     }
     else if (message.method === 'textDocument/rename') {
       const { newName, textDocument: { uri } } = message.params
-      send({ id: message.id, result: { changes: { [newName === 'everywhere' ? 'file:///usr/local/lib/lib.d.ts' : uri]: [{ range: RANGE, newText: newName }] } } })
+      send({ id: message.id, result: { changes: { [newName === 'everywhere' ? LIBRARY : uri]: [{ range: RANGE, newText: newName }] } } })
     }
     else if (message.method === 'textDocument/didOpen') diagnose(message.params.textDocument.uri, message.params.textDocument.text, false)
     else if (message.method === 'textDocument/didChange') diagnose(message.params.textDocument.uri, message.params.contentChanges.at(-1).text, true)
@@ -664,7 +665,7 @@ describe('a chat in the workspace\'s own folder', () => {
     const range = { line: 1, column: 7, endLine: 1, endColumn: 8 }
     for (const root of [ws, web]) expect([root, await ask(root, 'definition')]).toEqual([root, { places: [{ path: file, ...range }] }])
     expect(await ask(ws, 'rename', 'price')).toEqual({ files: [{ path: file, edits: [{ ...range, text: 'price' }] }] })
-    // The image's libraries are nobody's to change
+    // The image's libraries are nobody's to change, and a library of Windows neither
     expect(await ask(ws, 'rename', 'everywhere')).toEqual({ error: PATH_OUTSIDE_WORKSPACE })
     await t.call('c1', RPC_CHANNELS.lsp.DID_SAVE, ws, [file])
     expect(t.logs.filter(l => l.event === 'rpc.path_refused')).toEqual([])

@@ -72,6 +72,26 @@ describe('PoolGate', () => {
     expect([gate.inUse, gate.waiting]).toEqual([0, 0])
   })
 
+  test('with 20,000 in the line, each turn takes as little time as with ten', async () => {
+    const gate = new PoolGate(10, 60_000)
+    const ask = async (of: string, turns: number): Promise<void> => {
+      for (let n = 0; n < turns; n++) {
+        const release = await gate.acquire('read', of)
+        await null
+        release()
+      }
+    }
+    const timeOf = async (waiting: number, turns: number): Promise<number> => {
+      const began = performance.now()
+      await Promise.all(Array.from({ length: waiting }, (_, n) => ask(n % 4 === 0 ? 'small' : 'large', turns)))
+      return performance.now() - began
+    }
+    const few = Math.max(50, await timeOf(20, 2_000))
+    // as many turns in all. When each turn looked at the whole line, this took a hundred times as long
+    expect(await timeOf(20_000, 2)).toBeLessThan(15 * few)
+    expect([gate.inUse, gate.waiting]).toEqual([0, 0])
+  })
+
   test('work that holds one and asks for another goes first, and the last connection is for it alone: as many at once as there are connections, and all get through', async () => {
     const gate = new PoolGate(10, 1_000, undefined, undefined, true)
     let most = 0

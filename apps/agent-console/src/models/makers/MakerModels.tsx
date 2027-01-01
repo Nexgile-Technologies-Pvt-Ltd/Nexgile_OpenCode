@@ -3,6 +3,7 @@ import { isOld } from '@nexgile/agent-spec/model-makers'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import type { ApiError } from '../../api/client.ts'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -49,8 +50,8 @@ const FEW = 8
 
 export function MakerModels({ models, today, others, isWhole, tried, test, add, more }: MakerModelsProps) {
   const { t, language } = useTexts()
-  const [search, setSearch] = useState('')
-  const [shown, setShown] = useState(FIRST)
+  const [search, setSearch] = useOpened('find a model', '')
+  const [shown, setShown] = useOpened('models', FIRST)
   const [named, setNamed] = useState('')
   const found = foundIn(models, search)
   const usual = mostlyFrom(models)

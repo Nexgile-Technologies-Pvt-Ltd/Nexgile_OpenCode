@@ -118,6 +118,16 @@ describe.skipIf(typeof browser === 'string')('what is read out', () => {
     expect(await heard(`by('main').tabIndex = -1; by('main').focus()`, say('done', 'Saved.'), 400)).toEqual(['Saved.'])
   }, 30_000)
 
+  test('a place that has the focus itself is read out, because the screen reader says only what it is, and what comes while the focus is there is news', async () => {
+    const onPlace = (html: string) => `by('done').tabIndex = -1; by('done').innerHTML = '${html}'; by('done').focus()`
+    expect(await heard(onPlace('<p>Approved.</p><p>It was merged.</p>'), 400)).toEqual(['Approved. It was merged.'])
+    expect(await heard(onPlace('Approved.'), 400)).toEqual(['Approved.'])
+    // this is what it reads by itself
+    expect(await heard(onPlace('<p>Approved.</p>'), 400)).toEqual([])
+    expect(await heard(onPlace('<p>On its way.</p>'), 400, `by('done').innerHTML = '<p>Approved.</p>'`, 400)).toEqual(['Approved.'])
+    expect(await heard(`by('done').innerHTML = '<span id="saved" tabindex="-1">Saving…</span>'; by('saved').focus()`, 400, `by('saved').textContent = 'Saved.'`, 400)).toEqual(['Saved.'])
+  }, 30_000)
+
   test('in Firefox, a message that takes the focus over from a button that is gone is read out: the screen reader goes there without a word', async () => {
     const press = (how: string) => `by('one').focus(); ${how}; by('one').remove(); by('done').innerHTML = '<span id="saved" tabindex="-1">Saved as version 2.</span>'; by('saved').focus()`
     const inFirefox = `CSS.supports = (what) => what === '-moz-appearance'`

@@ -15,11 +15,13 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { settingsPath } from '../../settings/registry'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { LoadingRows } from '../../shell/LoadingState'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { useSession } from '../../shell/session'
+import { HANDOVER_FLAG } from '../../specs/handover/model'
 import { LINK, MoreButton, Problem } from '../changes/parts'
 import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -44,7 +46,7 @@ function Projects({ client, orgId, orgSlug, userId, role }: { client: StudioClie
   const id = useId()
   const [q, setQ] = useState('')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.personProjects', { params: { orgId, userId }, query }), [client, orgId, userId])
-  const { value, error, reading, again, more } = useParts(ask, projectsOf, q)
+  const { value, error, reading, again, more } = useParts('projects', ask, projectsOf, q)
   usePeriodicRefresh(() => void again(), REFRESH_MS)
   const total = value?.first.total ?? 0
   return (
@@ -108,8 +110,9 @@ function Card({ name, title, text, children }: { name: string; title: string; te
   )
 }
 
-function About({ access: { person, groups, units, answersFor, onlyManagerOf, keys }, orgSlug, isMe }: { access: StudioPersonAccess; orgSlug: string; isMe: boolean }) {
+function About({ access: { person, groups, units, answersFor, onlyManagerOf, keys }, orgId, orgSlug, isMe }: { access: StudioPersonAccess; orgId: string; orgSlug: string; isMe: boolean }) {
   const { t } = useTranslation()
+  const passesOn = useFlag(HANDOVER_FLAG, orgId)
   /** Each unit once: somebody can look after it by themselves and through a group. */
   const alone = [...new Map(units.items.filter(({ isAlone }) => isAlone).map(({ unit }) => [unit.id, unit])).values()]
   const needs = answersFor.total + onlyManagerOf.total + alone.length
@@ -168,7 +171,10 @@ function About({ access: { person, groups, units, answersFor, onlyManagerOf, key
       {!isMe && (
         <Card name="leaves" title={t('studio.person.leaves.title')}>
           <ol className="flex min-w-0 list-decimal flex-col gap-2 ps-5 text-label">
-            <li>{needs === 0 ? t('studio.person.leaves.nothing') : t('studio.person.leaves.first', { count: needs, number: formatNumber(needs) })}</li>
+            <li>
+              {needs === 0 ? t('studio.person.leaves.nothing') : t('studio.person.leaves.first', { count: needs, number: formatNumber(needs) })}
+              {passesOn && answersFor.total > 0 && <span data-person-pass-on=""> {t('studio.person.leaves.passOn')}</span>}
+            </li>
             <li>{t('studio.person.leaves.members')} <ShellLink href={settingsPath(orgSlug, 'members')} className={LINK} data-person-way="members">{t('studio.person.leaves.openMembers')}</ShellLink></li>
             <li>{t('studio.person.leaves.runtimes')} <ShellLink href={studioRuntimesPath(orgSlug)} className={LINK} data-person-way="runtimes">{t('studio.person.leaves.openRuntimes')}</ShellLink></li>
           </ol>
@@ -210,7 +216,7 @@ function OpenPerson({ userId, client }: { userId: string; client: StudioClient }
       {mayManage && person && value && (
         <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Projects client={client} orgId={org.orgId} orgSlug={org.slug} userId={userId} role={ROLE[person.role]} />
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-6"><About access={value} orgSlug={org.slug} isMe={userId === self} /></div>
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-6"><About access={value} orgId={org.orgId} orgSlug={org.slug} isMe={userId === self} /></div>
         </div>
       )}
     </div>

@@ -7,10 +7,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, FolderTree, GitMerge, Pencil, Trash2 } from 'lucide-react'
 import { PRODUCT_MERGE_LIMITS, type MergeShow, type ProductMerge, type ProductMergeChanged, type ProductMergeRow, type ProductMergeTree, type SpecProjectDetail } from '@nexgile/platform-client'
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideMerge } from '../inside'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -145,7 +145,7 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
         </span>
       </div>
       {!enabled && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-merge-off="">{t('specs.productMerge.off')}</p>}
-      <div role="status" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-merge-done="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-merge-done="">{done}</p>}</div>
       <SpecsProblemNotice problem={problem ?? failed} onRetry={problem ? again : undefined} />
       <Progress counts={counts} />
       <Sides merge={merge} orgSlug={org.slug} projectKey={project.key} />
@@ -252,17 +252,19 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
         />
       )}
       {dialog?.kind === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="merge-delete"
+          row={merge}
+          read={() => client.call('specs.productMerges.get', { params })}
+          inside={insideMerge}
           title={t('specs.productMerge.delete.title', { name: merge.name })}
-          description={<p>{t('specs.productMerge.delete.intro')}</p>}
+          description={() => <p>{t('specs.productMerge.delete.intro')}</p>}
           confirmLabel={t('specs.productMerge.delete.open')}
           busyLabel={t('specs.parity.delete.busy')}
-          danger
           describe={mergeProblem}
           onClose={() => setDialog(null)}
-          onConfirm={async () => {
-            await unlessGone(client.call('specs.productMerges.delete', { params }))
+          remove={() => client.call('specs.productMerges.delete', { params })}
+          onDeleted={() => {
             setDialog(null)
             onDeleted()
           }}

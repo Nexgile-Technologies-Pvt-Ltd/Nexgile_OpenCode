@@ -183,7 +183,7 @@ export function ReleaseFixesView({ view, write, automations, orgSlug, projectKey
           {automations && <ShellLink href={automationsPath(orgSlug, projectKey)} className={LINK}>{t('specs.releaseFixes.openAutomations')}</ShellLink>}
         </div>
       )}
-      <div ref={said} tabIndex={-1} role="status" className="-mx-2 -my-1 flex min-w-0 flex-col items-start gap-1 rounded-md px-2 py-1 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-release-fix-done={done?.kind}>
+      <div ref={said} tabIndex={-1} role="status" data-press-result="" className="-mx-2 -my-1 flex min-w-0 flex-col items-start gap-1 rounded-md px-2 py-1 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-release-fix-done={done?.kind}>
         {done && (
           <p className="wrap-anywhere">
             {t(DONE_KEYS[done.kind], { commit: shortCommit(done.commit) })}{' '}
@@ -359,7 +359,7 @@ export function ReleaseFixesSection({ orgId, orgSlug, projectId, projectKey, wri
         <h3 id={RELEASE_FIXES_ANCHOR} className="text-label-lg font-semibold">{t('specs.releaseFixes.title')}</h3>
         <SpecsProblemNotice problem={failed} onRetry={() => void load()} />
       </section>
-    ) : null
+    ) : failed ? null : <div data-answer-waits="" />
   }
   const params = (fix: ReleaseFix) => ({ orgId, projectId, fixId: fix.id })
   return (

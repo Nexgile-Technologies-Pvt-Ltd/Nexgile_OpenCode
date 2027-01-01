@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Expr } from '../../../expr/index.ts'
+import { checkFormula } from '../../number.ts'
 import { checkAcross, DEEPEST_NUMBER, MOST_PARTS, type AcrossNumber, type FieldAt } from '../index.ts'
 import { company, link, number, object, thing } from './company.ts'
 
@@ -15,7 +16,7 @@ const said = (expr: Expr): string => {
 }
 const at = (field: FieldAt | string | null): string | null => (field === null || typeof field === 'string' ? field : `${field.object}.${field.field}`)
 const shown = ({ parts, values }: AcrossNumber) => ({
-  parts: parts.map(({ name, object, calls, where, day, changed, with: rates }) => [name, object, calls.map(said).join('; '), where && said(where), at(day), ...(rates ? [`${changed.map(at).join('; ')} into ${rates.rates.into} on ${at(rates.day)}`] : [])]),
+  parts: parts.map(({ name, object, once, calls, where, day, changed, with: rates }) => [name, once === undefined ? object : `${object}, each ${once} once`, calls.map(said).join('; '), where && said(where), at(day), ...(rates ? [`${changed.map(at).join('; ')} into ${rates.rates.into} on ${at(rates.day)}`] : [])]),
   values: values.map(({ name, formula }) => `${name} = ${said(formula)}`),
 })
 type Numbers = ReturnType<typeof number>[]
@@ -47,6 +48,25 @@ describe('a number over a thing', () => {
   test('counts a thing once that has several rows in its table', () => {
     expect(right(over('claim', 'count(reason == "broken")')).parts).toEqual([['p0', 'letter', 'count_different(letter.claim_no, (letter.reason == "broken"))', null, null]])
     expect(right(over('order', 'count()')).parts).toEqual([['p0', 'order', 'count()', null, null]])
+  })
+  test('goes through the one row that counts for a thing, where the map says which one that is', () => {
+    const map = (...numbers: Numbers) => { const own = mapWith(...numbers); own.things.claim = thing('claim', { support: { object: 'letter', key: 'claim_no', first_by: 'written_at' } }); return own }
+    const parts = (formula: string, more: Parameters<typeof number>[1] = {}) => { const { number: one, problems } = checkAcross('mine', map(over('claim', formula, more))); expect(problems).toEqual([]); return shown(one!).parts }
+    // a letter without a number of a claim is no claim
+    expect(parts('count()')).toEqual([['p0', 'letter, each claim once', 'count(not is_missing(letter.claim_no))', null, null]])
+    expect(parts('average(stars) * count(reason == "late")', { where: 'not is_missing(stars)', day: 'written_at' })).toEqual([
+      ['p0', 'letter, each claim once', 'average(letter.stars); count(((letter.reason == "late") and not is_missing(letter.claim_no)))', 'not is_missing(letter.stars)', 'letter.written_at'],
+    ])
+    // whoever goes over the letters themselves counts letters, and a number over an object does too
+    expect(shown(checkAcross('mine', map(over('customer', 'count_different(letter.id)'))).number!).parts).toEqual([['p0', 'letter', 'count_different(letter.id)', null, null]])
+    expect(shown(checkAcross('mine', map(over('customer', 'letters'), number('letters', { object: 'letter' }))).number!).parts).toEqual([['p0', 'letter', 'count()', null, null]])
+  })
+  test('counts a thing by a key of several fields too, where the map says which of its rows counts', () => {
+    const map = mapWith(over('pair', 'count()'))
+    map.things.pair = thing('pair', { erp: { object: 'letter', key: ['claim_no', 'client_ref'], first_by: 'written_at' } })
+    const { number: one, problems } = checkAcross('mine', map)
+    expect(problems).toEqual([])
+    expect(shown(one!).parts).toEqual([['p0', 'letter, each pair once', 'count((not is_missing(letter.claim_no) and not is_missing(letter.client_ref)))', null, null]])
   })
   test('cannot count a thing whose key has several fields and several rows', () => {
     const map = mapWith(over('pair', 'count()'))
@@ -147,6 +167,29 @@ describe('currencies', () => {
     expect(right(over('order', 'sum(net_amount)', { where: 'order.currency == "USD"', unit: 'USD' })).parts).toHaveLength(1)
     expect(wrong(over('order', 'sum(net_amount)', { where: 'currency == "USD"', unit: 'EUR' }))).toEqual(['unit: This number comes out in USD, and "unit" says "EUR". Write USD, or name a table of rates that changes into EUR.'])
     expect(wrong(over('order', 'sum(shipping) + sum(net_amount, currency == "USD")'))).toHaveLength(1)
+  })
+  test('of another table count, and a row has to lead there', () => {
+    const lines = over('product', 'sum(order_line.net_amount)', { unit: 'EUR', day: 'order.ordered_on', rates: { object: 'rate' } })
+    expect(right(lines).parts).toEqual([['p0', 'order-line', 'sum(order-line.net_amount)', null, 'order.ordered_on', 'order.currency into EUR on order.ordered_on']])
+    const { rates: _, ...plain } = lines
+    expect(wrong(plain as typeof lines)).toEqual(['formula: The amounts in "order_line.net_amount" are in the currency that "order.currency" names in each row, and two currencies cannot be added up. Let only one count: order.currency == "EUR" in "where", or name a table of rates with "rates", and each amount is changed before.'])
+    expect(right({ ...plain, where: 'order.currency == "EUR"' } as typeof lines).parts).toHaveLength(1)
+    // both stand in the same place: the one of the order and the one that its line names
+    expect(right(over('order', 'sum(order_line.net_amount - order.net_amount)', { rates: { object: 'rate', day: 'ordered_on' } })).parts[0]![5]).toBe('order.currency into EUR on order.ordered_on')
+    const map = mapWith({ ...lines, rates: { object: 'rate', day: 'order_line.sold_on' }, day: undefined } as never)
+    map.objects['order-line'] = { ...map.objects['order-line']!, fields: { ...map.objects['order-line']!.fields, sold_on: { type: 'string', format: 'date', agents_may: ['group'] } } } as never
+    expect(checkAcross('mine', map).number!.parts[0]!.changed).toMatchObject([{ object: 'order', field: 'currency' }])
+    delete map.links['line-order']
+    expect(checkAcross('mine', map).problems.map(({ message }) => message).join(' ')).toContain('The currency of these amounts stands in "order.currency", and nothing leads there from each of them.')
+    for (const field of ['currency', 'pieces']) {
+      const other = mapWith(lines)
+      other.objects['order-line'] = { ...other.objects['order-line']!, fields: { ...other.objects['order-line']!.fields, net_amount: { type: 'string', format: 'decimal', currency_field: `nowhere.${field}`, agents_may: ['add_up'] } } } as never
+      expect(checkAcross('mine', other).problems.map(({ message }) => message)).toEqual([`The amounts in "order_line.net_amount" are in the currency that "nowhere.${field}" names, and the map has no such field. So nobody can add them up.`])
+    }
+  })
+  test('of a formula over one table cannot be changed', () => {
+    const { errors } = checkFormula('sum(net_amount)', { fields: company().objects['order-line']!.fields })
+    expect(errors.map(({ message }) => message)).toEqual(['The amounts in "net_amount" are in the currency that "order.currency" names, and that stands in another table. Make a number over a thing of it, with "thing" in place of "object", and name a table of rates with "rates".'])
   })
   test('of which the map says nothing are noticed by what the table holds', () => {
     expect(wrong(over('order', 'sum(weight)', { unit: 'EUR' }))).toEqual(['formula: "weight" has no currency in the map, and "currency" of the same table says EUR and USD, so this could add up two currencies and call them EUR. Write currency_field: currency for "weight" into ontology/objects/order.yaml.'])

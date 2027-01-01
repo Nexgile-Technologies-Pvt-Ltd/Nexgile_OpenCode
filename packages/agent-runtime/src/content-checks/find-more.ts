@@ -11,6 +11,7 @@ import { DAY_PATTERNS, findAges, findDates, findTimes, saysDay } from './days/fi
 import { findLinks, LINK_PATTERNS, personIn } from './find-links.ts'
 import { NUMBER_SHAPES } from './numbers.ts'
 import { PHONE_FIELD } from './phone-words.ts'
+import { inUuid } from './uuid.ts'
 import { eachMatch, isLong, type Rest } from '@nexgile/agent-spec/orders'
 
 type Found = (kind: ContentShape, start: number, end: number, value: string) => void
@@ -31,7 +32,7 @@ function* findNumbers(text: string, words: string, kinds: ReadonlySet<ContentSha
     if (!kinds.has(kind) || (weak && !isSaid(says))) continue
     const rest = eachMatch(text, pattern, (match) => {
       const compact = compactOf(match[0])
-      if ((valid && !valid(compact)) || (weak && !beside.says(match.index, says))) return
+      if ((valid && !valid(compact)) || (weak && !beside.says(match.index, says)) || inUuid(text, match.index, match.index + match[0].length)) return
       out(kind, match.index, match.index + match[0].length, match[0])
     })
     if (rest) yield* rest

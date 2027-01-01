@@ -1,6 +1,7 @@
 /** All files of an area (#2028): an operator finds old ones, deletes them with a reason and keeps others for a legal case, and an administrator says for how long they stay. */
 import { readFileSync } from 'node:fs'
 import type { BrowserContext, Download, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits, THUMB } from './support/fits.ts'
@@ -291,7 +292,7 @@ test('on a phone in German, and at twice the size: nothing moves sideways, a lon
     await expect(list(page)).toContainText(LONG)
     await expect(list(page).locator('b')).toHaveCount(0)
     await expect(list(page)).toContainText('12 Tage')
-    await page.getByRole('checkbox', { name: `Auswählen: ${LONG}` }).tap()
+    await page.getByRole('checkbox', { name: `Auswählen: ${inItsPlace(LONG)}` }).tap()
     await expect(page.getByRole('heading', { name: '1 Datei ausgewählt' })).toBeVisible()
     await fits(page)
     await expectAccessible(page)

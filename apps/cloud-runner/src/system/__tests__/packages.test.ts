@@ -126,7 +126,8 @@ describe.skipIf(process.platform === 'win32')('the system packages of a workspac
     expect(told.map(state => state.working)).toContain('apt-get remove tree')
     expect(log().slice(1)).toEqual(['apt-get install -y -q jq libvips42', 'apt-get purge -y -q tree', 'apt-get autoremove -y -q --purge'])
     expect(packages.state()).toMatchObject({ names: ['jq', 'libvips42'] })
-    expect(packages.state().bytes).toBeGreaterThan(0)
+    // counted with the du of Linux, where a workspace runs
+    if (process.platform === 'linux') expect(packages.state().bytes).toBeGreaterThan(0)
     // They go through the workspace's network list, with the rights of any command
     expect(asked.at(-1)).toMatchObject({ purpose: 'setup', command: join(folder, 'bin/apt-get') })
     expect(asked.at(-1)!.network).toBeUndefined()

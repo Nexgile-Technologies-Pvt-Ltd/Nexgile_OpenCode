@@ -107,7 +107,7 @@ test('a day of another year has its year, before and after this one', () => {
   expect(near('2026-12-31', '2027-01-01')).toEqual(['31 Dec 2026', '31.12.2026'])
   expect(near('2027-01-01', '2026-12-31')).toEqual(['1 Jan 2027', '01.01.2027'])
   // without a day, it is the one of now
-  expect(nearDayIn('en', new Date().toISOString().slice(0, 10))).not.toMatch(/\d{4}/)
+  expect(nearDayIn('en', dayOf(Date.now()))).not.toMatch(/\d{4}/)
 })
 
 test('so do the short forms of a list, of a run, of an alert, of a budget and of a filter', () => {

@@ -14,7 +14,7 @@ import { ArrowRight, ClipboardList, GitMerge, Layers, ListChecks, LoaderCircle, 
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
-import { modelConnected, NoModelNote, useMissingModel } from '../../cloud/agents/NoModelNote'
+import { modelConnected, NoModelNote, useModelRead } from '../../cloud/agents/NoModelNote'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import type { ChatRepository } from '../../cloud/agents/repository-search'
 import { useChatFiles } from '../../cloud/agents/use-chat-files'
@@ -78,8 +78,8 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const [isConnected, setConnected] = useState(false)
   /** No agent can write here yet: the button promises no draft, and it is said before the press. */
   const usesAi = useFlag('cloud.ai', org.orgId)
-  const noModel = useMissingModel(org.orgId, usesAi)
-  const missingModel = isConnected || !usesAi ? null : noModel
+  const noModel = useModelRead(org.orgId, usesAi)
+  const missingModel = isConnected || !usesAi ? null : (noModel ?? null)
   const isAlone = !usesAi || missingModel !== null
   const starter = useMemo(() => new ProjectStarter(client, org.orgId), [client, org.orgId])
   const userId = useKnownSession().session?.user.id ?? ''
@@ -264,7 +264,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   }
   return (
     <StartLayout
-      product="specs" title={t('specs.start.title')} line={t(isAlone ? 'specs.start.lineAlone' : 'specs.start.line')} heading={heading} aside={aside}
+      product="specs" title={t('specs.start.title')} line={t(isAlone ? 'specs.start.lineAlone' : 'specs.start.line')} isLineOnTheWay={usesAi && noModel === undefined} heading={heading} aside={aside}
       below={project && <ProjectSpecs key={project.id} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}
     >
       <form className="start-box" onSubmit={event => void start(event)} aria-busy={busy} data-spec-start="" {...(hasDocuments && !busy ? files.drop : {})}>
@@ -329,6 +329,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
             </div>
           )}
           <SpecsProblemNotice problem={problem} />
+          {noModel === undefined && <div data-answer-waits="" />}
           {missingModel && (
             <NoModelNote orgSlug={org.slug} mayConnect={mayConnect(org)} {...(connect.usable.length === 0 ? { onConnect: connect.onSetUp, isBusy: connect.busy } : {})} {...missingModel}>
               {t('specs.start.noModel')}

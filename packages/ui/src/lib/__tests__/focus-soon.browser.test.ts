@@ -170,6 +170,18 @@ describe.skipIf(typeof browser === 'string')('the focus after an answer', () => 
     await page.close()
   }, 60_000)
 
+  test('also a key that somebody keeps for itself before the page hears of it', async () => {
+    const page = await (browser as Browser).newPage()
+    await page.setContent(PAGE)
+    await page.evaluate(`outcome.hidden = false; installFocusWhileTyping(); window.addEventListener('keydown', event => { if (event.key === 'Tab') { event.preventDefault(); event.stopImmediatePropagation(); outcome.focus() } }, true)`)
+    await page.locator('#search').click()
+    await page.keyboard.type('words')
+    await page.waitForTimeout(100)
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement!.id)).toBe('outcome')
+    await page.close()
+  }, 60_000)
+
   test('a screen reader and a test move the focus with other means than the page, and nothing holds them back', async () => {
     const moved = async (page: Page) => page.locator('#outcome').evaluate((element) => {
       const frame = document.body.appendChild(document.createElement('iframe'))

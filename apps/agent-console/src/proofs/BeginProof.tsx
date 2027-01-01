@@ -1,15 +1,16 @@
 /** What a check may do beyond reading, before somebody begins it: make an index of its own, ask what costs more, or read tables that an administrator of the database has made for it. */
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import type { CallInput } from '../api/client.ts'
+import { newUuid } from '../api/names-of-requests.ts'
 import { useTexts } from '../state/console.tsx'
 import type { Act } from '../ui/act.tsx'
 import { Button } from '../ui/Button.tsx'
 import { CopyText } from '../ui/CopyText.tsx'
 import { Notice } from '../ui/Notice.tsx'
-import { visible } from '../ui/outside.ts'
 import { Choices, Field } from '../ui/PageField.tsx'
 import { Tick } from '../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
+import { WithName } from '../ui/WithName.tsx'
 import type { ProofKind } from './address.ts'
 import type { CanProve, Look } from './words.ts'
 
@@ -58,7 +59,7 @@ export function BeginProof({ kind, can: { whyOnlyReads, place, hasDear, script }
     }
     const body = { given: { makes, costs: hasDear && costs, schema: script !== null && hasTables ? schema.trim() : null }, place: makes ? typed : null }
     const text = JSON.stringify(body)
-    if (sent.current?.text !== text) sent.current = { text, id: crypto.randomUUID() }
+    if (sent.current?.text !== text) sent.current = { text, id: newUuid() }
     onBegin({ id: sent.current.id, ...body })
   }
   return (
@@ -74,7 +75,7 @@ export function BeginProof({ kind, can: { whyOnlyReads, place, hasDear, script }
       )}
       {makes && (
         <div className="space-y-2">
-          <p className="text-label wrap-anywhere">{t('proofs.place.is', { place: visible(place) })}</p>
+          <p className="text-label wrap-anywhere"><WithName text={(place) => t('proofs.place.is', { place })} name={place} /></p>
           <Field field="place" label={t('proofs.place')} hint={t('proofs.place.what')} error={isMissing && typed.trim() === '' ? t('proofs.place.missing') : isWrongPlace ? t('proofs.no.not_its_place') : null}>
             {(shared) => <input {...shared} type="text" autoComplete="off" spellCheck={false} maxLength={2_000} aria-required value={typed} onChange={(event) => setTyped(event.target.value)} />}
           </Field>

@@ -16,7 +16,7 @@ import { homedir } from 'os';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { basename, dirname, join } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
 import { frontMatterNamesModes, skillModeSlugsFromFrontMatter } from './mode-availability.ts';
 import { normalizeModeSlug } from '../modes/builtin.ts';

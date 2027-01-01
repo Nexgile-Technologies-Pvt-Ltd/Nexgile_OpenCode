@@ -1,5 +1,5 @@
 /** What somebody does about one rule of a ready set (SAF-8, GRD-1): answer its question, repair a setting, or say what holds for them. The page of a set and the page "Laws and standards" use the same. */
-import { useId, useState, type ReactNode } from 'react'
+import { startTransition, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type AreaFactId, asksPerson, findLawSet, isOlderEdition, type LawRule, type LawSetId, mayNotApply, nameOfArea, SET_ANSWERS, SET_LIMITS, type SetAnswer, type SetAnswerWord, type SetRuleState, wantedOf, wordsOfBound, wordsOfRepair, wordsOfRule,
@@ -15,6 +15,7 @@ import { consolePath } from '../all-runtimes/words'
 import { LINK } from '../changes/parts'
 import { localDay } from '../findings/words'
 import { BADGE } from '../judges/parts'
+import { useKeptOpen } from '../kept-place'
 import { studioContentRulesPath, studioProjectPath, studioRuntimesPath } from '../paths'
 import { LABEL, WordsField } from '../release/parts'
 import { useUnsentFields } from '../unsent'
@@ -221,7 +222,7 @@ function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: 
 
 function Areas({ fact, areas }: { fact: AreaFactId; areas: readonly AreaNow[] }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen(`areas ${fact}`)
   const page = consolePageOf(fact)
   const head = 'px-2.5 py-2 text-start font-normal'
   return (
@@ -258,7 +259,7 @@ function Areas({ fact, areas }: { fact: AreaFactId; areas: readonly AreaNow[] })
           </tbody>
         </table>
       </div>
-      {areas.length > AREAS_SHOWN && <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">{t(showsAll ? 'studio.contentRules.sets.fewerAreas' : 'studio.contentRules.sets.allAreas', { number: formatNumber(areas.length) })}</button>}
+      {areas.length > AREAS_SHOWN && <button type="button" aria-expanded={showsAll} onClick={() => startTransition(() => setShowsAll(!showsAll))} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">{t(showsAll ? 'studio.contentRules.sets.fewerAreas' : 'studio.contentRules.sets.allAreas', { number: formatNumber(areas.length) })}</button>}
     </div>
   )
 }

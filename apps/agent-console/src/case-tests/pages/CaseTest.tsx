@@ -115,11 +115,13 @@ export function Test(props: TestProps) {
   useEffect(() => {
     const was = before.current
     before.current = state
-    if (was !== 'draft' || state === 'draft') return
+    if (was === state) return
+    // the list beside it says the same, also when somebody else or Studio took the step
+    onChanged()
+    if (was !== 'draft') return
     if (!isMine) return setBehind(true)
     // it was sent, whether the answer came or got lost
     written.delete(test.id)
-    onChanged()
   }, [state])
   if (open === null) return <p className="text-label text-secondary">{hiddenText(texts, test) ?? t('caseTests.deleted')}</p>
   return (
@@ -224,12 +226,18 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
   const [wrong, setWrong] = useState<Wrong | null>(null)
   const [left, setLeft] = useState<readonly string[]>([])
   const [pending, setPending] = useState<Pending | null>(null)
+  const [isTranslated, setTranslated] = useState(false)
   const toField = useFocusAfterDrawing()
   const part = useRef<HTMLFormElement>(null)
   const params = { area: area.id, test: test.id }
   const isBusy = pending !== null && pending.failure === null
   const findField = (field: string) => () => part.current?.parentElement?.querySelector<HTMLElement>(`[data-field="${CSS.escape(field)}"] :is(input, textarea, select)`)
 
+  const marked = (words: string | null): void => {
+    setTranslated(words === null)
+    if (words !== null) write({ mark: words.slice(0, LONGEST_MARK) })
+    else if (!isTranslated) voice.say(t('caseTests.replace.translated'))
+  }
   const isReplaced = (): void => {
     write({ mark: '' })
     setPending(null)
@@ -289,7 +297,7 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
   const failure = isLost ? null : pending?.failure ?? null
   return (
     <>
-      <Look open={open} isWhole={isWhole} onMark={(words) => write({ mark: words.slice(0, LONGEST_MARK) })} />
+      <Look open={open} isWhole={isWhole} onMark={marked} />
       <form
         className="space-y-2"
         onSubmit={(event) => {
@@ -298,7 +306,7 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
           void replace([mark.trim()])
         }}
       >
-        <Field field="mark" label={t('caseTests.replace')} hint={t('caseTests.replace.hint')} error={null}>
+        <Field field="mark" label={t('caseTests.replace')} hint={t(isTranslated ? 'caseTests.replace.translated' : 'caseTests.replace.hint')} error={null}>
           {(shared) => (
             <div className="flex flex-wrap items-start gap-2">
               <input {...shared} className={`${shared.className} flex-1 basis-40`} autoComplete="off" maxLength={LONGEST_MARK} value={mark} onChange={(event) => write({ mark: event.target.value })} />

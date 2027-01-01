@@ -5,8 +5,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { closeSheet, openSheet, useSheet } from '../../../specs/components/sheet-address'
-import { useKeptPlaces } from '../../kept-place'
-import { navigateShell, useShellPath } from '../../router'
+import { useKeptMost, useKeptPlaces, useKeptTurned, useMoreAgain } from '../../kept-place'
+import { navigateShell, useShellPath, useShellSearch } from '../../router'
 import { ShellLink } from '../../ShellLink'
 
 const HOME = '/o/acme/specs/SHOP/items'
@@ -43,6 +43,37 @@ function List() {
   )
 }
 
+const PART = 20
+/** Three lists that grow with a button: all of it is known (`most`), each part is asked for (`part`), and a group of lines opens (`group`). */
+function Grows() {
+  const find = new URLSearchParams(useShellSearch()).get('find') ?? ''
+  const [most, setMost] = useKeptMost('most', PART, find)
+  const [turned, setTurned] = useKeptTurned('groups')
+  const [parts, setParts] = useState({ count: 0, isReading: true })
+  const ask = () => setParts((now) => ({ ...now, isReading: true }))
+  useEffect(() => {
+    if (!parts.isReading) return
+    const answer = setTimeout(() => {
+      Object.assign(window, { asked: ((window as unknown as { asked?: number }).asked ?? 0) + 1 })
+      setParts({ count: Math.min(70, parts.count + PART), isReading: false })
+    }, LATER_MS)
+    return () => clearTimeout(answer)
+  }, [parts])
+  useMoreAgain('parts', parts.count || null, parts.isReading || parts.count === 70 ? null : ask)
+  const line = (of: string, at: number) => <li key={at} style={{ height: 40 }}><ShellLink href={`${HOME}/SHOP-${of}${at}`}>{`${of} ${at}`}</ShellLink></li>
+  return (
+    <>
+      <h1 tabIndex={-1}>Grows</h1>
+      <ul id="most">{Array.from({ length: most }, (_, at) => line('most', at))}</ul>
+      <button type="button" onClick={() => setMost(most + PART)}>More of most</button>
+      <button type="button" aria-expanded={turned.get('a') === true} onClick={() => setTurned(new Map(turned).set('a', turned.get('a') !== true))}>Group</button>
+      {turned.get('a') === true && <ul id="group">{line('group', 1)}</ul>}
+      <ul id="part">{Array.from({ length: parts.count }, (_, at) => line('part', at))}</ul>
+      {!parts.isReading && parts.count < 70 && <button type="button" onClick={ask}>More parts</button>}
+    </>
+  )
+}
+
 const Item = ({ name }: { name: string }) => <><h1 tabIndex={-1} ref={(at) => at?.focus({ preventScroll: true })}>{name}</h1><div style={{ height: 3000 }} /></>
 
 function Page() {
@@ -54,7 +85,7 @@ function Page() {
         <ShellLink href={`${HOME}/SHOP-30`}>Last seen</ShellLink><div style={{ height: 300 }} />
       </nav>
       <div id="below-the-bar" data-page-scroll="" style={{ position: 'fixed', insetInlineStart: 0, bottom: 0, width: 60, height: 60, overflow: 'auto' }}><div style={{ height: 300 }} /></div>
-      {path === HOME ? <List /> : path.startsWith(HOME) ? <Item name={path.slice(HOME.length + 1)} /> : null}
+      {path === HOME ? <List /> : path === '/o/acme/specs/SHOP/grows' ? <Grows /> : path.startsWith(HOME) ? <Item name={path.slice(HOME.length + 1)} /> : null}
     </main>
   )
 }

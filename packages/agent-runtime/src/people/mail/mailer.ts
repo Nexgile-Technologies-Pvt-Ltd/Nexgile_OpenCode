@@ -43,6 +43,10 @@ export class MailRefused extends MailError {
 /** Another try may work: no connection, a busy server, a mailbox that is full. */
 export class MailDelayed extends MailError {
   override readonly name = 'MailDelayed'
+  /** `why`: what a person has to repair, for a log. It names no person and no secret. */
+  constructor(message: string, code: string, readonly why?: string) {
+    super(message, code)
+  }
 }
 
 /**
@@ -78,6 +82,7 @@ function isAboutTheAddress(response: string): boolean {
 /** What went wrong with the mail server, as one of the two errors above. */
 function asMailError(error: unknown): MailError {
   const { code, responseCode, response, command, message } = error as { code?: string; responseCode?: number; response?: string; command?: string; message?: string }
+  if (error instanceof NoToken) return new MailDelayed(`no_token: ${message}`, 'no_token', message)
   const said = withoutAddresses(`${responseCode ?? code ?? 'error'}: ${response ?? message ?? ''}`)
   const detail = /^\d{3}[ -](\d\.\d{1,3}\.\d{1,3})\b/.exec(response ?? '')?.[1]?.replaceAll('.', '_')
   const word = command === 'STARTTLS' && responseCode !== undefined ? 'no_encryption' : responseCode === undefined ? withoutAnAnswer(message ?? '', code) : `${responseCode}${detail === undefined ? '' : `_${detail}`}`
@@ -93,7 +98,15 @@ export interface SmtpOptions {
   from: string
   /** False only for a mail server on the same machine: a server that cannot encrypt is refused otherwise. */
   requireTls: boolean
+  /**
+   * In place of a password in the address, where the server takes none: who signs in, and a token for it (OAuth 2.0, `AUTH XOAUTH2`). `refused`: this one was not
+   * taken, although it should still hold. Its error says in its message what a person has to repair, and is logged: it holds no secret and no address of a person.
+   */
+  token?: { user: string; get(refused: string | null): Promise<string> }
 }
+
+/** There is no token to sign in with, so the mail server was not even asked. */
+class NoToken extends Error {}
 
 export function smtpMailer(options: SmtpOptions): Mailer {
   const { protocol } = new URL(options.url)
@@ -109,12 +122,33 @@ export function smtpMailer(options: SmtpOptions): Mailer {
     requireTLS: options.requireTls,
     disableUrlAccess: true,
     disableFileAccess: true,
+    ...(options.token && { auth: { type: 'OAuth2', user: options.token.user } }),
   })
+  let last: string | null = null
+  let refused: string | null = null
+  // it asks for each connection: a token that ends at 1 counts as over
+  transport.set('oauth2_provision_cb', (_user, isRefused, done) => {
+    options.token!.get(isRefused ? last : refused).then(
+      (token) => done(null, (last = token), 1),
+      (error: unknown) => done(new NoToken(error instanceof Error ? error.message : 'unknown error')),
+    )
+  })
+  /** A token can be taken back before its end. The server says no before it has heard anything of a mail, so the same is done once more with a new one. */
+  const signedIn = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work()
+    } catch (error) {
+      const { command, responseCode } = error as { command?: string; responseCode?: number }
+      if (command !== 'AUTH XOAUTH2' || responseCode === undefined) throw error
+      refused = last
+      return await work()
+    }
+  }
   const closing = new AbortController()
   return {
     async send(mail) {
       try {
-        await transport.sendMail({
+        await signedIn(() => transport.sendMail({
           signal: AbortSignal.any([closing.signal, AbortSignal.timeout(MOST_MS)]),
           from: options.from,
           to: mail.to,
@@ -130,17 +164,17 @@ export function smtpMailer(options: SmtpOptions): Mailer {
           headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },
           disableUrlAccess: true,
           disableFileAccess: true,
-        })
+        }))
       } catch (error) {
         throw asMailError(error)
       }
     },
     async check() {
       try {
-        await transport.verify()
+        await signedIn(() => transport.verify())
       } catch (error) {
-        const { message, code } = asMailError(error)
-        throw new MailDelayed(message, code)
+        const failed = asMailError(error)
+        throw failed instanceof MailDelayed ? failed : new MailDelayed(failed.message, failed.code)
       }
     },
     async close() {

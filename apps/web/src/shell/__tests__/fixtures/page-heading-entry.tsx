@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { useLateHeadingFocus, useOpenedHeadingFocus, usePageHeadingFocus } from '../../page-heading'
+import { leaveCaretBehind, useLateHeadingFocus, useOpenedHeadingFocus, usePageHeadingFocus } from '../../page-heading'
+import { navigateShell } from '../../router'
 
 function Heading() {
   return <h1 id="page" tabIndex={-1} ref={usePageHeadingFocus()}>The page</h1>
@@ -31,6 +32,7 @@ function Page() {
       <div role="menu"><button type="button" id="entry">Entry</button></div>
       <aside data-agent-drawer=""><h2 id="drawer" tabIndex={-1}>Ask the agent</h2><button type="button" id="cited">A page</button></aside>
       <input id="field" aria-label="Search" />
+      <div id="document" role="textbox" tabIndex={0} aria-label="Document" contentEditable suppressContentEditableWarning>A text</div>
       <button type="button" id="button">Button</button>
       <button type="button" id="agent" data-agent-drawer-toggle="">Ask the agent</button>
       {shown === 'page' && <Heading />}
@@ -41,5 +43,6 @@ function Page() {
     </>
   )
 }
+leaveCaretBehind()
 createRoot(document.getElementById('root')!).render(<Page />)
-Object.assign(window, { show: (what: 'page' | 'late' | 'sheet' | 'list' | 'one') => set(what) })
+Object.assign(window, { go: navigateShell, show: (what: 'page' | 'late' | 'sheet' | 'list' | 'one') => set(what) })

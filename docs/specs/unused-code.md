@@ -85,7 +85,8 @@ called, and those that were called most.
 | **Coverage of production**: LCOV, or the XML of Cobertura or JaCoCo | as the tool writes it |
 
 The number of calls may be called `Calls`, `Count`, `Hits`, `Executions`, `Runs` and the like, also in German. In place of it, a column
-with the day of the last call works too (`Last used`), where `never` means that there was none. Rows of the same name are added up,
+with the day of the last call works too (`Last used`), where `never` means that there was none. For `03/12/2026` the other days of the
+column decide which number is the month; when they do not tell, the row is refused. Rows of the same name are added up,
 so a list by day or by month is fine. CSV files and Excel workbooks (`.xlsx`) are read.
 
 Then say **where the list is from**, what it names, and its **first and last day**. If the file has a column of days, the period is filled

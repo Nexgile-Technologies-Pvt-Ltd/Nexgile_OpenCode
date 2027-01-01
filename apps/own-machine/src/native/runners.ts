@@ -5,20 +5,21 @@
  * What a container gives and this does not: no limit of processors and memory for one workspace, no system of its own for it, and no wall between two workspaces of this
  * machine, which work as the same account. So such a machine is for people who are trusted alike, and the platform says so where somebody chooses it.
  */
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { MACHINE_PLATFORM_URL } from '../../../platform-api/src/modules/own-machines/wire/messages.ts'
 import { BOOTSTRAP_FILE_NAME, CONTAINER_PREFIX, containerName, volumeName } from '../../../platform-api/src/modules/runners/providers/docker.ts'
 import type { ManagedRunner, RunnerProvider, RunnerSpec, RunnerStatus } from '../../../platform-api/src/modules/runners/provider.ts'
 import { gatewayEnv } from '../../../../infra/runner/security/docker-egress.ts'
 import { OWN_SYSTEM_ENV } from '@nexgile/shared/sandbox/own-system'
+import { removeFolder, removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import type { Doors } from '../doors.ts'
 import { gatewayVariables } from '../egress.ts'
 import { TLS } from '../machine.ts'
 import { Refusal } from '../refusal.ts'
 import type { CompanyProxy, Settings } from '../settings.ts'
 import type { RunnerCertificates } from '../tls.ts'
-import type { Account, Command } from './account.ts'
+import { ofTheSystem, type Account, type Command } from './account.ts'
 import type { Disks } from './disks.ts'
 import { endedIn, keeperState, prepareKeeper, startFileIn, stopKeeper, type StartFile } from './keeper.ts'
 import { isId } from './names.ts'
@@ -79,10 +80,8 @@ export class NativeRunners implements RunnerProvider {
     const disk = await this.o.disks.ensure(spec)
     const given = foldersIn(this.o.folder).given(spec.runnerInstanceId)
     rmSync(given, { recursive: true, force: true })
-    await this.o.account.give(given)
     const { certificate, key } = this.o.certificates.issue(spec.runnerInstanceId)
-    for (const [name, text] of Object.entries({ [BOOTSTRAP_FILE_NAME]: spec.bootstrapToken, [TLS.cert]: certificate, [TLS.key]: key })) writeFileSync(join(given, name), text, { mode: 0o600 })
-    await this.o.account.take(given)
+    await this.o.account.put(given, { [BOOTSTRAP_FILE_NAME]: spec.bootstrapToken, [TLS.cert]: certificate, [TLS.key]: key })
     prepareKeeper(folder, {
       workspaceId: spec.workspaceId,
       orgId: spec.orgId,
@@ -115,7 +114,6 @@ export class NativeRunners implements RunnerProvider {
       NEXGILE_WORKSPACE_ROOT: at('workspace'),
       HOME: at('home'),
       TMPDIR: at('tmp'),
-      NEXGILE_GIT_CREDENTIAL_SOCKET: at('home', '.nexgile', 'git.sock'),
       NEXGILE_GIT_HELPERS_DIR: runner.helpers,
       NEXGILE_BUNDLED_ASSETS_ROOT: runner.resources,
       NEXGILE_SCRIPTS: join(runner.resources, 'resources', 'scripts'),
@@ -128,7 +126,8 @@ export class NativeRunners implements RunnerProvider {
       ...(trusted && { NODE_EXTRA_CA_CERTS: trusted, SSL_CERT_FILE: trusted, REQUESTS_CA_BUNDLE: trusted, PIP_CERT: trusted }),
       // programs on Windows ask for these in place of HOME and TMPDIR
       ...(isWindows && { USERPROFILE: at('home'), APPDATA: at('home', 'AppData', 'Roaming'), LOCALAPPDATA: at('home', 'AppData', 'Local'), TEMP: at('tmp'), TMP: at('tmp') }),
-      ...(!isWindows && { SHELL: '/bin/zsh' }),
+      // Windows has no sockets in folders: there the runner takes a pipe with a name of its own (`defaultSocketPath`)
+      ...(!isWindows && { SHELL: '/bin/zsh', NEXGILE_GIT_CREDENTIAL_SOCKET: at('home', '.nexgile', 'git.sock') }),
     }
     return { argv: [runner.bun, 'run', '--no-install', join(runner.app, 'apps', 'cloud-runner', 'src', 'index.ts')], env, cwd: join(runner.app, 'apps', 'cloud-runner') }
   }
@@ -193,7 +192,7 @@ export class NativeRunners implements RunnerProvider {
     this.takeGiven(what.runnerInstanceId)
     const others = (await this.listManaged()).some((r) => r.workspaceId === what.workspaceId && r.providerRef !== ref)
     if (!others) this.o.doors.close(what.workspaceId)
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10 })
+    await removeFolder(folder, 5_000)
   }
 
   async deleteVolume(ref: string): Promise<void> {
@@ -233,7 +232,7 @@ export class NativeRunners implements RunnerProvider {
   }
 
   private takeGiven(runnerInstanceId: string): void {
-    rmSync(foldersIn(this.o.folder).given(runnerInstanceId), { recursive: true, force: true, maxRetries: 5 })
+    removeFolderNow(foldersIn(this.o.folder).given(runnerInstanceId))
   }
 
   /** The packages that runners were made from, which so are not taken away. */
@@ -243,10 +242,6 @@ export class NativeRunners implements RunnerProvider {
 }
 
 const hasKeeperBegun = (folder: string): boolean => existsSync(join(folder, 'keeper.json'))
-
-/** What every program of the system needs, from the environment of this program: none of its secrets. */
-const OF_THE_SYSTEM = ['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'DEVELOPER_DIR', 'JAVA_HOME', 'ANDROID_HOME']
-const ofTheSystem = (): Record<string, string> => Object.fromEntries(OF_THE_SYSTEM.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])))
 
 /** Where a person who signs in finds programs: on Windows that is what the system says, on macOS `/etc/paths` and the usual folder of Homebrew. */
 function pathOf(system: NativeSystem | null): string[] {

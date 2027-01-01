@@ -8,7 +8,7 @@ import { CONTRACT_NOT_COMPARED, DEFAULT_APPROVAL_POLICY, SpecApprovals, type App
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
-import { approveContracts, missingReasons, reasonAsks, type ContractComparisonState, type Reasons } from '../contracts-model'
+import { approveContracts, missingReasons, otherContract, reasonAsks, type ContractComparisonState, type Reasons } from '../contracts-model'
 import { ContractsToApprove } from '../ContractsToApprove'
 import { approvalProblem, historyOf, stepsOf, type NameWords } from '../model'
 import { draftOf, policyOfDraft } from '../policy-draft'
@@ -107,6 +107,14 @@ describe('what a reason is asked for', () => {
     ])
     expect(approveContracts(CONTRACTS, states, reasons, false)).toEqual([{ documentId: ORDERS, revision: 5 }, { documentId: STOCK, revision: 2 }])
     expect(approveContracts(CONTRACTS, {}, {}, true)).toEqual([{ documentId: ORDERS, revision: 4 }, { documentId: STOCK, revision: 2 }])
+  })
+  test('#2503: the contract that changed, came or went since the dialog opened, by its name', () => {
+    const [orders, stock] = CONTRACTS as [(typeof CONTRACTS)[number], (typeof CONTRACTS)[number]]
+    expect(otherContract(CONTRACTS, [stock, orders])).toBeNull()
+    expect(otherContract(CONTRACTS, [orders, { ...stock, revision: 3 }])).toBe(stock.name)
+    expect(otherContract([orders], CONTRACTS)).toBe(stock.name)
+    expect(otherContract(CONTRACTS, [orders])).toBe(stock.name)
+    expect(otherContract([], [])).toBeNull()
   })
 })
 

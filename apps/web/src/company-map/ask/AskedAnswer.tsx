@@ -4,11 +4,11 @@
  */
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LoaderCircle, MessageSquareWarning, MoveRight } from 'lucide-react'
+import { LoaderCircle, MoveRight } from 'lucide-react'
 import type { MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import { UnderRulesNote } from '@nexgile/ui/chat/under-rules-note'
-import { ANSWER_BUTTON, DataAnswerCard, DataAnswerEntryContext, type DataAnswerEntryProps } from '@nexgile/ui/data-answer'
+import { ANSWER_BUTTON, DataAnswerCard, DataAnswerEntryContext, DataAnswerWorkedOutContext, type DataAnswerEntryProps } from '@nexgile/ui/data-answer'
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { withCoworkStrings } from '../../app-strings'
 import { WhyNot } from '../../cloud/data/kept-parts'
@@ -16,7 +16,7 @@ import { LINK } from '../../cloud/looks'
 import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import type { Asked, AskBook } from './ask-book'
-import { exampleLabel, exampleQuestion, reasonWords, stepWords } from './ask-words'
+import { cannotWords, exampleLabel, exampleQuestion, stepWords } from './ask-words'
 
 // with the parts of the app that it stands on, which nobody needs for a question that no rule stops
 const MessageRuleBeforeSend = lazy(() => import('@/components/app-shell/input/structured/MessageRuleRequest').then((module) => ({ default: module.MessageRuleBeforeSend })))
@@ -116,23 +116,23 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
   const [isWorkedOut, setWorkedOut] = useState(false)
   const { orgId, slug } = place
   const Entry = useMemo(() => function EntryOfMap(props: DataAnswerEntryProps) { return <Suspense fallback={null}><FromTheMap show="entry" place={{ client: platform, orgId, slug }} {...props} /></Suspense> }, [orgId, slug])
+  const workedOut = useMemo(() => ({ show: () => setWorkedOut((was) => !was), isShown: () => isWorkedOut }), [isWorkedOut])
   const { card, connection, result, reasons, closest, which, no } = answer
   if (result === 'card' && card) {
     const from = connection?.name ?? card.connection
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-asked-answer="">
-        <DataAnswerEntryContext.Provider value={Entry}><DataAnswerCard
+        <DataAnswerWorkedOutContext.Provider value={workedOut}><DataAnswerEntryContext.Provider value={Entry}><DataAnswerCard
           card={card} hasTitle isStatementClosed
           // with the company map it can be out of several sources, which the card names
           said={from !== '' && <span dir="auto" className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={from} data-asked-source="">{from}</span>}
           actions={
             <>
-              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onWorkedOut={() => setWorkedOut(!isWorkedOut)} isWorkedOutOpen={isWorkedOut} onlyKeep={t('companyMap.ask.keep')} /></Suspense>
+              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onlyKeep={t('companyMap.ask.keep')} wrong={{ about: { kind: 'asked', id }, note: connection && { source: connection.name, onNote: () => { onWrong(); setWrong(true) } } }} /></Suspense>
               {place.goOn && <GoOn goOn={() => place.goOn!(answer)} />}
-              {connection && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => { onWrong(); setWrong(true) }} data-this-is-wrong=""><MessageSquareWarning aria-hidden="true" />{t('companyMap.ask.wrong')}</button>}
             </>
           }
-        /></DataAnswerEntryContext.Provider>
+        /></DataAnswerEntryContext.Provider></DataAnswerWorkedOutContext.Provider>
         {isWorkedOut && card.across && <Suspense fallback={null}><WorkedOutBelow place={{ client: platform, orgId: place.orgId, slug: place.slug }} id={card.across.id} /></Suspense>}
         {isWrong && connection && (
           <Suspense fallback={null}>
@@ -155,7 +155,7 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
   }
   return (
     <div className={TINTED} data-asked-none={no ? no.why : reasons.map(({ why }) => why).join(' ')}>
-      {no ? <WhyNot no={no} /> : <p className="text-label wrap-anywhere">{[t('companyMap.ask.cannot'), ...reasons.map((reason) => reasonWords(reason, t))].join(' ')}</p>}
+      {no ? <WhyNot no={no} /> : <p className="text-label wrap-anywhere">{cannotWords(reasons, t)}</p>}
       {closest.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-label" data-closest="">
           <span>{t('companyMap.ask.closest')}</span>

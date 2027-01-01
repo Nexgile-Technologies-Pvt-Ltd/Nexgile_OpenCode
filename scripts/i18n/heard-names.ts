@@ -18,7 +18,18 @@ const PRESSED = /^(?:button|a|summary|Link|Button|[A-Z]\w*(?:Button|Link|Item|Tr
 
 /** What is compared: letters, digits and the names of variables. */
 const heard = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\p{M}{}]+/gu, ' ').trim()
-export const holds = (name: string, shown: string): boolean => heard(name).includes(heard(shown))
+/**
+ * As whole words: somebody who says "Ende" does not reach "beenden". A script that writes without spaces has no such border, and neither has a variable, whose
+ * value stands there.
+ */
+export function holds(name: string, shown: string): boolean {
+  const said = heard(name), words = heard(shown)
+  const isWord = (letter: string | undefined) => letter !== undefined && /[\p{Script=Latin}\p{N}]/u.test(letter)
+  for (let at = said.indexOf(words); at !== -1; at = said.indexOf(words, at + 1)) {
+    if (!(isWord(said[at - 1]) && isWord(words[0])) && !(isWord(said[at + words.length]) && isWord(words.at(-1)))) return true
+  }
+  return false
+}
 
 /** A text may have a form for each number, and all of them are meant. */
 function formsOf(messages: Messages, key: string): string[] {

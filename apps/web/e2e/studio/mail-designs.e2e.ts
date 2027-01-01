@@ -430,6 +430,14 @@ test('words stay over a reload and a new sign-in, two people do not write over e
   await sure(page)
   await expect(page.getByLabel('Header, English')).toHaveValue('The second one')
   await expect(page.locator('[data-design-state]')).toContainText('Version 2, in use.')
+  // whoever did not mean that has their words back, and may throw them away once more
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(page.getByLabel('Header, English')).toHaveValue('Before a new sign-in')
+  await expect(page.getByLabel('Header, English')).toBeFocused()
+  await expect(page.locator('[data-design-state]')).toContainText('Version 3, a draft.')
+  await page.locator('[data-design-discard]').click()
+  await sure(page)
+  await expect(page.locator('[data-design-state]')).toContainText('Version 2, in use.')
 
   // deleted, also when it is gone already
   await page.locator('[data-design-delete]').click()

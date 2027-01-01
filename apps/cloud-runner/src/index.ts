@@ -63,7 +63,7 @@ import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNo
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workstreamNewsNotifier } from './workstream-news.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
-import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
+import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, writeOutboxAgain, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
@@ -323,9 +323,9 @@ const pidsMax = readPidsMax()
 // Without a PID limit (a host runner in development shares its user id with the desktop session), commands
 // get their share above what the user id already runs
 const userTasks = typeof pidsMax.value === 'number' ? null : readUserTasks()
-const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0)
 // The cap counts per user id across the kernel: where runners share the host's ids they count together
 const sharedUids = sharesHostUids()
+const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0, sharedUids === false ? 1 : cfg.onOneHost)
 process.env[NPROC_ENV] = String(limits.nproc)
 const wrapper = commandWrapper(limits)
 if (wrapper.argv) {
@@ -342,6 +342,7 @@ logEvent('runner.process_limits', {
   ...(pidsMax.host !== undefined ? { pidsLimitFromHost: pidsMax.host } : {}),
   commandNproc: limits.nproc,
   agentNproc: limits.agentNproc,
+  ...(cfg.onOneHost ? { onOneHost: cfg.onOneHost } : {}),
   ...(userTasks !== null ? { userTasks } : {}),
   nice: limits.nice,
   oomScoreAdj: limits.oomScoreAdj,
@@ -514,6 +515,10 @@ const disk = createDiskWatch({
   intervalMs: Math.max(1000, DISK_CHECK_MS * cfg.timeScale),
   onChange: (state) => {
     logEvent('runner.disk', { diskFull: state.full, data: state.data, tmp: state.tmp }, state.full ? 'error' : 'info')
+    if (!state.full) {
+      usage.meter.writeAgain()
+      writeOutboxAgain()
+    }
     pushStatus?.(state)
     void beatNow?.()
   },
@@ -570,6 +575,7 @@ const [
   { startHeartbeat },
   githubHostHooks,
   { refuseScriptFrontMatter },
+  { setGitIsBoxed },
   { TrustService },
   { setTrustService },
   { pushCloudWorkspaceStatus, setDiskFullSource },
@@ -648,6 +654,7 @@ const [
   import('./heartbeat.ts'),
   import('@nexgile/server-core/github-host-hooks'),
   import('@nexgile/shared/utils/front-matter-safety'),
+  import('@nexgile/shared/git/own-programs'),
   import('./trust/service.ts'),
   import('./trust/channels.ts'),
   import('./github/cloud-workspace.ts'),
@@ -979,6 +986,8 @@ const tellTried = workItemTriedNotifier({
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()
+// Each Git of the workspace runs in its box (git-sandbox), so a repository's own Git settings start nothing outside of it.
+setGitIsBoxed(true)
 // RUN-05: a thread worktree in the config folder is trusted only while its checkout is (untrusting reaches it too).
 setConfigFolderTrustRule(worktreeTrustRule(cfg.configDir))
 type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps
@@ -1192,7 +1201,7 @@ let personShells: import('./tunnels/shells.ts').PersonShells | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
-    { createSandboxLauncher, ownHistoryFolder, sandboxEnv },
+    { createSandboxLauncher, droppedForCommands, makeHiddenFolders, ownHistoryFolder, sandboxEnv },
     { setCommandLauncher },
     { setCommandEnvRule },
     { engineTempRoot, getSandboxBackend },
@@ -1242,6 +1251,7 @@ if (sandboxForced) {
   makeToolFolders(cfg.homeDir, folderFailed)
   // Before the first command: a sandbox hides what is there when it is made
   mkdirSync(engineTempRoot(), { recursive: true, mode: 0o700 })
+  makeHiddenFolders({ dataDir: cfg.dataDir, homeDir: cfg.homeDir }, folderFailed)
   if (process.env.PLAYWRIGHT_BROWSERS_PATH) linkImageBrowsers(cfg.homeDir, process.env.PLAYWRIGHT_BROWSERS_PATH, folderFailed)
   if (process.env.UV_PYTHON_INSTALL_DIR) linkImagePythons(cfg.homeDir, process.env.UV_PYTHON_INSTALL_DIR, folderFailed)
   linkNodeHeaders(cfg.homeDir, undefined, folderFailed)
@@ -1287,7 +1297,7 @@ if (sandboxForced) {
   }
   // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
   Object.assign(process.env, sandboxEnv(paths))
-  const dropped = new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])
+  const dropped = droppedForCommands([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])
   // Commands and MCP servers never get a runner variable or an AI connection's credentials from this process
   setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || dropped.has(name))
   const launcher = createSandboxLauncher({
@@ -1593,7 +1603,7 @@ if (github && !building) {
 
 // RUN-08: busy or idle (PLT-07 stops a workspace idle for its period), for the status heartbeat and the drain.
 /** Sends a heartbeat shortly (what it reports changed); null until the heartbeat runs. */
-let beatSoon: (() => void) | null = null
+let beatSoon: ((isOnce?: boolean) => void) | null = null
 const activity = new ActivityTracker({
   personActiveMs: Math.max(1_000, Math.round(PERSON_ACTIVE_MS * cfg.timeScale)),
   pollMs: Math.max(200, Math.round(ACTIVITY_POLL_MS * cfg.timeScale)),
@@ -1613,7 +1623,8 @@ const reporter = new StatusReporter({
     runnerState.draining = true
     void health.refresh()
     holdSchedules()
-    beatSoon?.()
+    // a runner that stops a second later has no other beat for it
+    beatSoon?.(true)
   },
 })
 // RUN-08 step 6: threads a stop cut off are resumed by themselves (at most 3 times a day each)
@@ -2023,7 +2034,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         runFilms?.send(tried)
       },
       // AUT-7: goals of workstreams that are a number
-      workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay }),
+      workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay, numbers: () => databases?.numbers ?? null }),
       // WIS-7: the look through the notes of a memory
       memoryTidy: { isOn: () => isFeatureEnabled(MEMORY_TIDY_FEATURE), may: person => stillMay(person, 'threads') === 'yes' },
       // WIS-6: the look back at chats
@@ -2128,6 +2139,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
             isBusy: (withinMs = THREAD_USED_MS) => Date.now() - usedAt < Math.min(withinMs, THREAD_USED_MS) * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
             releaseClient: clientId => { releaseClient(clientId) },
             browsers: () => browserHost.manager.listInstances(),
+            screen,
             describeApp: args => previews.describe(args),
             used,
             orgId: session!.registration.workspace.orgId,
@@ -2224,7 +2236,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sessionManager.setEventSink((channel, target, ...args) => {
       if (channel === SESSION_EVENT_CHANNEL) {
         const event = args[0] as { type: string; sessionId?: string }
-        usage.meter.onSessionEvent(event)
+        try {
+          usage.meter.onSessionEvent(event)
+        } catch (error) {
+          // #2305: on a full disk the end of an answer was lost here, and the chat went on for ever
+          logEvent('usage.event', { result: 'failed', type: event?.type, reason: error instanceof Error ? error.message.slice(0, 200) : String(error), effect: 'the event still reaches the people' }, 'error')
+        }
         if (event?.type === 'session_deleted' && event.sessionId) {
           terminals.closeSession(event.sessionId)
           previews.chatDeleted(event.sessionId)
@@ -2591,6 +2608,8 @@ if (platformApi && session) {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
       people.onHeartbeat(answer)
+      // LST-6: a review, a comment or a check came in for the PR of a thread
+      if (answer.changedPullRequests) void threadsBackground.readChangedPullRequests(answer.changedPullRequests).catch(error => logEvent('runner.heartbeat', { result: 'pull_requests_not_read', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn'))
       void rules?.onHeartbeat(answer.rulesVersion)
       spending?.onHeartbeat(answer.spend)
       github?.onHeartbeat(answer)
@@ -2615,7 +2634,7 @@ if (platformApi && session) {
   void heartbeat.beat()
   const beats = heartbeat
   beatNow = () => beats.beat()
-  beatSoon = () => beats.beatSoon()
+  beatSoon = isOnce => beats.beatSoon(isOnce)
 }
 
 const loopback = cfg.rpcHost === '127.0.0.1' || cfg.rpcHost === 'localhost' || cfg.rpcHost === '::1'

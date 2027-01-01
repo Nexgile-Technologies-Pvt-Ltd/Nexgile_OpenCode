@@ -13,6 +13,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { PeopleNotRead } from '../components/lists-not-read'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { TextArea, tooLong } from '../open-points/dialogs'
 import { dueFault, pointProblem, pointRights, today, type PointProblem } from '../open-points/model'
@@ -154,6 +155,7 @@ export function MarkDialog({ org, project, client, asked, onClose }: MarkDialogP
             <p id={`${id}-owner-hint`} className="text-label-sm text-foreground/70">{t('specs.doNotTouch.mark.ownerHint')}</p>
           </div>}
         </div>
+        {!org.personal && <PeopleNotRead client={client} orgId={org.orgId} projectId={project.id} />}
         <PointProblemNotice about="oddity" problem={problem} at={at} busy={isBusy} onAddAnyway={() => void submit(true)} />
       </div>
     </SettingsDialog>

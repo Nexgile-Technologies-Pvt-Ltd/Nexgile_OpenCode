@@ -552,12 +552,14 @@ export async function accountDeleted(tx: OrgTx, userId: string, at: Date): Promi
 
 /**
  * The job of `recordDeparture`: tells the Owners and Admins of each project what nobody looks after since `at`, and the
- * organisation's of what belongs to no project. What was passed on in the same action, or meanwhile, is not told.
+ * organisation's of what belongs to no project. What was passed on in the same action, or meanwhile, is not told, and neither
+ * is what its own module tells (`toldElsewhere`).
  */
 export async function tellLeft(tx: OrgTx, notifier: Notifier, at: Date): Promise<number> {
   const entries = (await waitingEntries(tx, { projectId: null, limit: MOST })).filter((e) => e.state === 'left' && e.createdAt.getTime() === at.getTime())
   const left: Array<{ projectId: string | null; name: string | null; from: string | null }> = []
   for (const kind of ALL_KINDS) {
+    if (kind.toldElsewhere) continue
     for (const t of await stillLeft(tx, kind, entries.filter((e) => e.kind === kind.kind))) if (!t.askedId) left.push({ projectId: t.projectId, name: t.entry.fromName, from: t.entry.fromId })
   }
   const projects = await projectsOf(tx, left.map((l) => ({ id: '', title: null, ref: null, projectId: l.projectId })))

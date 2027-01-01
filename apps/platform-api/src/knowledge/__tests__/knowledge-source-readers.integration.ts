@@ -18,6 +18,7 @@ import { ConnectorError } from '../connectors/connector.ts'
 import { READERS_JOB } from '../queue.ts'
 import { startDueReadings } from '../readers/daily.ts'
 import { CHECKED_FILES_MAX } from '../readers/fresh.ts'
+import { readSoon } from '../readers/reading.ts'
 import { createPgKnowledgeRetriever } from '../retrieve.ts'
 import { find } from '../tree/place.ts'
 import { placeTree } from '../tree/store.ts'
@@ -678,6 +679,26 @@ describe('the daily reading', () => {
     const [last] = await jobs()
     expect((await app.call(P.admin, 'PUT', `${org()}/knowledge-sources/${sourceId}/readers`, { rule: 'everyone', confirmed: true })).status).toBe(200)
     expect(await run(last!.payload)).toBe('lost')
+  })
+
+  test('somebody mends the connection while the source still says that we may not ask: its answer of before closes no file for another day (#2506)', async () => {
+    m.put(doc('pay'), doc('plan'))
+    m.who = () => ({ reason: 'no_right' })
+    const { sourceId } = await copied()
+    expect(await kept(sourceId)).toMatchObject({ pay: ['unknown', 'no_right', expect.anything()] })
+    const [source] = (await w.t.admin`select connection_id from knowledge_sources where id = ${sourceId}`) as Array<{ connection_id: string }>
+    await later(sourceId, 19 * 60)
+    let isMended = false
+    m.who = async () => {
+      if (!isMended) await w.t.db.withOrg(A, (tx) => readSoon(tx, { connectionId: source!.connection_id }))
+      isMended = true
+      return { reason: 'no_right' }
+    }
+    expect(await reads()).toEqual(['lost'])
+    // the same minute's look finds it due, and asks anew
+    m.who = () => only(them('viewer'))
+    expect(await reads()).toEqual(['done'])
+    expect((await finds(P.viewer)).names).toEqual(['pay.md', 'plan.md'])
   })
 
   test('a run knows its organisation: with a source of another one it does nothing', async () => {

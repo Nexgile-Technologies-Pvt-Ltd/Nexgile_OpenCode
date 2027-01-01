@@ -225,7 +225,7 @@ describe('the record', () => {
     here.stop()
     const file = join(dir, MESSAGE_BOOK_FILE)
     expect(readFileSync(file, 'utf8')).toContain('chat-1')
-    expect(statSync(file).mode & 0o077).toBe(0)
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o077).toBe(0)
     here = start()
     here.forget('chat-1')
     expect(readFileSync(file, 'utf8')).not.toContain('chat-1')

@@ -44,7 +44,8 @@ describe('the plan of an answer', () => {
     // the number of the customers, and never one of them
     expect([second.waitsFor, second.keys, second.state]).toEqual([expect.stringMatching(/^p\d$/), open, 'ok'])
     expect(second.by).toBe('account_no')
-    expect(JSON.stringify(seen)).not.toMatch(/C-0000|00000000\d\d/)
+    // what one may read there in a day has as many zeros as one of their numbers
+    expect(JSON.stringify(seen, (key, value) => (key === 'dayBytes' ? null : value))).not.toMatch(/C-0000|00000000\d\d/)
     expect(seen.map.uses.map(({ kind, id: one }) => `${kind}/${one}`)).toEqual(expect.arrayContaining(['thing/customer', 'object/invoice', 'link/complaint-account']))
   })
   test('of one source alone has one part, and nothing was put together', async () => {
@@ -67,8 +68,7 @@ describe('the plan of an answer', () => {
     for (const part of ['p9', 'p19']) expect((await get(a.editor, at(id, `/parts/${part}/questions`))).status).toBe(404)
   })
   test('in portions stand in the order in which they were asked', async () => {
-    await a.limits(a.crm, { rows: 150 })
-    const { question: { id } } = await inChat('select name, region from customer')
+    const { question: { id } } = await inChat('select name, region from customer', { env: { linesAtOnce: 150 } })
     const { parts } = await ofOne(a.editor, id)
     const many = parts.find(({ questions }) => questions > 1)!
     const all = await sent(a.editor, id, many.id)

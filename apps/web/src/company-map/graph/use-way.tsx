@@ -133,7 +133,7 @@ function WayCard({ found, title, open, hrefOf, onFollow, onClose, headingRef, on
         </div>
       )}
       {found.is === 'there' && (
-        <ol className="flex min-w-0 list-decimal flex-col gap-1.5 ps-5 text-label-sm marker:text-secondary marker:tabular-nums" data-way-steps={steps}>
+        <ol className="flex min-w-0 list-decimal flex-col gap-1.5 ps-5 text-label-sm pointer-coarse:leading-8 marker:text-secondary" data-way-steps={steps}>
           {found.way.lines.map((line, i) => {
             const ends = [found.way.boxes[i]!, found.way.boxes[i + 1]!]
             return <li key={line.key} className="min-w-0 ps-0.5"><Sentence line={line} from={end(ends.find(({ key }) => key === line.from)!)} to={end(ends.find(({ key }) => key === line.to)!)} at={open} hrefOf={hrefOf} /></li>

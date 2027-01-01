@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { strToU8, zipSync } from 'fflate'
+import { strToU8, unzipSync, zipSync } from 'fflate'
 import { sheetFormatOf, xlsxToSheetContent, XlsxImportError } from '../xlsx-import.ts'
 import { computeSheetContent, sheetToXlsxSpec, type SheetContent } from '../sheet.ts'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
@@ -46,14 +46,25 @@ describe('xlsxToSheetContent (ART-44)', () => {
     expect(one.cells.E2).toEqual({ v: true })
     expect(one.cells.B3).toEqual({ f: 'SUM(B2:B2)', fmt: 'currency', cur: 'EUR' })
     expect(one.cells.C3).toEqual({ f: 'B2*2' })
-    expect(one.cells.C4).toEqual({ v: 14 })
+    // Excel writes a formula that somebody filled down once, and only names it in the other cells
+    expect(one.cells.C4).toEqual({ f: 'B3*2' })
     expect(one.colWidths).toEqual({ A: 140 })
     expect(one.frozen).toEqual({ rows: 1, cols: 0 })
     expect(content.sheets[1]!.cells.A1).toEqual({ v: 'x' })
     expect(dropped).toContain('charts')
     expect(dropped.some((d) => d.startsWith('merged cells'))).toBe(true)
-    expect(dropped.some((d) => d.startsWith('shared formulas'))).toBe(true)
+    expect(dropped.some((d) => d.startsWith('shared formulas'))).toBe(false)
     expect(computeSheetContent(content).get('Q&A')!.get('B3')).toBe(3.5)
+  })
+
+  it('reads newer functions by the names that Excel shows, and days that count from 1904', () => {
+    const files = { ...unzipSync(handWorkbook()) }
+    files['xl/workbook.xml'] = strToU8('<workbook><workbookPr date1904="1"/><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>')
+    files['xl/worksheets/sheet1.xml'] = strToU8('<worksheet><sheetData><row r="1"><c r="A1" s="3"><v>44883</v></c><c r="B1"><v>44883</v></c><c r="C1"><f>_xlfn.CONCAT("_xlfn.x",\'_xlfn.y\'!A1)</f></c><c r="D1"><f t="shared" si="9"/><v>7</v></c></row></sheetData></worksheet>')
+    const { content, dropped } = xlsxToSheetContent(zipSync(files))
+    expect(content.sheets[0]!.cells).toEqual({ A1: { v: 46345, fmt: 'date' }, B1: { v: 44883 }, C1: { f: `CONCAT("_xlfn.x",'_xlfn.y'!A1)` }, D1: { v: 7 } })
+    // a file that names a formula and does not have it
+    expect(dropped.some((d) => d.startsWith('shared formulas'))).toBe(true)
   })
 
   it('refuses a file that is not a workbook', () => {
@@ -70,6 +81,32 @@ describe('xlsxToSheetContent (ART-44)', () => {
     expect(sheetFormatOf(168, '#,##0;[Red]-#,##0')).toBe('number')
     expect(sheetFormatOf(49, '@')).toBe('text')
   })
+
+  /** As a person's file goes: saved as a workbook, and made a sheet again. */
+  const thereAndBack = (sheet: SheetContent): SheetContent => {
+    const dir = mkdtempSync(join(tmpdir(), 'xlsx-back-'))
+    writeFileSync(join(dir, 'spec.json'), JSON.stringify(sheetToXlsxSpec(sheet)))
+    const out = join(dir, 'b.xlsx')
+    const { status, stderr } = spawnSync(uv, ['run', '--python', '3.12', SCRIPT, 'build', out, '--spec', join(dir, 'spec.json'), '--recalc', 'never'], { timeout: 120_000, encoding: 'utf8' })
+    if (status !== 0) throw new Error(stderr)
+    return xlsxToSheetContent(new Uint8Array(readFileSync(out))).content
+  }
+
+  it.skipIf(!hasUv)('a sheet is the same after it was a workbook: words, amounts in their currencies, days and formulas', () => {
+    const words = ['=1+1', '=HYPERLINK("http://a.example")', '#N/A', '#REF!', '007', '3-4', 'true', '+49 30 1234', " it's ", 'two\nlines', '<b>&amp;', 'Zoë 🎉', '-', '1e5']
+    const currencies = ['EUR', 'BRL', 'CAD', 'CNY', 'JPY', 'KRW', 'PLN', 'KWD']
+    const cells = Object.fromEntries([
+      ...words.flatMap((v, i) => [[`A${i + 1}`, { v }], [`B${i + 1}`, { v, fmt: 'text' }]]),
+      ...currencies.map((cur, i) => [`C${i + 1}`, { v: 12.5, fmt: 'currency', cur }]),
+      // a number far from every day has to come through too, and stops nothing
+      ...[46_345, 46_345.75, 1, 60, -3, 9_000_000, 1e21].map((v, i) => [`D${i + 1}`, { v, fmt: 'date' }]),
+      ...['SUM(C1:C3)', 'XLOOKUP("a";A1:A3;B1:B3)', 'IF(A1="=";"_xlfn.";TEXTJOIN(",",TRUE,B1:B2))'].map((f, i) => [`E${i + 1}`, { f }]),
+      ['F1', { v: true }], ['F2', { v: 'word', fmt: 'currency' }], ['F3', { v: 0.125, fmt: 'percent' }], ['F4', { v: -1234.5, fmt: 'number' }],
+    ]) as SheetContent['sheets'][number]['cells']
+    const back = thereAndBack({ sheets: [{ name: 'A & "B"', cells, frozen: { rows: 1, cols: 2 } }, { name: 'Empty', cells: {} }] })
+    expect(back.sheets[0]!.cells).toEqual({ ...cells, E2: { f: 'XLOOKUP("a",A1:A3,B1:B3)' }, E3: { f: 'IF(A1="=","_xlfn.",TEXTJOIN(",",TRUE,B1:B2))' } })
+    expect(back.sheets.map(({ name, frozen }) => [name, frozen])).toEqual([['A & "B"', { rows: 1, cols: 2 }], ['Empty', undefined]])
+  }, 180_000)
 
   it.skipIf(!hasUv)('reads back a workbook xlsx_tool.py built from a sheet', () => {
     const sheet: SheetContent = {

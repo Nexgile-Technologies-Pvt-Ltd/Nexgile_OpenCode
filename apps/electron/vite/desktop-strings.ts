@@ -8,7 +8,7 @@
  * So a built app leaves out each key that belongs to those three (`ownerOfKey`) and that no module of its windows names. A new
  * use of such a key in the shared app brings the key back by itself. The development server has every string.
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { ownerOfKey, type KeyOwner } from '@nexgile/shared/i18n/prefixes'
@@ -18,7 +18,14 @@ const STRINGS_ID = '\0nexgile-locale:en-desktop'
 const PLACEHOLDER = '__NEXGILE_LOCALE_EN_DESKTOP__'
 const OF_THE_WEB: ReadonlySet<KeyOwner | undefined> = new Set<KeyOwner>(['web', 'specs', 'studio'])
 
-const normalise = (id: string) => id.replace(/\\/g, '/')
+/** The file itself: Vite names a module by its real place, and the folder of the project may be reached through a link (`/tmp` on a Mac). */
+const placeOf = (path: string): string => {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
 
 /** What the desktop app can show of `messages`, in the file's order; `code` is that of all of its windows. */
 export function desktopMessages(messages: Readonly<Record<string, string>>, code: Iterable<string>): Record<string, string> {
@@ -33,7 +40,7 @@ export function desktopStrings(localeFile = resolve(__dirname, '../../../package
     apply: 'build',
     enforce: 'pre',
     resolveId(source, importer) {
-      return importer && source.endsWith('.json') && normalise(resolve(dirname(importer), source)) === normalise(localeFile) ? STRINGS_ID : null
+      return importer && source.endsWith('.json') && placeOf(resolve(dirname(importer), source)) === placeOf(localeFile) ? STRINGS_ID : null
     },
     load(id) {
       // Which keys are named is known when every module is there

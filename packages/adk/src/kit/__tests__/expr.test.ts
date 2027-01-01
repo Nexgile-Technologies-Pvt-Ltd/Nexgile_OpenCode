@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { checkExpression, evaluate, typeOfData, type ExprValues } from '@nexgile/agent-spec/expr'
 import { boolean, date, dateTime, decimal, integer, list, objectOf, oneOf, optional, text, type Shape } from '../data.ts'
-import { all, any, conditionText, daysBetween, describing, expressionText, ExpressionError, isExpr, isMissing, largest, not, passedOn, root, runRoot, smallest, templateText, today, type ExprOf, type ObjectExpr } from '../expr.ts'
+import { all, any, conditionText, daysBetween, describing, expressionText, ExpressionError, isExpr, isMissing, largest, minutesBetween, not, passedOn, root, runRoot, smallest, templateText, today, type ExprOf, type ObjectExpr } from '../expr.ts'
 
 const INPUT = {
   invoiceId: text({ maxLength: 80 }),
@@ -96,6 +96,7 @@ describe('each method writes the sign or the function of the format', () => {
     ['a day after a fixed day', (i) => i.due.above('2027-01-31'), '${input.due} > 2027-01-31', true],
     ['a moment before a fixed moment', (i) => i.paidAt.below('2027-03-01T10:00:00+01:00'), '${input.paidAt} < 2027-03-01T10:00:00+01:00', false],
     ['days between and today', (i) => daysBetween(i.due, today()).atMost(30), 'days_between(${input.due}, today()) <= 30', true],
+    ['minutes between two moments', (i) => minutesBetween(i.paidAt, '2027-03-02T12:00:00Z').above(60), 'minutes_between(${input.paidAt}, 2027-03-02T12:00:00Z) > 60', true],
     ['days between a fixed day and a moment', (i) => daysBetween('2027-02-27', i.paidAt).is(2), 'days_between(2027-02-27, ${input.paidAt}) == 2', true],
     ['a value that may be missing', (i) => i.note.isMissing(), 'is_missing(${input.note})', true],
     ['an object that may be missing', (i) => not(isMissing(i.customer)), 'not is_missing(${input.customer})', true],

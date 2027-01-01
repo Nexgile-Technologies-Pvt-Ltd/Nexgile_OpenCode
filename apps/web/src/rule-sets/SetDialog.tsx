@@ -131,7 +131,7 @@ export function SetDialog({ orgId, list, words, isPersonal, set, from = '', onSa
         <TextField id={`${id}-name`} label={t('web.settings.ruleSets.form.name')} value={form.name} maxLength={RULE_SET_LIMITS.name} autoComplete="off" readOnly={busy} error={sayOf(problems.name, t)} onChange={(event) => change({ name: event.target.value })} data-rule-field="name" />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('web.settings.ruleSets.form.description')}</label>
-          <textarea id={`${id}-description`} dir="auto" rows={2} value={form.description} maxLength={RULE_SET_LIMITS.description} readOnly={busy} onChange={(event) => change({ description: event.target.value })} className={`min-h-16 border-border ${AREA}`} data-rule-field="description" />
+          <textarea id={`${id}-description`} dir="auto" rows={2} value={form.description} maxLength={RULE_SET_LIMITS.description} readOnly={busy} onChange={(event) => change({ description: event.target.value })} className={`min-h-16 border-[color:var(--border-control)] ${AREA}`} data-rule-field="description" />
         </div>
         <p className="text-label-sm text-secondary">{t('web.settings.ruleSets.form.help')}</p>
         {GROUPS.map(({ title, kinds }) => (
@@ -262,7 +262,7 @@ function Lines({ id, kind, form, problem, busy, words, onChange }: { id: string;
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? `${id}-hint ${id}-problem` : `${id}-hint`}
         onChange={(event) => onChange({ names: { ...form.names, [kind]: event.target.value } })}
-        className={`font-mono ${AREA} ${problem ? 'border-destructive' : 'border-border'}`}
+        className={`font-mono ${AREA} ${problem ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
         data-rule-field={kind}
       />
       <Hint id={`${id}-hint`}>{t(LIST_WORDS[kind].hint)}</Hint>

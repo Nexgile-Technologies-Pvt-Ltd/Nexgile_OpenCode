@@ -100,7 +100,8 @@ test('of whom the source is not hears nothing of it, and the same question count
     model.reset(first([['cannot_answer', { reasons: [{ why: 'missing' }], closest: [] }] as Call]))
     const { answer } = await ask('What is our turnover?')
     expect(answer.result).toBe('none')
-    expect(JSON.stringify([answer, model.asked])).not.toMatch(/\bamount\b|invoice|ERP/)
+    // the rules that every model gets speak of "open invoices" too, whatever the map has
+    expect(JSON.stringify([answer, model.asked]).replaceAll('whose open invoices are more', '')).not.toMatch(/\bamount\b|invoice|ERP/)
   } finally { await w.set(w.erp, { audience: { of: 'everyone', people: [] } }) }
 
   await w.erpShop.admin.query('alter table sales.invoices rename column gross to amount')

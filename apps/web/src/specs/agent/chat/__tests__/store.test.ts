@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatMessage, AgentChatProposal } from '@nexgile/platform-client'
 import { changedFeedback, changedHere, PROPOSAL_APPLIED } from '../applied'
+import { StreamWay } from '../../../../notifications/stream-way'
 import { BREAK_SAID_AFTER_MS, chatTitleOf, createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, STREAM_SILENCE_MS, type ChatClient } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -88,14 +89,16 @@ function setup(answers: Record<string, (input: { params?: Record<string, string>
       return new Response((stream as Stream).body)
     },
   } as unknown as ChatClient
+  const way = new StreamWay({ greetedMs: 4_001 })
   const store = createChatStore({
     client,
     orgId: ORG,
     projectId: PROJECT,
     newKey: () => `key-${++key}`,
+    way,
     setTimer: (fn, ms) => {
       // LIV-2's watch over the stream (store-progress.test.ts) opens nothing here
-      if (ms !== BREAK_SAID_AFTER_MS && ms !== STREAM_SILENCE_MS) timers.push({ fn, ms })
+      if (ms !== BREAK_SAID_AFTER_MS && ms !== STREAM_SILENCE_MS && ms !== way.times.greetedMs) timers.push({ fn, ms })
       return timers.length
     },
     clearTimer: () => {},

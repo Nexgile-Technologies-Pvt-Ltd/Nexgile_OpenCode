@@ -232,6 +232,39 @@ test('upload: three .md files make three skills; a .pdf and a file over 256 KB a
   await expect(page.locator('[data-project-doc="api-errors"]')).toBeVisible()
 })
 
+test('upload: files that were saved twice, by Notepad or below an empty line have the name and the description that they had', async ({ page, browser, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(/status of 409 \(Conflict\)/)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Uploads again', key: 'UPA' })
+  await page.goto(skillsPage(team, 'UPA'))
+  await expect(skillRow(page, 'requirements-writing-rules')).toBeVisible()
+  await openAdd(page, 'upload')
+  const dialog = page.locator('[data-settings-dialog="upload-skills"]')
+  const skill = (name: string) => `---\nname: ${name}\ndescription: Use for ${name}.\ncategory: design\n---\n\nSay it in cents.\n`
+  const files: Record<string, [text: string, name: string]> = {
+    'SKILL (1).md': [skill('price-check'), 'price-check'],
+    'money-rules.md.txt': [`\uFEFF\n${skill('money-rules')}`.replaceAll('\n', '\r\n'), 'money-rules'],
+    'delivery-notes - Copy.md': [skill('delivery-notes').replaceAll('---', '—'), 'delivery-notes'],
+    'step 2.md': [skill('step-2'), 'step-2'],
+  }
+  await dialog.locator('[data-upload-input]').setInputFiles(Object.entries(files).map(([name, [text]]) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })))
+  const rowOf = (file: string) => dialog.locator(`[data-upload-file="${file}"]`)
+  for (const [file, [, name]] of Object.entries(files)) await expect(rowOf(file), 'before anything is sent').toContainText(en('specs.skills.upload.becomes', { file: `.nexgile/skills/${name}/SKILL.md` }))
+  await dialog.locator('[data-upload-skills]').click()
+  for (const file of Object.keys(files)) await expect(rowOf(file)).toHaveAttribute('data-upload-state', 'created', { timeout: 30_000 })
+  const all = await skills(team, project.id)
+  for (const [, name] of Object.values(files)) {
+    const one = all.find((s) => s.name === name)
+    expect(one).toMatchObject({ description: `Use for ${name}.`, category: 'design', issues: [] })
+    expect((await storedMarkdown(team, one!.id)).replaceAll('\r', '')).toMatch(/^---\nname: [^—]*\n---\n\nSay it in cents\.\n$/)
+  }
+  // the second copy of a skill that is here is told, and is no second skill beside it
+  await dialog.locator('[data-upload-input]').setInputFiles([{ name: 'price-check (2).md', mimeType: 'text/markdown', buffer: Buffer.from(skill('price-check')) }])
+  await dialog.locator('[data-upload-skills]').click()
+  await expect(rowOf('price-check (2).md')).toContainText(en('specs.skills.errors.nameTaken'))
+  expect(await skills(team, project.id)).toHaveLength(all.length)
+})
+
 test('rights: a Commenter and a Viewer read only (403 from the API); an Editor renames and deletes; a taken name; a skill deleted meanwhile', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])

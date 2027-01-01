@@ -12,7 +12,7 @@ import { PLAYED_KEY, PlayedRuntime } from '../../packages/adk/src/worker/__tests
 import { started, until, workerTests, type StartedWorker } from '../../packages/adk/src/worker/__tests__/worker-tests.ts'
 
 const SDK = resolve(import.meta.dir, '../../sdks/python')
-const VERSIONS = ['3.11', '3.12', '3.13'] as const
+const VERSIONS = ['3.11', '3.12', '3.13', '3.14', '3.15'] as const
 type Version = (typeof VERSIONS)[number]
 const uv = Bun.which('uv')
 if (!uv) console.warn('python-worker.test.ts: uv is not installed, so the worker of sdks/python was not tested. See https://docs.astral.sh/uv/.')
@@ -36,8 +36,8 @@ type Kind = keyof typeof KINDS
 const worker = (version: Version, kind: Kind) => (env: Record<string, string>) =>
   started([pythons.get(version)!, '-X', 'dev', '-W', 'error', join(SDK, 'tests/probe_worker.py')], { ...inherited, PYTHONPATH: join(SDK, 'src'), PYTHONDONTWRITEBYTECODE: '1', PYTHONUTF8: '1', ...KINDS[kind], ...env })
 
-// each version and each kind once. All nine pairs run with PYTHON_WORKER=all: they take three times as long.
-const PAIRS: Array<[Version, Kind]> = [['3.11', 'normal functions'], ['3.12', 'async functions'], ['3.13', 'async functions in a loop of the program']]
+// each kind once, and the loop, which changes the most from one version to the next, with the newest one too. All fifteen pairs run with PYTHON_WORKER=all: they take four times as long.
+const PAIRS: Array<[Version, Kind]> = [['3.11', 'normal functions'], ['3.12', 'async functions'], ['3.13', 'async functions in a loop of the program'], ['3.15', 'async functions in a loop of the program']]
 const kinds = Object.keys(KINDS) as Kind[]
 const pairs = process.env.PYTHON_WORKER === 'all' ? VERSIONS.flatMap((version) => kinds.map((kind): [Version, Kind] => [version, kind])) : PAIRS
 if (uv) for (const [version, kind] of pairs) workerTests(`Python ${version}, ${kind}`, worker(version, kind))

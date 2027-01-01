@@ -22,6 +22,7 @@ import { getWorkbenchAllowedDirs } from './workbench'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { maxAttachmentBytes, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
+import { cardAsRead, chatOfCard, keyIn } from '../../sessions/own-answers'
 import { addFileToFolder, writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
 
 export const HANDLED_CHANNELS = [
@@ -43,6 +44,8 @@ export const HANDLED_CHANNELS = [
 ] as const
 
 export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): void {
+  // from the start of the app on: a chat that begins after this has no card without a signature
+  keyIn()
   server.handle(RPC_CHANNELS.file.EXISTS, async (ctx, path: string) => {
     const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
     const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
@@ -60,7 +63,10 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
       const bytes = await readFile(safePath)
       // A source that is not UTF-8 is read in its own character set, as in the editor
-      return readTextBytes(bytes)?.text ?? bytes.toString('utf-8')
+      const text = readTextBytes(bytes)?.text ?? bytes.toString('utf-8')
+      // The card of an answer: what the app did not write says nothing that only the app can know (USE-1)
+      const chat = chatOfCard(safePath)
+      return chat === null ? text : cardAsRead(text, () => deps.sessionManager.getSessions(workspaceId ?? undefined).find(({ id }) => id === chat)?.createdAt)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       // ENOENT is expected for optional config files (e.g. automations.json)

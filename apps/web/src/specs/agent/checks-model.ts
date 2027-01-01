@@ -38,11 +38,12 @@ export function analyzeActionShown(ctx: Pick<SpecDocumentContext, 'kind' | 'spec
 
 // ── the findings ────────────────────────────────────────────────────────────
 
-/** The panel's groups, in order: the three headings of the analysis, what the frames say otherwise (DSI-5), then structure and EARS. */
-export const FINDING_GROUPS = ['inconsistency', 'ambiguity', 'missing-edge-case', 'frames', 'structure', 'ears'] as const
+/** The panel's groups, in order: what the company map says otherwise (USE-5), the three headings of the analysis, what the frames say otherwise (DSI-5), then structure and EARS. */
+export const FINDING_GROUPS = ['company-map', 'inconsistency', 'ambiguity', 'missing-edge-case', 'frames', 'structure', 'ears'] as const
 export type FindingGroup = (typeof FINDING_GROUPS)[number]
 
 export const GROUP_KEYS: Readonly<Record<FindingGroup, string>> = {
+  'company-map': 'specs.agent.analyze.group.companyMap',
   inconsistency: 'specs.agent.analyze.group.inconsistency',
   ambiguity: 'specs.agent.analyze.group.ambiguity',
   'missing-edge-case': 'specs.agent.analyze.group.missingEdgeCase',

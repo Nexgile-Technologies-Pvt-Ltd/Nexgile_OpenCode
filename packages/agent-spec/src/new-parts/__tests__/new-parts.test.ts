@@ -89,7 +89,7 @@ test.each(OF_BEFORE)('%s: what the format got since then has a switch, and what 
 test('a function of an expression has a switch exactly when it was not there before', () => {
   const before = 'contains starts_with ends_with matches lower trim len number decimal round min max days_between today where sort first unique pick sum join one_of is_missing'.split(' ')
   expect(FUNCTION_NAMES.filter((name) => groupsOfFunction(name) === undefined)).toEqual(before)
-  expect([groupsOfFunction('merge'), groupsOfFunction('toString')]).toEqual([['flw'], undefined])
+  expect([groupsOfFunction('merge'), groupsOfFunction('toString'), groupsOfFunction('minutes_between')]).toEqual([['flw'], undefined, ['map']])
 })
 
 describe('where a field stands', () => {
@@ -132,9 +132,9 @@ describe('what of a package came with new parts', () => {
   test('is nothing in the examples of before', () => {
     for (const name of ['refund', 'credit', 'complaints', 'smallest']) expect([name, inFixture(name)]).toEqual([name, []])
   })
-  test('of the map over several sources is found at each place: things, words, and the sides of a link and the number that name a thing, and a table of rates', () => {
+  test('of the map over several sources is found at each place: things, words, and the sides of a link, how many of its rows have no partner, and the number that name a thing, a table of rates, and where a copy comes from', () => {
     const found = newPartsIn(filesOf(join(fixtureRoot, 'one-customer'))).filter(({ groups }) => groups.includes('map')).map(({ file, path }) => [file.split('/')[1], path.join('.')].join(' '))
-    expect([...new Set(found)].sort()).toEqual(['links from.key_rule', 'links from.thing', 'links to.key_rule', 'links to.thing', 'numbers rates', 'numbers thing', 'objects rates', 'things ', 'words '])
+    expect([...new Set(found)].sort()).toEqual(['links company_map', 'links from.key_rule', 'links from.thing', 'links missing', 'links to.key_rule', 'links to.thing', 'numbers company_map', 'numbers looks_back', 'numbers rates', 'numbers thing', 'objects company_map', 'objects rates', 'things ', 'words '])
   })
   test('is named with its file and its place, and not again for what stands inside of it', () => {
     expect(inFixture('parts-offer').map(({ file, path, name, groups }) => `${file} ${path.join('.')} ${name}: ${groups.join()}`)).toEqual(['workflows/offer.yaml steps.0 kind: plan: flw', 'workflows/offer.yaml steps.1 kind: data: flw'])

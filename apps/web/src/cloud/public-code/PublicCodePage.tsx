@@ -8,7 +8,7 @@ import { ArrowLeft, Download, Search, Settings } from 'lucide-react'
 import { LICENCE_KINDS, PUBLIC_CODE_LIMITS as L, type PublicCodeCheck, type PublicCodeOverview } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { hintRoom } from '../../languages/hint-room'
-import { formatDate, formatDateTime, formatNumber, formatRelative } from '../../format'
+import { browserTimeZone, formatDate, formatDateTime, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
@@ -137,7 +137,7 @@ function Checks({ client, orgId, asked, onAsked, onOff }: { client: PublicCodeCl
   const file = useStep()
   const save = () => file.run(async () => {
     try {
-      const answer = await client.download('publicCode.file', { params: { orgId }, query: { ...filterOf(asked), ...spreadsheetQuery() } })
+      const answer = await client.download('publicCode.file', { params: { orgId }, query: { ...filterOf(asked), ...spreadsheetQuery(), timeZone: browserTimeZone() ?? 'UTC' } })
       saveBlobAs(await answer.blob(), fileNameOf(answer))
     } catch (error) {
       if (publicCodeProblem(error).isOff) onOff()

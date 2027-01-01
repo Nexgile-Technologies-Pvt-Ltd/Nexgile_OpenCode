@@ -63,13 +63,17 @@ describe('the list', () => {
     })
     expect((await set(OWN, OWN_VALUE)).status).toBe(200)
     expect(await listed()).toMatchObject({ count: 2, schedules: [{ title: 'Every night' }, { id: OWN_ID, title: 'Read what came back', isOwn: true, isChanged: false, at: OWN_VALUE.at }] })
-    expect(await listed('?limit=1')).toMatchObject({ schedules: [{}], next: NIGHTLY })
+    expect(await listed('?limit=1')).toMatchObject({ schedules: [{}], next: `${NIGHTLY}~Every night` })
     expect(await listed(`?limit=1&after=${NIGHTLY}`)).toMatchObject({ schedules: [{ id: OWN_ID }], next: null })
     // the last one of the page was paused while somebody looked at it: they go on behind it, and do not see the first ones again
     expect((await ask('POST', `/${NIGHTLY}/pause`, { reason: 'We count the stock' })).status).toBeLessThan(300)
     expect(await listed(`?state=on&limit=1&after=${NIGHTLY}`)).toMatchObject({ schedules: [{ id: OWN_ID }], next: null })
     expect(await listed(`?state=paused&after=${OWN_ID}`)).toMatchObject({ schedules: [], next: null })
-    // one that was never there: from the beginning
+    // it goes on behind its place also when it is called something else meanwhile, or when it is gone
+    for (const last of [`${NIGHTLY}~At midnight`, `${NIGHTLY}~Every night`, 'gone~Every week', 'gone~Öfter']) expect((await listed(`?limit=5&after=${encodeURIComponent(last)}`)).schedules.at(-1)).toMatchObject({ id: OWN_ID })
+    expect((await listed(`?after=${encodeURIComponent('gone~Every week')}`)).schedules).toHaveLength(1)
+    expect((await listed(`?after=${encodeURIComponent('gone~Read what comes')}`)).schedules).toEqual([])
+    // an id of one that was never there, without its name: from the beginning
     expect(await listed('?state=on&after=nobody')).toMatchObject({ schedules: [{ id: OWN_ID }] })
     await ask('POST', `/${NIGHTLY}/go-on`, {})
     expect((await listed('?search=CAME%20orders')).schedules.map(({ id }: { id: string }) => id)).toEqual([OWN_ID])

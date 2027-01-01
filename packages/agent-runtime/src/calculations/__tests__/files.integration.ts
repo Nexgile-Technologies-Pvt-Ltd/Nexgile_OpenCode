@@ -112,8 +112,8 @@ test('a file of another case, and one that is another one by now, never lie in t
   expect(await calculations.filesOf({ ...scope, caseId: `case-${crypto.randomUUID()}` }, [id])).toEqual([])
   const from = { kind: 'case', id } as const
   expect((await calculations.open(scope, [{ ...file!, from }])).map(({ bytes }) => new TextDecoder().decode(bytes))).toEqual(['sum;1\n'])
-  expect(calculations.open(scope, [{ ...file!, digest: 'another', from }])).rejects.toThrow('The file "sum.csv" is not here any more, so the program cannot work with it.')
-  expect(calculations.open({ ...scope, caseId: `case-${crypto.randomUUID()}` }, [{ ...file!, from }])).rejects.toThrow('is not here any more')
+  await expect(calculations.open(scope, [{ ...file!, digest: 'another', from }])).rejects.toThrow('The file "sum.csv" is not here any more, so the program cannot work with it.')
+  await expect(calculations.open({ ...scope, caseId: `case-${crypto.randomUUID()}` }, [{ ...file!, from }])).rejects.toThrow('is not here any more')
 })
 
 test('a program runs once more only when it is one, and while all that it was given is there', async () => {

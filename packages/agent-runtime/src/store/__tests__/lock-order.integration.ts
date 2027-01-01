@@ -242,6 +242,32 @@ test('an administrator changes a schedule at the moment in which a run of it beg
   await begun
 }, 20_000)
 
+test('a budget lets in what waits for a schedule, and notes that it has nothing left, while an administrator changes that schedule', async () => {
+  const id = 'refunds.refund.at-noon'
+  await inFinance((tx) => store.putTrigger(tx, { id, package: 'refunds', workflow: 'refund', kind: 'schedule', settings: {}, nextAt: at, at }))
+  const hasLine = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const limits = { atOnce: null, perHour: null, most: 10, now: at }
+  const lets = inFinance(async (tx) => {
+    await store.holdBudgets(tx)
+    const may = await store.startsThatMayBegin(tx, id, { ...limits, closed: [] })
+    hasLine.resolve()
+    await goOn.promise
+    // as the event in the record of the area does it
+    await store.holdArea(tx)
+    return may
+  })
+  await hasLine.promise
+  // nobody else has the line meanwhile, and it waits for nobody either
+  expect(await inFinance((tx) => store.letStartsIn(tx, id, limits))).toEqual([])
+  const changes = inFinance(async (tx) => {
+    await store.holdArea(tx)
+    setTimeout(goOn.resolve, 300)
+    return (await store.holdSchedules(tx, 'all')).map((one) => one.id)
+  })
+  expect(await Promise.all([lets, changes])).toEqual([{ over: [], next: [] }, expect.arrayContaining([id])])
+}, 20_000)
+
 test('a set of tests is sent back with a reason while the run of one of them is deleted: nobody asks for the run', async () => {
   await t.store.asAdministrator(async (tx) => {
     for (const id of ['eva', 'finn']) await store.putPerson(tx, { id, issuer: 'https://id.test', subject: id, email: null, name: id, at })
@@ -257,7 +283,7 @@ test('a set of tests is sent back with a reason while the run of one of them is 
     await store.holdRunRecord(tx, runId)
     reached.resolve()
     await goOn.promise
-    await store.deleteCaseTests(tx, [runId])
+    await store.forgetCase(tx, (await store.getRun(tx, runId))!.caseId)
   })
   await reached.promise
   const isBack = await inFinance((tx) => store.returnCaseSet(tx, { id: set, revision: 1 }, { by: 'finn', at, whyIn: test, body: new Uint8Array([2]) }))
@@ -456,6 +482,30 @@ test('a test in which two transactions waited for each other fails at its end, a
     })
   const ends = await Promise.allSettled([hold(ids[0], ids[1]), hold(ids[1], ids[0])])
   expect(ends.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
-  expect(other.drop()).rejects.toThrow('Once, two transactions waited for each other')
+  await expect(other.drop()).rejects.toThrow('Once, two transactions waited for each other')
   expect(await countDeadlocks(t.ownerUrl).catch(() => -1)).toBe(0)
+}, 20_000)
+
+test('a webhook that has failed before goes at the moment in which one of its calls has arrived', async () => {
+  const runId = await addTestRun(t.store, 'finance', { releaseId })
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: 'dora', issuer: 'https://id.test', subject: 'dora', email: null, name: 'Dora', at }))
+  await inFinance(async (tx) => {
+    await store.addWebhook(tx, { id: 'hook-1', kind: 'address', address: 'https://erp.example.com/runs', events: ['run.finished'], workflows: null, withOutput: false, by: 'dora', at })
+    await store.addWebhookCalls(tx, [{ id: 'call-1', webhookId: 'hook-1', runId, number: 1, event: 'run.finished', at }])
+  })
+  await owner`update webhooks set fails = 1, failing_since = ${at} where id = 'hook-1'`
+  const held = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const gone = inFinance(async (tx) => {
+    await store.getWebhook(tx, { id: 'hook-1' }, { hold: true })
+    held.resolve()
+    await goOn.promise
+    await store.removeWebhook(tx, 'hook-1', at)
+  })
+  await held.promise
+  const sent = inFinance((tx) => store.endWebhookCall(tx, { id: 'call-1', webhookId: 'hook-1' }, { status: 204, code: null, tookMs: 12 }, at))
+  await untilOneWaits()
+  goOn.resolve()
+  await Promise.all([gone, sent])
+  expect(await inFinance((tx) => store.getWebhookCall(tx, 'call-1'))).toMatchObject({ state: 'not_needed' })
 }, 20_000)

@@ -688,6 +688,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
           project={project}
           title={title}
           automation={automation}
+          waits={loaded.status === 'loading'}
           canManage={rights.canManage}
           busy={busy}
           now={now}

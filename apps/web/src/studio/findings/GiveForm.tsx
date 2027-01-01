@@ -18,7 +18,7 @@ import { FIELD, Labelled } from '../judges/parts'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
-import { useSeen } from '../seen'
+import { useHolds, useSeen } from '../seen'
 import { useKept } from '../tests/use-kept'
 import { useUnsentText } from '../unsent'
 import { useSettled } from './use-settled'
@@ -51,6 +51,7 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
   const { busy, error, run } = useStep(onChanged, findingsProblem)
   const [seen, orTold] = useSeen(finding, (one) => `${one.givenTo?.id} ${one.until}`, to !== undefined || until !== undefined || note !== '')
   const once = useOnce()
+  const untilHolds = useHolds(finding)
   const form = useRef<HTMLFormElement>(null)
   // the button that was pressed goes with what was changed
   useEffect(() => {
@@ -93,10 +94,10 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
       await orTold(once({ finding: finding.id, to, until, note: note.trim() }, (idempotencyKey, body) => client.call('studio.findings.give', { params: { ...params, findingId: finding.id }, body }, { idempotencyKey }), {
         ...(isOther && { to: chosen }), ...(isOtherDay && { until: day || null }), ...(note.trim() !== '' && { note: note.trim() }), timeZone: browserTimeZone() ?? 'UTC', version: seen.version,
       }))
+      await untilHolds(onChanged)
       reset()
       setFind('')
       setSaved(true)
-      onChanged()
     })
   }
   return (
@@ -129,7 +130,7 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
       )}
       {people.error !== null && <Problem error={people.error} reading={people.reading} onRetry={people.again} />}
       <Refused error={error} />
-      <SaidHere>{isSaved && <p className="text-label-sm" data-give-saved="">{t('studio.findings.give.saved')}</p>}</SaidHere>
+      <SaidHere isResult>{isSaved && <p className="text-label-sm" data-give-saved="">{t('studio.findings.give.saved')}</p>}</SaidHere>
     </form>
   )
 }

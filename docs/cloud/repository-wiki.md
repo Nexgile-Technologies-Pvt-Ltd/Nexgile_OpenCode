@@ -142,7 +142,8 @@ What `.gitignore` and `.nexgileignore` leave out, libraries that were copied in,
 
 **Into the repository** opens a pull request with one Markdown file for each page and a `README.md` that lists them, in `docs/wiki/`. Nobody merges it
 but a person. While it is open and nobody else pushed to its branch, the next time is a commit on the same one. The files are not material for the
-wiki itself, and a page that says the same as its file is not written again.
+wiki itself, and a page that says the same as its file is not written again. When the answer of the host is lost, press again: the branch and the
+pull request that it made are found and used, and there is no second one.
 
 ## Large and unusual repositories
 

@@ -10,7 +10,8 @@
  *   its `workspace.stopped` row and a `runner.reconcile` job in the same transaction, so the worker stops the runner
  *   within seconds of the commit), tells every gateway instance to close the organisation's connections (4106
  *   `org_suspended`, over `membership_changed`) and sends `org.suspended` to the owners (mandatory email). From then
- *   on every route of the organisation answers 403 `org_suspended` (authz/authorize.ts) and nothing of it starts.
+ *   on every route of the organisation answers 403 `org_suspended` (authz/authorize.ts) and nothing of it starts, also
+ *   nothing that the platform does for it by the clock (authz/halted.ts).
  * - **Workspace.** Under the workspace's lock: `suspended_*`, and a stop (reason `suspended`) when it should run; its
  *   start and wake answer 403 `workspace_suspended` (the gateway closes 4102 `workspace_suspended`).
  * - **Person.** `suspended_*` and every open session revoked (identity/store.ts `setSuspended`); the next sign-in ends

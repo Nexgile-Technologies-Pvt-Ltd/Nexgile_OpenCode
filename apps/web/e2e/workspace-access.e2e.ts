@@ -244,7 +244,9 @@ test.describe('the person added in Settings opens the workspace', () => {
       await expect(window.getByTestId('settings-owner-only')).toBeVisible()
       await expect(window.getByRole('switch', { name: new RegExp(en('settings.sandbox.enabled')) })).toBeDisabled()
       await window.getByRole('button', { name: en('settings.input.title'), exact: true }).click()
-      await window.getByRole('switch', { name: new RegExp(en('settings.input.promptSuggestions')) }).click()
+      await expect(window.getByRole('switch', { name: new RegExp(en('settings.input.promptSuggestions')) })).toBeDisabled()
+      // no control leads to a refusal any more; a page that is behind, or a program, still gets one
+      await editor.evaluate(() => (globalThis as unknown as { electronAPI: { setPromptSuggestions(on: boolean): Promise<void> } }).electronAPI.setPromptSuggestions(false).catch(() => {}))
       const refused = editor.locator('[data-sonner-toast]').filter({ hasText: en('cloud.workspace.ownerOnlyRefused') })
       await expect(refused).toBeVisible()
       await expect(refused, 'one refusal, one message').toHaveCount(1)

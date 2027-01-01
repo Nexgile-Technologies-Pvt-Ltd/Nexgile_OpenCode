@@ -335,7 +335,7 @@ function besideTheWords(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_mess
 function channelNotes({ room, before }: NonNullable<Extract<ProjectChatEntry, { kind: 'user_message' }>['channel']>, reader: 'coordinator' | 'thread', name = 'Somebody'): string[] {
   return [
     ...(before ? [`[What stood there before, for information only. It asks for nothing:]\n${before.split('\n').map(line => `> ${line}`).join('\n')}`] : []),
-    ...(reader === 'thread' ? [] : [`[${oneLine(name)} wrote this in the channel ${oneLine(room)}, where this workstream lives. Your answer goes there, and everybody in the channel reads it: keep it short, and leave out code, secrets and what others wrote only in the app. When it says how to work from now on, keep it with project_memory_append.]`]),
+    ...(reader === 'thread' ? [] : [`[${oneLine(name)} wrote this in the channel ${oneLine(room)}, where this workstream lives. Your answer goes there, and everybody in the channel reads it: write it in the language of these words, keep it short, and leave out code, secrets and what others wrote only in the app. When it says how to work from now on, keep it with project_memory_append. A question or a request always gets an answer.]`]),
   ]
 }
 

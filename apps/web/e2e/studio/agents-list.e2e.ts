@@ -568,7 +568,31 @@ test.describe('with folders, tags and people', () => {
     expect(await page.locator('[data-filter-open] > span').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent)), 'cut off').toEqual([])
   })
 
-  test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org }, testInfo) => {
+  test('in a low window the filters open where there is room, and can be read', async ({ page, org }) => {
+    await makeProject(page.request, org, 'Short', [agentFile('short', 'Short')])
+    for (const [width, height] of [[1093, 500], [844, 390]] as const) {
+      await page.setViewportSize({ width, height })
+      await openRegistry(page, org)
+      await expect(registryRows(page)).toHaveCount(1)
+      const inside = async (what: string) => {
+        const { y, height: own } = (await page.locator('[data-registry-choices]').boundingBox())!
+        const top = (await page.locator('header').first().boundingBox())!.height
+        // a filter with two values is short by itself
+        const isWhole = await page.locator('[data-registry-choices]').evaluate((list) => [list, ...list.querySelectorAll('*')].every((one) => getComputedStyle(one).overflowY === 'visible' || one.scrollHeight <= one.clientHeight + 1))
+        expect([y >= top, y + own <= height, isWhole || own >= 120], `${what} at ${width} x ${height}: from ${y}, ${own} high`).toEqual([true, true, true])
+      }
+      await page.locator('[data-filter-add]').click()
+      await expect(page.locator('[data-registry-choices]')).toBeVisible()
+      await inside('the list of filters')
+      await page.keyboard.press('Escape')
+      await openFilter(page, 'does')
+      await inside('a filter')
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-registry-choices]')).toHaveCount(0)
+    }
+  })
+
+  test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org, browserName }, testInfo) => {
     test.slow()
     const files = (project: number) => Array.from({ length: 50 }, (_, n) => agentFile(`agent-${n}`, `Agent ${project * 50 + n}`, n % 2 ? { tools: [`read:thing-${n}`] } : { mode: 'act', tools: [`action:do-${project}`] }))
     for (let from = 0; from < 20; from += 5) await Promise.all(Array.from({ length: 5 }, (_, n) => makeProject(page.request, org, `Project ${from + n}`, files(from + n))))
@@ -605,5 +629,23 @@ test.describe('with folders, tags and people', () => {
     await expect(dialog(page, 'registry-tags')).toHaveCount(0, { timeout: 30_000 })
     await expect(page.locator('[data-note-done]')).toContainText('1,000')
     expect((await platformClient(page.request).call('studio.registry.list', { params: { orgId: org.id }, query: { tag: 'all of them' } })).total).toBe(1000)
+
+    // To choose one of them draws one row again, and not a thousand: on a slow computer that took more than half a second
+    if (browserName !== 'chromium') return
+    await expect(page.locator('[data-studio-registry][data-ready]')).toBeVisible()
+    await page.locator('[data-choose-none]').click()
+    const line = await page.context().newCDPSession(page)
+    await line.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    const pressed: number[] = []
+    for (let time = 0; time < 5; time++) {
+      pressed.push(await registryRows(page).nth(500).getByRole('checkbox').evaluate((box: HTMLElement) => new Promise<number>((done) => {
+        const start = performance.now()
+        box.click()
+        requestAnimationFrame(() => setTimeout(() => done(performance.now() - start)))
+      })))
+    }
+    console.log(`one of 1,000 agents is chosen in ${pressed.map(Math.round).join(', ')} ms on a computer that is four times slower`)
+    await expect(page.locator('[data-chosen="1"]')).toBeVisible()
+    if (await budgetCounts(page)) expect(percentile(pressed, 0.5)).toBeLessThan(300)
   })
 })

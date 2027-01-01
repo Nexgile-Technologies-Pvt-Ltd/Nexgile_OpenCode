@@ -10,7 +10,7 @@ export function NoConnection({ area, app }: { area: string; app: Pick<AppDescrip
   return (
     <Notice title={t('connections.none', { system: app.name })}>
       <Link to={systemPath(area, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
-        {t('connections.setUp.title')}
+        {t('connections.setOneUp')}
       </Link>
     </Notice>
   )

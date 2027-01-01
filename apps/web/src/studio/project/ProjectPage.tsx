@@ -12,11 +12,12 @@ import { ArrowLeft, Lock } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { memberAllows, type StudioProgress } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
+import { lookEvery } from '../../last-use'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { detailsOf, reasonOf } from '../../shell/errors'
-import { flagsStore } from '../../shell/flags'
+import { flagsStore, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { PROJECT_BACK } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -25,6 +26,7 @@ import { useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { mayInProject } from '../access/access-words'
+import { useEarly } from '../company-map/early'
 import { useGap } from '../gaps'
 import type { UndoHistory } from '../edit/edit-store'
 import type { StudioClient } from '../home-store'
@@ -33,6 +35,7 @@ import { useOnce } from '../once'
 import { studioPath, studioProjectPath, type ProjectView } from '../paths'
 import { ALSO_VIEWS, newerWords, progressWords, useProgress } from '../progress/progress'
 import { StepBar } from '../progress/StepBar'
+import { Problem } from '../changes/parts'
 import { studioProblem } from '../studio-errors'
 import { useApps } from './apps'
 import { checkFiles } from './check'
@@ -48,6 +51,8 @@ const LockBanner = lazyPart(() => import('../locks/LockBanner'))
 const ProtectedNote = lazyPart(() => import('../branches/ProtectedNote'))
 const BranchSwitch = lazyPart(() => import('../branches/BranchSwitch').then(({ BranchSwitch: button }) => ({ default: button })))
 const ReadyNote = lazyPart(() => import('../skills/ready/ReadyNote').then(({ ReadyNote: note }) => ({ default: note })), { isQuiet: true })
+/** CMP-5: what the project has of the company map, and what is newer there. */
+const CompanyMapLine = lazyPart(() => import('../company-map/CompanyMapLine'), { isQuiet: true })
 const TextsNote = lazyPart(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })), { isQuiet: true })
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
@@ -216,6 +221,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const hasFiles = useGap('flw', org.orgId)
   /** The library, with the branches and the ready skills. */
   const hasLibrary = useGap('lib', org.orgId)
+  const hasCompanyMap = useSetFlag('cloud.company_map', org.orgId) && (view === 'picture' || view === 'map')
+  const early = useEarly(client, org.orgId, projectId, hasCompanyMap)
   const { value: far, again: lookHowFar } = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view })
   const progress = far?.projects[0] ?? null
   const { isLive, load } = VIEWS[view]
@@ -223,14 +230,14 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   useEffect(() => void load().catch(() => undefined), [load])
   const [asked, setAsked] = useState<DialogAction | null>(null)
   const once = useOnce()
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void store.look(isLive === true)
-    }, isLive ? LOOK_MS : RIGHTS_MS)
-    return () => clearInterval(timer)
-  }, [store, isLive])
+  useEffect(() => lookEvery(isLive ? LOOK_MS : RIGHTS_MS, () => {
+    if (document.visibilityState === 'visible') void store.look(isLive === true)
+  }), [store, isLive])
 
   const problem = error === null ? null : studioProblem(error)
+  /** Whoever had it open was taken off its list: nobody sent them a link. */
+  const wasOpen = useRef(false)
+  if (open !== null) wasOpen.current = true
   const switchedOff = problem?.switchedOff === true
   useEffect(() => {
     if (switchedOff) void flagsStore.load(org.orgId)
@@ -253,6 +260,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     if (gone) await once(gone, (idempotencyKey) => client.call('studio.branches.bringBack', { params: { orgId: org.orgId, projectId: gone.main, branchId: projectId } }, { idempotencyKey }))
     else await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
     await store.readAfter()
+    // nobody could say it of a project that was deleted, and it has the same version now
+    lookHowFar()
   }
   return (
     // From 50rem on the page is as high as the window and its parts scroll. In a low window, or a large one at 200 %, the
@@ -260,13 +269,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full min-[50rem]:min-h-[36rem]" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
       {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={memberAllows(org, deletedBranch(error) ? 'studio.package.edit' : 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
-        <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
+        <div className="flex flex-col items-start gap-2 p-4 sm:p-6">
           {!open && <NoProject />}
-          <Notice>{t(problem.key, problem.values)}</Notice>
-          <div className="flex flex-wrap items-center gap-3">
-            <SecondaryButton onClick={() => void store.read()} disabled={reading}>{t('common.retry')}</SecondaryButton>
-            {!open && <ShellLink href={studioPath(org.slug)} className={LINK}>{t('studio.project.back')}</ShellLink>}
-          </div>
+          <Problem error={error} reading={reading} onRetry={() => void store.read()} isPage={!open && !wasOpen.current} beside={!open && <ShellLink href={studioPath(org.slug)} className={LINK}>{t('studio.project.back')}</ShellLink>} />
         </div>
       )}
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
@@ -283,13 +288,13 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
               />
             </Suspense>
           )}</>}
-          note={mayEdit && (
+          note={<>{mayEdit && (
             <Suspense>
               <OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} />
               <TextsNote client={client} project={open.project} version={open.version} files={open.files} onTaken={() => store.readAfter()} />
               {hasLibrary && <ReadyNote client={client} projectId={open.project.id} version={open.version} />}
             </Suspense>
-          )}
+          )}{hasCompanyMap && <Suspense><CompanyMapLine client={client} project={open.project} version={open.version} isMap={view === 'map'} early={early} onReload={() => store.readAfter()} /></Suspense>}</>}
         />
       )}
     </div>

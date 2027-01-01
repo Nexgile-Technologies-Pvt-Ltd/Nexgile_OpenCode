@@ -11,6 +11,7 @@
  *     bun run src/main.ts keys       says what still needs each key of `encryptionKeys`, and encrypts everything anew with the first one (keys-command.ts)
  *     bun run src/main.ts settings   says what administrators changed in the Console, and writes the settings file with these changes in it (settings-command.ts)
  *     bun run src/main.ts recovery   after the database came back from a backup: what waits, and the areas that are opened again (recovery-command.ts)
+ *     bun run src/main.ts areas      which areas there are, what a closed one still holds, and its end with everything in it (areas-command.ts)
  *     bun run src/main.ts studio     connects this Runtime with Nexgile Studio, says how that is, and ends it (studio-command.ts)
  *     bun run src/main.ts rules      the rules of the whole organisation: which version holds, and one from a signed file (rules-command.ts)
  *     bun run src/main.ts test       runs the tests of a package, with settings and a database for nothing else (test-command.ts). "nexgile-agents test" starts it
@@ -26,8 +27,11 @@
  * The others take `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
  * setting is wrong, and with 1 when something else is. docs/agents/runtime.md is the guide.
  */
+import { tidiesInTime } from '@nexgile/agent-runtime/own-process'
 import { openingError, StoreError } from '@nexgile/agent-runtime/store'
+import { AREAS_USAGE, areasCommand, readAreasCommand } from './areas-command.ts'
 import { BOXES_USAGE, boxesCommand, readBoxesCommand } from './boxes-command.ts'
+import { whyAway } from './database-away.ts'
 import { draftMap } from './draft-map.ts'
 import { IMPROVE_USAGE, improveCommand, readImproveCommand } from './improve-command.ts'
 import { buildIndexes } from './indexes-part.ts'
@@ -38,8 +42,9 @@ import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command
 import { readRecoveryCommand, RECOVERY_USAGE, recoveryCommand } from './recovery-command.ts'
 import type { Environment } from './models-part.ts'
 import { readRulesCommand, RULES_USAGE, rulesCommand } from './rules-command.ts'
-import { DEFAULT_SETTINGS, readSettings, type Settings, SettingsError } from './settings.ts'
+import { DEFAULT_SETTINGS, readSettings, sayProblem, type Settings, SettingsError, settingsText } from './settings.ts'
 import { readSettingsCommand, SETTINGS_USAGE, settingsCommand } from './settings-command.ts'
+import { doubtsIn } from './settings-doubts.ts'
 import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
 import { readStudioCommand, STUDIO_USAGE, studioCommand } from './studio-command.ts'
 import { readSimulateCommand, SIMULATE_USAGE, simulateCommand } from './simulate-command.ts'
@@ -54,7 +59,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, areas, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -119,6 +124,7 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   keys: withArguments(KEYS_USAGE, readKeysCommand, keysCommand),
   settings: withArguments(SETTINGS_USAGE, readSettingsCommand, settingsCommand),
   recovery: withArguments(RECOVERY_USAGE, readRecoveryCommand, recoveryCommand),
+  areas: withArguments(AREAS_USAGE, readAreasCommand, areasCommand),
   rules: withArguments(RULES_USAGE, readRulesCommand, rulesCommand),
   studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
   test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => {
@@ -175,11 +181,15 @@ export async function main(args: string[], output: Output, env: Record<string, s
     output.err(`Usage: ${command} ${command === 'migrate' ? '[--indexes] ' : ''}[--settings <file>]`)
     return 2
   }
+  let database: string | null = null
   try {
     const settings = readSettings(path, env)
+    database = (command === 'migrate' && settings.database.ownerUrl) || settings.database.url
     if (own) return await own.run(settings, output, env)
     if (command === 'check') {
       output.out(`${path}: every setting can be read. ${settings.areas.length} ${settings.areas.length === 1 ? 'area' : 'areas'}: ${settings.areas.map((area) => area.id).join(', ')}.`)
+      const doubts = doubtsIn(settingsText(path), { folder: settings.folder, env })
+      if (doubts.length > 0) output.out(`\nLook at ${doubts.length === 1 ? 'this' : 'these'} once more: the program starts with ${doubts.length === 1 ? 'it' : 'them'}, and it is hardly what you mean.\n${doubts.map(sayProblem).join('\n')}`)
       return 0
     }
     if (command === 'try-models') return await tryModels(settings, output, env, untilStopped())
@@ -193,6 +203,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     }
     // before the start: a stop that comes during it is not lost
     const told = untilStopped(settings.development?.endsWithInput)
+    tidiesInTime({ tidy: () => Bun.gc(true) })
     let program: Program
     try {
       program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : { goodbyeMs: GOODBYE_MS }) })
@@ -212,7 +223,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
       return 2
     }
     if (err instanceof StoreError) {
-      output.err(err.message)
+      const away = err.code === 'unreachable' && !err.objectStore && database !== null ? await whyAway(database) : null
+      output.err(away ? `${err.message} It is the one at ${away.host}:${away.port}. ${away.says}` : err.message)
       return ['wrong_login', 'wrong_encryption', 'shared_connections', 'wrong_letters'].includes(err.code) ? 2 : 1
     }
     throw err

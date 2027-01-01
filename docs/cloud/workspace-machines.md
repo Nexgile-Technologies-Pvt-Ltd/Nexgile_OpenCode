@@ -58,6 +58,7 @@ Threads of one workstream share the machine of the workspace. When several of th
 A program that is no web page opens its window on the screen of the workspace: a till in Java, a tool in Qt, an Electron app. Agents use it there, and everybody in the workspace can watch. An editor takes it over with **Take over**, and the agent waits until they give it back.
 
 - It needs a workspace of the size medium or larger.
+- A thread with a machine of its own has the screen of that machine, beside its chat. It needs the size medium or larger there.
 - An agent asks before it uses a program for the first time. It never sees the computer of a person.
 
 ## Phone apps

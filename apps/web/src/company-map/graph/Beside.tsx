@@ -33,6 +33,8 @@ export interface BesideProps {
   acts?: ReactNode
   /** While they write in it, this stands in the place of what it says. */
   form?: ReactNode
+  /** It waits for a decision: what it rests on, and the decision. */
+  decision?: ReactNode
   /** More about the entry, from whoever shows the map. */
   children?: ReactNode
 }
@@ -40,7 +42,7 @@ const FIRST_FIELDS = 8
 const FIRST_LINES = 8
 const LINK = 'font-medium text-accent hover:text-foreground wrap-anywhere'
 
-export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onWay, onGraph, headingRef, acts, form, children }: BesideProps) {
+export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onWay, onGraph, headingRef, acts, form, decision, children }: BesideProps) {
   const { t } = useTranslation()
   const heading = useId()
   const title = at ? nameOf(at.entry) : ''
@@ -84,7 +86,8 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
             </div>
           )}
           {at.entry.kind === 'link' && <Ends entry={at.entry} all={all} hrefOf={hrefOf} />}
-          <Facts entry={at.entry} sources={self?.sources ?? at.entry.sources} names={names} />
+          {decision}
+          <Facts entry={at.entry} sources={self?.sources ?? at.entry.sources} names={names} hasShare={!decision} />
           {children}
           {(at.entry.fields?.length ?? 0) > 0 && <Fields key={key} fields={at.entry.fields!} />}
           {self && self.parts.length > 0 && (
@@ -103,13 +106,13 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
 }
 
 /** In words, with the same sign as the border of its box: nothing is said by colour alone. */
-export function State({ entry: { state, leaving } }: { entry: Pick<GraphEntry, 'state' | 'leaving'> }) {
+export function State({ entry: { state, leaving, proposed } }: { entry: Pick<GraphEntry, 'state' | 'leaving' | 'proposed'> }) {
   const { t } = useTranslation()
   const look = state === 'approved' && !leaving ? 'border-border' : state === 'outdated' ? 'border-dotted border-destructive text-destructive' : 'border-dashed border-info text-info'
-  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving })}</span>
+  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving, proposed })}</span>
 }
 
-function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined }) {
+function Facts({ entry, sources, names, hasShare }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined; hasShare: boolean }) {
   const { t } = useTranslation()
   const facts: Array<['sources' | 'papers' | 'place' | 'unit' | 'owner' | 'area' | 'also' | 'share', string | undefined]> = [
     ['sources', sources.length > 0 ? sources.map((source) => sourceWord(source, names)).join(', ') : undefined],
@@ -119,7 +122,7 @@ function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly
     ['owner', ownerWord(t, entry.owner, names)],
     ['area', entry.area && nameOf({ title: entry.area, id: entry.area })],
     ['also', entry.also?.map((one) => nameOf({ title: one, id: one })).join(', ')],
-    ['share', entry.share === undefined || entry.state === 'approved' ? undefined : shareWord(entry.share)],
+    ['share', !hasShare || entry.share === undefined || entry.state === 'approved' ? undefined : shareWord(entry.share)],
   ]
   return (
     <dl className="grid min-w-0 gap-x-3 gap-y-1.5 text-label-sm" style={{ gridTemplateColumns: 'minmax(5rem, auto) minmax(0, 1fr)' }}>
@@ -184,7 +187,7 @@ function GoesWith({ entry, all, hrefOf }: { entry: GraphEntry; all: Graph; hrefO
   return (
     <Part title={t('companyMap.graph.beside.goesWith')}>
       {lines.length === 0 && <p className="text-label-sm text-secondary">{t('companyMap.graph.beside.goesWithNothing')}</p>}
-      <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-entry-lines={lines.length}>
+      <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm pointer-coarse:leading-8" data-entry-lines={lines.length}>
         {some.map(({ line, other, isOut }) => {
           const [self, there]: [Other, Other] = [{ key, title: nameOf(entry), state: entry.state }, { key: other.key, title: nameOf(other.entry), state: other.state }]
           return <li key={line.key} className="min-w-0"><Sentence line={line} from={isOut ? self : there} to={isOut ? there : self} at={key} hrefOf={hrefOf} /></li>
@@ -194,17 +197,18 @@ function GoesWith({ entry, all, hrefOf }: { entry: GraphEntry; all: Graph; hrefO
     </Part>
   )
 }
-/** "Order *was placed by* Customer": what is open stands there as text, and what it goes with leads there. The word of a link leads to the link. */
+/** "Order *was placed by* Customer": what is open stands there as text, and what it goes with leads there. The word of a link leads to the link. A finger hits each of them above and below its letters too; where nothing else can be pressed, the lines stand farther apart. */
+const FINGER = 'relative pointer-coarse:py-2'
 export function Sentence({ line, from, to, at, hrefOf }: { line: GraphLine; from: Other; to: Other; at: string | null; hrefOf(key: string): string }) {
   const { t } = useTranslation()
-  const end = ({ key, title }: Other): ReactNode => (key === at ? <span dir="auto" className="font-medium">{title}</span> : <ShellLink dir="auto" href={hrefOf(key)} className={LINK} data-goes-to={key}>{title}</ShellLink>)
+  const end = ({ key, title }: Other): ReactNode => (key === at ? <span dir="auto" className="font-medium">{title}</span> : <ShellLink dir="auto" href={hrefOf(key)} className={`${LINK} ${FINGER}`} data-goes-to={key}>{title}</ShellLink>)
   const word = betweenWord(t, line)
   return (
     <span className="wrap-anywhere">
       {end(from)}{' '}
-      {line.entry ? <ShellLink dir="auto" href={hrefOf(line.key)} className="text-secondary underline decoration-border underline-offset-2 hover:text-foreground" data-goes-to={line.key}>{word}</ShellLink> : <span className="text-secondary">{word}</span>}{' '}
+      {line.entry ? <ShellLink dir="auto" href={hrefOf(line.key)} className={`text-secondary underline decoration-border underline-offset-2 hover:text-foreground ${FINGER}`} data-goes-to={line.key}>{word}</ShellLink> : <span className="text-secondary">{word}</span>}{' '}
       {end(to)}
-      {line.kind === 'link' && (line.state !== 'approved' || line.entry?.leaving) && <span className="text-secondary"> ({stateWord(t, line.state, line.entry)})</span>}
+      {line.kind === 'link' && (line.state !== 'approved' || line.entry?.leaving || line.entry?.proposed) && <span className="text-secondary"> ({stateWord(t, line.state, line.entry)})</span>}
     </span>
   )
 }

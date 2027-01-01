@@ -31,7 +31,7 @@ import { openProject, type StudioActor, type StudioEnv } from '../projects/servi
 import { takeDocuments } from './documents.ts'
 import { bringUpToDate, noteOutdated } from './draft.ts'
 import {
-  answersSince, chatJson, countMessages, endAnswer, findChat, findMessage, insertAnswer, insertChat, insertMessage, keepFinalCost, lastAnswer, lastProposals, listChats, lockChat, markChatDeleted, messageJson, touchChat,
+  answersSince, chatJson, countMessages, endAnswer, findChat, findMessage, insertAnswer, insertChat, insertMessage, keepFinalCost, lastAnswer, lastProposals, listChats, lockChat, lockChats, markChatDeleted, messageJson, touchChat,
   type ChatPurpose, type ChatRow, type MessageRow,
 } from './store.ts'
 import { requireBudget } from '../../modules/usage/budget-gate.ts'
@@ -148,8 +148,12 @@ export async function send(env: AssistantEnv, orgId: string, actor: AssistantAct
         chat = await ownChat(tx, actor.userId, projectId, chat.id)
         if (chat.busy) throw new ApiError('turn_in_progress', 'The assistant still answers. Stop it, or wait until it is done.')
         if ((await countMessages(tx, chat.id)) + 2 > L.messages) throw new ApiError('chat_full', 'This chat is full. Start a new one.', { details: { max: L.messages } })
-      } else if ((await listChats(tx, projectId, actor.userId)).length >= L.chats) {
-        throw new ApiError('limit_reached', `You can have at most ${L.chats} chats about a project. Delete one that you do not need.`, { details: { limit: 'studio_chats', max: L.chats } })
+      } else {
+        // two windows that begin a chat at once are counted one after the other
+        await lockChats(tx, projectId, actor.userId)
+        if ((await listChats(tx, projectId, actor.userId)).length >= L.chats) {
+          throw new ApiError('limit_reached', `You can have at most ${L.chats} chats about a project. Delete one that you do not need.`, { details: { limit: 'studio_chats', max: L.chats } })
+        }
       }
       const project = await openProject(tx, projectId)
       // an answer costs money, and nothing of it could be taken

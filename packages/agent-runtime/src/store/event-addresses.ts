@@ -141,16 +141,6 @@ export async function deleteOldEventMessages(tx: AreaTx, { now, most, limit }: {
     returning id`).length
 }
 
-/** What these runs began with is forgotten, so the messages of which they came go too. */
-export async function forgetEventMessages(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const runs = JSON.stringify(runIds)
-  await sqlOf(tx)`
-    delete from event_messages where area_id = ${tx.area} and id in (
-      select message_id from event_arrivals where area_id = ${tx.area} and message_id is not null and run_id in (select jsonb_array_elements_text(${runs}::text::jsonb)))`
-  // the id that the other system gave can be the number of a customer
-  await sqlOf(tx)`update event_arrivals set event_id = null where area_id = ${tx.area} and event_id is not null and run_id in (select jsonb_array_elements_text(${runs}::text::jsonb))`
-}
-
 export async function takeEventMessageKeys(tx: AreaTx, { keys, after, limit }: TakeOptions & { after: string }): Promise<Array<Encrypted & { id: string }>> {
   const rows = await sqlOf(tx)<Encrypted & { id: string }>`
     select id, ciphertext, key_id as "keyId" from event_messages where area_id = ${tx.area} and id > ${after} and key_id in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb))

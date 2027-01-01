@@ -9,14 +9,17 @@
  * Both go by the rights of whoever asks (`Viewer`), at the moment of the call, and cut a thing down to the parts that they may see.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import type { CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
+import { keepsAlone, sureOf, type EntryContent } from '@nexgile/agent-ontology/entry'
+import type { CompanyMapKeeps, CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
 import { DATABASE, EVERYTHING, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, keyOfName, nameOf, namesIn, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
-import { versionAt } from './versions/store.ts'
-import { countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
+import { countPeople, isYours } from './people.ts'
+import { type MapAt, momentOf, withTried } from './tried.ts'
+import { marksAt, momentsOf, versionAt } from './versions/store.ts'
+import { asEntry, countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, textsFrom, titleOf, type MapRow, type TextRow } from './store.ts'
+import { warnedAmong } from './warnings.ts'
 
 /** A text that counts. */
 export interface CountingEntry extends CompanyMapKey {
@@ -54,23 +57,33 @@ const dayOf = (at: number | Date): string => new Date(at).toISOString().slice(0,
  * A version that waits to be measured, or came out worse, does not count yet (PRV-2, quality/gate.ts). A measurement asks for it by its moment (`at`).
  *
  * `at`: the moment of an earlier version, as an answer of then has it. It gives what counted then, so that the answer can be worked out again with the same words, for whoever may see all of
- * it today. `now` is the time of that answer then. Null: on whichever day it holds, for whoever compares two texts.
+ * it today. `now` is the time of that answer then. Null: on whichever day it holds, for whoever compares two texts. It can also be a map that is only tried (tried.ts).
  */
-export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }: { now: number | Date | null; at?: string; keys?: readonly CompanyMapKey[]; kinds?: readonly CompanyMapKind[] }): Promise<Counting> {
+export const countingEntries = async (tx: OrgTx, viewer: Viewer, asked: Asked): Promise<Counting> => (await counting(tx, viewer, asked)).counting
+
+interface Asked {
+  now: number | Date | null
+  at?: MapAt | undefined
+  keys?: readonly CompanyMapKey[]
+  kinds?: readonly CompanyMapKind[]
+}
+/** The same with the rows, in their order. */
+async function counting(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }: Asked): Promise<{ counting: Counting; rows: TextRow[]; open: OpenSources }> {
   const open = await openSources(tx, viewer)
-  const head = await headAt(tx, moment)
-  if (!head) return { version: null, entries: [] }
+  const head = await headAt(tx, momentOf(moment))
+  if (!head) return { counting: { version: null, entries: [] }, rows: [], open }
   const at = { ...(now !== null && { today: dayOf(now) }), version: head.version, stillCounts: head.waits }
-  const rows = await approvedTexts(tx, open, { ...which, ...at })
+  const rows = withTried(await approvedTexts(tx, open, { ...which, ...at }), moment)
   const cut = await withoutClosedParts(tx, open, 'texts', rows)
   const missing = await missingIn(tx, open, at, rows.map(({ kind }, index) => ({ kind, content: cut[index]!.content })), which.keys === undefined && which.kinds === undefined)
-  return {
+  const found: Counting = {
     version: await seenVersion(tx, open, head),
     entries: rows.map(({ kind, digest, approved, area, needs }, index) => {
       const { content, more, elsewhere } = cut[index]!
       return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, ...(elsewhere && { elsewhere }), missing: missing[index]! }
     }),
   }
+  return { counting: found, rows, open }
 }
 
 /** An entry that was approved and gives no answer now. */
@@ -136,6 +149,49 @@ async function missingIn(tx: OrgTx, open: OpenSources, at: { today?: string; ver
   })
 }
 
+/** An entry for a copy of it in a project (CMP-5). */
+export interface CopiedEntry extends CountingEntry {
+  /** The moment of the version in which this text began to count: whoever holds a copy names it with this. */
+  since: string
+  /** Everybody who wrote it. None of them approves the copy. */
+  writers: readonly string[]
+  /** The same as `content`, with what it has from documents that this person may not open. To compare it with a copy, and never to show it. */
+  whole: EntryContent
+}
+/** What counts for this person today, as `countingEntries` gives it, for a copy. `closed`: the documents that they may not open. */
+export async function countingForCopies(tx: OrgTx, viewer: Viewer, asked: Asked): Promise<Omit<Counting, 'entries'> & { entries: CopiedEntry[]; closed: ReadonlySet<string> }> {
+  const { counting: { version, entries }, rows, open } = await counting(tx, viewer, asked)
+  const moments = await momentsOf(tx, rows.map(({ fromVersion }) => fromVersion))
+  const whole = await withPapersIn(tx, open, rows)
+  return { version, closed: open.closed, entries: entries.map((entry, index) => ({ ...entry, since: moments.get(rows[index]!.fromVersion)!, writers: rows[index]!.writers, whole: whole?.[index]!.content ?? entry.content })) }
+}
+/** The same texts without the parts that somebody may not see, but with the documents. Null: they may open every document. */
+const withPapersIn = (tx: OrgTx, open: OpenSources, rows: readonly TextRow[]) => (open.closed.size === 0 ? Promise.resolve(null) : withoutClosedParts(tx, { ...open, closed: new Set() }, 'texts', rows))
+
+/** The text that a copy was made from. */
+export interface CopiedText extends CompanyMapKey {
+  /** What it said, without parts in sources that this person may not ask. Null: it is not for them. It has what it says out of a document also for somebody who may not open it: to compare it with a copy, and never to show it. */
+  whole: EntryContent | null
+  more: boolean
+  digest: string | null
+  /** The last moment at which it counted, as a mark that this person may hear. Null: it counts still, or it is not for them. */
+  last: CompanyMapVersionMark | null
+  counts: boolean
+}
+/** The texts of these copies, by the names of their entries (`number/turnover`). One that this map never had from that moment on is not there: it is the copy of another map. */
+export async function copiedTexts(tx: OrgTx, viewer: Viewer, copies: ReadonlyArray<CompanyMapKey & { at: string }>): Promise<Map<string, CopiedText>> {
+  const open = await openSources(tx, viewer)
+  const found = await textsFrom(tx, open, copies)
+  const cut = await withoutClosedParts(tx, { ...open, closed: new Set() }, 'texts', found.flatMap(({ text }) => (text ? [text] : [])))
+  const before = await momentsOf(tx, found.flatMap(({ until, text }) => (until !== null && text ? [until - 1] : [])))
+  const marks = await marksAt(tx, open, [...before.values()])
+  let place = 0
+  return new Map(found.map(({ key, text, until }) => {
+    const { content: whole = null, more = false } = text ? cut[place++]! : {}
+    return [nameOf(key), { ...key, whole, more, digest: text?.digest ?? null, counts: until === null, last: text && until !== null ? (marks.get(before.get(until - 1)!) ?? null) : null }]
+  }))
+}
+
 /** An entry as somebody sees it on a page of the map. `content` is without what they may not see. */
 export interface SeenEntry extends CompanyMapKey {
   title: string
@@ -150,10 +206,25 @@ export interface SeenEntry extends CompanyMapKey {
   more: boolean
   /** It counts, and somebody wants it out. */
   leaving: boolean
+  /** Of what waits for a decision: how sure a machine is of it, what it counted, and why it is decided by itself (`keepsAlone`, or that this person wrote it). */
+  proposal?: Proposal
+  /** It counts, and a change waits beside it. */
+  proposed: boolean
+}
+export interface Proposal {
+  sure: number | null
+  keys: { found: number; of: number } | null
+  keeps: CompanyMapKeeps | null
+}
+/** Of several guesses, what was counted for the one that is the least sure. */
+function proposalOf({ entry, removed }: MapRow): Proposal | undefined {
+  if (entry.state === 'approved' || removed) return undefined
+  const counted = (entry.open ?? []).flatMap(({ evidence }) => (evidence?.keys ? [evidence] : [])).sort((a, b) => (a.sure ?? 0) - (b.sure ?? 0))
+  return { sure: sureOf(asEntry(entry)), keys: counted[0]?.keys ?? null, keeps: keepsAlone(asEntry(entry)) }
 }
 
-const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row) })
-const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false })
+const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row), proposal: proposalOf(row), proposed: row.proposed })
+const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false, proposal: undefined, proposed: false })
 
 /** The rows that somebody sees: as they are written now, or the texts that count. Entries that somebody took out only when they are asked for. */
 export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, keys: readonly CompanyMapKey[] | null): Promise<{ written: MapRow[]; texts: TextRow[] }> {
@@ -167,9 +238,21 @@ export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, key
 export async function seenEntries(tx: OrgTx, viewer: Viewer, keys: readonly CompanyMapKey[] | null = null): Promise<SeenEntry[]> {
   const open = await openSources(tx, viewer)
   const { written, texts } = await seenRows(tx, viewer, open, keys)
-  const here = written.filter(({ removed }) => !removed).map(ofRow)
+  const { userId } = viewer
+  const waits = written.some(({ entry, writers }) => entry.state !== 'approved' && userId !== null && writers?.includes(userId))
+  const people = waits ? await countPeople(tx) : null
+  const there = written.filter(({ removed }) => !removed)
+  const rows = there.map((row) => {
+    const { proposal, ...one } = ofRow(row)
+    return { ...one, proposal: proposal && people && isYours(row.writers, viewer, people) ? { ...proposal, keeps: 'yours' as const } : proposal }
+  })
+  // what only the whole map says against one, such as another entry with its name, keeps it from going with the others too, as its own page says (view.ts)
+  const against = await warnedAmong(tx, open, rows.filter(({ proposal }) => proposal?.keeps === null), keys === null ? there.map(({ entry }) => entry) : null)
+  const here = rows.map((row) => (row.proposal && against.has(nameOf({ kind: row.kind, id: row.content.id })) ? { ...row, proposal: { ...row.proposal, keeps: 'against' as const } } : row))
   const cut = [...(await withoutClosedParts(tx, open, 'entries', here)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
-  return [...here, ...texts.map(ofText)].map((row, index) => ({ ...row, ...cut[index]!, id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
+  // of a thing that somebody sees in part they are not told how sure the rest of it is
+  const of = ({ proposal }: { proposal?: Proposal | undefined }, { more }: { more: boolean }) => (proposal ? { proposal: more ? { sure: null, keys: null, keeps: proposal.keeps === 'yours' ? proposal.keeps : 'more' as const } : proposal } : {})
+  return [...here, ...texts.map(ofText)].map(({ proposal, ...row }, index) => ({ ...row, ...cut[index]!, ...of({ proposal }, cut[index]!), id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
 }
 
 /** One of them, or null: it is not there, or not for this person, which is the same for them. */

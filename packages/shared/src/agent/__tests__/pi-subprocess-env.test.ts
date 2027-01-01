@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { buildPiSubprocessEnv } from '../pi-agent.ts'
 import { setExtraCommandEnv } from '../extra-env.ts'
 import { SECRET_ENV_NAMES_ENV } from '../secret-output.ts'
+import { setCommandEnvRule, stripDeniedCommandEnv } from '../../sandbox/command-env.ts'
+import { OWN_SECRETS_ROOT_ENV } from '../../sandbox/session-secrets.ts'
 
 const KEYS = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'AWS_ACCESS_KEY_ID', 'OPENAI_API_KEY']
 // What the app started with (the test runner's environment, read when the modules loaded).
@@ -56,6 +58,27 @@ describe('buildPiSubprocessEnv', () => {
       expect(env[SECRET_ENV_NAMES_ENV]).toBe('DEPLOY_TOKEN,DB_PASSWORD')
     } finally {
       setExtraCommandEnv(null)
+    }
+  })
+
+  it("knows where people's own secrets are, and its commands do not", () => {
+    const before = { [OWN_SECRETS_ROOT_ENV]: process.env[OWN_SECRETS_ROOT_ENV], NEXGILE_SANDBOX_REQUIRED: process.env.NEXGILE_SANDBOX_REQUIRED }
+    Object.assign(process.env, { [OWN_SECRETS_ROOT_ENV]: '/tmp/.nexgile-own', NEXGILE_SANDBOX_REQUIRED: '1' })
+    setCommandEnvRule(name => name === OWN_SECRETS_ROOT_ENV || name === 'NEXGILE_RUNNER_MODE')
+    try {
+      const env = buildPiSubprocessEnv({ awsEnv: { AWS_REGION: 'eu-west-1' } })
+      // It gives them to its commands' sandboxes, and keeps them out of what its tools answer
+      expect(env[OWN_SECRETS_ROOT_ENV]).toBe('/tmp/.nexgile-own')
+      const command = stripDeniedCommandEnv(env)
+      expect(command.PATH).toBe(env.PATH)
+      expect(OWN_SECRETS_ROOT_ENV in command).toBe(false)
+      expect('AWS_REGION' in command).toBe(false)
+    } finally {
+      setCommandEnvRule(null)
+      for (const [name, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
     }
   })
 })

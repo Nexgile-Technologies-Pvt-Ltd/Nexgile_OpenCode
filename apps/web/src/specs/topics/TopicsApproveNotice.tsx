@@ -41,5 +41,5 @@ export function TopicsApproveView({ value, href }: { value: MissingTopics; href:
 export function TopicsApproveNotice({ client, orgId, projectId, at }: { client: Pick<SpecsClient, 'call'>; orgId: string; projectId: string; at: { orgSlug: string; projectKey: string } }) {
   const on = useFlag(TOPICS_FLAG, orgId)
   const missing = useReading('topics', useMemo(() => (on ? async () => missingTopics(await client.call('specs.topics.get', { params: { orgId, projectId } })) : null), [client, on, orgId, projectId]))
-  return missing.value ? <TopicsApproveView value={missing.value} href={topicsPath(at.orgSlug, at.projectKey)} /> : <NotRead choices={missing} />
+  return missing.value ? <TopicsApproveView value={missing.value} href={topicsPath(at.orgSlug, at.projectKey)} /> : <NotRead choices={missing} waits={missing.isReading} />
 }

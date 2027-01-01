@@ -3,10 +3,10 @@
  * routes of `CLOUD_THREAD_ROUTES`, and the token stays here. Rights, limits and switches are the platform's: here nothing is decided.
  */
 import type { PlatformClient } from '@nexgile/platform-client'
-import { PlatformApiError } from '@nexgile/platform-client/errors'
 import { CLOUD_THREAD_ROUTES, type CloudThreadsAnswer } from '@nexgile/shared/cloud/threads'
 import { z } from 'zod'
-import { CloudNotSignedInError, type NexgileCloudAccount } from './cloud-account'
+import type { NexgileCloudAccount } from './cloud-account'
+import { callCloud } from './cloud-call'
 
 /** A patch of 8 MB comes over a slow line too, and a call that waits for a change gets its answer after 50 seconds. */
 const TIMEOUT_MS = 80_000
@@ -35,28 +35,9 @@ export class CloudThreads {
 
   async call(input: unknown): Promise<CloudThreadsAnswer> {
     const { route, params, query, body, key } = Call.parse(input)
-    const { address, signedIn } = this.o.account.status()
-    if (!address || !signedIn) return { state: 'signed_out', address }
-    try {
-      if (!this.o.account.hasThreads(address)) return { state: (await this.o.account.offersThreads(address)) ? 'sign_in_again' : 'not_offered', address }
-      const client = await this.client(address)
-      const ask = () => client.call(route as 'threads.start', { ...(params === undefined ? {} : { params }), ...(query === undefined ? {} : { query }), ...(body === undefined ? {} : { body }) } as never, key === undefined ? {} : { idempotencyKey: key }) as Promise<unknown>
-      const value = await ask().catch((error: unknown) => {
-        // the token that this computer holds counts no more: a new one says whether the sign-in does
-        if (!(error instanceof PlatformApiError) || error.status !== 401) throw error
-        this.o.account.forgetApiToken(address)
-        return ask()
-      })
-      return { state: 'ok', address, value }
-    } catch (error) {
-      if (error instanceof CloudNotSignedInError) return { state: 'signed_out', address }
-      if (!(error instanceof PlatformApiError) || error.code === 'network' || error.code === 'timeout') return { state: 'unreachable', address }
-      const { status, code, message, details, requestId, retryAfterSeconds } = error
-      return {
-        state: 'refused', address,
-        refusal: { status, code, message, ...(details === undefined ? {} : { details }), ...(requestId === undefined ? {} : { requestId }), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }) },
-      }
-    }
+    const { account } = this.o
+    return callCloud({ account, has: (address) => account.hasThreads(address), offers: (address) => account.offersThreads(address) }, async (address) =>
+      (await this.client(address)).call(route as 'threads.start', { ...(params === undefined ? {} : { params }), ...(query === undefined ? {} : { query }), ...(body === undefined ? {} : { body }) } as never, key === undefined ? {} : { idempotencyKey: key }) as Promise<unknown>)
   }
 
   private async client(address: string): Promise<PlatformClient> {

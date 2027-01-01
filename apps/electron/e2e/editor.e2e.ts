@@ -287,7 +287,7 @@ test('a file in an older character set keeps it; a character it has not is refus
   const workbench = window.getByTestId('workbench')
   await expect.poll(() => editorText(window)).toContain('5,00 € für Verspätung')
   await workbench.locator('.view-line').first().click()
-  await window.keyboard.press(`${MOD}+End`)
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
   await window.keyboard.type('zusatz=Größe✓')
   await window.keyboard.press(`${MOD}+s`)
   const refused = window.getByText('Not saved: this file is in Windows-1252, which has no ✓. Take the characters out, or change the file to UTF-8 first.')

@@ -34,12 +34,52 @@ const ERP = [
   `create table sys_co."VBAK" ("VBELN" text primary key, "KUNNR" text, "NETWR" numeric(38, 2))`,
   `insert into sys_co."VBAK" select lpad((5000000 + n)::text, 10, '0'), ${NUMBER('(1 + (n * 3) % 340)')}, n * 1.5 from generate_series(1, 700) n`,
 ]
+/** Orders of half a year, and five views over them as a company has them: turnover of a month and of a year, the margin counted in two ways, and a place in a ranking (DRF-2). */
+const ORDERS = 900
+const MONTHS = 6
+/** The first day of the month so many months before this one, as the database has it too. */
+const monthBefore = (months: number): string => { const now = new Date(); return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1)).toISOString().slice(0, 10) }
+const order = (n: number) => ({ month: n % MONTHS, state: ['done', 'open', 'cancelled', 'done'][Math.floor(n / MONTHS) % 4]!, net: 1_999 + ((n * 7_919) % 250_000), cost: 900 + ((n * 631) % 1_000) })
+const MONTH = `to_char(ordered_on, 'YYYY-MM') as "MONAT"`
+export const WITH_NUMBERS: readonly string[] = [
+  `create table sys_co.sales_orders (id text primary key, ordered_on date, state text, net numeric(12, 2), cost numeric(12, 2))`,
+  `insert into sys_co.sales_orders values ${Array.from({ length: ORDERS }, (_, n) => { const { month, state, net, cost } = order(n); return `('SO-${n}', date '${monthBefore(month)}' + ${month === 0 ? 0 : n % 27}, '${state}', ${net / 100}, ${cost / 100})` }).join(', ')}`,
+  `create view sys_co.v_sales_month as select ${MONTH}, sum(net) as "UMSATZ_EUR" from sys_co.sales_orders where state <> 'cancelled' group by 1`,
+  `create view sys_co.v_revenue as select extract(year from ordered_on)::int as year, sum(net) as "NET_REVENUE" from sys_co.sales_orders where not (state = 'cancelled') group by 1`,
+  `create view sys_co.v_margin as select ${MONTH}, sum(net - cost) as "MARGE_EUR" from sys_co.sales_orders where state <> 'cancelled' group by 1`,
+  `create view sys_co.v_margin_alt as select ${MONTH}, sum(net - cost) as "MARGE_EUR" from sys_co.sales_orders group by 1`,
+  `create view sys_co.v_ranks as select id, rank() over (order by net desc) as place from sys_co.sales_orders`,
+]
+/** What each of them gives for the month before this one, in cents, counted without any SQL. */
+export const NUMBERS = (() => {
+  const all = Array.from({ length: ORDERS }, (_, n) => order(n)).filter(({ month }) => month === 1)
+  const sum = (of: (one: (typeof all)[number]) => number, rows = all) => rows.reduce((whole, one) => whole + of(one), 0)
+  const real = all.filter(({ state }) => state !== 'cancelled')
+  return { turnover: sum(({ net }) => net, real), margin: sum(({ net, cost }) => net - cost, real), marginOfAll: sum(({ net, cost }) => net - cost) }
+})()
+/** The turnover of all months in cents, with and without the orders that were cancelled. */
+export const TURNOVER = (() => {
+  const all = Array.from({ length: ORDERS }, (_, n) => order(n))
+  const sum = (rows: typeof all) => rows.reduce((whole, { net }) => whole + net, 0)
+  return { real: sum(all.filter(({ state }) => state !== 'cancelled')), ofAll: sum(all) }
+})()
 export interface TwoSystems { shops: Shop[]; crm: string; erp: string }
-/** The switches are on, and both systems can be asked. */
-export async function twoSystems(page: Page, org: TestOrg): Promise<TwoSystems> {
-  await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
+/** What the orders are worth whose customer has an open deal in the CRM, and how many they are, counted without any SQL. */
+export const OF_OPEN_DEALS = (() => {
+  const open = new Set(Array.from({ length: 600 }, (_, at) => at + 1).filter((n) => n % 3 === 0).map((n) => 1 + ((n * 7) % CUSTOMERS)))
+  const orders = Array.from({ length: 700 }, (_, at) => at + 1).filter((n) => open.has(1 + ((n * 3) % 340)))
+  return { orders: orders.length, worth: orders.reduce((sum, n) => sum + n * 1.5, 0) }
+})()
+/** Both systems of the company, as databases that nobody has connected yet. */
+export async function openSystems(moreInErp: readonly string[] = []): Promise<Shop[]> {
   const shops = await Promise.all(['crm', 'erp'].map((name) => openShop(`draft_${name}_${randomUUID().slice(0, 8)}`)))
-  await Promise.all([inShop(shops[0]!, fill(CRM, shops[0]!)), inShop(shops[1]!, fill(ERP, shops[1]!))])
+  await Promise.all([inShop(shops[0]!, fill(CRM, shops[0]!)), inShop(shops[1]!, fill([...ERP, ...moreInErp], shops[1]!))])
+  return shops
+}
+/** The switches are on, and both systems can be asked. */
+export async function twoSystems(page: Page, org: TestOrg, moreInErp: readonly string[] = []): Promise<TwoSystems> {
+  await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
+  const shops = await openSystems(moreInErp)
   const ids: string[] = []
   for (const [at, name] of ['CRM', 'ERP'].entries()) {
     const { id } = await connect(page.request, org, bodyOf(shops[at]!, { name }))

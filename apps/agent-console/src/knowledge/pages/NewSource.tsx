@@ -7,6 +7,7 @@ import { Icon } from '../../ui/Icon.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { Choices } from '../../ui/PageField.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basePath } from '../address.ts'
@@ -26,7 +27,8 @@ interface NewSourceProps extends OfBase {
 }
 
 export function NewSource(of: NewSourceProps) {
-  const { area, base, sources: { data } } = of
+  const { area, base, sources } = of
+  const { data } = sources
   const { t } = useTexts()
   const { address } = useConsole()
   const id = useId()
@@ -48,7 +50,7 @@ export function NewSource(of: NewSourceProps) {
         </>
       ) : (
         <>
-          <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setWanted} />
+          {data ? <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setWanted} /> : <MayCome known={sources} />}
           {/* what somebody has written stays while they look at the other one */}
           <div hidden={connection !== null}>
             <NewWebsite {...of} isShown={connection === null} />

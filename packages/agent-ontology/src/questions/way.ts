@@ -153,13 +153,16 @@ export function briefOf(stages: readonly Stage[], limit: number): string {
       case '$match':
       case '$sort': return [name]
       case '$lookup': return [`$lookup ${(inside as { from: string }).from}`]
-      case '$group': { const { _id: id } = inside as { _id: Part }; return [[name, ...(typeof id === 'object' && id !== null ? Object.keys(id) : [])].join(' ')] }
+      case '$group': { const { _id: id } = inside as { _id: Part }; return [[name, ...(isNamed(id) ? Object.entries(id).flatMap(([own, of]) => (isNamed(of) ? Object.keys(of) : [own])) : [])].join(' ')] }
       case '$limit': return [`$limit ${limit}`]
       default: return []
     }
   })
-  return words.filter((word, at) => word !== words[at - 1]).join('  ')
+  // the lines are limited before a look into another collection, and once more behind it
+  return words.filter((word, at) => word !== words[at - 1] && !(word.startsWith('$limit') && words.indexOf(word) < at)).join('  ')
 }
+/** Names with a value each, and no expression. */
+const isNamed = (part: Part): part is { [name: string]: Part } => typeof part === 'object' && part !== null && !Array.isArray(part) && !(part instanceof Beside) && !Object.keys(part).some((name) => name.startsWith('$'))
 
 /** Longer than this, what stands in a pair of brackets gets lines of its own. */
 const WIDE = 120

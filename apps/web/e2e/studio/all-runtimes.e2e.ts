@@ -198,6 +198,7 @@ test('the whole way with the keyboard, and a number that a Runtime does not tell
   const rows = (await readFile(await savedAt(file), 'utf8')).trim().split('\r\n')
   expect(rows).toHaveLength(4)
   expect(rows[0]).toContain('Runtime')
+  expect([rows[0]!.match(/Last heard \([\w/+-]+\)/)?.length, /\d{4}-\d\d-\d\dT\d/.test(rows.join()), /,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,/.test(rows.join())], 'times for a person, and whose clock that is').toEqual([1, false, true])
   expect(rows.find((row) => row.includes('finance'))).toContain('Kept back')
   await expect(page.locator('[data-all-runtimes-csv]')).toBeFocused()
 

@@ -97,7 +97,8 @@
       "facts": [34,".RunFacts"],
       "budget": [35,".LimitWait"],
       "through_key": [36,".Run.ThroughKey"],
-      "connections": [37,"list .Run.Connection"]
+      "connections": [37,"list .Run.Connection"],
+      "bases": [38,"map string"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -180,7 +181,8 @@
       "undo": [4,"list string"],
       "rules": [5,"map .Names.Rule"],
       "agents": [6,"map string"],
-      "others": [7,"map .Names.Other"]
+      "others": [7,"map .Names.Other"],
+      "connections": [8,"map string"]
     },
     "Names.Step": {
       "title": [1,"string"],

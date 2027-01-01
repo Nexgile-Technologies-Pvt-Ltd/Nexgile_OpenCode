@@ -5,9 +5,10 @@
  * It holds no data, and it says nothing about a single customer: only how to find out that two rows are the same one.
  */
 import { z } from 'zod'
-import { entryFields, entryHead } from './entry.ts'
+import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { KEY_RULE_FIELDS, keyReadingFields, keyReadingProblems } from './key-rules.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { MissingSchema } from './missing.ts'
 import { FieldNameSchema, IdSchema } from './text.ts'
 
 export const ThingPartSchema = z
@@ -18,11 +19,14 @@ export const ThingPartSchema = z
       .union([FieldNameSchema, z.array(FieldNameSchema).min(2, 'One field stands here without a list, such as account_no. A list has two fields or more: [order_no, position].').max(PACKAGE_LIMITS.keyParts)], { error: 'Write the field that holds the key, such as account_no, or a list of fields when it takes several: [order_no, position].' })
       .describe('Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields.'),
     ...keyReadingFields,
+    moved_to: FieldNameSchema.describe('Where a row can get another number, such as a customer who was typed in twice: the field that holds the new one, such as merged_into. A row in which it is filled belongs to the thing with that number, and is none of its own.').optional(),
+    first_by: FieldNameSchema.describe('Where several rows are one thing, such as the letters of a claim: the field with the day or the time by which one of them is the first. Only that one counts, with everything that it says.').optional(),
     match: IdSchema.describe('In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part.').optional(),
     fields: z
       .record(FieldNameSchema, FieldNameSchema)
       .describe('Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object.')
       .optional(),
+    missing: MissingSchema.optional(),
   })
   .superRefine((part, ctx) => {
     const names = keyFields(part)
@@ -34,7 +38,12 @@ export const ThingPartSchema = z
       for (const name of [...KEY_RULE_FIELDS, 'join', 'by_field'] as const) {
         if (part[name] !== undefined) ctx.addIssue({ code: 'custom', message: `The match finds the partner of each row, so there is no rule for the key. Take "${name}" out, or take "match" out.`, path: [name] })
       }
+      for (const name of ['moved_to', 'first_by'] as const) {
+        if (part[name] !== undefined) ctx.addIssue({ code: 'custom', message: `The match finds the partner of each row, also of one with another number and of several that are one. Take "${name}" out, or take "match" out.`, path: [name] })
+      }
     }
+    if (part.moved_to !== undefined && names.includes(part.moved_to)) ctx.addIssue({ code: 'custom', message: `"${part.moved_to}" is the key itself. Write the field in which the new number of a row stands that has got one.`, path: ['moved_to'] })
+    else if (part.moved_to !== undefined && names.length > 1) ctx.addIssue({ code: 'custom', message: `The key has ${names.length} fields, and a new number in one field cannot take their place. Take "moved_to" out, or name one field as the key.`, path: ['moved_to'] })
     const seen = new Map<string, string>()
     for (const [name, own] of Object.entries(part.fields ?? {})) {
       const other = seen.get(own)
@@ -56,6 +65,7 @@ export const MapThingSchema = z
       .record(FieldNameSchema, IdSchema)
       .describe('Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so.')
       .optional(),
+    ...fromCompanyMap,
     ...entryFields,
   })
   .superRefine((thing, ctx) => {
@@ -82,6 +92,9 @@ export type MapThing = z.infer<typeof MapThingSchema>
 
 /** The fields of a part that hold its key, as a list. */
 export const keyFields = (part: { key: string | string[] }): string[] => (typeof part.key === 'string' ? [part.key] : part.key)
+
+/** The map itself says that several rows of this part can be one thing, and which of them counts. */
+export const isSeveralRows = ({ moved_to, first_by }: Pick<ThingPart, 'moved_to' | 'first_by'>): boolean => moved_to !== undefined || first_by !== undefined
 
 /** The part that leads. A thing with one part has no other. */
 export const leadingPart = (thing: Pick<MapThing, 'in' | 'leading'>): string => thing.leading ?? Object.keys(thing.in)[0]!

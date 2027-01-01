@@ -69,7 +69,7 @@ const WAITING: Readonly<Record<string, Waiting>> = {
   },
   'link/claim-product': { state: 'draft', foundBy: { method: 'match', share: 97 } },
   'link/target-region': { state: 'draft', foundBy: { method: 'match', share: 100 } },
-  'object/rate': { state: 'draft', foundBy: { method: 'description' } },
+  'object/call': { state: 'draft', foundBy: { method: 'description' } },
   'object/refund': { state: 'draft', foundBy: { method: 'key' } },
   'word/quiet': { state: 'draft', foundBy: { method: 'model' } },
   'word/contact': { state: 'draft', foundBy: { method: 'model' } },

@@ -99,7 +99,7 @@ Runtime in the last five minutes, and with 1 when not, so a monitor can run it. 
 A new code for a Runtime that is connected already replaces it: when a program uses the code, the one before is refused.
 
 **Taking a key back** works at once, also for a request that is open at that moment. The Runtime goes on working in its network, and
-Studio hears nothing of it any more. The numbers that it told stay until the Runtime is removed.
+Studio hears nothing of it any more. The numbers that it told stay until the Runtime is removed. **Remove** then deletes what Studio has from it: its numbers, the findings with what people wrote to them, tries, test rounds and attempts at a better version, in all projects. The question says how many there are, and which [ways](ways.md) have a step that brings releases to its areas (`GET …/studio/runtimes/:runtimeId/delete`).
 
 A Runtime belongs to one organisation. On Studio's side every pairing has its own key, so the same Runtime could be paired with a second
 organisation; each of the two knows only its own half.
@@ -332,6 +332,19 @@ for a person who asks for it, in an area for tests:
 **The way out.** The firewall has to let HTTPS out to the host of `studio.address`, port 443, and nothing in. The company's proxy and its own
 certificate authority are those of [`network`](models.md#proxy-and-certificates). Some proxies cut requests that stay open for 25 seconds. The
 Runtime notices, and asks shortly every 10 seconds from then on.
+
+## A Runtime that is older than Studio
+
+Studio changes every day, and a company updates its Runtime when it has time for it. So a Runtime is nearly always older than the Studio that it is connected with. Everything
+that it knew before goes on:
+
+| What Studio has that came later than the Runtime | What happens |
+| --- | --- |
+| A new kind of order, such as a round of made-up people | Studio does not send it. The page says that this Runtime is too old for it |
+| A version of a project that says something new: a field, a kind of step, a judge that is a program | The Runtime refuses the version and says what it does not know. Studio holds its own check beside that: when it finds no mistake there, the try, the tests or the change say "This Runtime is older than Studio, and version 7 says something that came later", with the file and the field. Update the Runtime, or take that part out |
+| A release with such a version | The Runtime does not install it. Its page says that the release was made for a newer Runtime, with the file and the field. What is active there stays active |
+| A kind of [rule about content](content-rules.md) | The rules that it knows hold. Studio says for each Runtime [which ones do not](content-rules.md#in-studio) |
+| A field beside an order, a list or an answer | The Runtime leaves it out, and does the rest as it always did |
 
 ## When something is wrong
 

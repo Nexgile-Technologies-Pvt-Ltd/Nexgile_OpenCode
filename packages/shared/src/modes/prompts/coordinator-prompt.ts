@@ -313,6 +313,12 @@ export const COORDINATOR_PROMPT_CHANGES: ReadonlyArray<readonly [string, string]
   ["raise or remove the limit in Project settings > Usage", "raise or remove the limit in Workstream settings > Usage"],
   ["say what they would change and that they change it in Project settings.", "say what they would change and that they change it in Workstream settings."],
   ["Environment (variables and secrets, the setup and run commands)", "Environment (the folder, variables and secrets, the setup and run commands)"],
+  // Live, in a team that writes in two languages, a small model answered Turkish in German, because the chat was German before, and it
+  // ended a turn that began with somebody's question without a word (#2355).
+  ["exactly as the person will read it:\n",
+   "exactly as the person will read it:\n- In the language of the words that it answers, whatever language others wrote in before, unless they asked for one. About a report or an event: in the language of whoever asked for the work.\n"],
+  [`is exactly ${COORDINATOR_NO_REPLY} and nothing is posted.`,
+   `is exactly ${COORDINATOR_NO_REPLY} and nothing is posted. Never for a person's question or request: it always gets an answer, also when you found nothing.`],
 ]
 
 /** The coordinator's prompt: the Coding Agent's, with OpenCode's changes. */

@@ -73,7 +73,7 @@ test('an administrator adds Slack: the page makes the app with everything in it,
   const comes = page.waitForEvent('download')
   await box(page).getByRole('link', { name: 'Download the app file' }).click()
   const file = await comes
-  expect(file.suggestedFilename()).toBe('slack-app.json')
+  expect(file.suggestedFilename()).toBe('slack-app-slipway.json')
   expect(JSON.parse(readFileSync(await file.path(), 'utf8'))).toEqual(await appOf(page))
   await expectAccessible(page)
 

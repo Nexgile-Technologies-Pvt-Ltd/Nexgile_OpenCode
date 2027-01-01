@@ -84,7 +84,7 @@ export function TryJudged({ client, orgId, slug, rules, revision, place, project
       <p role="status" className="sr-only" data-judged-said="">{said}</p>
       <Refused error={error} problemOf={tryProblem} stays />
       {answered && tried && (
-        <div className="flex min-w-0 flex-col gap-3">
+        <div data-press-result="" className="flex min-w-0 flex-col gap-3">
           {isOld && <p className="text-label-sm text-secondary" data-rules-is-old="">{t('studio.contentRules.try.old')}</p>}
           {endWords(t, tried, answered.asked.place).map(({ key, text: words, tone }) => <p key={key} className={`text-label-sm font-medium ${tone === 'stop' ? 'text-destructive' : ''}`} data-rules-end={key}>{words}</p>)}
           {tried.judged ? <JudgedFinds judged={tried.judged} /> : <p className="text-label-sm" data-judged-found="none">{whyNotAsked(t, tried)}</p>}

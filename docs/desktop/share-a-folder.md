@@ -22,6 +22,7 @@ While it is open, the sign of the app in the bar of the system has a dot, and it
 | --- | --- |
 | To read a file, list a folder, search | nowhere: you picked the folder |
 | To change a file | in the chat, as for any change; a rule of the chat can allow it for longer |
+| To change a hook or a setting of Git (`.git`), or the settings of agents, their hooks and servers (`.claude`, `.nexgile`, `.mcp.json`) | at the computer as well, each time: what stands there can start programs, or change what agents may do |
 | To run a command | at the computer, each time. The words of the command, the folder and the chat stand there. After five minutes without an answer it counts as a No |
 
 What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last
@@ -43,9 +44,9 @@ mail, a program or another thread began it, the chat has no computer. It says wh
 
 - Everything outside the folders that you picked. `..`, a link that leads out, another name of the same place, large and small letters:
   the computer looks at the place itself, each time, not at what the cloud says.
-- Folders with keys and settings (`~/.ssh`, the folder of this app, the folders of browsers and programs) cannot be picked, and stay closed
-  when they are inside of a picked folder. They count where they really are: if `~/.ssh` is a link into `~/dotfiles`, then `dotfiles` cannot
-  be picked, and its keys stay closed when you make the link later.
+- Folders with keys and settings (`~/.ssh`, the folder of this app, the folders of browsers and mail programs) cannot be picked, and stay
+  closed when they are inside of a picked folder. They count where they really are: if `~/.ssh`, or one file in it, is a link into
+  `~/dotfiles`, then `dotfiles` cannot be picked, and its keys stay closed when you make the link later.
 - A file with a second name elsewhere (a hard link) is not changed.
 - The rules of the app on this computer hold as well. What **Permissions** forbids here is forbidden for the cloud, whatever the chat allows.
 - A command runs in the sandbox of the app: it sees the picked folders and the programs, not the rest of your home folder, and it gets no

@@ -32,7 +32,7 @@ describe('a good version', () => {
     const markup = view()
     expect(said(markup)).toContain('# .nexgile/environment.yaml from: .devcontainer steps: [npm ci]')
     expect(said(markup)).toContain('Also read: .devcontainer/devcontainer.json')
-    expect(said(markup)).toContain('Not understood: “hostRequirements”')
+    expect(said(markup)).toContain('Not understood: hostRequirements')
     expect(said(markup)).toContain('1 field is not used image : every workspace starts from our own image')
     expect(said(markup)).toContain('Variables: NODE_ENV')
     expect(said(markup)).toContain('Secrets it may use: NPM_TOKEN')

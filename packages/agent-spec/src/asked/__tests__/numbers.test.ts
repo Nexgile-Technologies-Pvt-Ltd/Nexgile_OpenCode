@@ -42,6 +42,24 @@ describe('a query about a number over several sources', () => {
     expect([keys, isGrouped, tables.map(({ id }) => id), used.numbers, order]).toEqual([[{ kind: 'field', field: 't0.region' }], true, ['customer'], ['claims-per-thousand', 'turnover', 'orders'], [{ by: { key: 0 }, isDescending: false }]])
   })
 
+  test('an amount whose currency stands in another table needs this table in the query', () => {
+    const over = askable()
+    const alone = refused('SELECT sum(net_amount) FROM order_line', over)
+    expect(alone).toStartWith('wrong_currency: These amounts are in the currency that "order.currency" names, and "order" does not stand in this query.')
+    const by = check('SELECT o.currency, sum(l.net_amount) FROM order_line l JOIN order o ON l.order_no = o.order_no GROUP BY o.currency', over)
+    expect(by.ok && by.question.columns.map(({ title, unit }) => [title, unit])).toEqual([['currency', null], ['net_amount', null]])
+    const one = check("SELECT sum(l.net_amount) FROM order_line l JOIN order o ON l.order_no = o.order_no WHERE o.currency = 'USD'", over)
+    expect(one.ok && one.question.columns.map(({ unit }) => unit)).toEqual(['USD'])
+    const turned = check('SELECT o.currency, sum(l.net_amount) FROM order o JOIN order_line l ON l.order_no = o.order_no GROUP BY o.currency', over)
+    expect(turned.ok && turned.question.columns.map(({ unit }) => unit)).toEqual([null, null])
+    expect(refused('SELECT o.channel, sum(l.net_amount) FROM order_line l JOIN order o ON l.order_no = o.order_no GROUP BY o.channel', over)).toStartWith('wrong_currency:')
+    expect(refused("SELECT sum(l.net_amount) FROM order_line l JOIN order o ON l.order_no = o.order_no WHERE o.currency IN ('USD', 'EUR')", over)).toStartWith('wrong_currency:')
+  })
+  test('the order to which a line leads in two ways says no currency, because nobody knows which one is meant', () => {
+    const map = company()
+    map.links['line-instead'] = link('line-instead', 'order-line', 'product_no', 'order', 'order_no')
+    expect(refused("SELECT sum(l.net_amount) FROM order_line l JOIN order o ON l.product_no = o.order_no WHERE o.currency = 'USD'", askable(map))).toStartWith('wrong_currency:')
+  })
   test('brings what people call each value of the column that splits it', () => {
     const map = company()
     const { account } = map.objects
@@ -71,7 +89,7 @@ describe('a query about a number over several sources', () => {
     expect(wanted("SELECT orders FILTER (WHERE during('2026-Q1')) FROM order WHERE during('2026')")).toEqual([{ id: 'orders', days: ['2026-01-01/2026-03-31'] }])
     expect(wanted('SELECT 100 * orders FILTER (WHERE channel = \'web\') / orders FROM order')).toEqual([{ id: 'orders', where: ['p0:order'] }, { id: 'orders' }])
     // it is asked once, however often it stands there
-    expect(wanted('SELECT orders, orders + 1, round(orders / 7, 2) FROM order HAVING orders > 3 ORDER BY orders DESC')).toHaveLength(1)
+    expect(wanted('SELECT channel, orders, orders + 1, round(orders / 7, 2) FROM order GROUP BY channel HAVING orders > 3 ORDER BY orders DESC')).toHaveLength(1)
   })
 
   test('is added up over the lines of an answer only when it is a single sum, and two times are compared by its own day', () => {
@@ -129,7 +147,9 @@ describe('a query about a number over several sources', () => {
       expect(refused('SELECT regin, kilos, letters FROM customer GROUP BY regin', over)).toContain('Did you mean region?')
       expect(refused('SELECT kilos, letters, sum(pieces) FROM order_line', over)).toContain('"sum" goes through the rows of a table')
       // one number: the query lacks its table, and that is what it hears
-      expect(refused('SELECT kilos, sum(pieces) FROM order_line', over)).toContain('"kilos" is worked out from order, which is not in this query.')
+      expect(refused('SELECT kilos, sum(pieces) FROM order_line', over)).toContain('"kilos" is worked out from order, which is not in this query. It does not stand beside a count or a sum of your own over other tables. Ask for numbers of the company alone')
+      // each order has one customer, so there the join counts nothing twice
+      expect(refused('SELECT kilos, count(*) FROM customer', over)).toEndWith('"kilos" is worked out from order, which is not in this query. Take it into FROM or JOIN.')
       const { objects } = map
       const closed = askable({ ...map, objects: { ...objects, letter: { ...objects['letter']!, questions: { ...objects['letter']!.questions!, rows: [{ who: 'role:finance', all: true }] } } }, numbers: { ...over.overThings!.map.numbers } })
       expect(refused('SELECT kilos, letters FROM order', closed)).toBe('no_rows: The person who asks may see no row of "Letters". Say so, and do not look for another way.')
@@ -242,11 +262,65 @@ describe('refused, with the reason', () => {
     for (const query of ["SELECT date_trunc('month'), customers GROUP BY 1", "SELECT customers, orders FROM customer WHERE during('2026')"]) expect(refused(query, askable(map))).toContain('Nobody has said on which day a row of "Customers" counts')
   })
 
+  test('a time of one number leaves the others alone that have no day, and those can have one that the query names', () => {
+    const map = company()
+    map.numbers['complaints'] = number('complaints', { title: 'Complaints', object: 'letter', formula: 'count()' })
+    const over = askable(map)
+    const december = '2026-12-01/2026-12-31'
+    expect(wanted("SELECT region, turnover FILTER (WHERE during('2026-12')) AS december, complaints FROM customer GROUP BY region", over)).toEqual([{ id: 'turnover', by: ['account.region'], days: [december] }, { id: 'complaints', by: ['account.region'] }])
+    // also by the name of its day, which is no day of the other one
+    expect(wanted("SELECT c.region, turnover FILTER (WHERE during(o.ordered_on, '2026-12')) AS december, complaints FROM customer c JOIN order o GROUP BY c.region", over)).toEqual([{ id: 'turnover', by: ['account.region'], days: [december] }, { id: 'complaints', by: ['account.region'] }])
+    expect(wanted("SELECT c.region, turnover FILTER (WHERE during('2026-12')) AS december, complaints FILTER (WHERE during(l.written_at, '2026-12')) AS letters FROM customer c JOIN letter l GROUP BY c.region", over)).toEqual([
+      { id: 'turnover', by: ['account.region'], days: [december] }, { id: 'complaints', by: ['account.region'], where: ['p0:letter'] },
+    ])
+    // for all of them it is needed by each
+    const says = `not_allowed: Nobody has said on which day a row of "Complaints" counts, so there are no months of it. Write "day" into its file. Here, name the day that is meant: complaints FILTER (WHERE during(letter.written_at, 'last month')), with letter in FROM or JOIN. Without a time it counts all rows: complaints.`
+    for (const query of ["SELECT region, turnover, complaints FROM customer WHERE during('2026-12') GROUP BY region", "SELECT region, turnover, complaints FILTER (WHERE during('2026-12')) AS december FROM customer GROUP BY region", "SELECT date_trunc('month'), complaints, turnover GROUP BY 1"]) expect([query, refused(query, over)]).toEqual([query, says])
+  })
+
   test('a name that is a column and a number', () => {
     const map = company()
     map.numbers['weight'] = number('weight', { title: 'Weight of all parcels', thing: 'order', formula: 'sum(weight)' })
     expect(refused('SELECT weight FROM order', askable(map))).toContain('"weight" is a column and a number of the company. Write weight() for the number')
     expect(wanted('SELECT weight() FROM order', askable(map))).toEqual([{ id: 'weight' }])
+  })
+})
+
+describe('a number that looks back from a day', () => {
+  const over = (more: Partial<Parameters<typeof number>[1]> = {}) => {
+    const map = company()
+    map.numbers['active-buyers'] = number('active-buyers', { title: 'Active buyers', thing: 'order', formula: 'count_different(buyer_no)', where: 'state != "cancelled"', day: 'ordered_on', looks_back: '90 days', ...more })
+    map.numbers['turnover-each'] = number('turnover-each', { title: 'Turnover for each active buyer', thing: 'customer', formula: 'turnover / active_buyers' })
+    return askable(map)
+  }
+  const notes = (query: string, one = over()): string[] => asked(query, one).notes
+
+  test('counts the days that end with the last one that is asked for, whatever somebody writes for them', () => {
+    const days = '"Active buyers" looks back 90 days. It counts 2026-10-03 to 2026-12-31 here.'
+    for (const when of ["during('2026-12-31')", "during('2026-10-03 to 2026-12-31')", "during('2026')", "during('this month')"]) expect([when, notes(`SELECT active_buyers FROM order WHERE ${when}`)]).toEqual([when, [days]])
+    // whoever names no day asks how many there are now, and a year that is not over yet ends today
+    expect(notes('SELECT active_buyers FROM order')).toEqual([days])
+    expect(asked("SELECT turnover_each WHERE during('2026-12')", over()).notes).toEqual([days])
+    expect(notes("SELECT active_buyers FILTER (WHERE during('2026-12-31')) AS now, active_buyers FILTER (WHERE during('2025-12-31')) AS before FROM order")).toEqual([days, '"Active buyers" looks back 90 days. It counts 2025-10-03 to 2025-12-31 here.'])
+  })
+  test('has months, which are as many questions', () => {
+    expect(notes("SELECT date_trunc('month'), active_buyers WHERE during('this year') GROUP BY 1")).toEqual(['"Active buyers" looks back 90 days from the last day of each line.'])
+    expect(refused("SELECT date_trunc('month'), active_buyers WHERE during('2025', '2026') GROUP BY 1", over())).toContain('one answer has 12 of them at most. Ask for a shorter time, or for longer spans.')
+    expect(refused("SELECT date_trunc('day'), active_buyers WHERE during('2026') GROUP BY 1", over())).toContain('so each day is a question of its own')
+    expect(refused("SELECT date_trunc('month'), active_buyers GROUP BY 1", over())).toContain("here nobody says for which months. Add them: WHERE during('this year').")
+    expect(refused("SELECT date_trunc('month'), active_buyers, active_buyers FILTER (WHERE channel = 'web') AS web, orders FROM order WHERE during('2026') GROUP BY 1", over())).toContain('too_large: These numbers are made of 25 sums together')
+  })
+  test('is refused for two times in one line, and with a condition over its own days', () => {
+    expect(refused("SELECT active_buyers FROM order WHERE during('2026-12-31', '2025-12-31')", over())).toContain("so several times are several numbers. Write GROUP BY date_trunc('day'), which gives a line for each of them")
+    expect(refused("SELECT active_buyers FROM order WHERE ordered_on >= '2026-10-03'", over())).toContain('So name only that day, such as during(\'2026-12-31\') for the last one of 2026, and take the condition about "ordered_on" out.')
+    expect(refused("SELECT active_buyers FILTER (WHERE ordered_on = '2026-12-31') AS now FROM order", over())).toContain('take the condition about "ordered_on" out.')
+    // another day than its own chooses rows like any other column
+    expect(asked("SELECT active_buyers FROM order WHERE sent_on <= '2026-12-31'", over()).notes).toHaveLength(1)
+  })
+  test('is told with the day that it wants, and with its months', () => {
+    const { text } = tellTables(over(), ['How many active buyers are there?'])
+    expect(text).toContain("It counts over the 90 days up to the day that you ask for, by itself. So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.")
+    expect(tellTables(askable(), ['orders']).text).not.toContain('It counts over the')
   })
 })
 

@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
 import { findIn, type Found, type Graph, type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import type { MoreFound } from './use-more-found'
 import { KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
@@ -44,6 +45,8 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
   const hasList = isOpen && onFound !== null && words.trim() !== ''
   const active = hasList ? first[Math.min(at, first.length - 1)] : undefined
   const optionId = (place: number): string => `${id}-${place}`
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, hasList, at)
 
   function take(one: (typeof found)[number]): void {
     setIsOpen(false)
@@ -75,7 +78,7 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
         {...(onFound && { role: 'combobox', 'aria-expanded': hasList, 'aria-controls': `${id}-list`, 'aria-autocomplete': 'list' as const, ...(active && { 'aria-activedescendant': optionId(first.indexOf(active)) }) })}
         onChange={(event) => { setWords(event.target.value); setAt(0); setIsOpen(true) }}
         onFocus={() => setIsOpen(true)} onClick={() => setIsOpen(true)} onKeyDown={onKey}
-        className="h-9 w-full rounded-lg border border-border bg-raised ps-8 pe-9 text-label shadow-lift-1 outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]"
+        className="h-9 w-full rounded-lg border border-[color:var(--border-control)] bg-raised ps-8 pe-9 text-label shadow-lift-1 outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]"
         data-map-find=""
       />
       {words !== '' && (
@@ -85,7 +88,7 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
       )}
       {onFound && (
         <ul
-          id={`${id}-list`} role="listbox" aria-label={t('companyMap.graph.find.label')} hidden={!hasList || first.length === 0}
+          ref={list} id={`${id}-list`} role="listbox" aria-label={t('companyMap.graph.find.label')} hidden={!hasList || first.length === 0}
           className="absolute inset-x-0 top-full z-20 mt-1 max-h-[min(24rem,60dvh)] overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-elev-2" data-map-found=""
         >
           {hasList && first.map((one, place) => {
@@ -95,7 +98,7 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
               // pressing it with the mouse must not take the focus from the field, or the list closes before the press counts
               <li
                 key={`${one.key} ${graphKey(entry)}`} id={optionId(place)} role="option" aria-selected={one === active} onMouseDown={(event) => event.preventDefault()} onClick={() => take(one)}
-                className="flex min-h-9 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-label-sm hover:bg-fill-hover aria-selected:bg-fill-hover aria-selected:inset-ring-1 aria-selected:inset-ring-border pointer-coarse:min-h-11"
+                className="flex min-h-9 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-label-sm hover:bg-fill-hover aria-selected:bg-fill-hover aria-selected:hover:inset-ring-1 aria-selected:hover:inset-ring-border pointer-coarse:min-h-11"
                 data-found={graphKey(entry)}
               >
                 <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />

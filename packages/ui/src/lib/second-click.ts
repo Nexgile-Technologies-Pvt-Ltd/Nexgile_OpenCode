@@ -16,7 +16,7 @@
  * It stands in the whole web app (`ShellApp`) and in the whole Console (`main.tsx`). What a button does when it is pressed twice itself is
  * the button's affair.
  */
-const PRESSED = [
+export const PRESSED = [
   'button', 'a[href]', 'input', 'select', 'summary', 'label',
   ...['button', 'link', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'option', 'switch', 'checkbox', 'radio', 'treeitem'].map((role) => `[role="${role}"]`),
 ].join(', ')
@@ -25,22 +25,25 @@ const WRITING = '[contenteditable]:not([contenteditable="false"])'
 const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"]'
 const TYPES = ['mousedown', 'mouseup', 'click', 'dblclick'] as const
 
-interface Press { on: Element; name: string; /** What one sees on it. */ words: string; dialog: Element | null }
+export interface Press { on: Element; name: string; /** What one sees on it. */ words: string; dialog: Element | null }
 /** The first click, and the buttons (or links …) that the page had at that moment. */
 interface First extends Press { others: WeakSet<Element> }
 
 const wordsOf = (element: Element): string => (element.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-function pressOf(target: EventTarget | null): Press | null {
+export function pressOf(target: EventTarget | null): Press | null {
   if (!(target instanceof Element)) return null
   const on = target.closest(PRESSED) ?? target
   const words = wordsOf(on)
   return { on, name: on.getAttribute('aria-label')?.trim() ?? words, words, dialog: on.closest(DIALOG) }
 }
 
+/** A text field only takes the caret. */
+export const isWrittenIn = (element: Element): boolean => element.matches(WRITTEN_IN) || element.closest(WRITING) !== null
+
 /** Whether the second click would press something that the person did not mean with the first. */
 function isAnother(first: First, now: Press): boolean {
-  if (now.on.matches(WRITTEN_IN) || now.on.closest(WRITING)) return false
+  if (isWrittenIn(now.on)) return false
   if (now.on === first.on) return now.on.matches(PRESSED) && now.words !== first.words
   if (now.on.contains(first.on)) return false
   // A row or words: only after a button, and only when that button did not turn into them

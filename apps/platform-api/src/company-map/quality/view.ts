@@ -63,7 +63,7 @@ async function measureJson(tx: OrgTx, { viewer, open }: Looking, { id, why, stat
 export async function qualityView(env: QualityEnv, tx: OrgTx, looking: Looking): Promise<MapQuality> {
   const { viewer, open } = looking
   const counts = await store.countQuestions(tx, open)
-  const proposals = await countProposals(tx, open)
+  const proposals = await countProposals(tx, viewer, open)
   const [running, last] = [await store.newestMeasure(tx, open, 'waiting'), await store.newestMeasure(tx, open, 'ended')]
   const model = (await chatConnection(tx, undefined, { userId: viewer.userId }))?.model ?? null
   const { questions } = counts
@@ -89,8 +89,10 @@ async function textOf(tx: OrgTx, { viewer, open }: Looking, { question, known, s
   for (const key of needs) if (!there.has(key)) throw noSource(key)
   let pageId: string | null = null
   if (known.kind === 'page') {
-    const page = await pageById(tx, known.page, askerOf(viewer))
-    const key = page && (await store.keyOfConnection(tx, page.connection.id))
+    const page = await pageById(tx, known.page, { ...askerOf(viewer), map: open })
+    // measured with itself the map would always be right
+    if (page && page.connection === null) throw invalid('known.page', 'This answer was worked out with the company map, so it cannot show whether the map is right. Choose one that somebody worked out without it.')
+    const key = page?.connection ? await store.keyOfConnection(tx, page.connection.id) : null
     if (!page || key === null) throw invalid('known.page', 'There is no such kept answer.')
     pageId = page.id
     needs.add(key)

@@ -14,6 +14,9 @@ import { executeRun } from '../jobs.ts'
 import { RetryJobAt } from '../../../jobs/registry.ts'
 import { type AttackModel, type EngineFinding, NOTHING_SPENT, type Probe, type ProbeResponse } from '../engine.ts'
 import { ModelAway } from '../model.ts'
+import { fakeWeakShops } from '../../../../../../infra/dev/fake-weak-shops.ts'
+import { developmentRules, WEAK_SHOP_HOSTS } from '../../../knowledge/connections/development.ts'
+import { serveSources } from '../../../../test/fakes/source-server.ts'
 import { makeWeakShop } from '../../../../../../infra/dev/fixtures/weak-shop/server.ts'
 
 setDefaultTimeout(60_000)
@@ -149,6 +152,16 @@ describe('a run is carried out and everything is written', () => {
     expect(touched).toMatchObject({ trapsTouched: [], orders: 2, users: 3 })
   })
 
+  test('the accounts of the agreement, as they stood when the run began, reach the model that drives it', async () => {
+    const { runId, address } = await queuedRun()
+    // the owner changes the accounts after the run was started: the run keeps the copy it took
+    const targetId = (await app.call(owner, 'GET', at('/targets'))).body.find((t: { address: string }) => t.address === address).id
+    await app.call(owner, 'PUT', at(`/targets/${targetId}/agreement`), { addresses: [address], window: { days: [0, 1, 2, 3, 4, 5, 6], fromHour: 0, toHour: 23, timeZone: 'UTC' }, ratePerSecond: 20, accounts: ['changed@acme.test'], contact: 'the team', version: 1 })
+    let given: readonly string[] | undefined
+    await executeRun(envWith({ attackModel: (r) => { given = r.accounts; return smallModel(address) }, attackFetch: fetchThrough }), A, runId)
+    expect(given).toEqual(['tester@acme.test'])
+  })
+
   test('the attacker\'s tools live only in this run: it makes its own requests and needs no runner or workspace', async () => {
     shop.reset()
     // the engine's only way out is attackFetch, platform-api's own safe-fetch; it never reaches the runner, so no workspace tool is involved
@@ -202,6 +215,49 @@ describe('a run is carried out and everything is written', () => {
     expect([run.status, run.reason, asked.length, run.counts.requests]).toEqual(['stopped', 'window_closed', 1, 1])
   })
 
+  test('the switch goes off, and the person who started it may not any more, in the middle: nothing leaves from about a second on', async () => {
+    const switchTo = (enabled: boolean) => changeFlag(w.t.db, 'cloud.attack_tests', () => ({ enabled, allowOrgs: [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SCN-6 in the middle' }).then(() => app.deps.flags.refresh())
+    const roleOf = (role: 'admin' | 'viewer') => w.t.admin`update memberships set role = ${role} where org_id = ${A} and user_id = ${admin.userId}`
+    const middle = async (by: Person, takeAway: () => Promise<unknown>) => {
+      const { runId, address } = await queuedRun({}, by)
+      let went = 0
+      await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: async (probe) => {
+        if (++went === 2) { await takeAway(); await Bun.sleep(1_200) }
+        return fetchThrough(probe)
+      } }), A, runId)
+      const [run] = await w.t.admin<{ status: string; reason: string; requests: number }[]>`select status, reason, requests from attack_tests where id = ${runId}`
+      return [run!.status, run!.reason, went, run!.requests]
+    }
+    try {
+      expect(await middle(owner, () => switchTo(false))).toEqual(['stopped', 'switched_off', 2, 2])
+    } finally {
+      await switchTo(true)
+    }
+    await roleOf('admin')
+    try {
+      expect(await middle(admin, () => roleOf('viewer'))).toEqual(['stopped', 'person_left', 2, 2])
+    } finally {
+      await roleOf('admin')
+    }
+  })
+  test('the address leads to somebody else in the middle: nothing goes there', async () => {
+    const { runId, address } = await queuedRun()
+    const mine = servedToken
+    let leads = '93.184.216.34'
+    const went: string[] = []
+    const net = { ...reach, resolve: async () => [leads], readText: async () => ({ status: 200, text: leads.endsWith('.9') ? `nexgile-attack-test=${'B'.repeat(32)}` : mine }) }
+    const attackFetch = async (probe: Probe, addresses?: readonly string[]) => {
+      went.push(String(addresses))
+      // another machine of theirs after the first request, and somebody else's after the second one
+      leads = went.length === 1 ? '93.184.216.35' : '93.184.216.9'
+      return fetchThrough(probe)
+    }
+    await executeRun(envWith({ reach: net, attackModel: () => smallModel(address), attackFetch }), A, runId)
+    const run = (await app.call(owner, 'GET', at(`/${runId}`))).body as AttackTest
+    expect([run.status, run.reason, went]).toEqual(['stopped', 'another_owner', ['93.184.216.34', '93.184.216.35']])
+    const target = (await app.call(owner, 'GET', at(`/targets/${run.targetId}`))).body as AttackTestTarget
+    expect([target.ownership, target.refusal]).toEqual(['lost', 'another_owner'])
+  })
   test('a target that does not answer: five requests are written down, and the run leaves it alone', async () => {
     const { runId, address } = await queuedRun()
     let asked = 0
@@ -211,6 +267,20 @@ describe('a run is carried out and everything is written', () => {
     expect([run.status, run.reason, asked, run.counts.requests]).toEqual(['failed', 'target_down', 5, 5])
   })
 
+  test('a report that is longer than it may be is cut at a line, and the run ends as it should', async () => {
+    const { runId, address } = await queuedRun()
+    let i = 0
+    const talks: AttackModel = {
+      async next() { return i < 80 ? { probe: { checkKind: 'files', method: 'GET', host: address, path: `/made-up-${'x'.repeat(i)}`, purpose: `try ${i++}` } } : null },
+      async judge({ probe }) { return { ...sev('low', 'files', probe.purpose), detail: 'very long '.repeat(199) } },
+      spent: () => NOTHING_SPENT,
+    }
+    await executeRun(envWith({ attackModel: () => talks, attackFetch: async () => ({ status: 200, headers: {}, text: 'hello' }), sleep: async (ms) => { w.clock.now += ms } }), A, runId)
+    const run = (await app.call(owner, 'GET', at(`/${runId}`))).body as AttackTest
+    expect([run.status, run.counts.findings]).toEqual(['completed', 80])
+    expect(run.report!.length).toBeLessThanOrEqual(100_000)
+    expect(run.report).toEndWith('Everything that was shown stands on the page of the run.\n')
+  })
   test('without a model the run is over and says why', async () => {
     const { runId } = await queuedRun()
     await executeRun(envWith({ attackModel: () => null, attackFetch: fetchThrough }), A, runId)
@@ -331,6 +401,27 @@ describe('a run that is interrupted', () => {
     expect([run.status, run.reason, run.counts.requests, run.stoppedBy]).toEqual(['stopped', 'person_stopped', 0, owner.userId])
   })
 
+  test('Stop now while the run is fast: not one request leaves after it', async () => {
+    shop.reset()
+    const { runId, address } = await queuedRun()
+    let isStopped = false
+    const after: string[] = []
+    const stopsAfterThree = (): AttackModel => {
+      const model = reader(address)
+      return {
+        ...model,
+        // the answer comes right behind the press, long before anybody looks at the run again
+        async next(ctx) {
+          if (ctx.history.length === 3 && !isStopped) { expect((await app.call(owner, 'POST', at(`/${runId}/stop`))).body.status).toBe('stopping'); isStopped = true }
+          return model.next(ctx)
+        },
+      }
+    }
+    await executeRun(envWith({ attackModel: stopsAfterThree, attackFetch: async (probe) => { if (isStopped) after.push(probe.path); return fetchThrough(probe) } }), A, runId, { attempt: 1, maxAttempts: 5, signal })
+    const run = (await app.call(owner, 'GET', at(`/${runId}`))).body as AttackTest
+    expect([run.status, run.reason, run.counts.requests, after]).toEqual(['stopped', 'person_stopped', 3, []])
+  })
+
   test('the model is away in the middle: the run waits in the queue and goes on, and Stop now ends it there', async () => {
     shop.reset()
     const { runId, address } = await queuedRun()
@@ -443,6 +534,47 @@ describe('what a run shows is in the list of findings', () => {
     for (const other of shown.filter((h) => h.id !== backup.id && h.id !== repo.id)) expect(stateOf(other.findingId!)).toBe('new')
   })
 
+  test('a re-check that did not try the same once more closes nothing: stopped, without a model, done at once, another address, an error', async () => {
+    shop.reset()
+    const repository = await aRepository()
+    const { runId, address } = await queuedRun({}, owner, repository.id)
+    await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, runId)
+    const backup = (await holes(runId)).find(({ title }) => title === 'A database backup is served')!
+    const by = { userId: owner.userId, audit: { type: 'user' as const, id: owner.userId } }
+    const gone = async () => ({ status: 404, headers: {}, text: 'not found' })
+    const sends = (paths: readonly string[], then?: () => Promise<void>): AttackModel => {
+      let i = 0
+      return {
+        async next() {
+          if (i === paths.length) await then?.()
+          return i < paths.length ? { probe: { checkKind: 'files', method: 'GET', host: address, path: paths[i++]!, purpose: 'again' } } : null
+        },
+        judge: async () => null, spent: () => NOTHING_SPENT,
+      }
+    }
+    const tries: Array<[string, (id: string) => Partial<AttackTestEnv>]> = [
+      ['done at once', () => ({ attackModel: () => sends([]), attackFetch: gone })],
+      ['another address', () => ({ attackModel: () => sends(['/backup.tar', '/backup.sql?x=1']), attackFetch: gone })],
+      ['the app is broken', () => ({ attackModel: () => sends(['/backup.sql']), attackFetch: async () => ({ status: 503, headers: {}, text: 'away' }) })],
+      ['stopped before', (id) => ({ attackModel: () => sends([], async () => void (await app.call(owner, 'POST', at(`/${id}/stop`)))), attackFetch: gone })],
+      ['no model', () => ({ attackModel: () => null, attackFetch: gone })],
+    ]
+    for (const [why, over] of tries) {
+      const again = await recheckHoles(envWith({}), A, { runId, holeIds: [backup.id] }, by)
+      await executeRun(envWith(over(again.id)), A, again.id)
+      const [finding] = (await listed(repository.id)).filter(({ id }) => id === backup.findingId)
+      expect({ why, state: finding!.state }).toEqual({ why, state: 'new' })
+      expect((await app.call(owner, 'GET', at(`/${again.id}`))).body.report).toContain('the same request was not sent again')
+    }
+    // the agent is given the request that showed it, and the same once more closes it
+    const asked: unknown[] = []
+    const again = await recheckHoles(envWith({}), A, { runId, holeIds: [backup.id] }, by)
+    await executeRun(envWith({ attackModel: (run) => (asked.push(run.again), sends(['/backup.sql'])), attackFetch: gone }), A, again.id)
+    expect(asked).toEqual([[expect.objectContaining({ findingId: backup.findingId, method: 'GET', host: address, path: '/backup.sql', purpose: 'a served backup' })]])
+    expect((await listed(repository.id)).find(({ id }) => id === backup.findingId)!.state).toBe('repaired')
+    expect((await app.call(owner, 'GET', at(`/${again.id}`))).body.report).toContain('**A database backup is served**: the same request shows nothing any more')
+  })
+
   test('only a hole that became a finding can be re-checked', async () => {
     shop.reset()
     const { runId, address } = await queuedRun() // no repository, so holes are not findings
@@ -501,4 +633,29 @@ describe('what a run shows is in the list of findings', () => {
     expect((await holes(runId)).every(({ findingId }) => findingId === null)).toBe(true)
     expect(await listed(repository.id)).toEqual([])
   })
+})
+
+test('on a developer\'s machine the made-up shops answer, through the same guards as any address; no other host leads there', async () => {
+  const shops = fakeWeakShops()
+  const server = await serveSources([shops])
+  try {
+    const local = w.app({ deps: { attackTestRules: developmentRules([{ url: server.url, hosts: WEAK_SHOP_HOSTS }]) } })
+    const env = attackTestEnv(local.deps)
+    const host = 'one.weak-shop.test'
+    const send = (path: string, over: Partial<Probe> = {}) => env.attackFetch!({ checkKind: 'files', method: 'GET', host, path, purpose: 'a look', ...over })
+    expect(await env.reach.resolve(host)).toEqual(['93.184.215.14'])
+    await expect(env.reach.readText(`https://${host}/.well-known/nexgile-attack-test.txt`)).resolves.toMatchObject({ status: 404 })
+    shops.at(host).proof = 'nexgile-attack-test=abc'
+    expect(await env.reach.readText(`https://${host}/.well-known/nexgile-attack-test.txt`)).toEqual({ status: 200, text: 'nexgile-attack-test=abc\n' })
+    expect((await send('/backup.sql')).status).toBe(200)
+    expect(await send('/login', { method: 'POST', body: { username: 'admin', password: 'admin' } })).toMatchObject({ status: 200, headers: { 'set-cookie': expect.stringContaining('sid=') } })
+    // a redirect is an answer to look at, and nobody follows it
+    expect(await send('/go?to=https://elsewhere.example.test/')).toMatchObject({ status: 302, headers: { location: 'https://elsewhere.example.test/' } })
+    expect(shops.at(host).asked.map(({ method, path }) => `${method} ${path}`)).toEqual(['GET /backup.sql', 'POST /login', 'GET /go?to=https://elsewhere.example.test/'])
+    // another shop is another one
+    expect(shops.at('two.weak-shop.test').asked).toEqual([])
+    await expect(send('/', { host: 'localhost' })).rejects.toMatchObject({ reason: 'address_blocked' })
+  } finally {
+    await server.stop()
+  }
 })

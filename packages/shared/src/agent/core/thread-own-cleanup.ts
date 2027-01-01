@@ -31,6 +31,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { shellDeletionTargets, variableName } from './always-ask.ts';
 import { shellPathToNative } from './shell-commands.ts';
 
@@ -89,7 +90,7 @@ function expandHome(word: string): string {
 /** Nothing git tracks at or under `target` (inside `worktree`). False when git cannot say. */
 function untracked(worktree: string, target: string): boolean {
   try {
-    const out = execFileSync('git', ['-C', worktree, 'ls-files', '-z', '--', relative(worktree, target) || '.'], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync(programOnPath('git'), ['-C', worktree, 'ls-files', '-z', '--', relative(worktree, target) || '.'], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
     return out.length === 0;
   } catch {
     return false;
@@ -101,7 +102,7 @@ function asCommitted(worktree: string, target: string): boolean {
   try {
     if (!lstatSync(target).isFile()) return false;
     const path = relative(worktree, target);
-    const git = (...args: string[]) => execFileSync('git', ['--literal-pathspecs', '-C', worktree, ...args, '--', path], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const git = (...args: string[]) => execFileSync(programOnPath('git'), ['--literal-pathspecs', '-C', worktree, ...args, '--', path], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
     // `assume-unchanged` and `skip-worktree` (a lower-case or `S` tag) hide a change from `git status`; a file that no
     // commit has yet is in the status as added
     return /^H /.test(git('ls-files', '-v')) && git('status', '--porcelain') === '';
@@ -155,7 +156,8 @@ function ownTarget(target: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnC
   } catch {
     // Not there: nothing to lose, but it must still be one of the places below.
   }
-  if (path.split(/[\\/]+/).includes('.git')) return false;
+  // `.GIT` is the same folder on most disks of Windows and macOS
+  if (path.toLowerCase().split(/[\\/]+/).includes('.git')) return false;
   if (grant.worktree) {
     const worktree = real(grant.worktree);
     if (insideOrSame(path, worktree) && !strictlyInside(worktree, path)) return false;
@@ -232,10 +234,19 @@ export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant |
       if (!to || !isAbsolute(to)) return false;
       bases.push(to);
     }
-    for (const word of found.words) {
+    const resolved = (word: string): string[] => {
       const native = shellPathToNative(expandHome(word));
-      const targets = isAbsolute(native) ? [resolve(native)] : bases.map(base => resolve(base, native));
-      if (!targets.every(target => ownTarget(target, grant, ctx))) return false;
+      return isAbsolute(native) ? [resolve(native)] : bases.map(base => resolve(base, native));
+    };
+    // What the line first moves or links to a place that it then deletes was not there when this check looks
+    const gone = [...found.words, ...found.globs.map(word => dirname(word))].flatMap(resolved);
+    for (const word of found.arrivals) {
+      const name = variableName(word);
+      if (name ? !fresh.has(name) || found.variables.includes(name) : /[*?[\]{}$`]/.test(word) || (bases.length <= found.folderChanges.length && !isAbsolute(shellPathToNative(expandHome(word))))) return false;
+      if (!name && resolved(word).some(at => gone.some(target => insideOrSame(target, at) || insideOrSame(at, target)))) return false;
+    }
+    for (const word of found.words) {
+      if (!resolved(word).every(target => ownTarget(target, grant, ctx))) return false;
     }
     return true;
   } catch {

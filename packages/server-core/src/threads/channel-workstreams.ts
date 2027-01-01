@@ -53,7 +53,7 @@ export interface ChannelWorkstreamsDeps {
   threadsOn(): boolean
   switchedOff(): boolean
   coordinator(): Pick<ProjectCoordinator, 'postMessage' | 'press'>
-  runner(): Pick<ThreadRunner, 'sendFromPerson'>
+  runner(): Pick<ThreadRunner, 'sendFromPerson' | 'spentUsdOf' | 'isWithoutPrice'>
   pause(workspaceId: string, projectId: string): Promise<void>
   resume(workspaceId: string, projectId: string): Promise<void>
   /** What all of the workstream cost so far, in USD; null while nobody knows. */
@@ -98,8 +98,12 @@ export class ChannelWorkstreams {
         ...THREADS,
         changeOf: (project, thread, at) => {
           const change = workstreamThreadNow(project, thread, at)
-          if (change) this.projectOf.set(change.threadId, project.id)
-          return change
+          if (!change) return null
+          this.projectOf.set(change.threadId, project.id)
+          // the record of a thread without a budget does not say what it spent
+          const { withoutPrice: _known, ...now } = change
+          const runner = deps.runner()
+          return { ...now, spentUsd: inUsd(runner.spentUsdOf(thread)), ...(runner.isWithoutPrice(thread) ? { withoutPrice: true as const } : {}) }
         },
       },
     )
@@ -304,7 +308,7 @@ export class ChannelWorkstreams {
       isPaused: !!index.paused,
       isArchived: !!config.archivedAt,
       goal: goal && goalNow(goal),
-      spentUsd: Math.round(((await this.deps.spentUsd(workspaceId, project).catch(() => null)) ?? 0) * 10_000) / 10_000,
+      spentUsd: inUsd((await this.deps.spentUsd(workspaceId, project).catch(() => null)) ?? 0),
       homes: (index.channelHomes ?? []).map(({ id }) => ({ id, ...(reports.has(id) ? { report: reports.get(id)! } : {}) })),
     }
   }
@@ -334,6 +338,7 @@ export class ChannelWorkstreams {
   }
 }
 
+const inUsd = (amount: number): number => Math.round(amount * 10_000) / 10_000
 /** Everything but the cost. */
 const keyOf = ({ spentUsd: _spentUsd, ...now }: WorkstreamNow): string => JSON.stringify(now)
 
@@ -362,8 +367,9 @@ function newsOf(entry: ProjectChatEntry, chat: readonly ProjectChatEntry[], deci
       if (entry.event === 'goal') {
         const { goal } = entry
         const what = WORKSTREAM_GOAL_NEWS.find((one) => one === goal?.what)
+        // a value of the company map, and why there is none, is only for people who may ask for it (#2470).
         // what a person did in the app is no news for a channel: only that the app paused it by itself
-        return goal && what && (what !== 'paused' || goal.why) ? [{ kind: 'goal', id: entry.id, what, title: goal.title ?? '', ...(goal.value ? { value: goal.value } : {}), ...(goal.target ? { target: goal.target } : {}), ...(goal.why ? { why: goal.why } : {}) }] : []
+        return goal && what && (what !== 'paused' || goal.why) ? [{ kind: 'goal', id: entry.id, what, title: goal.title ?? '', ...(goal.target ? { target: goal.target } : {}), ...(!goal.ofMap && { ...(goal.value ? { value: goal.value } : {}), ...(goal.why ? { why: goal.why } : {}) }) }] : []
       }
       const why = entry.event === 'coordinator_failed' ? 'failed' : entry.event === 'coordinator_stopped' ? 'stopped' : entry.event === 'budget_end' ? 'budget' : null
       const conversation = why && conversationOf(entry.replyTo)

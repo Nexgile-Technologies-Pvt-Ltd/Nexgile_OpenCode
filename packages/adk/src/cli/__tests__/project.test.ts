@@ -213,7 +213,7 @@ describe('a package in code', () => {
     cpSync(join(FIXTURES, 'refund'), cwd, { recursive: true })
     project('throw new Error("not this one")\n')
     const { out } = await node('check')
-    expect(out).toContain('package.json:')
+    expect(out).toContain('package.json wrong_value')
     expect(out).not.toContain('not this one')
   })
 

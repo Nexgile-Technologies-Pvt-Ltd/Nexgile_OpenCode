@@ -30,6 +30,7 @@ const LIKE: [RegExp, string[]][] = [
   [/^\d+[smhd]$/, ['7s', '49h']],
   // where only whole days fit
   [/^90d$/, ['9d']],
+  [/^\d+ days$/, ['12 months']],
   [/^\d+(\.\d+)?$/, ['0.02', '9000.00']],
   [/^\d{4}-\d\d-\d\d$/, ['2026-02-03', '2031-02-03']],
   [/^\d{4}-\d\d-\d\dT/, ['2027-01-01T10:00:00Z']],
@@ -365,6 +366,12 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a match finds the partners, and no rule', part({ zeros: 'none' }), part({ match: 'debtor-account' }))
   yield pair('a rule finds the partners, and no match', part({ match: 'debtor-account' }), part({ zeros: 'none' }))
   yield pair('another match finds the partners', part({ match: 'debtor-account' }), part({ match: 'another-one' }))
+  yield pair('a row with a new number belongs to that one', part({}), part({ moved_to: 'l' }))
+  yield pair('the new number stands in another field', part({ moved_to: 'l' }), part({ moved_to: 'm' }))
+  yield pair('of several rows the first one counts', part({}), part({ first_by: 'd' }))
+  yield pair('another day says which row is the first', part({ first_by: 'd' }), part({ first_by: 'e' }))
+  yield pair('fewer rows without a partner are said beside a number', part({}), part({ missing: { beside: 10 } }))
+  yield pair('a number shows with more rows that have no partner', part({ missing: { no_number: 30 } }), part({ missing: { no_number: 60 } }))
   const link = (from: object, to: object) => versionOf({ links: { l: { id: 'l', title: 'L', from, to, many: 'from' } as unknown as Link } })
   const [object, ofThing] = [{ object: 'o', fields: ['a'] }, { thing: 't' }]
   yield pair('a link begins at a thing', link(object, object), link(ofThing, object))

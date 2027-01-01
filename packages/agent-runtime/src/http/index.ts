@@ -14,6 +14,7 @@ import { isNamed, overHttpsProxy, overProxy, plainHost } from './addresses.ts'
 export { isNamed, type Judgement, judge, type Known, overHttpsProxy, overProxy, type Place, placeOf, placeOfName, plainHost } from './addresses.ts'
 export { encodedPath, encodedQuery, signedForAws } from './aws.ts'
 export * from './inside.ts'
+export { NUMBER_THERE_IN_TEXT, numberThere, saidNumberThere } from './number-there.ts'
 
 export const networkSettings = z.strictObject({
   /** Without it, the variables HTTPS_PROXY, HTTP_PROXY and NO_PROXY of the environment hold. */
@@ -57,6 +58,8 @@ export interface Network {
 
 /** Opens a line to an address with "wss:", by the same way as every call. */
 export type OpenSocket = (address: string) => WebSocket
+export { beginningOf, wholeText } from './beginning.ts'
+
 export interface OpenNetwork extends Network {
   socket: OpenSocket
   /** The proxy that finds this host. Null: the program goes there itself. */
@@ -76,8 +79,8 @@ export interface NetworkInput {
   env?: Record<string, string | undefined>
 }
 
-/** These never go to a proxy: the machine itself, and the address where a cloud machine asks for its own role. */
-const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal']
+/** These never go to a proxy: the machine itself, and the address where a cloud machine asks for its own role. The last two are those of a pod of Amazon EKS (EKS Pod Identity). */
+const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal', '169.254.170.23', 'fd00:ec2::23']
 
 export async function openNetwork(input: NetworkInput): Promise<OpenNetwork> {
   const network = await openToAll(input)

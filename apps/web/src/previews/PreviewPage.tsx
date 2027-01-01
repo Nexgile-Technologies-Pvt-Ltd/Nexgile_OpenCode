@@ -11,6 +11,7 @@
  *   it says nothing about one. Whoever comes in by it needs no account.
  * - Else straight on. The address of the app comes with a code that works once, for a minute, so it is never written into a link here.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PREVIEW_NAME, type OpenPreviewResponse } from '@nexgile/platform-client/schemas/previews'
@@ -252,7 +253,7 @@ export function PasswordEntry({ onOpen }: { onOpen(password: string): Promise<st
       <label htmlFor={`${id}-password`} className="text-label-sm font-medium">{t('web.preview.password.label')}</label>
       <div className="flex min-w-0 flex-wrap gap-2">
         <input
-          ref={field} id={`${id}-password`} type="password" autoComplete="off" maxLength={200} value={typed} readOnly={isBusy} onChange={event => setTyped(event.target.value)}
+          ref={field} id={`${id}-password`} type="password" {...KEY_FIELD} maxLength={200} value={typed} readOnly={isBusy} onChange={event => setTyped(event.target.value)}
           aria-describedby={problem ? `${id}-problem ${id}-hint` : `${id}-hint`} aria-invalid={problem ? true : undefined}
           className="h-9 min-w-0 flex-1 basis-40 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11" data-preview-password=""
         />

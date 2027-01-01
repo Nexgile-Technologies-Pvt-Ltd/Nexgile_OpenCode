@@ -32,7 +32,7 @@ export function AuditFollowDialog({ onClose }: { onClose(): void }) {
       onClose={onClose}
       actions={<SecondaryButton onClick={onClose}>{t('common.close')}</SecondaryButton>}
     >
-      <ol className="flex list-decimal flex-col gap-5 ps-5 marker:text-label-sm marker:font-semibold marker:text-secondary">
+      <ol className="flex list-decimal flex-col gap-5 ps-5 text-label-sm marker:font-semibold marker:text-secondary">
         <li className="ps-1">
           <p className="text-label-sm font-medium">{t('web.settings.audit.follow.token')}</p>
           <p className="mt-1 text-label-sm text-secondary">

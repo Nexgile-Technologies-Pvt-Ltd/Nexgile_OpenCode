@@ -148,6 +148,18 @@ run "the_api_load_balancer_is_reached_inside_the_vpc" {
   }
 }
 
+# CTL-16: the previews have a distribution of their own in front of the same API.
+run "a_second_site_shares_the_way_to_the_api" {
+  command = apply
+  variables {
+    api_load_balancer = { id = "arn:aws:elasticloadbalancing:us-east-2:111111111111:loadbalancer/app/nexgile-staging-platform-api/0123456789abcdef" }
+  }
+  assert {
+    condition     = output.api_cdn_origin_id == aws_cloudfront_vpc_origin.api[0].id
+    error_message = "A load balancer has one VPC origin, which every distribution in front of it uses."
+  }
+}
+
 run "a_route_with_more_headers_than_cloudfront_takes_is_refused" {
   command = plan
   variables {

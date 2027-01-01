@@ -3,12 +3,13 @@
  * question, which is the same inside of it and outside.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
+import type { Askable } from './askable.ts'
 import type { CheckedChoice, CheckedTable } from './check.ts'
 import { partsOfAnd, textsIn } from './outside.ts'
 import type { AskedExpr, AskedJoin } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { both, compare, not, type PeriodUsed, Rows } from './rows.ts'
-import { type JoinedBy, refTo, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
+import { type JoinedBy, partnerOf, refTo, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 
 const fail = (code: QueryCode, message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 const spotOf = ({ from, to }: Spot): Spot => ({ from, to })
@@ -25,11 +26,11 @@ export function joined(join: AskedJoin, scope: Scope, rows: Rows): CheckedTable 
   }
   const by = scope.link(own, parts === null ? null : pairs, join)
   scope.joins.set(own, by)
-  return { as: own.as, id: own.table.id, isOptional: join.isLeft, on: onOf(own, by, others.map((one) => rows.condition(one)), join) }
+  return { as: own.as, id: own.table.id, isOptional: join.isLeft, on: onOf(scope.askable, own, by, others.map((one) => rows.condition(one)), join) }
 }
-function onOf(own: UsedTable, by: JoinedBy, others: readonly Expr[], spot: Spot): NonNullable<CheckedTable['on']> {
+function onOf(askable: Askable, own: UsedTable, by: JoinedBy, others: readonly Expr[], spot: Spot): NonNullable<CheckedTable['on']> {
   const when = by.link.when === null ? [] : [whenOf(by.link.from.table === own.table.id ? own : by.other, by.link.when, spot)]
-  return { pairs: by.pairs.map(([mine, theirs]) => [`${own.as}.${mine}`, `${by.other.as}.${theirs}`] as const), only: both([...when, ...others]), ...(by.keys && { keys: by.keys }) }
+  return { pairs: by.pairs.map(([mine, theirs]) => [`${own.as}.${mine}`, `${by.other.as}.${theirs}`] as const), only: both([...when, ...others]), ...(by.keys && { keys: by.keys }), ...partnerOf(askable, by) }
 }
 function whenOf(used: UsedTable, { field, equals }: { field: string; equals: string | number | boolean }, spot: Spot): Expr {
   const own = refTo({ used, name: field, field: used.table.fields[field]!, path: `${used.as}.${field}` }, spot)
@@ -96,7 +97,7 @@ export class Choices {
     const by = this.outside.link(own, pairs, spot)
     this.by.push(by)
     this.periods.push(...rows.periods)
-    const on = onOf(own, by, [], spot)
+    const on = onOf(this.outside.askable, own, by, [], spot)
     const tables = rooted([{ as: inner.used[0]!.as, id: inner.used[0]!.table.id, isOptional: false, on: null }, ...others], own.as, conditions)
     return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions) }
   }
@@ -123,7 +124,7 @@ function rooted(tables: readonly CheckedTable[], root: string, conditions: Expr[
     const [{ as, id, on }] = open.splice(at, 1) as [CheckedTable & { on: NonNullable<CheckedTable['on']> }]
     if (on.only) conditions.push(on.only)
     const other = on.pairs[0]![1].split('.')[0]!
-    if (isIn(as)) made.push({ as: other, id: tables.find((one) => one.as === other)!.id, isOptional: false, on: { pairs: on.pairs.map(([own, one]) => [one, own] as const), only: null, ...(on.keys && { keys: { own: on.keys.other, other: on.keys.own } }) } })
+    if (isIn(as)) made.push({ as: other, id: tables.find((one) => one.as === other)!.id, isOptional: false, on: { pairs: on.pairs.map(([own, one]) => [one, own] as const), only: null, ...(on.keys && { keys: { own: on.keys.other, other: on.keys.own } }), ...(on.finds && { finds: on.finds === 'own' ? 'other' : 'own', link: on.link!, ...(on.missing && { missing: on.missing }) }) } })
     else made.push({ as, id, isOptional: false, on: { ...on, only: null } })
   }
   return made

@@ -10,9 +10,12 @@
  *   The same start of the program (`run`) has one connection after another, when the network was cut or this copy of platform-api stops: it takes over at once.
  * - **While it lasts** this side asks every `PING_MS` whether the other is there, writes down every `HOLD_MS` that it is, and looks whether the machine still
  *   has this connection, was removed, or the switch is off. So all of these count within ten seconds, whichever copy a person was connected to.
+ * - **The program may be somebody's own**, and this process serves everybody. So what a machine brings and nobody has read has a limit (`UNREAD_BYTES`), a
+ *   report counts once a second, and a certificate is renewed when it is due.
  * - **When this copy stops**, each program hears `moving` and connects once more, to another copy, before this one closes.
  */
 import { randomBytes } from 'node:crypto'
+import { BUN_WS_MAX_MESSAGE_BYTES } from '@nexgile/shared/protocol'
 import type { ServerWebSocket } from 'bun'
 import type { Logger } from '../../observability/logger.ts'
 import type { WebSocketData, WebSocketRoute } from '../../server.ts'
@@ -28,6 +31,10 @@ import { serverWire } from './wire/sockets.ts'
 export const HOLD_MS = 10_000
 /** So long the program before has to answer that it is still there. */
 export const COPY_MS = 3_000
+/** Two reports of one connection are at least so far apart; the program sends one every `REPORT_MS`. */
+export const REPORT_GAP_MS = 1_000
+/** What one machine may have brought that nobody here has read: eight of the longest messages of a runner. */
+export const UNREAD_BYTES = 8 * BUN_WS_MAX_MESSAGE_BYTES
 /** Connections that have not said who they are. */
 const STRANGERS = 1_000
 /** From one address: a company with a thousand machines begins again at the same moment. */
@@ -59,7 +66,7 @@ export interface DoorsDeps {
   mayKnock(clientIp: string, perMinute: number): Promise<boolean>
   metrics?: { connected(n: number): void; opened(how: 'first' | 'again' | 'taken_over'): void; lost(reason: string): void }
   /** Test hook. */
-  timing?: Partial<{ pingMs: number; silentMs: number; holdMs: number; copyMs: number; handshakeMs: number }>
+  timing?: Partial<{ pingMs: number; silentMs: number; holdMs: number; copyMs: number; handshakeMs: number; reportGapMs: number }>
 }
 
 interface Door {
@@ -73,10 +80,12 @@ type Socket = ServerWebSocket<WebSocketData<{ door: Door }>>
 export class MachineDoors {
   private strangers = 0
   private readonly timers = new Map<string, Array<ReturnType<typeof setInterval>>>()
-  private readonly timing: { pingMs: number; silentMs: number; holdMs: number; copyMs: number; handshakeMs: number }
+  private readonly timing: { pingMs: number; silentMs: number; holdMs: number; copyMs: number; handshakeMs: number; reportGapMs: number }
+  /** When each connection last reported. */
+  private readonly reported = new Map<string, number>()
 
   constructor(private readonly o: DoorsDeps) {
-    this.timing = { pingMs: PING_MS, silentMs: SILENT_MS, holdMs: HOLD_MS, copyMs: COPY_MS, handshakeMs: HANDSHAKE_MS, ...o.timing }
+    this.timing = { pingMs: PING_MS, silentMs: SILENT_MS, holdMs: HOLD_MS, copyMs: COPY_MS, handshakeMs: HANDSHAKE_MS, reportGapMs: REPORT_GAP_MS, ...o.timing }
   }
 
   readonly route: WebSocketRoute<{ door: Door }> = {
@@ -163,7 +172,7 @@ export class MachineDoors {
       machineId: me.machineId,
       lineId,
       run: here.run,
-      mux: new Mux(serverWire(ws), { isOpener: false, onOpen: (stream, header) => this.asked(me, lineId, clientIp, stream, header), onDown: (reason) => this.down(me, lineId, reason) }),
+      mux: new Mux(serverWire(ws), { isOpener: false, unreadBytes: UNREAD_BYTES, onOpen: (stream, header) => this.asked(me, lineId, clientIp, stream, header), onDown: (reason) => this.down(me, lineId, reason) }),
       close: (code, reason) => ws.close(code, reason),
     }
     door.line = line
@@ -243,6 +252,7 @@ export class MachineDoors {
   private down(me: SignedIn, lineId: string, reason: string): void {
     for (const timer of this.timers.get(lineId) ?? []) clearInterval(timer)
     this.timers.delete(lineId)
+    this.reported.delete(lineId)
     this.o.hub.letGo({ machineId: me.machineId, lineId })
     this.o.metrics?.connected(this.o.hub.lines.length)
     this.o.metrics?.lost(reason.startsWith('closed') ? 'closed' : 'silent')
@@ -273,6 +283,8 @@ export class MachineDoors {
       case 'http':
         return void this.o.inward({ machineId: me.machineId, clientIp }, stream, read.data)
       case 'report':
+        if (performance.now() - (this.reported.get(lineId) ?? Number.NEGATIVE_INFINITY) < this.timing.reportGapMs) return stream.close(CLOSED.refused, 'too often')
+        this.reported.set(lineId, performance.now())
         return void one<MachineReport>(MachineReport, async (said) => {
           const row = await service.report(me, lineId, said)
           return row && { now: this.o.now(), name: row.name, isPaused: row.pausedAt !== null, renew: service.isRenewalDue(me) }

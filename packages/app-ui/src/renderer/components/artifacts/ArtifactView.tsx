@@ -1,3 +1,4 @@
+import { latinOf } from '@nexgile/ui/letter-key'
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -752,7 +753,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   // Ctrl/Cmd+S saves, as in the code editor beside it
   const onSaveKey = (e: React.KeyboardEvent) => {
-    if (!edit || !(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return
+    if (!edit || !(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || latinOf(e) !== 's') return
     e.preventDefault()
     if (!editBusy && !confirmingCancel && afterNewVersion !== 'conflict') void saveEdit()
   }

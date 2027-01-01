@@ -26,7 +26,7 @@ import { useEverywhere } from './everywhere/useEverywhere'
 import { openSearchResult } from './jump'
 import { boxEntries, BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, namedTells, resultPlace, resultTells, resultTitle, searchableQuery, searchShortcutLabel } from './model'
 import { NamedLine } from './NamedThings'
-import { useSearchInHeader } from './header-search'
+import { useSearchPlace } from './header-search'
 import { useSearchName } from './search-name'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
@@ -377,8 +377,10 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon, 
 export function SpecsSearchBar({ client, embedded = false, shortcutBadge = false, onSummon }: { client?: SpecsClient; embedded?: boolean; shortcutBadge?: boolean; onSummon?: () => void }) {
   const { orgId } = useCurrentOrg()
   const name = useSearchName(orgId)
+  const place = useSearchPlace(orgId)
   // one place for it on every page
-  if (useSearchInHeader(orgId)) return null
+  if (place === 'header') return null
+  if (place === 'wait') return <div data-answer-waits="" />
   return (
     <div role="search" aria-label={name} className={embedded ? 'w-full' : 'border-b border-border/50 px-4 py-2'} data-specs-search-bar="">
       <div className={embedded ? 'flex min-w-0 lg:justify-end' : 'mx-auto flex w-full max-w-5xl justify-end'}>

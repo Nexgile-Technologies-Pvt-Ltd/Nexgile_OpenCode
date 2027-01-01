@@ -424,6 +424,15 @@ test('BTN-3: the other ways in: an alarm, a key that may only send, the page of 
   await expect(way(editor, 'form')).toContainText(words('ways.off'))
   await editor.locator('[data-form-setting="enabled"]').click()
   await expect(way(editor, 'form')).toContainText(words('ways.on'))
+  // words that are not saved are there again after a look at another way in
+  await editor.locator('[data-form-intro]').fill('Tell us what')
+  await open('api').click()
+  await expect(editor.locator('[data-connect-panel="api"]')).toBeVisible()
+  await expect(editor.locator('[data-connect-panel]')).toHaveCount(1)
+  await expect(editor.locator('[data-form-intro]')).toBeHidden()
+  await open('form').click()
+  await expect(editor.locator('[data-form-intro]')).toHaveValue('Tell us what')
+  await editor.locator('[data-form-intro]').fill('')
   const link = await editor.locator('[data-form-link]').inputValue()
   const outside = await browser.newContext()
   try {

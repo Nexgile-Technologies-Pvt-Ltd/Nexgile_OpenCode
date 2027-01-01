@@ -4,10 +4,12 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapSourceChanges } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
+import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { COUNT_TITLE, countEntry } from '../count.ts'
 import { lookAfterRead, lookAtWhatIsDue, orderCounts } from '../jobs.ts'
 import { PARTNERS_GONE } from '../partners.ts'
-import { DAY, inErp, NUMBERS, partnersWorld, type PartnersWorld } from './partners-world.ts'
+import { DAY, inCrm, inErp, NUMBERS, partnersWorld, type PartnersWorld } from './partners-world.ts'
 
 let w: PartnersWorld
 beforeAll(async () => { w = await partnersWorld() }, 120_000)
@@ -77,14 +79,23 @@ describe('the keys of a thing', () => {
     expect(only(await at.changes()).partners).toMatchObject({ was: 0.8989, is: 0.8382 })
   }, 120_000)
 
-  test('no key stands in what is kept, in the record of questions or in the log, and each question is one of the person who is responsible', async () => {
-    const at = await w.customers({ owner: w.P.owner })
+  test('no key stands in a table of ours, in an answer or in the log, and each question is one of the person who is responsible', async () => {
+    // the guard of the tests looks for it in every line of the log, every answer, every job and every line of the audit log when this file ends
+    const planted = guardedValue()
+    const at = await w.customers({ owner: w.P.owner, crm: [...NUMBERS.map(inCrm), `C-${planted}`], erp: [...NUMBERS.slice(11).map(inErp), planted] })
     await at.minute()
-    const questions = (await w.sql`select statement, title, user_id as "userId", state from data_questions where connection_id in (${at.made.crm.id}, ${at.made.erp.id})`) as Array<{ statement: string; title: string; userId: string; state: string }>
+    await at.fill('erp', [...erpWith(379), planted])
+    await at.night()
+    expect(await at.state()).toBe(PARTNERS_GONE)
+    await at.changes()
+    const questions = (await w.sql`select title, user_id as "userId", state from data_questions where connection_id in (${at.made.crm.id}, ${at.made.erp.id})`) as Array<{ title: string; userId: string; state: string }>
     expect(questions.length).toBeGreaterThan(3)
     for (const one of questions) expect(one).toMatchObject({ title: COUNT_TITLE, userId: w.P.owner.userId, state: 'ok' })
-    const kept = JSON.stringify([questions, await w.sql`select * from company_map_key_counts`, await w.sql`select * from company_map_watched`, await w.sql`select * from audit_events`, await w.sql`select payload from jobs`])
-    for (const n of NUMBERS) expect(kept.includes(String(n))).toBe(false)
+    const tables = (await w.sql`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' order by 1`) as Array<{ name: string }>
+    expect(tables.length).toBeGreaterThan(20)
+    const withThis = async (name: string, what: string) => ((await w.sql`select count(*)::int as n from ${w.sql(name)} t where t::text ~ ${what}`) as Array<{ n: number }>)[0]!.n
+    expect(await withThis('company_map_key_counts', at.thing)).toBe(1)
+    for (const { name } of tables) expect([name, await withThis(name, `${planted}|C-77[34]|00007731`)]).toEqual([name, 0])
   }, 60_000)
 })
 
@@ -247,6 +258,7 @@ describe('what is no change', () => {
     await press()
     await w.work()
     await lookAtWhatIsDue(w.env)
+    await whileShut(w.w.t.admin, w.A, async () => expect(await orderCounts(w.env)).toBe(0))
     await orderCounts(w.env)
     const key = (await w.ordered()).find(({ id }) => id === at.thing)!
     await at.fill('erp', erpWith(0))

@@ -13,7 +13,7 @@ export type Columns = Readonly<Record<string, ObjectField>>
 export type AskedTable = Pick<BusinessObject, 'fields'>
 
 /** What a condition may use beside comparisons, `and`, `or`, `not` and `+ - * /`. */
-export const ROW_FUNCTIONS = ['one_of', 'is_missing', 'starts_with', 'contains', 'today', 'days_between'] as const
+export const ROW_FUNCTIONS = ['one_of', 'is_missing', 'starts_with', 'contains', 'today', 'days_between', 'minutes_between'] as const
 /** How each of them is written over rows, where a column has a bare name and holds no list. */
 export const ROW_HELP: Readonly<Record<(typeof ROW_FUNCTIONS)[number], { usage: string; help: string }>> = {
   one_of: { usage: 'one_of(column, "a", "b")', help: 'The value is one of these.' },
@@ -22,6 +22,7 @@ export const ROW_HELP: Readonly<Record<(typeof ROW_FUNCTIONS)[number], { usage: 
   contains: { usage: 'contains(column, "text")', help: 'The text holds this one somewhere.' },
   today: { usage: 'today()', help: 'The day on which the question is asked.' },
   days_between: { usage: 'days_between(start, end)', help: 'How many days lie between two days. It is less than 0 when the second one is earlier.' },
+  minutes_between: { usage: 'minutes_between(start, end)', help: 'How many minutes lie between two times. Hours are minutes_between(start, end) / 60.' },
 }
 
 /** What agents may do with a column. What nobody has said is not allowed. */
@@ -31,7 +32,7 @@ export const isNever = (field: Pick<ObjectField, 'agents_may'> | undefined): boo
 /** The type of a column in a condition. A time counts by its day, because nobody asks for the turnover since half past nine. */
 function columnType(field: ObjectField, currency: string | undefined): ExprField {
   const type = typeOfData(field)
-  if (type.kind === 'time') return { type: { kind: 'date' } }
+  if (type.kind === 'time') return { type: { kind: 'date', ofTime: true } }
   if (type.kind === 'money' && type.currency === null && currency !== undefined) return { type: { kind: 'money', currency } }
   return { type }
 }

@@ -1,4 +1,4 @@
-import { writeFile } from 'fs/promises'
+import { rm, writeFile } from 'fs/promises'
 import { dirname } from 'path'
 import type { StoredSession, SessionHeader } from './types.js'
 import { getSessionFilePath, ensureSessionsDir, ensureSessionDir } from './storage.js'
@@ -10,6 +10,10 @@ interface PendingWrite {
   data: StoredSession
   timer: ReturnType<typeof setTimeout>
 }
+
+/** A disk without room is asked again this often, until the chat is in its file. */
+const AGAIN_WHEN_FULL_MS = 30_000
+const isNoRoom = (error: unknown): boolean => ['ENOSPC', 'EDQUOT'].includes(String((error as NodeJS.ErrnoException | null)?.code))
 
 interface HeaderMetadataSignature {
   name?: string
@@ -68,11 +72,10 @@ class SessionPersistenceQueue {
    * session.jsonl until that write's rename lands. See {@link isOwnSignature}.
    */
   private replacedWhileWriting = new Map<string, string[]>()
-  private debounceMs: number
+  /** Per session, its write in flight: `isOff` once the session was deleted meanwhile. */
+  private writing = new Map<string, { isOff: boolean }>()
 
-  constructor(debounceMs = 500) {
-    this.debounceMs = debounceMs
-  }
+  constructor(private debounceMs = 500, private againWhenFullMs = AGAIN_WHEN_FULL_MS) {}
 
   /**
    * Queue a session for persistence. A write that is already pending takes the new data and
@@ -107,12 +110,17 @@ class SessionPersistenceQueue {
   /**
    * Write a session to disk immediately in JSONL format.
    * Uses atomic write (write-to-temp-then-rename) to prevent corruption on crash.
+   * On a full disk the snapshot waits and is written again later, unless a newer one comes first: nobody may write in this
+   * chat again, and a program that ends would take its last messages with it.
    */
   private async write(sessionId: string): Promise<void> {
     const entry = this.pending.get(sessionId)
     if (!entry) return
 
     this.pending.delete(sessionId)
+    const turn = { isOff: false }
+    this.writing.set(sessionId, turn)
+    const signatureBefore = this.lastWrittenHeaderSignature.get(sessionId)
 
     try {
       const { data } = entry
@@ -187,7 +195,13 @@ class SessionPersistenceQueue {
 
       try {
         const tmpFile = filePath + '.tmp'
-        await writeFile(tmpFile, lines.join('\n') + '\n', 'utf-8')
+        try {
+          await writeFile(tmpFile, lines.join('\n') + '\n', 'utf-8')
+        } catch (error) {
+          // Half a copy only takes the room that is missing
+          await rm(tmpFile, { force: true }).catch(() => {})
+          throw error
+        }
         await replaceSessionFile(tmpFile, filePath)
         debug(`[PersistenceQueue] Wrote session ${sessionId}`)
       } finally {
@@ -195,6 +209,15 @@ class SessionPersistenceQueue {
       }
     } catch (error) {
       console.error(`[PersistenceQueue] Failed to write session ${sessionId}:`, error)
+      if (turn.isOff || !isNoRoom(error)) return
+      // The file holds the header of before: with the new signature it would be taken for somebody else's change
+      if (signatureBefore === undefined) this.lastWrittenHeaderSignature.delete(sessionId)
+      else this.lastWrittenHeaderSignature.set(sessionId, signatureBefore)
+      if (this.pending.has(sessionId)) return
+      const timer = setTimeout(() => { void this.flush(sessionId) }, this.againWhenFullMs)
+      this.pending.set(sessionId, { data: entry.data, timer })
+    } finally {
+      if (this.writing.get(sessionId) === turn) this.writing.delete(sessionId)
     }
   }
 
@@ -257,6 +280,8 @@ class SessionPersistenceQueue {
    * Cancel a pending write for a session (e.g., when deleting the session).
    */
   cancel(sessionId: string): void {
+    const writing = this.writing.get(sessionId)
+    if (writing) writing.isOff = true
     const entry = this.pending.get(sessionId)
     if (entry) {
       clearTimeout(entry.timer)
@@ -264,6 +289,16 @@ class SessionPersistenceQueue {
       debug(`[PersistenceQueue] Cancelled pending write for session ${sessionId}`)
     }
     this.lastWrittenHeaderSignature.delete(sessionId)
+  }
+
+  /**
+   * For a chat that is deleted: nothing of it is written any more once this is over. A write that is under way puts the folder and the whole chat back when the
+   * folder is removed in the middle of it, so that one ends first.
+   */
+  async drop(sessionId: string): Promise<void> {
+    this.cancel(sessionId)
+    await this.writeChains.get(sessionId)
+    this.cancel(sessionId)
   }
 
   /**

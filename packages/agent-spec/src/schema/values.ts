@@ -47,9 +47,16 @@ function decimal(options: { positive: boolean }) {
 export const DecimalSchema = decimal({ positive: false })
 export const PositiveDecimalSchema = decimal({ positive: true })
 
+const SIGNS_OF_MONEY: Readonly<Record<string, string>> = { '€': 'EUR', EURO: 'EUR', EUROS: 'EUR', $: 'USD', US$: 'USD', '£': 'GBP' }
+function currencyMeant(written: string): string {
+  const letters = written.trim().toUpperCase()
+  const meant = Object.hasOwn(SIGNS_OF_MONEY, letters) ? SIGNS_OF_MONEY[letters] : /^[A-Z]{3}$/.test(letters) ? letters : undefined
+  return meant === undefined ? 'For example "EUR".' : `Did you mean "${meant}"?`
+}
+
 export const CurrencySchema = z
   .string()
-  .regex(/^[A-Z]{3}$/, { error: 'A currency has three capital letters, as in ISO 4217. For example "EUR".' })
+  .regex(/^[A-Z]{3}$/, { error: ({ input }) => `A currency has three capital letters, as in ISO 4217. ${currencyMeant(String(input))}` })
   .describe('The currency, with three capital letters: EUR, USD.')
 
 export const MoneySchema = z.strictObject({
@@ -76,11 +83,17 @@ export const giveUpAfterDeadline = (value: { deadline: string; give_up?: string 
 
 /** The latest moment for something: a time of the day, or how long after its beginning. */
 export const TIME_OR_DURATION_PATTERN = /^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|[1-9][0-9]{0,6}[smhd])$/
+/** "2 hours" and "30 min" are clear to everybody, and the format has one way to write them. */
+function durationMeant(written: string): string {
+  const [, number, unit] = /^\s*(\d{1,7})\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?)\.?\s*$/i.exec(written) ?? []
+  const meant = number === undefined ? null : `${Number(number)}${unit![0]!.toLowerCase()}`
+  return meant === null || durationMs(meant) === null ? 'For example "48h".' : `Did you mean "${meant}"?`
+}
 export const DurationSchema = z
   .string({ error: (issue) => (typeof issue.input === 'number' ? `Say the unit too: "${issue.input}m" for minutes, "${issue.input}h" for hours, "${issue.input}d" for days.` : undefined) })
   .superRefine((value, ctx) => {
     const ms = durationMs(value)
-    if (ms === null) ctx.addIssue({ code: 'custom', message: 'Write a whole number and s, m, h or d (seconds, minutes, hours, days). For example "48h".' })
+    if (ms === null) ctx.addIssue({ code: 'custom', message: `Write a whole number and s, m, h or d (seconds, minutes, hours, days). ${durationMeant(value)}` })
     else if (ms > PACKAGE_LIMITS.days * UNIT_MS.d) ctx.addIssue({ code: 'custom', message: `A duration is at most ${PACKAGE_LIMITS.days} days.` })
   })
   .meta({ pattern: DURATION_PATTERN.source })
@@ -121,6 +134,9 @@ export const DateSchema = z
     if (problem) ctx.addIssue({ code: 'custom', message: problem })
   })
   .meta({ format: 'date' })
+/** `90 days`, `12 months`: a length of time that ends with some day. */
+export const LENGTH_OF_TIME = /^([1-9]\d{0,3}) (day|week|month|quarter|year)s?$/
+export const LengthOfTimeSchema = z.string().regex(LENGTH_OF_TIME, 'Write a whole number and one of day, week, month, quarter and year: "90 days" or "12 months".')
 
 const ZONE_PATTERN = /(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/
 

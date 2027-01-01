@@ -301,7 +301,7 @@ describe('an action of several requests is done once', () => {
     byFunction = async (parts) => { late = () => parts.writeDown({ mark: 'late' }); return make(parts) }
     expect(codeOf(await act('add-task', { title: 'It is over' }))).toBe('done')
     const before = await noted()
-    expect(late()).rejects.toMatchObject({ code: 'not_written' })
+    await expect(late()).rejects.toMatchObject({ code: 'not_written' })
     expect(await noted()).toEqual(before)
   })
 })

@@ -411,6 +411,25 @@ test('where two people have to agree, an alert and its secrets wait for the seco
   expect((await api('GET', 'alerts')).body.alerts).toEqual([])
   await expectAccessible(page)
 
+  // what waits stands among the settings. While they are on their way, the page does not offer the alerts that it proposes: one of them may wait already
+  let comes = (): void => undefined
+  const late = new Promise<void>((done) => { comes = done })
+  const ofSettings = ({ pathname }: URL): boolean => pathname.endsWith('/areas/groat/settings')
+  let asked = 0
+  await page.route(ofSettings, async (route) => {
+    asked += 1
+    await late
+    await route.fallback()
+  })
+  await page.reload()
+  await expect(main(page)).toContainText('Told in the last 7 days')
+  await expect.poll(() => asked).toBeGreaterThan(0)
+  await expect(main(page).getByRole('button', { name: /^Turn/ })).toHaveCount(0)
+  await expect(main(page)).not.toContainText('Nobody is told yet.')
+  comes()
+  await expect(main(page)).toContainText('1 new alert waits for another administrator.')
+  await page.unroute(ofSettings)
+
   const second = await browser.newContext()
   const { page: other } = await open(bench, second, 'groat', { name: 'Berta Boss', path: 'changes' })
   await main(other).getByRole('region', { name: 'Waits for another administrator' }).getByRole('button', { name: 'Agree' }).click()

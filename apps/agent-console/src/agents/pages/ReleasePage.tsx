@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { onePath } from '../../connections/address.ts'
 import { newPath } from '../../connections/new-path.ts'
 import { mayConnect } from '../../http-services/address.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import { accessPath, nameOf } from '../../identities/address.ts'
 import { mayGiveAccess } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
@@ -308,7 +309,7 @@ function NoAccount({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           madeFor !== undefined && <li key={`${connection} other`}>{t('agents.release.accounts.other', { connection: visible(connection), system, madeFor: visible(madeFor) })}</li>,
           state !== 'ready' && (
             <li key={connection}>
-              <span id={`account-${connection}`}>{t(ACCOUNT_IS[state], { connection: visible(connection), system })}</span>{' '}
+              <span id={`account-${connection}`}>{inWords(t, ACCOUNT_IS, state, { connection: visible(connection), system })}</span>{' '}
               {isHere({ feature: 'connections' }, area) && (
                 <Link to={onePath(area.id, connection, '', `releases/${release.id}`)} aria-describedby={`account-${connection}`} className="font-medium underline underline-offset-2">
                   {t('agents.release.accounts.open')}
@@ -400,7 +401,7 @@ function ReportText({ area, release }: { area: string; release: string }) {
   const known = useAnswer('releases.report', { params: { area, release } }, { every: 60 * 60_000 })
   return (
     <KnownPart known={known}>
-      <pre tabIndex={0} role="region" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
+      <pre tabIndex={0} role="group" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
         {known.data && visible(known.data.markdown)}
       </pre>
     </KnownPart>

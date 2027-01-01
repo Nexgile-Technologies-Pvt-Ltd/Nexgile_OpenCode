@@ -159,7 +159,7 @@ export function NewCodeView({ view, rights, orgSlug, projectKey, documents, busy
       {view.state === 'no_links' && rights.write && (
         <SecondaryButton className={`${BUTTON} self-start`} onClick={e => onStart(e.currentTarget)} data-new-code-start="">{t('specs.newCode.start')}</SecondaryButton>
       )}
-      <div ref={said} tabIndex={-1} role="status" className="-mx-2 -my-1 flex min-w-0 flex-col items-start gap-1 rounded-md px-2 py-1 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-new-code-done={done?.kind ?? ''}>
+      <div ref={said} tabIndex={-1} role="status" data-press-result="" className="-mx-2 -my-1 flex min-w-0 flex-col items-start gap-1 rounded-md px-2 py-1 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-new-code-done={done?.kind ?? ''}>
         {done && (
           <p className="wrap-anywhere">
             {t(DONE_KEYS[done.kind], { folder: done.folder, title: 'document' in done ? done.document.title : '' })}{' '}
@@ -386,7 +386,7 @@ export function NewCodeSection({ orgId, orgSlug, projectId, projectKey, rights, 
         <h2 id={NEW_CODE_ANCHOR} className="text-label-lg font-semibold">{t('specs.newCode.title')}</h2>
         <SpecsProblemNotice problem={failed} onRetry={() => void load()} />
       </section>
-    ) : null
+    ) : failed ? null : <div data-answer-waits="" />
   }
   const ask = (request: string, from: Element) => void openChatWithSkill({ orgId, projectId, request, source: WRITE_DOCUMENT_SOURCE, from })
   return (

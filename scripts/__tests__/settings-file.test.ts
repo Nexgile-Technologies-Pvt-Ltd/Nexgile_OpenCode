@@ -130,7 +130,7 @@ test('it waits as long as it is told, tries again when the platform is away, and
   expect((await p.send('GET', '')).status).toBe(200)
   expect(p.waited).toEqual([7000, 2000, 4000])
   p.instead.push(...Array.from({ length: 6 }, () => () => new Error('no route to the host')))
-  expect(p.send('GET', '')).rejects.toThrow('GET : no answer from https://platform.test (no route to the host)')
+  await expect(p.send('GET', '')).rejects.toThrow('GET : no answer from https://platform.test (no route to the host)')
 })
 
 test('an answer that was lost: what was made is found, and not made twice', async () => {
@@ -327,9 +327,9 @@ test('on the command line: what it did in lines, 1 when something was left, and 
 
 test('it says what is missing, and what it does not know', async () => {
   const { call } = platform()
-  expect(main(['read'], {}, call)).rejects.toThrow('NEXGILE_URL, NEXGILE_ORG and NEXGILE_TOKEN')
-  expect(main(['write'], ENV, call)).rejects.toThrow('write <file>')
-  expect(main(['read', '--all'], ENV, call)).rejects.toThrow('--all is not known here')
-  expect(main(['read'], { ...ENV, NEXGILE_TOKEN: 'ngp_old' }, call)).rejects.toThrow('The kinds of settings: It says unauthenticated. [401 unauthenticated]')
+  await expect(main(['read'], {}, call)).rejects.toThrow('NEXGILE_URL, NEXGILE_ORG and NEXGILE_TOKEN')
+  await expect(main(['write'], ENV, call)).rejects.toThrow('write <file>')
+  await expect(main(['read', '--all'], ENV, call)).rejects.toThrow('--all is not known here')
+  await expect(main(['read'], { ...ENV, NEXGILE_TOKEN: 'ngp_old' }, call)).rejects.toThrow('The kinds of settings: It says unauthenticated. [401 unauthenticated]')
   expect((await run(call, ['write'], { settings: [{ kind: 'moods', value: {} }] })).said).toContain('is no kind of setting that this platform knows')
 })

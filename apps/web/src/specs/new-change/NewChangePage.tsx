@@ -25,7 +25,7 @@ import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useTaken } from '../../shell/use-taken'
 import { useOnce } from '../../studio/once'
-import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
+import { isReadinessOnTheWay, needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
 import { AgentSetupCard, setupCardOf } from '../agent/AgentSetupCard'
 import { useConnectAi } from '../agent/connect-ai'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
@@ -269,7 +269,7 @@ function NewChange({ org, project, client }: OfProject) {
   // the files are read now, or there is nothing more to wait for
   const goOn = useRef(ask)
   goOn.current = ask
-  const isTime = waits && !files.isReading && !isBusy && !noAgent && readiness.status !== 'idle' && readiness.status !== 'loading'
+  const isTime = waits && !files.isReading && !isBusy && !noAgent && !isReadinessOnTheWay(readiness)
   useEffect(() => {
     if (!isTime) return
     setWaits(false)
@@ -487,6 +487,8 @@ function NewChange({ org, project, client }: OfProject) {
         )}
         {files.problems.map((one) => <SpecsProblemNotice key={`${one.key}:${String(one.values?.name ?? '')}`} problem={one} />)}
         <UnsentFiles unsent={files.unsent} />
+        {/* whether the agent can write decides what the row offers */}
+        {!noAgent && isReadinessOnTheWay(readiness) && <div data-answer-waits="" />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           {hasFiles && !noAgent
             ? (

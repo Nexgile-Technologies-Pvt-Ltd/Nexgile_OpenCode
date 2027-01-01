@@ -30,7 +30,7 @@ import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { attachedFileName } from './attached-file-name'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
 import { useMayReact, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
-import { useMemberId, useWorkspaceAccessOrOwner } from '@/host'
+import { useMemberId, useWorkspaceAccessOrOwner, useRoleAllows } from '@/host'
 import { otherAuthor } from '@/lib/message-author'
 
 type PersonEntry = Extract<ProjectChatEntry, { kind: 'user_message' }>
@@ -66,6 +66,8 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   // owner may still take it out.
   const other = otherAuthor(entry.author, memberId)
   const access = useWorkspaceAccessOrOwner()
+  const mayEdit = useRoleAllows('threads:editMessage')
+  const mayDelete = useRoleAllows('threads:deleteMessage')
 
   const keep = () => {
     setConfirmDelete(false)
@@ -173,7 +175,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
         author={other}
         edited={!!entry.editedAt}
         // What stands in a chat program is changed there, where the others read it
-        edit={other || entry.channel ? undefined : edit}
+        edit={other || entry.channel || !mayEdit ? undefined : edit}
         bubbleFooter={bubbleFooter}
         underRules={entry.underRules}
         leadingActions={mayReact ? <ReactButton onPick={addReaction} align="end" /> : undefined}
@@ -190,7 +192,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
           const ref = buildReplyRef({ messageId: entry.id, role: 'user', content: entry.text })
           if (ref) replier.reply(ref)
         } : undefined}
-        actions={(!other || access === 'owner') && (
+        actions={(!other || access === 'owner') && mayDelete && (
           <UserMessageAction
             ref={deleteButton}
             icon={<Trash2 aria-hidden />}

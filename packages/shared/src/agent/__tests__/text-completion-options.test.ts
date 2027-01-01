@@ -37,6 +37,15 @@ describe('getTextCompletionOptions', () => {
     expect(getTextCompletionOptions().settingSources).toEqual(['user']);
   });
 
+  it('reads no settings in the cloud, where nobody has any', () => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1';
+    try {
+      expect(getTextCompletionOptions()).toMatchObject({ settingSources: [], strictMcpConfig: true });
+    } finally {
+      delete process.env.NEXGILE_SANDBOX_REQUIRED;
+    }
+  });
+
   it('keeps the subprocess env built from the overrides', () => {
     const options = getTextCompletionOptions({ ANTHROPIC_API_KEY: 'test-key' });
     expect(options.env?.ANTHROPIC_API_KEY).toBe('test-key');

@@ -59,7 +59,7 @@ const IN_OWN_WORDS = 'health.ready'
 const WITHOUT_IT = ['a2a.agents', 'a2a.keys', 'api.describe', 'events.take_of_connection', 'file_links.open', 'grpc.file', 'health.live', 'my_connections.complete', 'my_connections.page', 'notices.drive', 'notices.sharepoint', 'oauth_client.document', 'other_agents.called', 'sign_in.begin', 'sign_in.complete', 'visitors.window']
 
 /** These only give something out, and write first who got it, take a code that holds once, or make the file: without that nobody gets it. */
-const WRITES_FIRST = ['kept.get', 'knowledge_facts.whole_file', 'memory.get', 'memory_entries.find', 'memory_entries.get', 'memory_entries.list', 'my_channel_links.page', 'person_requests.copy', 'quality_rounds.file', 'recovery.get', 'worker.file']
+const WRITES_FIRST = ['kept.get', 'knowledge_facts.whole_file', 'memory.get', 'memory_entries.find', 'memory_entries.get', 'memory_entries.list', 'my_channel_links.page', 'person_requests.copy', 'quality_rounds.file', 'recovery.get']
 
 const request = async (id: string) => {
   const { caller, roles } = await callerOf(id)
@@ -136,6 +136,9 @@ describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as con
   test.each(Array.from({ length: Math.ceil(routes.length / AT_ONCE) }, (_, at) => [at + 1, routes.slice(at * AT_ONCE, (at + 1) * AT_ONCE)] as const))('the database takes no changes: %d', async (_, some) => {
     const requests: Asked[] = []
     for (const { id } of some) requests.push(await request(id))
+    // everybody was here two minutes ago: that somebody is here again would be written down now
+    await t.owner`update sign_ins set last_seen_at = last_seen_at - interval '2 minutes'`
+    await t.owner`update access_keys set last_used_at = last_used_at - interval '2 minutes'`
     await takesChanges(false)
     const from = t.lines.length
     // null: a download that had begun breaks off

@@ -8,6 +8,7 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { useOf } from '../keys.ts'
 import { liesWhere, roleWord, titleOf, untilWords, usedWords, whoWords } from '../words.ts'
 import { Refused } from './Refused.tsx'
@@ -32,6 +33,7 @@ export function FactsCard({ area, one, at, refresh, leaves, gone }: CardProps & 
   const until = untilWords(texts, one.daysLeft)
   /** Another administrator has to agree first. */
   const waits = useRef(false)
+  const { open, send } = useSaw(one.change)
   const moment = (time: string): string => momentIn(language, Date.parse(time), one.timeZone)
   const maySet = one.mayChange && one.from === 'page' && area.features?.includes('settings') === true
   return (
@@ -79,10 +81,11 @@ export function FactsCard({ area, one, at, refresh, leaves, gone }: CardProps & 
             title={t('secrets.delete.title', { name: titleOf(one) })}
             confirm={t('secrets.delete')}
             reasonLabel={t('changes.reason')}
+            onOpen={open}
             send={async (reason) => {
               leaves(true)
               try {
-                waits.current = (await client('secrets.delete', { params: { area: area.id, secret: one.name }, body: { replaces: one.change, reason } })).proposal !== null
+                waits.current = (await send((replaces) => client('secrets.delete', { params: { area: area.id, secret: one.name }, body: { replaces, reason } }))).proposal !== null
                 if (waits.current) leaves(false)
               } catch (error) {
                 if (error instanceof ApiError) leaves(false)

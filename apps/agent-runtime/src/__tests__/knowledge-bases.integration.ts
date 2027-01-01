@@ -369,6 +369,19 @@ describe('with the switch on', () => {
     expect((await as('eddie', 'GET', `${compare}?from=1&to=9`)).status).toBe(404)
   })
 
+  test('an owner refuses what they have looked at, and not what has come since (#2215)', async () => {
+    const base = await newBase({ owner: 'operator', needsApproval: true })
+    await good(send(base, 'limits', 'The refund is 80 euros.'))
+    await good(send(base, 'late', 'A refund is late after 14 days.'))
+    const refuse = (version?: number) => as('olga', 'POST', `${BASES}/${base}/refuse`, { note: 'The amount is wrong.', ...(version && { version }) })
+    expect(await refuse(1)).toMatchObject({ status: 409, body: { error: { reason: 'changed', message: expect.stringContaining('Version 2 waits by now, and you have looked at version 1.') } } })
+    expect(await good(as('ada', 'GET', `${BASES}/${base}`))).toMatchObject({ latest: 2, state: 'waits' })
+    await good(refuse(2))
+    await good(send(base, 'limits', 'The refund is 90 euros.'))
+    // a program that names none refuses whatever waits
+    await good(refuse())
+  })
+
   test('a file that was handed in and is not wanted any more is deleted, by whoever gave it (KBS-3)', async () => {
     const base = await newBase()
     const files = `${BASES}/${base}/files`

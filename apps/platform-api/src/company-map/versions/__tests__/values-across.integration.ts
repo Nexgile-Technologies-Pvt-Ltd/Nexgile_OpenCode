@@ -107,9 +107,10 @@ describe('a number that is made of several sources', () => {
   test('goes by the key rule that counted then, and by the one that counts now', async () => {
     const before = await moment()
     const { content } = await a.map(a.admin, 'GET', '/entries/thing/customer')
-    // without the sign in front no account has a partner in the ERP, and the sum of no row is 0, as in every question
+    // without the sign in front no account has a partner in the ERP: a sum of 0 would look right, so there is none, as in every question
     await a.change('thing/customer', { in: { ...content.in, crm: { object: 'account', key: 'account_no' } } })
-    expect(await short('north', before, LATER)).toEqual(both(north, ['0', '0']))
+    const { periods } = await values('north', before, LATER)
+    expect(periods.map(({ before, after }) => [before.value, after.value, after.why, after.message])).toEqual(north.map((value) => [value, null, 'other', expect.stringMatching(/^None of [\d,]+ rows of "\w+" in "ERP" has a "Account" in "CRM"/)]))
     await a.change('thing/customer', { in: content.in })
     expect(await short('north', LATER, await moment())).toEqual(both(north, north))
   })
@@ -184,6 +185,7 @@ describe('where there is no value, it says why, and the other side still has its
     await a.erpShop.admin.query(`alter role ${a.erpShop.reader} connection limit 0; select pg_terminate_backend(pid) from pg_stat_activity where usename = '${a.erpShop.reader}'`)
     const away = (await values('north', LATER, LATER)).periods
     await a.erpShop.admin.query(`alter role ${a.erpShop.reader} connection limit -1`)
+    await a.x.halfAMinute()
     expect(away.flatMap(({ before, after }) => [before.why, after.why])).toEqual(['away', 'away', 'away', 'away'])
     expect(away[1]!.after.message).toContain('ERP')
     expect(await inRecord()).toHaveLength(1)
@@ -196,6 +198,17 @@ describe('where there is no value, it says why, and the other side still has its
     for (let tries = 0; tries < 60 && (await inRecord()).some(({ state }) => state === 'running'); tries++) await Bun.sleep(50)
     expect((await inRecord()).map(({ state }) => state)).toEqual(['failed', 'stopped'])
   }, 60_000)
+
+  // #2504: "it took too long" sent people to ask once more, and nothing that they can do makes it faster
+  test('somebody who has read all that one person may read in a day hears that, and not that it took too long', async () => {
+    await values('north', LATER, LATER)
+    const [{ id }] = await a.sql`select id from data_questions where connection_id = ${a.erp.id} and state = 'ok' order by asked_at desc limit 1` as unknown as [{ id: string }]
+    await a.sql`update data_questions set read_bytes = ${a.erp.limits.personDayBytes} where id = ${id}`
+    const { periods } = await values('north', LATER, LATER)
+    await a.sql`update data_questions set read_bytes = null where id = ${id}`
+    for (const { after } of periods) expect([after.value, after.why, after.message]).toEqual([null, 'limit', expect.stringContaining('does not fit into what one person may read here in a day: 20 GB, of which 20 GB are used')])
+    expect((await values('north', LATER, LATER)).periods[1]!.after.why).toBeNull()
+  })
 
   test('a text that somebody writes anew while it is asked gives no value of another text', async () => {
     const waiting = await waits('number/north', { where: 'customer.region != "North"' })

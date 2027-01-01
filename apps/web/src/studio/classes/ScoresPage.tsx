@@ -75,7 +75,7 @@ function Page({ client, project, version, model, place, hrefOf, onMove, onShown,
   const notes = editing && <EditNotes editing={editing} projectId={project.id} onOpenStep={(name) => navigateShell(studioProjectPath(org.slug, project.id, 'picture', { step: name }))} />
   return (
     <>
-      <SaidHere>{said && <p dir="auto" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-classes-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p dir="auto" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-classes-said="">{said}</p>}</SaidHere>
       {shown && (
         <StepScores
           key={where} client={client} params={params} orgSlug={org.slug} of={shown} editing={editing} gone={gone} heading={heading} onSay={setSaid} onStale={() => void onReload()} onChanged={again}

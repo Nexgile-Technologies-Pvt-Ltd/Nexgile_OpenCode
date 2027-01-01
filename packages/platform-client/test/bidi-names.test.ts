@@ -19,7 +19,9 @@ import {
   KnowledgeFolderName,
   KnowledgeName,
   knowledgeNameProblem,
+  CompanyModelName,
   noBidiControls,
+  noUnseenSigns,
   ROUTES,
   WorkItemTitle,
 } from '../src/index.ts'
@@ -161,3 +163,16 @@ function fieldsOf(schema: Schema, path = '', seen = new Set<Schema>()): Array<[s
       return []
   }
 }
+
+test('a name of the company map has the joiners that its people write, and no other sign that nobody sees', () => {
+  const ALI_REZA = '\u0639\u0644\u06cc\u200c\u0631\u0636\u0627'
+  for (const name of ['Shop', 'Größe', ALI_REZA, '\u0915\u094d\u200d\u0937', '👩‍💻 Team', '👩🏽‍💻', '❤️‍🔥']) {
+    expect([name, noUnseenSigns(name)]).toEqual([name, true])
+    expect(CompanyModelName.safeParse(name).success).toBe(true)
+  }
+  for (const sign of ['\u00ad', '\u200b', '\u200c', '\u200d', '\u200e', '\u202e', '\u2060', '\u2066', '\ufeff'])
+    for (const name of [`Sh${sign}op`, `${ALI_REZA}${sign}a`, `${sign}${ALI_REZA}`]) {
+      expect([name, noUnseenSigns(name)]).toEqual([name, false])
+      expect(CompanyModelName.safeParse(name).success).toBe(name.trim() !== name)
+    }
+})

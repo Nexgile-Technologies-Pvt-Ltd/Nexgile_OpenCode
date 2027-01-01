@@ -2,6 +2,7 @@
 import { agentPackage, askTables, boolean, date, decimal, integer, link, number, object, person, role, text, thing, word } from '@nexgile/adk'
 
 const SALES = role('sales-head')
+const COPIED = { companyMap: '2027-01-04T09:00:00Z' } as const
 const LIVE = { state: 'approved', owner: SALES, valid: { from: '2027-01-01', until: null } } as const
 const from = (ref: string, place: string) => ({ ...LIVE, source: { kind: 'database', ref, place } }) as const
 const said = (ref: string) => ({ ...LIVE, source: { kind: 'person', ref } }) as const
@@ -39,11 +40,12 @@ const kna1 = object('kna1', {
 const client = object('client', {
   title: 'Clients of the support', description: 'The companies that have asked for help at least once.', table: 'support.clients', key: ['ref'],
   fields: {
-    ref: text({ title: 'Number of the client', description: 'Typed by hand, such as c4711 or C 4711.' }), name: text({ title: 'Name' }), country,
+    ref: text({ title: 'Number of the client', description: 'Typed by hand, such as c4711 or C 4711.' }),
+    new_ref: text({ nullable: true, title: 'New number', description: 'Only of a client who was typed in twice.' }), since: date({ title: 'First asked' }), name: text({ title: 'Name' }), country,
     happy: integer({ title: 'How happy they are', description: 'From 1 to 5.' }),
   },
-  questions: { connection: 'support', rows: ROWS, columns: { ref: { agentsMay: join_ }, name: { agentsMay: group }, country: { agentsMay: group }, happy: { agentsMay: group } } },
-  ...from('support', 'support.clients'),
+  questions: { connection: 'support', rows: ROWS, columns: { ref: { agentsMay: join_ }, new_ref: { agentsMay: join_ }, since: { agentsMay: group }, name: { agentsMay: group }, country: { agentsMay: group }, happy: { agentsMay: group } } },
+  ...from('support', 'support.clients'), ...COPIED,
 })
 const invoice = object('invoice', {
   title: 'Invoices', description: 'One row for each invoice that went out.', table: 'dbo.INVOICES', key: ['invoice_no'],
@@ -64,9 +66,10 @@ const orderLine = object('order-line', {
   title: 'Lines of the orders', description: 'One row for each line of an order in the ERP.', table: 'dbo.VBAP', key: ['order_no', 'line_no'],
   fields: {
     order_no: text({ title: 'Order number' }), line_no: text({ title: 'Number of the line', description: 'Six digits, such as 000010.' }), country, plant: text({ title: 'Plant' }),
+    customs_duty: decimal({ currencyField: 'parcel.currency', title: 'Customs duty', description: 'In the currency in which its parcel is paid.' }),
   },
-  columns: { order_no: 'VBELN', line_no: 'POSNR', country: 'LAND1', plant: 'WERKS' },
-  questions: { connection: 'erp', rows: ROWS, columns: { order_no: { agentsMay: join_ }, line_no: { agentsMay: join_ }, country: { agentsMay: group }, plant: { agentsMay: group } } },
+  columns: { order_no: 'VBELN', line_no: 'POSNR', country: 'LAND1', plant: 'WERKS', customs_duty: 'ZOLLB' },
+  questions: { connection: 'erp', rows: ROWS, columns: { order_no: { agentsMay: join_ }, line_no: { agentsMay: join_ }, country: { agentsMay: group }, plant: { agentsMay: group }, customs_duty: { agentsMay: addUp } } },
   ...from('erp', 'dbo.VBAP'),
 })
 const parcel = object('parcel', {
@@ -111,13 +114,13 @@ const customer = thing('customer', {
   in: {
     crm: { object: account, key: 'account_no', strip: 'C-', zeros: 'none', fields: { name: 'account_name' } }, // C-004711 becomes 4711
     erp: { object: kna1, key: 'kunnr', zeros: 'none' }, // 0000004711 becomes 4711
-    support: { object: client, key: 'ref', only: 'digits', zeros: 'none' }, // c4711 becomes 4711
+    support: { object: client, key: 'ref', only: 'digits', zeros: 'none', movedTo: 'new_ref', firstBy: 'since', missing: { beside: 10, noNumber: 30 } }, // c4711 becomes 4711
   },
   leading: 'crm',
   leads: { name: 'crm', country: 'erp', account_manager: 'crm' },
   ...LIVE,
   source: { kind: 'person', ref: 'The head of sales', quote: 'The CRM says who our customers are.' },
-  approved: APPROVED,
+  approved: APPROVED, ...COPIED,
 })
 const lineOfOrder = thing('order-line', {
   title: 'Line of an order', description: 'One line of an order, from the order to the parcel.',
@@ -137,6 +140,7 @@ const turnover = number('turnover', {
   description: 'What we have invoiced without tax. An invoice that was cancelled does not count.',
   object: invoice, formula: ({ row, sum }) => sum(row.net_amount), where: ({ row }) => row.state.isNot('cancelled'), unit: 'EUR', day: 'day',
   known: { from: '2026-10-01', to: '2026-12-31', is: '1240000.00' }, ...said('The head of finance'), owner: role('finance-head'),
+  ...COPIED,
 })
 const freightCost = number('freight-cost', {
   description: 'What the freight company gets for our parcels. An amount in francs is changed with the rate of the day on which the parcel was sent.',
@@ -148,6 +152,10 @@ const freightShare = number('freight-share', {
   thing: customer, formula: ({ of }) => of(freightCost).times('100').dividedBy(of(turnover)), unit: '%', also: ['freight ratio'],
   known: { from: '2026-10-01', to: '2026-12-31', is: '2.5' }, ...said('The head of finance'), owner: role('finance-head'),
 })
+const depotsInUse = number('depots-in-use', {
+  description: 'The depots from which something was sent in the 30 days up to the one that somebody asks about.',
+  thing: lineOfOrder, formula: ({ row, countDifferent }) => countDifferent(row.depot), unit: 'depots', day: 'sent_on', looksBack: '30 days', known: { from: '2026-12-02', to: '2026-12-31', is: '3' }, ...said('The head of the warehouse'), owner: role('finance-head'),
+})
 
 export default agentPackage({
   name: 'one-customer', version: '1.0.0', title: 'One customer in three systems', description: 'How the numbers of three systems become one customer, which system counts for which field, and the words that the company uses.', owner: SALES,
@@ -156,7 +164,7 @@ export default agentPackage({
     freight: { kind: 'sql', title: 'The system of the freight company', access: 'itself' },
   },
   contents: [
-    customer, lineOfOrder, plant, turnover, freightShare,
+    customer, lineOfOrder, plant, turnover, freightShare, depotsInUse,
     number('credit-given', {
       description: 'The credit limits of all customers that the sales people talk with.', thing: customer, formula: ({ row, sum }) => sum(row.credit_limit), where: ({ row }) => row.key_account.is(true), unit: 'EUR',
       known: { is: '3600000.00' }, ...said('The head of finance'), owner: role('finance-head'),
@@ -165,10 +173,10 @@ export default agentPackage({
       title: 'Ask about customers and their invoices', description: 'Answers one question out of the CRM, the ERP and the support. The freight company is not asked.',
       connection: 'crm', about: [invoice], things: [customer], across: ['erp', 'support'], limit: 200, ...said('The head of sales'),
     }),
-    link('customer-plant', { title: 'gets its goods from', from: { thing: customer, fields: ['delivering_plant'], keyRule: { zeros: 4 } }, to: { thing: plant }, many: 'from', ...WAREHOUSE }),
+    link('customer-plant', { title: 'gets its goods from', from: { thing: customer, fields: ['delivering_plant'], keyRule: { zeros: 4 } }, to: { thing: plant }, many: 'from', missing: { beside: 5, noNumber: 40 }, ...WAREHOUSE }),
     link('invoice-customer', {
       title: 'went to', description: 'The invoice has the number of the customer as a whole number, which is the common one already.',
-      from: { object: invoice, fields: ['customer_no'] }, to: { thing: customer }, many: 'from', ...from('erp', 'dbo.INVOICES.CUSTNO'),
+      from: { object: invoice, fields: ['customer_no'] }, to: { thing: customer }, many: 'from', ...from('erp', 'dbo.INVOICES.CUSTNO'), ...COPIED,
     }),
     link('invoice-order-line', {
       title: 'is for', description: 'so-0045000123/26 and 10.0 become 45000123-10.',
@@ -181,7 +189,7 @@ export default agentPackage({
     link('plant-parcel', { title: 'sent', description: 'Depot DE/Hamburg (hall 3)* becomes HAMBURG, and that is the plant 1000.', from: { thing: plant }, to: { object: parcel, fields: ['depot'], keyRule: DEPOTS }, many: 'to', ...WAREHOUSE }),
     word('customer', {
       title: 'Customer', description: 'A company that has ordered from us at least once. Somebody who only asked for an offer is none.', also: ['client', 'buyer'], avoid: ['account', 'debtor'], language: 'en',
-      standsFor: { thing: customer }, ...said('The head of sales'), approved: APPROVED,
+      standsFor: { thing: customer }, ...said('The head of sales'), approved: APPROVED, ...COPIED,
     }),
     word('key-account', { title: 'Key account', description: 'A customer with one person in charge at our side who knows them by name.', ...said('The head of sales') }),
     word('turnover', {

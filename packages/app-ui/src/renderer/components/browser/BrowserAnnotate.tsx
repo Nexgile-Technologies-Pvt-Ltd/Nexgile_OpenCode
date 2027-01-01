@@ -219,7 +219,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !sending) { event.preventDefault(); onSend() }
                   }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-subtle bg-background px-2 text-foreground placeholder:text-tertiary"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-foreground placeholder:text-tertiary"
                 />
                 <button
                   type="button"

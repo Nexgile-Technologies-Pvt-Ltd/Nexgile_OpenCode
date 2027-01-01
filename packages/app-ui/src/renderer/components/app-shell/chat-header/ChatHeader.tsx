@@ -26,6 +26,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import type { SessionMeta } from '@/atoms/sessions'
 import { navigate, routes } from '@/lib/navigate'
 import { projectsAtom } from '@/atoms/projects'
+import { useMayChangeChat } from '@/host'
 import { useOpenTaskEditor } from '@/hooks/useOpenTaskEditor'
 import { useSessionActions } from '@/hooks/useSessionActions'
 import { cn } from '@/lib/utils'
@@ -193,6 +194,7 @@ export const ChatHeader = React.memo(function ChatHeader({
   }, [metaItem, sharedUrl])
 
   // ── Session actions (shared by the desktop ⋯ menu and the compact drawer) ──
+  const mayRename = useMayChangeChat()
   const [renameOpen, setRenameOpen] = React.useState(false)
   const [renameValue, setRenameValue] = React.useState('')
   const openRename = React.useCallback(() => {
@@ -318,18 +320,22 @@ export const ChatHeader = React.memo(function ChatHeader({
       {/* After the status glyph the title starts 10px from it, as row text does after a row glyph
           (-ml-2 absorbs the flex gap and the glyph button's inner padding) */}
       <h1 className={cn('min-w-0 shrink font-sans text-label-lg font-normal text-secondary hover:text-foreground', item && sessionStatuses.length > 0 && '-ml-2')}>
-        <button
-          type="button"
-          onClick={openRename}
-          title={t('chat.renameSession')}
-          className={cn(
-            // Renaming is a tap target in the compact header too: 44px tall there, like its buttons.
-            'titlebar-no-drag block h-control in-data-compact:h-11 max-w-full truncate rounded-md px-1.5 text-left',
-            'hover:bg-fill-hover active:bg-fill-pressed transition-[background-color] duration-micro ease-out-subtle hover:duration-instant',
-          )}
-        >
-          <span className={cn(isRegeneratingTitle && 'animate-shimmer-text')}>{title}</span>
-        </button>
+        {mayRename ? (
+          <button
+            type="button"
+            onClick={openRename}
+            title={t('chat.renameSession')}
+            className={cn(
+              // Renaming is a tap target in the compact header too: 44px tall there, like its buttons.
+              'titlebar-no-drag block h-control in-data-compact:h-11 max-w-full truncate rounded-md px-1.5 text-left',
+              'hover:bg-fill-hover active:bg-fill-pressed transition-[background-color] duration-micro ease-out-subtle hover:duration-instant',
+            )}
+          >
+            <span className={cn(isRegeneratingTitle && 'animate-shimmer-text')}>{title}</span>
+          </button>
+        ) : (
+          <span className={cn('block truncate px-1.5', isRegeneratingTitle && 'animate-shimmer-text')} title={title}>{title}</span>
+        )}
       </h1>
       {/* Mode (MSH-01): the role the session works in */}
       {item && (

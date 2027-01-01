@@ -3,7 +3,16 @@ import { describe, expect, test } from 'bun:test'
 import { MapThingSchema } from '@nexgile/agent-spec/schema'
 import { fieldsIn, nameInThing, objectsOfThing, type Content } from '../read'
 import { withoutParts, withPart } from '@nexgile/agent-ontology/edit'
-import { sharedFields, withKeysOfObjects } from '../write/ThingFields'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { MapWords } from '../../studio/ontology/map-text'
+import { namedIn } from '../plain'
+import { COMPANY_WORDS } from '../words'
+import { sharedFields, ThingFields, withKeysOfObjects } from '../write/ThingFields'
+
+setupI18n()
 
 const ACCOUNT = { title: 'Account', key: ['account_no'], fields: { account_no: { type: 'string', title: 'Number' }, account_name: { type: 'string', title: 'Name' }, country: { type: 'string', title: 'Country' } } }
 const DEBTOR = { title: 'Debtor', key: ['no'], fields: { no: { type: 'string' }, name: { type: 'string', title: 'Name in the ERP' }, country: { type: 'string', title: 'Land' }, limit: { type: 'string', title: 'Credit limit' } } }
@@ -48,6 +57,45 @@ describe('a part', () => {
     expect(withoutParts(CUSTOMER, ['crm'])).toEqual({ in: { erp: CUSTOMER.in.erp }, leads: { country: 'erp' } })
     expect(withoutParts(CUSTOMER, ['erp'])).toEqual({ in: { crm: CUSTOMER.in.crm }, leading: 'crm', leads: { name: 'crm' } })
     expect(withoutParts({ in: { crm: CUSTOMER.in.crm }, leads: { name: 'crm' } }, ['crm'])).toEqual({ in: {} })
+  })
+})
+
+describe('several rows for one', () => {
+  const objects = new Map<string, Content>([
+    ['object/account', { ...ACCOUNT, fields: { ...ACCOUNT.fields, merged: { type: 'string', title: 'Goes on as' }, written: { type: 'string', format: 'date-time', title: 'Written on' } } }], ['object/debtor', DEBTOR],
+  ])
+  const shown = (part: Content, read = objects) => renderToStaticMarkup(createElement(I18nextProvider, { i18n }, createElement(MapWords.Provider, { value: COMPANY_WORDS },
+    createElement(ThingFields, { content: { in: { crm: part } }, disabled: false, calls: { list: () => Promise.reject(new Error('asks nothing by itself')) }, named: namedIn({ names: [] }, read), read, onPick: () => {}, onChange: () => {} }))))
+  /** What can be chosen in one of the two lists. */
+  const offered = (html: string, label: string): string[] | null => {
+    const from = html.indexOf(label)
+    return from < 0 ? null : [...html.slice(from, html.indexOf('</select>', from)).matchAll(/<option[^>]*>([^<]*)</g)].map((one) => one[1]!)
+  }
+  const [MOVED, FIRST] = ['A new number stands in', 'Only the first one counts, by']
+
+  test('can be said with a field of the same row: no day for the number, and only a day for the first', () => {
+    const html = shown({ object: 'account', key: 'account_no' })
+    expect(offered(html, MOVED)).toEqual(['No row gets a new number', 'Name', 'Country', 'Goes on as'])
+    expect(offered(html, FIRST)).toEqual(['Each row is one', 'Written on'])
+    expect(html).toContain('data-several-rows="0"')
+  })
+  test('stand there when the map says them, also with a field that is no day', () => {
+    const html = shown({ object: 'account', key: 'account_no', moved_to: 'merged', first_by: 'country' })
+    expect(html).toContain('data-several-rows="2"')
+    expect(html).toContain('A row with something in “Goes on as” belongs to that number')
+    expect(offered(html, FIRST)).toEqual(['Each row is one', 'Country', 'Written on'])
+  })
+  test('are not asked for where they can not be: a new number with a key of two fields, a first one without a day, and both with a match', () => {
+    const two = shown({ object: 'account', key: ['account_no', 'country'], join: '-' })
+    expect([offered(two, MOVED), offered(two, FIRST)]).toEqual([null, ['Each row is one', 'Written on']])
+    const noDay = shown({ object: 'debtor', key: 'no' })
+    expect([offered(noDay, MOVED), offered(noDay, FIRST)]).toEqual([['No row gets a new number', 'Name in the ERP', 'Land', 'Credit limit'], null])
+    const match = shown({ object: 'account', key: 'account_no', match: 'callers' })
+    expect([offered(match, MOVED), offered(match, FIRST)]).toEqual([null, null])
+  })
+  test('a part that says them is one that the format takes', () => {
+    const thing = { id: 'customer', title: 'Customer', in: { crm: { object: 'account', key: 'account_no', moved_to: 'merged', first_by: 'written' } }, state: 'draft', source: { kind: 'person', ref: 'Eddie' }, owner: 'role:sales', valid: { from: '2027-01-01', until: null } }
+    expect(MapThingSchema.safeParse(thing).error?.issues ?? []).toEqual([])
   })
 })
 

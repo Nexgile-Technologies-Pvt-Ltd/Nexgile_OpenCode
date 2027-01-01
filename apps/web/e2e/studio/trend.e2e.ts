@@ -228,6 +228,7 @@ test('the files have every report, and a title that a spreadsheet would run is o
   expect(csv.name).toBe('test-reports-Kunden-Geld-&-b-mehr-b.csv')
   expect(csv.text.split('\r\n')).toHaveLength(4)
   expect(csv.text).toContain(`,'=1+2,`)
+  expect([/\d{4}-\d\d-\d\dT\d/.test(csv.text), /Added \([\w/+-]+\)/.test(csv.text)], 'times for a person, and whose clock that is').toEqual([false, true])
   const json = await saved('json')
   expect(json.name).toMatch(/\.json$/)
   expect(JSON.parse(json.text).reports).toEqual((await trendOf(page.request, org, project)).reports.toReversed())

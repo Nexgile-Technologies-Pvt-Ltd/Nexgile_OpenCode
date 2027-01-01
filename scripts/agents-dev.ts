@@ -360,6 +360,9 @@ async function nameTheBots(ports: AgentsPorts): Promise<void> {
 /** The name under which the Runtime asks the scripted model. That one answers to every name. */
 export const SCRIPTED_MODEL = 'scripted'
 
+/** The address in the browser, of a settings file that this command has written. */
+export const addressIn = (settings: string): string | null => /^address: (\S+)$/m.exec(settings)?.[1] ?? null
+
 /**
  * The settings of the Runtime on this machine, as the text of its YAML file (docs/agents/runtime.md). The file lies in
  * the data folder, so the folders in it are named from there. Nothing secret stands in it: the addresses of the
@@ -707,6 +710,14 @@ const BUN = process.execPath
  */
 export const RUNTIME = [BUN, '--no-env-file', `--config=${resolve(import.meta.dir, '../infra/dev/agents-program.toml')}`, 'apps/agent-runtime/src/main.ts']
 const local = (port: number, path = '') => `http://127.0.0.1:${port}${path}`
+
+/**
+ * So long a part may take until it answers. The Runtime reads more than 4,000 files when it starts: on a computer that has just got them, and where a program looks into
+ * every file before it is opened (Windows brings one), that is more than a minute.
+ */
+const STARTS_MS = 180_000
+/** After this time somebody who waits hears why. */
+const TELLS_MS = 20_000
 
 export function portFree(port: number): Promise<boolean> {
   return new Promise((done) => {
@@ -1255,7 +1266,12 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
       for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
       if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
-      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null && (withBrowser(docker, args.features ?? []) ? 'with a browser' : true), vectorModel, studio, pageModels))
+      const file = join(dataDir, RUNTIME_SETTINGS_FILE)
+      const before = existsSync(file) ? addressIn(readFileSync(file, 'utf8')) : null
+      const settings = runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null && (withBrowser(docker, args.features ?? []) ? 'with a browser' : true), vectorModel, studio, pageModels)
+      writeFileSync(file, settings)
+      // with other ports it is the same Runtime at another address, and no copy of it. When this does not work, the Runtime itself says what it waits for
+      if (before !== null && before !== addressIn(settings)) Bun.spawnSync({ cmd: [...RUNTIME, 'recovery', 'moved', '--settings', file], cwd: part.cwd, env: { ...childEnv, ...part.env, [SIGN_IN_SECRET_VARIABLE]: client.secret }, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', timeout: 30_000 })
       more[SIGN_IN_SECRET_VARIABLE] = client.secret
     }
     const logFile = logOf(part.name)
@@ -1266,17 +1282,24 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     state.children.push({ name: part.name, pid: child.pid, mark: processMark(child.pid), ...(part.stopMs === undefined ? {} : { stopMs: part.stopMs }) })
     save()
     let up = false
-    const until = Date.now() + 60_000
-    while (!up && child.exitCode === null && Date.now() < until) {
+    let isTold = false
+    const began = Date.now()
+    while (!up && child.exitCode === null && Date.now() < began + STARTS_MS) {
       up = await answers(part.health, part.isOurs)
-      if (!up) await Bun.sleep(150)
+      if (up) break
+      if (!isTold && Date.now() > began + TELLS_MS) {
+        io.out(`${part.label} does not answer yet. The first start on a computer can take more than a minute, because every file is read for the first time.`)
+        isTold = true
+      }
+      await Bun.sleep(150)
     }
+    if (up && isTold) io.out(`${part.label} answered after ${Math.round((Date.now() - began) / 1000)} seconds`)
     if (up) {
       lines.push(`${part.label.padEnd(18)}${part.where}`)
       continue
     }
     const log = existsSync(logFile) ? readFileSync(logFile, 'utf8') : ''
-    return giveUp(`${part.label} ${child.exitCode === null ? 'did not answer in 60 seconds' : `ended with code ${child.exitCode}`}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 400)} (see ${logFile})`)
+    return giveUp(`${part.label} ${child.exitCode === null ? 'did not answer in 3 minutes' : `ended with code ${child.exitCode}`}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 400)} (see ${logFile})`)
   }
 
   if (args.features?.includes('channels')) {

@@ -179,7 +179,7 @@ export class WebhookCalls {
     if (call.withOutput) {
       if (!isKept) more.case = run.caseKey
       if (kept.event.type === 'run.finished') {
-        const own = !isKept && kept.leftOutBytes === undefined && !kept.personalDataDeleted ? await outputOf({ areaId, runId: run.id }, kept) : null
+        const own = !isKept && kept.leftOutBytes === undefined && !kept.personalDataDeleted && !kept.isLost ? await outputOf({ areaId, runId: run.id }, kept) : null
         more.output = own?.output ?? null
         // the receiver asks for it, if its key may
         if (own === null) more.outputLeftOut = true

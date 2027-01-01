@@ -98,5 +98,9 @@ export function changedIn(before: Settings, written: WrittenSettings): Partial<S
   return Object.fromEntries(differentIn(before, now).map((name) => [name, now[name]]))
 }
 
+/** The fields in which somebody has written something else since then. */
+export const writtenSince = (then: WrittenSettings, now: WrittenSettings): Partial<WrittenSettings> =>
+  Object.fromEntries(Object.entries(now).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(then[name as keyof WrittenSettings])))
+
 /** Then all documents are read once more. */
 export const needsReading = (changed: Partial<Settings>): boolean => changed.length !== undefined || changed.shared !== undefined

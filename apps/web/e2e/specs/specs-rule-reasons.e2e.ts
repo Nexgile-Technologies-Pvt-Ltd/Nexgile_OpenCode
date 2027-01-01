@@ -308,6 +308,12 @@ test('with the keyboard alone on a narrow page, 320 pixels, light and dark', asy
   await expect(row.locator('[data-reason-open]')).toBeFocused()
   await expect(row).toHaveAttribute('data-reason-state', 'kept')
 
+  // the box that chooses all can be seen here too, with its words
+  const all = page.locator('[data-reasons-tick-all]')
+  await all.focus()
+  await expect(all).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.reasons-all')).toBeVisible()
+
   // Space ticks, and what can be done with the ticked ones is behind one button here
   await tick(page, 'REQ-ACC-002').focus()
   await page.keyboard.press('Space')

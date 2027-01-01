@@ -17,9 +17,11 @@ import { addPairs } from '../sync/store.ts'
 
 /** So long a call to Jira can take. From then on its answer counts as lost. */
 const CALL_MS = 60_000
-/** While an answer is lost, no second ticket is made for so long: the next question what changed finds the first one before. */
-export const LOST_MS = 10 * 60_000
+/** While an answer is lost, no second ticket is made for so long at least: the next question what changed finds the first one before. */
+const LOST_MS = 10 * 60_000
 const KEPT_MS = 24 * 3_600_000
+/** So long after that the copy is looked at again. */
+const LOOK_MS = 60_000
 /** Items that are noted at once. */
 export const MAKING_AT_ONCE = 200
 /** Clocks differ. */
@@ -35,6 +37,16 @@ export interface Making {
 }
 export type Makings = Record<string, Making>
 
+/**
+ * Whether nobody can know yet if the tracker made the ticket that it was asked for. It is so until the copy was read from a moment after
+ * that call on (`changedSince`, when its last whole reading began): a tracker that was away for an hour made it perhaps, and could not
+ * be read since (END-5). At most a day: then the ticket counts as not made.
+ */
+export function isUnsure(askedAt: Date, { changedSince }: Pick<TrackerRow, 'changedSince'>, now: Date): boolean {
+  const age = now.getTime() - askedAt.getTime()
+  return age < LOST_MS || (age < KEPT_MS && (changedSince === null || changedSince.getTime() < askedAt.getTime() + CALL_MS))
+}
+
 export const titleDigest = (title: string): string => createHash('sha256').update(title).digest('hex')
 
 export async function makingsOf(tx: OrgTx, trackerId: string, opts: { lock?: boolean } = {}): Promise<Makings> {
@@ -47,14 +59,16 @@ async function store(tx: OrgTx, trackerId: string, making: Makings): Promise<voi
 }
 
 /** Notes that a ticket is being made of the item. `until`: one is being made already, or the answer was lost a moment ago. */
-export async function startMaking(tx: OrgTx, trackerId: string, itemId: string, title: string, now: Date): Promise<{ until: Date } | 'too_many' | null> {
-  const making = Object.fromEntries(Object.entries(await makingsOf(tx, trackerId, { lock: true })).filter(([, m]) => now.getTime() - Date.parse(m.at) < KEPT_MS))
+export async function startMaking(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'changedSince'>, itemId: string, title: string, now: Date): Promise<{ until: Date } | 'too_many' | null> {
+  const making = Object.fromEntries(Object.entries(await makingsOf(tx, tracker.id, { lock: true })).filter(([, m]) => now.getTime() - Date.parse(m.at) < KEPT_MS))
   const before = making[itemId]
   if (before) {
-    const until = new Date(Date.parse(before.at) + LOST_MS)
-    if (before.ticket !== undefined || until > now) return { until }
+    const at = new Date(before.at)
+    // read, and not joined with its item yet (`finishMade`)
+    const isThere = async () => (await ticketMade(tx, tracker.id, before, [])) !== null
+    if (before.ticket !== undefined || isUnsure(at, tracker, now) || (await isThere())) return { until: new Date(Math.max(at.getTime() + LOST_MS, before.ticket === undefined ? now.getTime() + LOOK_MS : 0)) }
   } else if (Object.keys(making).length >= MAKING_AT_ONCE) return 'too_many'
-  await store(tx, trackerId, { ...making, [itemId]: { at: now.toISOString(), title: titleDigest(title) } })
+  await store(tx, tracker.id, { ...making, [itemId]: { at: now.toISOString(), title: titleDigest(title) } })
   return null
 }
 

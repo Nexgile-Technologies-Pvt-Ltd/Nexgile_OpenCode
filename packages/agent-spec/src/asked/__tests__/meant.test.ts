@@ -1,7 +1,8 @@
 /** Which numbers a question names, and which of its words mean several things. */
 import { describe, expect, test } from 'bun:test'
 import type { BusinessObject, PackageNumber } from '../../schema/index.ts'
-import { type Askable, askableOf, fold, meaningKey, meantBy } from '../index.ts'
+import { fixture } from '../../schema/__tests__/fixtures.ts'
+import { aboutOf, type Askable, askableOf, fold, meaningKey, meaningOf, meantBy, tellTables } from '../index.ts'
 import { ASKABLE, FIGURES, TABLES, TODAY } from './world.ts'
 
 const turnover = FIGURES.numbers.turnover!
@@ -46,8 +47,20 @@ describe('a word that means several things', () => {
     expect(of('Turnover in December', south)).toEqual([['turnover-south'], 0, [`Turnover: ${south}`]])
     expect(of('Turnover of the north', south)).toEqual([['turnover-north'], 0, []])
     for (const [key, word] of [['number/gone', 'turnover'], [south, 'sales'], ['object/turnover-south', 'turnover']] as const) expect([key, word, of('Turnover in December', key, word)]).toEqual([key, word, [['turnover-north', 'turnover-south'], 1, []]])
+    // two words for the same numbers are asked about once, and settled by either of them
+    const sales = askableOf({ ...FIGURES, numbers: Object.fromEntries(['north', 'south'].map((of) => [`turnover-${of}`, { ...turnover, id: `turnover-${of}`, also: ['sales'] }])) as Record<string, PackageNumber> }, TABLES, TODAY)
+    const both = (chosen?: string) => { const meant = meantBy(sales, ['turnover, so the sales, of December'], new Map(chosen ? [[chosen, south]] : [])); return [meant.several.length, meant.settled.map(({ word }) => word), meant.numbers.length] }
+    expect([both(), both('sales'), both('turnover')]).toEqual([[1, [], 2], [0, ['sales'], 1], [0, ['Turnover'], 1]])
     expect(meaningKey({ kind: 'object', id: 'order', field: 'net_amount' })).toBe('object/order#net_amount')
     expect(of('How many orders?', north)).toEqual([[], 0, []])
+  })
+  test('what stands under a key today, and what sets it apart', () => {
+    const at = (key: string) => { const one = meaningOf(only, key); return one && [one.name, aboutOf(only, one)] }
+    expect(at('number/turnover-south')?.[0]).toBe('turnover_south')
+    expect(at('object/order#net_amount')?.[0]).toBe('order.net_amount')
+    for (const key of ['', 'number/gone', 'object/order#gone', 'object/gone#net_amount', 'object/turnover-south', 'word/turnover', 'order#net_amount']) expect([key, at(key)]).toEqual([key, null])
+    expect([aboutOf(only, meaningOf(only, 'object/order#net_amount')!), aboutOf(only, { ...meaningOf(only, 'number/turnover-south')!, description: null }), aboutOf(only, { ...meaningOf(only, 'object/order')!, description: null })]).toEqual([meaningOf(only, 'object/order#net_amount')!.description, 'Orders', null])
+    for (const { means } of meantBy(only, ['turnover']).several) for (const one of means) expect(meaningOf(only, meaningKey(one))).toEqual(one)
   })
   test('two tables that share a word, and not one that stands for a number already', () => {
     const askable = withWords({ customer: ['accounts'], product: ['accounts'] })
@@ -59,5 +72,18 @@ describe('a word that means several things', () => {
   test('of a number and a column of its name the number counts, and nobody is asked', () => {
     const askable = withNumbers({ amount: { title: 'Net amount' } })
     expect([several('the net amount of last month', askable), numbers('the net amount of last month', askable)]).toEqual([[], ['amount']])
+  })
+  test('the field of a part of a thing is the column of that thing, and nobody is asked which of both is meant', () => {
+    const papers = fixture('customer-papers')
+    const across = { connections: ['crm', 'erp'], things: ['customer'] }
+    const askable = askableOf(papers, ['account', 'invoice'], TODAY, ['role:finance-lead'], across)
+    expect(askable.tables.map(({ name }) => name)).toEqual(expect.arrayContaining(['account', 'customer']))
+    expect(several('What is the credit limit of Nordwerk?', askable)).toEqual([])
+    expect(tellTables(askable, ['What is the credit limit of Nordwerk?']).text).not.toContain('mean more than one thing')
+    // a second system has a credit limit of its own, and that one is asked about
+    const limit = papers.objects.account!.fields.credit_limit!
+    const two = askableOf({ ...papers, objects: { ...papers.objects, invoice: { ...papers.objects.invoice!, fields: { ...papers.objects.invoice!.fields, credit_limit: limit } } } }, ['account', 'invoice'], TODAY, ['role:finance-lead'], across)
+    expect(several('What is the credit limit of Nordwerk?', two)).toEqual(['Credit limit: invoice.credit_limit, customer.credit_limit'])
+    expect(tellTables(two, ['What is the credit limit of Nordwerk?']).text).toContain('"credit limit": the column invoice.credit_limit (Credit limit) or the column customer.credit_limit (Credit limit)')
   })
 })

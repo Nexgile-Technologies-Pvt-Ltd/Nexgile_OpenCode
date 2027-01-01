@@ -9,6 +9,7 @@ import { useSettings } from '../../settings/pages/state.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { areaPath } from '../../state/address.ts'
 import { Link } from '../../ui/Link.tsx'
+import { MayCome } from '../../ui/Page.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 
@@ -23,8 +24,9 @@ interface ChangeProps {
 
 export function ChangeMoneyOfRounds({ area, me, refresh }: ChangeProps) {
   const { t } = useTexts()
-  const { settings, proposals, shared } = useSettings(area, me, () => void refresh())
+  const { known, settings, proposals, shared } = useSettings(area, me, () => void refresh())
   const setting = settings.find(({ name }) => name === NAME)
+  if (!known.data) return <MayCome known={known} />
   if (!setting || setting.may === 'unknown') return null
   if (setting.may === 'locked') return <p className="mt-2 text-label text-secondary">{t('rounds.money.locked')}</p>
   return (

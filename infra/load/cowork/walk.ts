@@ -187,8 +187,8 @@ export async function walk({ size, quietMs, troubles = ORDER, steps = [], stepMs
       let gaveWay = false
       for (const factor of factors) {
         load.raise(part, factor)
-        // the ones that begin are on their way, and what was slow before is over
-        await Bun.sleep(20_000)
+        // Hundreds that begin at the same moment need half a minute until they work, and a step says how many of them go on at once, not how fast they begin
+        await Bun.sleep(45_000)
         book.startAgain()
         const [used, at] = [await usedSoFar(world), Date.now()]
         await Bun.sleep(stepMs)

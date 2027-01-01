@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { memberAllows, type ReviewOverview, type ReviewOverviewRepository, type ReviewSettings } from '@nexgile/platform-client'
 import { formatMonth, formatNumber } from '../../../format'
+import { PullRequestGuide } from '../../../cloud/PullRequestGuide'
 import { Notice } from '../../../pages/page-parts'
 import { useSetFlag } from '../../../shell/flags'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
@@ -121,7 +122,7 @@ export default function ReviewPage() {
   return (
     <SettingsColumn>
       <div className="flex flex-col items-start gap-3">
-        <ShellLink href={settingsPath(org.slug, 'git')} aria-label={t('web.settings.review.back')} className="inline-flex items-center gap-1.5 text-label-sm text-secondary no-underline hover:text-foreground max-sm:min-h-11" data-review-back="">
+        <ShellLink href={settingsPath(org.slug, 'git')} aria-label={t('web.settings.review.back')} className="inline-flex items-center gap-1.5 text-label-sm text-secondary no-underline hover:text-foreground max-sm:min-h-11 max-sm:min-w-11" data-review-back="">
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />{t('web.settings.git.title')}
         </ShellLink>
         <div className="flex w-full min-w-0 flex-wrap items-end justify-between gap-3">
@@ -129,12 +130,13 @@ export default function ReviewPage() {
           {shown && months.length > 1 && (
             <label className="flex items-center gap-2 text-label-sm">
               <span className="font-medium">{t('web.settings.review.month')}</span>
-              <select value={month} onChange={(event) => choose((c) => ({ ...c, month: event.target.value === now ? '' : event.target.value }))} className="h-9 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground max-sm:h-11" data-review-month="">
+              <select value={month} onChange={(event) => choose((c) => ({ ...c, month: event.target.value === now ? '' : event.target.value }))} className="h-9 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground max-sm:h-11" data-review-month="">
                 {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
               </select>
             </label>
           )}
         </div>
+        <PullRequestGuide part="review" />
       </div>
 
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="review" />}

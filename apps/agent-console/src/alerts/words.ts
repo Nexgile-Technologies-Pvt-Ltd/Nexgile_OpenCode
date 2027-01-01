@@ -1,15 +1,16 @@
 /** What the pages say about alerts, in the words of the reader (docs/agents/alerts.md). The messages of the Runtime say the same in English. */
 import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
 import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
-import type { TextKey, Texts } from '../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../i18n/index.ts'
 import { keyOfRule, nameOfAny, nameOfRule } from '../rules/names.ts'
 import { FOLLOWED } from '../rules/words.ts'
 import { seconds } from '../schedules/clock.ts'
 import { visible } from '../ui/outside.ts'
 import { failedWords, type Failed } from '../tries/why.ts'
-import { clearly, nearDayIn } from '../ui/time.ts'
+import { clearly, dayOf, nearDayIn } from '../ui/time.ts'
 import { roleTitle } from './shared.ts'
 
 export type AlertsOfArea = Answer<'alerts.list'>
@@ -132,6 +133,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'action_unknown': return t('alerts.when.action_unknown')
     case 'tries_over': return t('alerts.when.tries_over')
     case 'calls_wrong': return t('alerts.when.calls_wrong')
+    default: return plainWord(when.kind)
   }
 }
 
@@ -161,7 +163,8 @@ const FEW_PEOPLE = 2
 export function wayWords(texts: Texts, way: Way): string {
   const { t, language } = texts
   if (way.by === 'webhook') return t('alerts.tells.webhook', { host: hostOf(way.address) })
-  if (way.by !== 'email') return t(`alerts.tells.${way.by}`, { name: quoted(texts, way.name) })
+  // a way that is newer than this page may have no name
+  if (way.by !== 'email') return t(`alerts.tells.${way.by}`, { name: quoted(texts, (way.name as string | undefined) ?? way.by) })
   const people = way.people ?? []
   const who = [
     ...(way.owner ? [t('alerts.tells.owner')] : []), ...(way.group ? [t('alerts.tells.group')] : []), ...(way.roles ?? []).map((role) => roleTitle(texts, role)), ...people.slice(0, FEW_PEOPLE).map(visible),
@@ -177,7 +180,7 @@ export const againWords = (texts: Texts, minutes: number | null): string => (min
 
 type ToldAbout = Pick<Told, 'about' | 'titles' | 'asked' | 'found'>
 
-const ENDS = { secret: 'connection', named_secret: 'named', certificate: 'connection', access_key: 'key', release_key: 'name', model: 'model', agent: 'agent' } as const
+const ENDS = { secret: 'connection', named_secret: 'named', certificate: 'connection', access_key: 'key', release_key: 'name', model: 'model', agent: 'agent', bot_certificate: 'channel', model_certificate: 'connection', sender_certificate: 'certificate', setting: 'setting' } as const
 const isEnding = (what: string | undefined): what is keyof typeof ENDS => what !== undefined && Object.hasOwn(ENDS, what)
 
 const MODEL_SAYS = ['away', 'slow', 'limit', 'refused', 'gone'] as const
@@ -233,7 +236,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     case 'ends_soon': {
       const what = isEnding(about.what) ? about.what : null
       const name = what === null ? Object.values(about).filter((one) => one !== about.what).map(visible).join(', ') : visible(about[ENDS[what]] ?? about.workflow ?? about.package ?? '')
-      const day = found.until === null ? null : nearDayIn(language, new Intl.DateTimeFormat('en-CA', { timeZone }).format(Date.parse(String(found.until))))
+      const day = found.until === null ? null : nearDayIn(language, dayOf(Date.parse(String(found.until)), timeZone), dayOf(serverNow(), timeZone))
       const thing = t(`alerts.thing.${what ?? 'other'}`, { name })
       return day === null ? t('alerts.found.ends_soon', { thing }) : t('alerts.found.ends_soon.on', { thing, day })
     }
@@ -249,6 +252,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       const title = quoted(texts, String(found.title))
       return about.what === 'slow' ? t('alerts.found.calls_slow', { title, time: seconds(texts, number('tookMs')) }) : t('alerts.found.calls_wrong', { title, count: number('times') })
     }
+    default: return plainWord(when.kind)
   }
 }
 
@@ -371,5 +375,6 @@ export function placeOf({ about, asked, found }: Pick<Told, 'about' | 'asked' | 
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }
+    default: return null
   }
 }

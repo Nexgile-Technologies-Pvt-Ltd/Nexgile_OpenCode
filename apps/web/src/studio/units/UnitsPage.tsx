@@ -154,7 +154,7 @@ export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: Un
         <>
           {error !== null && <Problem error={error} reading={reading} onRetry={read} />}
           {!list && error === null && <LoadingRows label={t('studio.unit.reading')} />}
-          <SaidHere>{said && <p className="text-label-sm" data-unit-said="">{said}</p>}</SaidHere>
+          <SaidHere isResult>{said && <p className="text-label-sm" data-unit-said="">{said}</p>}</SaidHere>
           {list && isEmpty && (
             <section aria-labelledby="studio-units-empty" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10" data-units-none="">
               <span className="grid size-12 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent"><Building2 aria-hidden="true" className="size-6" strokeWidth={1.75} /></span>

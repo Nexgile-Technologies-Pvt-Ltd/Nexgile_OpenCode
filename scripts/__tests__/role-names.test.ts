@@ -104,6 +104,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/cloud/agents/AgentsHomePage.tsx': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/agents-model.ts': { count: 4, why: PLACE },
   'apps/web/src/cloud/agents/first-message.ts': { count: 1, why: PLACE },
+  'apps/web/src/company-map/watched/tasks.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/personal-workspace.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/repository-search.ts': { count: 1, why: PLACE },
   'apps/web/src/settings/pages/WorkspacesPage.tsx': { count: 3, why: PLACE },
@@ -136,7 +137,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
 test('no code asks for the name of a role where it means a right', async () => {
   const found = new Map<string, string[]>()
   for (const folder of FOLDERS) {
-    for await (const file of new Glob('**/*.{ts,tsx}').scan(ROOT + folder)) {
+    for await (const place of new Glob('**/*.{ts,tsx}').scan(ROOT + folder)) {
+      const file = place.replaceAll('\\', '/')
       if (/__tests__|\.(?:test|integration|isolated|fixtures?)\.tsx?$|(?:^|\/)(?:node_modules|dist|generated)\//.test(file)) continue
       const lines = (await Bun.file(`${ROOT}${folder}/${file}`).text()).split('\n')
       const hits = lines.flatMap((line, i) => {

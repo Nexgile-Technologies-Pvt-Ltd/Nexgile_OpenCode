@@ -1,5 +1,5 @@
 /**
- * The plan as the record of a run tells it, event after event (docs/agents/run-record.md): for the pages that show how it grows. The step itself keeps its plan in
+ * The plan as the record of a run tells it, event after event (docs/agents/record.md): for the pages that show how it grows. The step itself keeps its plan in
  * memory (`plan.ts`), and both come to the same.
  */
 import { NO_PLAN, nextPlan, type PartState, type Plan, type StopOfPlan, withOutcome } from './plan.ts'

@@ -66,6 +66,6 @@ describe('in a process of its own', () => {
     const stop = new AbortController()
     const drawing = createDiagrams({ child: fileURLToPath(new URL('./never-ends.ts', import.meta.url)) })('graph LR\n  A --> B', stop.signal)
     setTimeout(() => stop.abort(new Error('not wanted')), 100)
-    expect(drawing).rejects.toThrow('not wanted')
+    await expect(drawing).rejects.toThrow('not wanted')
   })
 })

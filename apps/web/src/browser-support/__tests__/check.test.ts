@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { FEATURE_CHECKS, missingFeatures, type FeatureCheck } from '../check'
 
-const REQUIRED = ['websocket', 'resize-observer', 'intersection-observer', 'crypto-random-uuid', 'array-at', 'array-find-last', 'object-has-own', 'css-has', 'css-container-queries', 'css-color-mix', 'css-oklch']
+const REQUIRED = ['websocket', 'resize-observer', 'intersection-observer', 'crypto-random-uuid', 'array-at', 'array-find-last', 'object-has-own', 'map-group-by', 'promise-with-resolvers', 'abort-signal-any', 'url-parse', 'intl-segmenter', 'check-visibility', 'css-has', 'css-container-queries', 'css-color-mix', 'css-oklch']
 const OPTIONAL = ['css-field-sizing', 'css-highlights']
 
 /** What a current browser answers to the CSS checks */
@@ -24,6 +24,9 @@ function stubGlobal(name: string, value: unknown) {
 /** A browser with every feature: the DOM classes this test runner lacks, and a `CSS` that knows the checked values. */
 function currentBrowser(css: { without?: string[]; highlights?: boolean } = {}) {
   for (const name of ['WebSocket', 'ResizeObserver', 'IntersectionObserver']) if (typeof g[name] !== 'function') stubGlobal(name, class {})
+  stubGlobal('Element', class {
+    checkVisibility() {}
+  })
   const known = new Set([...CURRENT_CSS].filter(item => !(css.without ?? []).includes(item)))
   stubGlobal('CSS', {
     supports: (property: string, value?: string) => known.has(value === undefined ? property : `${property}: ${value}`),
@@ -71,6 +74,11 @@ describe('FEATURE_CHECKS', () => {
     [Array.prototype, 'at', 'array-at'],
     [Array.prototype, 'findLast', 'array-find-last'],
     [Object, 'hasOwn', 'object-has-own'],
+    [Map, 'groupBy', 'map-group-by'],
+    [Promise, 'withResolvers', 'promise-with-resolvers'],
+    [AbortSignal, 'any', 'abort-signal-any'],
+    [URL, 'parse', 'url-parse'],
+    [Intl, 'Segmenter', 'intl-segmenter'],
   ] as const)('without %#: the language feature %p is missing', (owner, name, id) => {
     currentBrowser()
     const descriptor = Object.getOwnPropertyDescriptor(owner, name)!
@@ -80,6 +88,12 @@ describe('FEATURE_CHECKS', () => {
     } finally {
       Object.defineProperty(owner, name, descriptor)
     }
+  })
+
+  test('without checkVisibility', () => {
+    currentBrowser()
+    stubGlobal('Element', class {})
+    expect(missingFeatures().required).toEqual(['check-visibility'])
   })
 
   test.each([

@@ -5,7 +5,7 @@
  * {@link specEditorExtensions}, so a document one of them accepts the other accepts.
  */
 
-import { type AnyExtension, Extension, getSchema, InputRule, Mark, markInputRule, mergeAttributes, Node, textblockTypeInputRule } from '@tiptap/core'
+import { type AnyExtension, Extension, getSchema, InputRule, Mark, markInputRule, mergeAttributes, Node, PasteRule, textblockTypeInputRule } from '@tiptap/core'
 import Code from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
@@ -179,6 +179,15 @@ const SpecHighlight = Mark.create({
 export const isPastedAddress = (text: string): boolean => /^(?:[a-z][a-z0-9+.-]*:|www\.)/i.test(text) || /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(text)
 
 /**
+ * What ends an address in pasted text though no space stands there: the signs around it in code, JSON, HTML and a sentence, and a comma before the
+ * next address. Without it `{"url":"https://a.test","name":"x"}` became a link that leads to `https://a.test","name":"x`.
+ */
+const AFTER_ADDRESS = /["<>`\u2018-\u201f\u00ab\u00bb\u2039\u203a\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])|[,;](?=https?:\/\/|www\.|[^\s@,;/]+@)/giu
+
+/** The same text, as long as it was, with a space for each of those signs. */
+export const addressesApart = (text: string): string => text.replace(AFTER_ADDRESS, ' ')
+
+/**
  * `[text](address)` just typed, at the end of the text before the caret: the input rule that makes it a link. The address
  * has no space, and its parentheses are in pairs, as in Markdown (`…/Pause_(contract)`); `![…](…)` is an image and stays text.
  */
@@ -204,6 +213,9 @@ const SpecLink = Link.extend({
         },
       }),
     ]
+  },
+  addPasteRules() {
+    return (this.parent?.() ?? []).map(({ find, handler }) => new PasteRule({ find: typeof find === 'function' ? (text, event) => find(addressesApart(text), event) : find, handler }))
   },
   renderHTML({ HTMLAttributes }) {
     const href = typeof HTMLAttributes.href === 'string' ? HTMLAttributes.href : ''

@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from 'react'
 import { addressOf } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -28,7 +29,7 @@ const DAY = 86_400_000
 export function WorkFolder({ of, area, run, workbench: { step, state, files, keepMs, keepUntil, isFolderGone, entries }, times }: WorkFolderProps) {
   const { t, language } = useTexts()
   const id = useId()
-  const [isShown, setShown] = useState(false)
+  const [isShown, setShown] = useOpened(`folder ${of}`, false)
   const isOver = state === 'over'
   const days = keepMs / DAY
   const stays =

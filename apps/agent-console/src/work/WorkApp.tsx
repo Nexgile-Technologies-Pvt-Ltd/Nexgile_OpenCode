@@ -53,14 +53,15 @@ interface InAreaProps {
 }
 
 function InArea({ me, areas, area, page, rest, isGoing }: InAreaProps) {
-  const { data = null } = useAnswer('work.get', { params: { area: area.id } })
+  const { data: known, error } = useAnswer('work.get', { params: { area: area.id } })
+  const data = known ?? (error ? null : undefined)
   // asked again from time to time, with the same answer
   const look = useMemo(() => data, [JSON.stringify(data)])
   useEffect(() => (look?.colour ? giveColour(look.colour) : undefined), [look?.colour])
   return (
     <WhosePages value={visible(look?.name ?? area.name)}>
       <WorkFrame me={me} areas={areas} area={area} page={page?.path ?? ''} look={look}>
-        <PageGuard fallback={null}>
+        <PageGuard>
           {page ? <OpenPage key={page.path} page={{ ...page, path: `work/${page.path}` }} area={area} me={me} look={look} rest={rest} /> : !isGoing && <Main><NoSuchPage /></Main>}
         </PageGuard>
       </WorkFrame>

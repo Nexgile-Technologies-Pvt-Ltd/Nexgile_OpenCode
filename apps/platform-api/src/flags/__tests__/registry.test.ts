@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_COMPANY_MAP_ROUTES, STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
 import { getAllChannelValues } from '@nexgile/shared/protocol'
 import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, STUDIO_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
 
@@ -233,6 +233,9 @@ describe('the registry', () => {
       'companyMap.draftRuns.papers': 'cloud.company_map',
       'companyMap.draftRuns.start': 'cloud.company_map',
       'companyMap.draftRuns.stop': 'cloud.company_map',
+      'companyMap.leads.count': 'cloud.company_map',
+      'companyMap.leads.get': 'cloud.company_map',
+      'companyMap.leads.list': 'cloud.company_map',
       'companyMap.match.answer': 'cloud.company_map',
       'companyMap.match.answers': 'cloud.company_map',
       'companyMap.match.back': 'cloud.company_map',
@@ -242,6 +245,10 @@ describe('the registry', () => {
       'companyMap.match.pairs': 'cloud.company_map',
       'companyMap.match.run': 'cloud.company_map',
       'companyMap.match.stop': 'cloud.company_map',
+      'companyMapHome.choose': 'cloud.company_map',
+      'companyMapHome.get': 'cloud.company_map',
+      'companyMapHome.leave': 'cloud.company_map',
+      'companyMapHome.look': 'cloud.company_map',
       'companyMapModels.compare': 'cloud.company_map',
       'companyMapModels.folder': 'cloud.company_map',
       'companyMapModels.list': 'cloud.company_map',
@@ -252,6 +259,7 @@ describe('the registry', () => {
       'companyMap.quality.change': 'cloud.company_map',
       'companyMap.quality.get': 'cloud.company_map',
       'companyMap.quality.letCount': 'cloud.company_map',
+      'companyMap.quality.load': 'cloud.company_map',
       'companyMap.quality.measure': 'cloud.company_map',
       'companyMap.quality.now': 'cloud.company_map',
       'companyMap.quality.questions': 'cloud.company_map',
@@ -265,20 +273,45 @@ describe('the registry', () => {
       'companyMapNumbers.list': 'cloud.company_map',
       'companyMapNumbers.ofToken': 'cloud.company_map',
       'companyMapNumbers.value': 'cloud.company_map',
+      'companyMapWatched.add': 'cloud.company_map',
+      'companyMapWatched.change': 'cloud.company_map',
+      'companyMapWatched.goals': 'cloud.company_map',
+      'companyMapWatched.list': 'cloud.company_map',
+      'companyMapWatched.lookNow': 'cloud.company_map',
+      'companyMapWatched.one': 'cloud.company_map',
+      'companyMapWatched.people': 'cloud.company_map',
+      'companyMapWatched.remove': 'cloud.company_map',
+      'companyMapWatched.try': 'cloud.company_map',
+      'specs.mapWords.list': 'cloud.company_map',
+      'specs.mapWords.targets': 'cloud.company_map',
+      'specs.orgTerms.onMap': 'cloud.company_map',
+      'specs.terms.onMap': 'cloud.company_map',
       'companyMapTours.keep': 'cloud.company_map',
       'companyMapTours.list': 'cloud.company_map',
       'companyMapVersions.back': 'cloud.company_map',
       'companyMapVersions.changes': 'cloud.company_map',
+      'companyMapVersions.entries': 'cloud.company_map',
       'companyMapVersions.entry': 'cloud.company_map',
       'companyMapVersions.list': 'cloud.company_map',
       'companyMapVersions.uses': 'cloud.company_map',
       'companyMapVersions.values': 'cloud.company_map',
+      'companyMapWords.forget': 'cloud.company_map',
+      'companyMapWords.list': 'cloud.company_map',
+      'companyMapWords.offered': 'cloud.company_map',
       // USE-10: questions to the company map
       'companyMap.ask': 'cloud.company_map',
       'companyMap.ask.forget': 'cloud.company_map',
       'companyMap.ask.forgetAll': 'cloud.company_map',
       'companyMap.ask.questions': 'cloud.company_map',
       'companyMap.ask.start': 'cloud.company_map',
+      'companyMap.wrong.again': 'cloud.company_map',
+      'companyMap.wrong.get': 'cloud.company_map',
+      'companyMap.wrong.list': 'cloud.company_map',
+      'companyMap.wrong.propose': 'cloud.company_map',
+      'companyMap.wrong.refuse': 'cloud.company_map',
+      'companyMap.wrong.said': 'cloud.company_map',
+      'companyMap.wrong.say': 'cloud.company_map',
+      'companyMap.wrong.takeBack': 'cloud.company_map',
       // EVR-4: a talk with the agent
       'talk.get': 'cloud.voice_talk',
       'talk.put': 'cloud.voice_talk',
@@ -1076,7 +1109,7 @@ describe('the registry', () => {
       'specs.severalAnswers.again': 'specs.several_answers',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
-    const before: string[] = ['cloud.code_graph']
+    const before: string[] = ['cloud.code_graph', 'cloud.company_map']
     for (const id of SPECS_ROUTE_IDS) {
       const others = own[id] ? [own[id]].flat() : []
       expect(routes.get(id) as string[] | undefined).toEqual([...others.filter((key) => before.includes(key)), 'specs.enabled', ...others.filter((key) => !before.includes(key))])
@@ -1111,7 +1144,10 @@ describe('the registry', () => {
     // AUT-8: a workstream lives in a channel only while both are on
     for (const id of routes.keys()) if (id.startsWith('chatPrograms.')) expect([id, routes.get(id)]).toEqual([id, /Home$|homes$|workstreams$/.test(id) ? ['cloud.chat_programs', 'cloud.workstream_goal'] : ['cloud.chat_programs']])
     // STU-1: every route of Studio
-    for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
+    // CMP-5: what a project takes from the company map and gives to it needs both, and the map's switch stands before Studio's
+    const ofMap = Object.keys(STUDIO_COMPANY_MAP_ROUTES)
+    for (const id of ofMap) expect([id, routes.get(id)]).toEqual([id, ['cloud.company_map', 'studio.enabled']])
+    for (const id of STUDIO_ROUTE_IDS) if (!ofMap.includes(id)) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
     for (const id of routes.keys()) if (id.startsWith('studio.registry.')) expect(routes.get(id)).toEqual(['studio.enabled', 'studio.gaps.lib'])
     // LIB-4: projects that go to other organisations need a second switch
@@ -1281,6 +1317,9 @@ describe('the registry', () => {
       'companyMap.events',
       'companyMap.get',
       'companyMap.history',
+      'companyMap.leads.count',
+      'companyMap.leads.get',
+      'companyMap.leads.list',
       'companyMap.list',
       'companyMap.lookAgain',
       'companyMap.match.answer',
@@ -1297,6 +1336,7 @@ describe('the registry', () => {
       'companyMap.quality.change',
       'companyMap.quality.get',
       'companyMap.quality.letCount',
+      'companyMap.quality.load',
       'companyMap.quality.measure',
       'companyMap.quality.now',
       'companyMap.quality.questions',
@@ -1306,6 +1346,14 @@ describe('the registry', () => {
       'companyMap.sourceChanges',
       'companyMap.try',
       'companyMap.tryEntry',
+      'companyMap.wrong.again',
+      'companyMap.wrong.get',
+      'companyMap.wrong.list',
+      'companyMap.wrong.propose',
+      'companyMap.wrong.refuse',
+      'companyMap.wrong.said',
+      'companyMap.wrong.say',
+      'companyMap.wrong.takeBack',
       'companyMapFiles.compare',
       'companyMapFiles.entries',
       'companyMapFiles.entry',
@@ -1321,6 +1369,10 @@ describe('the registry', () => {
       'companyMapGraph.save',
       'companyMapGraph.texts',
       'companyMapGraph.tryLink',
+      'companyMapHome.choose',
+      'companyMapHome.get',
+      'companyMapHome.leave',
+      'companyMapHome.look',
       'companyMapModels.compare',
       'companyMapModels.folder',
       'companyMapModels.list',
@@ -1339,10 +1391,23 @@ describe('the registry', () => {
       'companyMapTours.list',
       'companyMapVersions.back',
       'companyMapVersions.changes',
+      'companyMapVersions.entries',
       'companyMapVersions.entry',
       'companyMapVersions.list',
       'companyMapVersions.uses',
       'companyMapVersions.values',
+      'companyMapWatched.add',
+      'companyMapWatched.change',
+      'companyMapWatched.goals',
+      'companyMapWatched.list',
+      'companyMapWatched.lookNow',
+      'companyMapWatched.one',
+      'companyMapWatched.people',
+      'companyMapWatched.remove',
+      'companyMapWatched.try',
+      'companyMapWords.forget',
+      'companyMapWords.list',
+      'companyMapWords.offered',
       // CMP-3: the sources of the company map
       'companySources.apart',
       'companySources.create',
@@ -1372,6 +1437,7 @@ describe('the registry', () => {
       'data.askAgain',
       'data.beginMyAccount',
       'data.check',
+      'data.costs',
       'data.create',
       'data.delete',
       'data.deleteMyAccount',
@@ -1392,6 +1458,7 @@ describe('the registry', () => {
       'data.putPerson',
       'data.question',
       'data.questions',
+      'data.readChanges',
       'data.sendNow',
       'data.table',
       'data.tables',
@@ -1400,6 +1467,7 @@ describe('the registry', () => {
       'data.updateNote',
       'data.updatePage',
       'data.updateSchedule',
+      'data.useNumber',
       'data.workspaceQuestions',
       'environments.build',
       'environments.builds.get',
@@ -1695,6 +1763,7 @@ describe('the registry', () => {
       'memory:setTidy': 'cloud.memory_tidy',
       'memory:undoTidy': 'cloud.memory_tidy',
       'threads:actOnGoal': 'cloud.workstream_goal',
+      'threads:findGoalNumbers': 'cloud.workstream_goal',
       'threads:getGoal': 'cloud.workstream_goal',
       'threads:sendMessage': 'cloud.tasks.start',
       'threads:setGoal': 'cloud.workstream_goal',

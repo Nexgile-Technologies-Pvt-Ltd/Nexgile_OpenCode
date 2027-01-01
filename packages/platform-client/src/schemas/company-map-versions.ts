@@ -6,6 +6,8 @@
  *
  * GET  /versions          companyMapVersions.list     company_map.read      the versions, the last one first
  * GET  /versions/changes  companyMapVersions.changes  company_map.read      what is different between two of them, in the words of the entries
+ * GET  /versions/entry    companyMapVersions.entry    company_map.read      an entry as it counted at a moment
+ * GET  /versions/entries  companyMapVersions.entries  company_map.read      the same of several
  * POST /versions/back     companyMapVersions.back     company_map.approve   what counted then counts again: a new version, and nothing is overwritten
  * GET  /uses              companyMapVersions.uses     company_map.read      who uses these entries
  * POST /values            companyMapVersions.values   company_map.read      what a number is before and after a change, asked now with the rights of the caller, and kept nowhere
@@ -135,10 +137,11 @@ export const CompanyMapValuesAsk = z.strictObject({ id: z.string().min(1).max(64
 export type CompanyMapValuesAsk = z.input<typeof CompanyMapValuesAsk>
 /**
  * Why there is no value. `not_there`: this text did not count then. `not_complete`: something is missing in it, or in what it is counted over. `closed`: the caller may not ask the source.
- * `away`: the source did not answer. `too_long`: it took too long, or reads too much. `no_day`: the number has no day, so that
+ * `away`: the source did not answer. `too_long`: it took too long, or its answer is too large. `limit`: a limit of
+ * the source, of this person or of one question leaves no room for it, and `message` says which one. `no_day`: the number has no day, so that
  * there is no month and no year of it. `other`: something else.
  */
-export const COMPANY_MAP_NO_VALUE = ['not_there', 'not_complete', 'closed', 'away', 'too_long', 'no_day', 'other'] as const
+export const COMPANY_MAP_NO_VALUE = ['not_there', 'not_complete', 'closed', 'away', 'too_long', 'limit', 'no_day', 'other'] as const
 export type CompanyMapNoValue = (typeof COMPANY_MAP_NO_VALUE)[number]
 export const CompanyMapValue = z.strictObject({
   /** As the source writes it, such as `683736.19`. Null: there is none, and `why` says why, or no row fits. */
@@ -152,6 +155,11 @@ export type CompanyMapValue = z.infer<typeof CompanyMapValue>
 export const CompanyMapValues = z.strictObject({
   /** The last whole month and the last whole year. `all`: the number has no day, and these are the values over everything. */
   periods: z.array(z.strictObject({ period: z.enum(['month', 'year', 'all']), from: z.iso.date().nullable(), until: z.iso.date().nullable(), before: CompanyMapValue, after: CompanyMapValue })).max(2),
+  /**
+   * The known answer of the text that waits, and what this text comes to for its days. `isRight`: null where there is no value to hold it against. Null: it has none or one for some of its rows
+   * only, nothing waits, or the source shows the caller only some of the rows.
+   */
+  known: z.strictObject({ from: z.iso.date().nullable(), until: z.iso.date().nullable(), is: z.string(), comesTo: CompanyMapValue, isRight: z.boolean().nullable() }).nullable(),
   /** The source shows the caller only some of its rows, so these values are theirs and not those of the company. */
   isOwnRows: z.boolean(),
   askedAt: at,
@@ -212,6 +220,10 @@ export const COMPANY_MAP_VERSION_ROUTES = {
   /** The text of an entry that counted at a moment. */
   'companyMapVersions.entry': defineRoute({
     ...reads, id: 'companyMapVersions.entry', method: 'GET', path: `${MAP}/versions/entry`, params: ofOrg, query: z.strictObject({ entry: Name, at }), response: CompanyMapEntry,
+  }),
+  /** The same of several (USE-1): the ones that counted then, and that this person may see. */
+  'companyMapVersions.entries': defineRoute({
+    ...reads, id: 'companyMapVersions.entries', method: 'GET', path: `${MAP}/versions/entries`, params: ofOrg, query: z.strictObject({ entries: Names, at }), response: z.strictObject({ entries: z.array(CompanyMapEntry).max(L.asked) }),
   }),
   'companyMapVersions.back': defineRoute({ ...people, id: 'companyMapVersions.back', answerSeconds: 50, method: 'POST', path: `${MAP}/versions/back`, params: ofOrg, body: CompanyMapBack, response: CompanyMapWentBack, idempotency: 'supported' }),
   'companyMapVersions.uses': defineRoute({ ...reads, id: 'companyMapVersions.uses', method: 'GET', path: `${MAP}/uses`, params: ofOrg, query: z.strictObject({ entries: Names }), response: CompanyMapUses }),

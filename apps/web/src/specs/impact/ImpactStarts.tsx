@@ -11,6 +11,7 @@ import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FileLink } from '../code-uses/UsesResult'
 import { oneLine, whatWord } from '../code-uses/model'
+import { emptied } from '../hooks/emptied'
 import { FIELD, Labelled } from '../urgent/parts'
 import { withChoice, withName } from './model'
 
@@ -85,7 +86,7 @@ export function AddName({ names, busy, onNames }: { names: readonly ImpactName[]
     const next = words ? withName(names, { name: words }) : null
     setFault(words ? (next ? null : 'specs.impact.starts.there') : 'specs.impact.starts.nameEmpty')
     if (!next) return field.current?.focus()
-    if (await onNames(next)) setName('')
+    if (await onNames(next)) setName(emptied(name))
   }
   return (
     <form onSubmit={(event) => void submit(event)} className="flex min-w-0 max-w-xl flex-col gap-2" data-impact-add-name="">

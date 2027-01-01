@@ -1,0 +1,13 @@
+/** Why a source gave no answer (WIS-4), in the web app and in the chats of the desktop app (USE-2). */
+import type { TFunction } from 'i18next'
+import type { DataNoAnswer } from '@nexgile/shared/cloud/company-map'
+import { insteadInWords } from '@nexgile/shared/databases/missing'
+
+/** `more`: what the source said of it, or what has an answer in its place. */
+export function noAnswerWords({ why, message, source, instead }: DataNoAnswer, t: TFunction, language: string): { said: string; more: string | null } {
+  const [first, ...others] = instead ? insteadInWords(instead, language, (key, values) => t(key, values)) : []
+  // the program has it in numbers, and says it in the language of whoever reads
+  if (instead?.missing) return { said: first!, more: others.join(' ') || null }
+  if (first !== undefined && why === 'away') return { said: source !== undefined ? t('web.data.no.awayOf', { source }) : t('web.data.no.away'), more: first }
+  return { said: why === 'away' && source !== undefined ? t('web.data.no.awayOf', { source }) : t(`web.data.no.${why}`), more: why === 'limit' || why === 'closed' || why === 'changed' || why === 'stopped' || why === 'other' ? message : null }
+}

@@ -448,9 +448,17 @@ export const actingFor = (row: Pick<ThreadRow, 'id' | 'actsFor'>, userId: string
 /** So long a thread has until it works, from its place in the line. */
 export const startDeadlineMs = (env: Pick<CoworkThreadsEnv, 'startTimeoutSeconds'>): number => env.startTimeoutSeconds * 1000 + CLONE_MS + START_GRACE_MS
 
-export async function enqueueWork(tx: OrgTx, threadId: string, why: string, runAt?: Date): Promise<void> {
-  await IN_TX.enqueue({ kind: WORK_JOB, payload: { threadId }, dedupeKey: `cowork-thread:${threadId}:${why}`, maxAttempts: WORK_ATTEMPTS, ...(runAt ? { runAt } : { isSoon: true }) }, tx)
+const workKey = (threadId: string, why: string): string => `cowork-thread:${threadId}:${why}`
+const messageWork = (threadId: string, messages: ReadonlyArray<{ id: string }>): string[] => messages.map(({ id }) => workKey(threadId, `message:${id}`))
+
+/** The caller holds the thread's row. `waiting`: messages that wait for it already. A job of one of them that has not begun works through all that waits. */
+export async function enqueueWork(tx: OrgTx, threadId: string, why: string, runAt?: Date, waiting: readonly MessageRow[] = []): Promise<void> {
+  if (!runAt && waiting.length > 0 && (await IN_TX.isDue([workKey(threadId, 'start'), ...messageWork(threadId, waiting)], tx))) return
+  await IN_TX.enqueue({ kind: WORK_JOB, payload: { threadId }, dedupeKey: workKey(threadId, why), maxAttempts: WORK_ATTEMPTS, ...(runAt ? { runAt } : { isSoon: true }) }, tx)
 }
+
+/** The thread has this message, by the job of another one: its own has nothing left to do. */
+export const settleWork = (tx: OrgTx, threadId: string, messageId: string): Promise<number> => IN_TX.settle(messageWork(threadId, [{ id: messageId }]), tx)
 
 /** `after`: the job that looked too early and asks for the next look, which the key of the first must not swallow. */
 export async function enqueueWatchdog(tx: OrgTx, threadId: string, deadline: number, after = ''): Promise<void> {
@@ -488,8 +496,8 @@ export async function enqueueRoomLook(env: CoworkThreadsEnv, tx: OrgTx, threadId
 }
 
 /** It has its place: its jobs begin. */
-export async function goOn(env: CoworkThreadsEnv, tx: OrgTx, row: ThreadRow, why: string): Promise<void> {
-  await enqueueWork(tx, row.id, why)
+export async function goOn(env: CoworkThreadsEnv, tx: OrgTx, row: ThreadRow, why: string, waiting: readonly MessageRow[] = []): Promise<void> {
+  await enqueueWork(tx, row.id, why, undefined, waiting)
   await enqueueWatchdog(tx, row.id, env.now() + startDeadlineMs(env))
 }
 
@@ -716,8 +724,8 @@ async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string,
       if (hasEnded(row) && !row.runnerThreadId) throw refusal('never_started', 'This thread never started. Start a new one.')
       if (input.isAnswer && !asksInWords(row)) throw refusal('no_question', noQuestion(row), { state: row.state, ...(row.question ? { needs: row.question.needs } : {}) })
       await requireBudget(tx, { userId: row.actsFor, work: 'thread' })
-      const waiting = (await waitingMessages(tx, row.id)).length
-      if (waiting >= L.waitingMessages) throw refusal('too_many_waiting', `${waiting} messages wait for this thread already. Send the next one when it has them.`, { limit: L.waitingMessages })
+      const waiting = await waitingMessages(tx, row.id)
+      if (waiting.length >= L.waitingMessages) throw refusal('too_many_waiting', `${waiting.length} messages wait for this thread already. Send the next one when it has them.`, { limit: L.waitingMessages })
       const rests = hasEnded(row) || row.state === 'needs_you'
       const waitsFor = rests ? await roomOrWait(env, tx, await handoffConfigOf(tx, env.config), holdsMore(row, env.now())) : row.waitsFor
       const at = new Date(env.now())
@@ -725,9 +733,9 @@ async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string,
       await insertFiles(tx, row.id, message.id, files, at)
       const after = rests ? await changeThread(env, tx, row, { state: 'queued', waitsFor, question: null, pause: null, errorCode: null, errorMessage: null, stoppedBy: null, stopAskedAt: null }) : row
       if (rests && waitsFor) await enqueueRoomLook(env, tx, row.id, 1)
-      else if (rests) await goOn(env, tx, after, `message:${message.id}`)
+      else if (rests) await goOn(env, tx, after, `message:${message.id}`, waiting)
       // one that has no place yet gets its messages with its start
-      else if (row.waitsFor !== 'active_runs') await enqueueWork(tx, row.id, `message:${message.id}`)
+      else if (row.waitsFor !== 'active_runs') await enqueueWork(tx, row.id, `message:${message.id}`, undefined, waiting)
       await recordCall(env, tx, caller, 'cowork_thread.message_sent', after)
       await within?.(tx, after, message.id)
       env.logger.info('A message came from outside for a thread', { event: 'cowork_threads.message', thread_id: row.id, message_id: message.id, org_id: row.orgId, door: caller.door, state: row.state, waits_for: after.waitsFor })

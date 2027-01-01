@@ -15,6 +15,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { pressStep, stepsOffered } from './support/document-actions.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
@@ -164,6 +165,8 @@ test('Approve and Send back that stayed open in a second tab say that nothing is
   await expect(reopen(one)).toHaveCount(0)
   await expect(over(two).locator('[data-nothing-left="reopen"]')).toHaveText(/ is open again already\.$/, { timeout: 10_000 })
   await expect(over(two).locator('[data-nothing-left-written]')).toContainText('The price was wrong.')
+  // whoever closes it at once, with a letter that they were typing, gets the words back on a card (closed-typing.ts); here they are read first
+  await holds(() => over(two).isVisible(), true, 600, 'what nothing is left of stays until it is closed')
   await over(two).getByRole('button', { name: en('specs.approvals.over.close') }).click()
   await expect(over(two)).toHaveCount(0)
   await expect.poll(() => stepsOffered(two, 'requirements')).toContain('approve')

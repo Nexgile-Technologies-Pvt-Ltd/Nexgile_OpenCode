@@ -28,7 +28,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'cloud/sign-in', 'cloud/signing-in', 'cloud/single-sign-on', 'cloud/allowed-addresses', 'cloud/single-sign-on-entra-id', 'cloud/single-sign-on-google-workspace',
       'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/company-control', 'cloud/roles', 'cloud/groups', 'cloud/rule-sets', 'cloud/message-rules', 'cloud/plugin-rules', 'cloud/cloud-sign-in', 'cloud/customer-keys', 'cloud/personal-secrets', 'cloud/organisation-settings', 'cloud/settings-api', 'cloud/settings-as-code', 'cloud/api-tokens', 'cloud/oauth', 'cloud/README', 'cloud/home', 'cloud/setup',
-      'cloud/notifications', 'cloud/notifications-and-tokens', 'cloud/on-the-phone', 'cloud/phone-voice-languages', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
+      'cloud/notifications', 'cloud/notifications-and-tokens', 'cloud/what-ends', 'cloud/on-the-phone', 'cloud/phone-voice-languages', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
     ],
     routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'orgPlugins', 'cloudSignIns', 'customerKey', 'personalSecrets', 'identity', 'settingsApi', 'invitations', 'setupHandovers', 'installation', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
     channels: ['auth', 'onboarding', 'credentials', 'cloud-workspace'],
@@ -38,10 +38,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Connecting code: Git hosts, uploads, templates, specs in a repository',
     pages: [
       'cloud/connect-a-repository', 'cloud/github-app', 'cloud/signed-commits', 'cloud/repository-rights', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
-      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/knowledge', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-apps', 'cloud/company-map-models', 'cloud/company-map-drafts', 'cloud/company-map-notes', 'cloud/data-questions', 'cloud/questions-over-several-sources', 'cloud/data-rows', 'cloud/company-map', 'cloud/company-map-begin', 'cloud/company-map-run', 'cloud/company-map-entries', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-same-things', 'cloud/company-map-graph', 'cloud/company-map-sources', 'cloud/company-map-changes', 'cloud/company-map-versions', 'cloud/company-map-as-code', 'cloud/company-map-quality', 'specs/repository', 'specs/repository-templates',
+      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/knowledge', 'cloud/pull-requests', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-apps', 'cloud/company-map-models', 'cloud/company-map-drafts', 'cloud/company-map-notes', 'cloud/data-questions', 'cloud/questions-over-several-sources', 'cloud/data-rows', 'cloud/company-map', 'cloud/company-map-begin', 'cloud/company-map-run', 'cloud/company-map-entries', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-same-things', 'cloud/company-map-graph', 'cloud/company-map-sources', 'cloud/company-map-changes', 'cloud/company-map-versions', 'cloud/company-map-watched-numbers', 'cloud/company-map-as-code', 'cloud/company-map-from-other-tools', 'cloud/company-map-quality', 'cloud/company-map-privacy', 'specs/repository', 'specs/repository-templates', 'cloud/company-map-wrong-answers',
     ],
     routes: [
-      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companyMapFiles', 'companyMapGraph', 'companyMapModels', 'companyMapNotes', 'companyMapNumbers', 'companyMapTours', 'companyMapVersions', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
+      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companyMapFiles', 'companyMapGraph', 'companyMapHome', 'companyMapModels', 'companyMapNotes', 'companyMapNumbers', 'companyMapTours', 'companyMapVersions', 'companyMapWatched', 'companyMapWords', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
       'specs.repositoryCreations', 'specs.repoStatus', 'specs.imports', 'specs.exports', 'specs.archives', 'specs.downloads',
     ],
     channels: ['git', 'sourceControl'],
@@ -82,7 +82,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/spec-folders',
     ],
     routes: [
-      'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.mapFeatures', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
+      'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.mapFeatures', 'specs.mapWords', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
       'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard', 'specs.requirementCases', 'specs.orgRequirementCases', 'specs.caseStates', 'specs.depthCheck',
       'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.flags', 'specs.offers', 'specs.reviewWalk', 'specs.commentChecks', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
       'specs.checks', 'specs.traceability', 'specs.standards', 'activity',
@@ -193,9 +193,9 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'tests-and-operation',
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
-      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/benefit', 'cloud/limits', 'cloud/feature-flags', 'cloud/switches', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
+      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/benefit', 'cloud/limits', 'cloud/feature-flags', 'cloud/switches', 'cloud/switches-to-turn-on', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
       'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
-      'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
+      'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/walks',
     ],
     routes: [
       'health', 'openapi', 'usage', 'budgets', 'benefit', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
@@ -222,7 +222,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
 /** Pages for the people who run the service: nothing of them is on a screen. Only the person whose deep part the group is checks them. */
 export const OPERATOR_PAGES: ReadonlySet<string> = new Set([
   'cloud/platform-api', 'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
-  'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/secrets-and-keys', 'specs/phase-4-acceptance',
+  'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/walks', 'cloud/secrets-and-keys', 'specs/phase-4-acceptance',
 ])
 
 /**

@@ -43,6 +43,8 @@ export const ALLOWED: Record<string, string> = {
     'the real ThemeContext cannot load under bun test (it reads the bundled themes with import.meta.glob), so no file can import it',
   'packages/app-ui/src/renderer/host/__tests__/own-role-controls.test.tsx':
     'the real ThemeContext cannot load under bun test (it reads the bundled themes with import.meta.glob), so no file can import it',
+  'packages/app-ui/src/renderer/host/__tests__/role-menus.test.tsx':
+    'the real ThemeContext cannot load under bun test (it reads the bundled themes with import.meta.glob), so no file can import it',
   'packages/app-ui/src/renderer/components/ui/__tests__/slash-command-menu.test.ts':
     "the worker '?url' import is Vite's, with no module behind it under bun test, and the real pdfjs-dist cannot load there (it builds a DOMMatrix when it loads)",
 }

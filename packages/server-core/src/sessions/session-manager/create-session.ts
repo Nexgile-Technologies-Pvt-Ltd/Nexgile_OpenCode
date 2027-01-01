@@ -655,7 +655,10 @@ export async function createSession(
             this.sessions.delete(id)
             this.remoteBpms.delete(id)
           },
-          deleteStoredSession,
+          deleteStoredSession: async (root, id) => {
+            await sessionPersistenceQueue.drop(id)
+            return deleteStoredSession(root, id)
+          },
         })
 
         throw new Error(

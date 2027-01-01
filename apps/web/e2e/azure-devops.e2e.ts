@@ -24,6 +24,9 @@ import { platformClient } from './support/platform.ts'
 import { browserStorageText, en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 
+// each of them is one more line under what a connection can do
+test.use({ partsOff: ['cloud.auto_review', 'cloud.comment_commands'] })
+
 const FLAG = 'cloud.azure_devops'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.git.azure.${key}`, values)
 const gitPage = (org: TestOrg) => `/o/${org.slug}/settings/git`

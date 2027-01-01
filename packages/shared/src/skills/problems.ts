@@ -11,7 +11,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
@@ -48,8 +48,7 @@ export function checkSkillFileContent(content: string): Pick<SkillProblem, 'reas
   if (!/^﻿?---\s*(\r?\n|$)/.test(content)) return { reason: 'noFrontMatter', line: 1 };
   let data: Record<string, unknown>;
   try {
-    // With options gray-matter does not cache, so the same broken text fails every time
-    data = matter(content, {}).data as Record<string, unknown>;
+    data = matter(content).data as Record<string, unknown>;
   } catch (error) {
     const err = error as { reason?: string; message?: string; mark?: { line?: number } };
     const message = (err.reason ?? err.message ?? String(error)).split('\n')[0]!.trim();

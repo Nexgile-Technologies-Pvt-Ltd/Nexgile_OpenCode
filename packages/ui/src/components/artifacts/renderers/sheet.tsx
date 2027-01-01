@@ -14,6 +14,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { csvFileName, mergeSheetContents, parseSheetContent, sheetToCsv } from '@nexgile/shared/artifact-types/sheet'
+import { separatorOf } from '@nexgile/shared/audit/csv'
 import { ArtifactState } from '../ArtifactState'
 import { useArtifactExportGate } from '../export-gate'
 import { SheetGrid } from '../sheet/SheetGrid'
@@ -61,7 +62,7 @@ export function SheetViewerRenderer({ workspaceId, artifact, version, content, t
             ? (sheetIndex) => {
                 const sheet = shown.sheets[sheetIndex]
                 if (!sheet) return
-                void gate().then(() => saveCsv({ workspaceId, fileName: csvFileName(artifact.name, sheet.name), text: sheetToCsv(shown, sheetIndex) })).catch(onGateRefused)
+                void gate().then(() => saveCsv({ workspaceId, fileName: csvFileName(artifact.name, sheet.name), text: sheetToCsv(shown, sheetIndex, separatorOf(navigator.language)) })).catch(onGateRefused)
               }
             : undefined
         }

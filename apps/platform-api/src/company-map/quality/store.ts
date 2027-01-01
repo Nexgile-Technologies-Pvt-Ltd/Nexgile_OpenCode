@@ -1,6 +1,7 @@
 /** PRV-2 (#2477): questions with known answers and their measurements in the database of the platform (migration 0806_company_map_quality.sql says what the rows mean). */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { MapKnownAnswer, MapVerdictWhy } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textList } from '../../studio/lists.ts'
 import { isVisibleHere, type OpenSources } from '../access.ts'
 import type { Plan } from '../ask/store.ts'
@@ -86,6 +87,16 @@ export async function countQuestions(tx: OrgTx, open: OpenSources): Promise<Coun
 export const lockQuestions = (tx: OrgTx) => tx.named('map_quality.lock')`select pg_advisory_xact_lock(hashtextextended(${`map-quality:${tx.orgId}`}, 0))`
 export const countAll = async (tx: OrgTx): Promise<number> => (await tx.named('map_quality.count_all')<{ n: number }>`select count(*)::int as n from company_map_questions where org_id = ${tx.orgId}`)[0]!.n
 export const isThere = async (tx: OrgTx, id: string): Promise<boolean> => (await tx.named('map_quality.is_there')`select 1 from company_map_questions where org_id = ${tx.orgId} and id = ${id}`).length > 0
+/** Which of these are there, by their id or by their words, for whoever may see them. */
+export async function knownAmong(tx: OrgTx, open: OpenSources, asked: ReadonlyArray<{ id: string; question: string }>): Promise<Set<string>> {
+  const words = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase()
+  if (asked.length === 0) return new Set()
+  const rows = await tx.named('map_quality.known_among')<{ id: string; question: string }>`
+    select q.id, q.question from company_map_questions q
+    where q.org_id = ${tx.orgId} and (q.id::text = any(${textList(tx, asked.map(({ id }) => id))}) or lower(q.question) = any(${textList(tx, asked.map(({ question }) => words(question)))})) and ${isSeen(tx, open)}`
+  const there = new Set(rows.flatMap(({ id, question }) => [id, words(question)]))
+  return new Set(asked.filter(({ id, question }) => there.has(id) || there.has(words(question))).map(({ id }) => id))
+}
 
 export interface QuestionText { question: string; known: KeptKnown; pageId: string | null; needs: readonly string[] }
 export async function insertQuestion(tx: OrgTx, { id, question, known, pageId, needs, by, at }: QuestionText & { id: string; by: string; at: Date }): Promise<void> {
@@ -236,11 +247,20 @@ export async function lastPlan(tx: OrgTx, questionId: string, open: OpenSources)
   return row ? { ...row } : null
 }
 
+export interface CountedQuestion { id: string; question: string; known: KeptKnown; pageId: string | null; verdict: Judged['verdict']; connectionId: string | null; plan: Plan }
+/** The questions that had a number the last time, with how it was counted: for whoever tries what another map would make of them (DRF-5, wrong/known.ts). */
+export async function countedQuestions(tx: OrgTx, open: OpenSources, limit: number): Promise<CountedQuestion[]> {
+  const rows = await tx.named('map_quality.counted')<CountedQuestion>`
+    select q.id, q.question, q.known, q.page_id as "pageId", l.verdict, l.connection_id as "connectionId", l.plan from company_map_questions q ${lastOf(tx)}
+    where q.org_id = ${tx.orgId} and ${isSeen(tx, open)} and l.plan is not null and l.question_revision = q.revision order by q.added_at, q.id limit ${limit}`
+  return rows.map((row) => ({ ...row }))
+}
+
 // ── for the clock ───────────────────────────────────────────────────────────
 
 export const waitingMeasures = async (tx: Tx, at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> =>
   [...(await tx.named('map_quality.waiting')<{ orgId: string; id: string }>`
-    select org_id as "orgId", id from company_map_measures where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) order by next_try_at limit ${limit}`)]
+    select m.org_id as "orgId", m.id from company_map_measures m where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) and ${isOpenOrg(tx, tx.fragment`m.org_id`)} order by next_try_at limit ${limit}`)]
 const notDecides = (tx: Tx) => tx.fragment`not exists (select 1 from company_map_gates g where g.org_id = m.org_id and g.measure_id = m.measure_id)`
 /** Old measurements go, but the newest result of each question stays as long as the question, and the one that says why a new version does not count as long as that is so (gate.ts). */
 export async function dropOldMeasured(tx: Tx, before: Date, limit: number): Promise<number> {

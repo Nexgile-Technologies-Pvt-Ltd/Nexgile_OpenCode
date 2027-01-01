@@ -6,7 +6,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import de from '@nexgile/shared/i18n/locales/de.json'
 import { connectDataPath, dataSettingsPath } from '../../../cloud/data/paths'
 import { sourcesPath } from '../../paths'
-import { foundWords, isForCowork, isInCowork, isInRuntime, reachedBy, sideKey, sourceProblem, stateOf, stateOfWay, systemWords, titleOfSystem } from '../words'
+import { foundWords, isForCowork, isInCowork, isInRuntime, isShared, reachedBy, shareWords, sideKey, sourceProblem, stateOf, stateOfWay, systemWords, titleOfSystem } from '../words'
 
 setupI18n()
 const german = createInstance()
@@ -15,7 +15,7 @@ const inEnglish = i18n.getFixedT('en') as unknown as typeof i18n.t
 const inGerman = german.t as unknown as typeof i18n.t
 
 const ID = '00000000-0000-4000-8000-000000000001'
-const way = (more: Partial<CompanySourceWay> = {}): CompanySourceWay => ({ id: ID, kind: 'cowork', name: 'crm', state: 'ready', readAt: null, tables: null, connectionId: ID, overRelay: false, runtime: null, part: null, ...more })
+const way = (more: Partial<CompanySourceWay> = {}): CompanySourceWay => ({ id: ID, kind: 'cowork', name: 'crm', state: 'ready', readAt: null, tables: null, connectionId: ID, overRelay: false, runtime: null, part: null, share: null, ...more })
 const ofRuntime = (name: string | null, more: Partial<CompanySourceWay> = {}): CompanySourceWay => way({ kind: 'runtime', connectionId: null, runtime: { id: ID, name, area: 'sales', lastSeenAt: null }, ...more })
 const refusal = (status: number, code: PlatformErrorCode, details?: unknown) => new PlatformApiError({ status, code, message: 'x', details, requestId: 'r', routeId: 'companySources.join' })
 
@@ -76,6 +76,31 @@ describe('how it is', () => {
     expect(stateOf({ state: 'not_ready', ways: [way({ state: 'failing' }), ofRuntime('A', { state: 'silent' })] }).key).toBe('companyMap.sources.state.not_ready')
     expect(stateOf({ state: 'not_ready', ways: [] }).key).toBe('companyMap.sources.state.not_ready')
     expect(stateOf({ state: 'partly', ways: [way(), ofRuntime('A', { state: 'silent' })] }).key).toBe('companyMap.sources.state.partly')
+  })
+})
+
+describe('what it gets on each way (ACR-9)', () => {
+  const share = (more: Partial<NonNullable<CompanySourceWay['share']>> = {}) => ({ atOnce: 6, away: null, slow: null, ...more })
+  test('is its own number, one and many', () => {
+    expect(shareWords(way({ share: share() }), inEnglish)).toEqual(['Cowork asks it up to 6 questions at once, from all people, orders by the clock and programs together.'])
+    expect(shareWords(way({ share: share({ atOnce: 1 }) }), inEnglish)).toEqual(['Cowork asks it 1 question at once, from all people, orders by the clock and programs together.'])
+    expect(shareWords(ofRuntime('A', { share: share({ atOnce: 5 }) }), inEnglish)).toEqual(['The Runtime asks it up to 5 questions at once.'])
+    expect(shareWords(ofRuntime('A', { share: share({ atOnce: 1 }) }), inEnglish)).toEqual(['The Runtime asks it 1 question at once.'])
+  })
+  test('comes with how it answers now: slower, or not at all', () => {
+    const since = new Date().toISOString()
+    const [, slow] = shareWords(way({ share: share({ slow: { since, times: 4.5, atOnce: 3 } }) }), inEnglish)
+    expect(slow).toBe('It answers 4.5 times slower than usual, so it gets 3 questions at once until it is faster again.')
+    const [, away] = shareWords(way({ state: 'failing', share: share({ away: { since, nextAt: since }, slow: { since, times: 4.5, atOnce: 3 } }) }), inEnglish)
+    expect(away).toMatch(/^It has given no answer since .+\. One question tries it every half a minute/)
+  })
+  test('is not said of a way that is not asked, or of one of which nobody told it', () => {
+    for (const state of COMPANY_SOURCE_WAY_STATES.filter((one) => one !== 'ready' && one !== 'failing')) expect([state, shareWords(way({ state, share: share() }), inEnglish)]).toEqual([state, []])
+    expect(shareWords(ofRuntime('A'), inEnglish)).toEqual([])
+  })
+  test('two that do not know of each other are two ways that are there', () => {
+    expect([isShared({ ways: [way()] }), isShared({ ways: [way(), ofRuntime('A')] }), isShared({ ways: [ofRuntime('A'), ofRuntime('B')] })]).toEqual([false, true, true])
+    expect([isShared({ ways: [way({ connectionId: null, state: 'gone' }), ofRuntime('A')] }), isShared({ ways: [way(), ofRuntime('A', { state: 'gone' })] }), isShared({ ways: [] })]).toEqual([false, false, false])
   })
 })
 

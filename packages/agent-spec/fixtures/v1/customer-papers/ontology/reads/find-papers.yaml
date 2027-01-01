@@ -1,0 +1,50 @@
+id: find-papers
+title: Search the contracts and notes
+description: The documents about one customer, when "customer" has its number or its name, and else all of them. Beside each part stands which customer the document names.
+connection: contracts
+call:
+  search: ${input.question}
+  limit: 8
+  things: [customer]
+  across: [crm]
+  about: ${input.customer}
+input:
+  type: object
+  properties:
+    question: { type: string, maxLength: 500 }
+    customer: { type: string, maxLength: 100 }
+  required: [question]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      place: { type: string }
+      address: { type: string }
+      text: { type: string }
+      about:
+        type: array
+        items:
+          type: object
+          properties:
+            title: { type: string }
+            key: { type: string, nullable: true }
+            name: { type: string, nullable: true }
+            in: { type: string }
+            place: { type: string }
+            is_asked: { type: boolean }
+            may_be:
+              type: array
+              items:
+                type: object
+                properties:
+                  key: { type: string, nullable: true }
+                  name: { type: string, nullable: true }
+                required: [key, name]
+          required: [title, key, name, in, place, is_asked]
+    required: [title, place, address, text, about]
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

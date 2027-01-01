@@ -7,13 +7,13 @@
  * - 120 changes at once; answers that fail; by the keyboard alone; narrow pages, both themes, 200 %, German, a personal space.
  */
 import { randomUUID } from 'node:crypto'
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, Page, Route } from '@playwright/test'
 import { COMPANY_MAP_LIMITS as L } from '@nexgile/platform-client'
 import { closeShop, setDatabases } from './support/databases.ts'
 import { inBothThemes, recordOf, shot, WIDE } from './support/databases-page.ts'
 import { card, done as mapDone, field, readEntry, sendDrafts } from './support/company-map.ts'
 import { answer, approved, box, connectErp, CUSTOMER, customerOf, type Erp, inErp, INVOICE, line, numberOf, readAgain, said, stateOf, wide, words } from './support/company-map-changes.ts'
-import { questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { ownSpace, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { pathOf, row, sourcesOf } from './support/company-sources.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { said as inLanguage, setLanguages } from './support/languages.ts'
@@ -41,11 +41,12 @@ test.afterEach(async ({ page, org }) => {
   erp = undefined
 })
 
-async function asPerson<T>(browser: Browser, email: string, run: (page: Page) => Promise<T>): Promise<T> {
+/** `email` null: nobody is signed in yet, for somebody new (`ownSpace`). */
+async function asPerson<T>(browser: Browser, email: string | null, run: (page: Page) => Promise<T>): Promise<T> {
   const context = await browser.newContext({ viewport: WIDE })
   try {
     const page = await context.newPage()
-    await signInAs(page, email)
+    if (email) await signInAs(page, email)
     return await run(page)
   } finally {
     await context.close()
@@ -121,10 +122,14 @@ test('a column with a new name, a table that is gone and a new one: what each hi
   await expect(page.locator('[data-one-source="erp"]')).toBeVisible()
   await expect(box(page)).toBeVisible()
   await shot(page, 'changed-one-source')
+  // of the four entries two wait now: the customer, and the number that asks for the country. The count above the tabs goes with them, and nobody has to load the page again
+  const waiting = page.locator('[data-map-waiting]')
+  await expect(waiting).toHaveAttribute('data-map-waiting', '2')
   await answer(page, 'KNA1.LAND1', 'same').dblclick()
   await expect(said(page)).toBeFocused()
   await expect(said(page)).toContainText('ERP')
   await expect(line(page, 'KNA1.LAND1')).toHaveCount(0)
+  await expect(waiting).toHaveCount(0)
   await shot(page, 'answered')
   for (const key of ['object/customer', 'number/customers', 'number/customers-abroad']) expect(await stateOf(page, org, key), key).toBe('approved')
   const customer = await platformClient(page.request).call('companyMap.get', { params: { orgId: org.id, kind: 'object', entryId: 'customer' } })
@@ -263,7 +268,7 @@ test('the agent is asked for a repair: what it found is chosen with its reason, 
   for (const key of ['object/customer', 'number/customers-abroad']) expect(await stateOf(page, org, key), key).toBe('approved')
 })
 
-test('odd names as they were typed, an answer that takes its time, pressed twice, reloaded, two tabs, and a zoom of 200 %', async ({ page, org, addMember, context }) => {
+test('odd names as they were typed, an answer that takes its time, pressed twice, reloaded, two tabs, and a zoom of 200 %', async ({ page, org, addMember, context, consoleGuard }) => {
   await addMember(org, 'admin@acme.test', 'admin')
   const odd = '<b>L\u00e4nd</b> \u{1F642} "a.b" \u05d0\u05d1'
   const quoted = `"${odd.replaceAll('"', '""')}"`
@@ -304,6 +309,20 @@ test('odd names as they were typed, an answer that takes its time, pressed twice
   await page.goForward()
   await page.goBack()
 
+  // the server answers 500, then the line is gone: a sentence each time, the change is still there, and the same button is the way to try again
+  const same = change.locator('[data-answer="same"]')
+  consoleGuard.allow(/status of 500|ERR_FAILED/)
+  for (const fails of [(route: Route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"x","requestId":"r"}}' }), (route: Route) => route.abort()]) {
+    await page.route(ROUTE, (route) => (route.request().method() === 'POST' ? fails(route) : route.fallback()))
+    await same.click()
+    // what may pass is told at the edge of the page
+    await expect(page.locator('.web-request-error')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.web-request-error')).toHaveText(/\S/)
+    await expect(change).toContainText(odd)
+    await expect(same).toBeEnabled()
+    await page.unroute(ROUTE)
+  }
+
   let presses = 0
   await page.route(`${ROUTE}`, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
@@ -311,7 +330,6 @@ test('odd names as they were typed, an answer that takes its time, pressed twice
     await new Promise((resolve) => setTimeout(resolve, 5_000))
     return route.continue()
   })
-  const same = change.locator('[data-answer="same"]')
   await same.focus()
   await page.keyboard.press('Enter')
   await expect(same).toBeDisabled()
@@ -416,10 +434,8 @@ test('by the keyboard alone, on a phone, in German, and when the changes cannot 
 })
 
 test('in a personal space the one person decides, and no word is about an organisation', async ({ org, browser }) => {
-  await asPerson(browser, 'member@acme.test', async (mia) => {
-    const client = platformClient(mia.request)
-    const { org: personal } = await client.call('me.personalSpace.create', {})
-    const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: 'member@acme.test' } }
+  await asPerson(browser, null, async (mia) => {
+    const space = await ownSpace(mia, org)
     await Promise.all([setDatabases(mia.request, space, true), setCompanyMap(mia, space, true)])
     await emptied(mia, space)
     try {
@@ -427,7 +443,7 @@ test('in a personal space the one person decides, and no word is about an organi
       const mine = randomUUID().slice(0, 8)
       erp = await connectErp(mia, space, { name: `ERP ${mine}` })
       const { source } = erp
-      await approved(mia, space, [['object', customerOf(source, `customer-${mine}`)]], 'member@acme.test')
+      await approved(mia, space, [['object', customerOf(source, `customer-${mine}`)]], space.owner.email)
       await readAgain(mia, space, source)
       await inErp(erp, RENAME)
       await readAgain(mia, space, source)

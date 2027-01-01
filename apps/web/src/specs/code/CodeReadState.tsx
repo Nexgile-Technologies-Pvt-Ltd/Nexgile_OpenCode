@@ -162,7 +162,7 @@ function ReadButton({ repository: r, reads, press, isAsked, count }: { repositor
 /** In the place of a state that is not known yet. */
 export function CodeReadLoading() {
   const { t } = useTranslation()
-  return <p className="text-label-sm text-secondary" data-code-read-loading="">{t('specs.codeRead.loading')}</p>
+  return <p className="text-label-sm text-secondary" data-code-read-loading="" data-answer-waits="">{t('specs.codeRead.loading')}</p>
 }
 
 /** The state of one repository in a table that has its name; nothing where the states could not be read, or do not have it yet. */

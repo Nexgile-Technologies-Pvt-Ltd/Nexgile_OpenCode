@@ -19,7 +19,7 @@ export function NoteField({ id, label, example, maxLength, value, onChange, read
         readOnly={readOnly}
         placeholder={example}
         onChange={event => onChange(event.target.value)}
-        className="min-h-16 resize-y rounded-md border border-border bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="min-h-16 resize-y rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
       />
     </div>
   )

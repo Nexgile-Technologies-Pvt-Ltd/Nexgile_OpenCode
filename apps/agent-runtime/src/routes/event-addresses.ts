@@ -16,7 +16,7 @@ import { hasFeature } from '../features.ts'
 import { actorOf, type Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { mostOfAnEvent } from '../http/event-size.ts'
-import { Cursor, cursorOf, Id, RunNames, runNames, Search, Time } from '../http/fields.ts'
+import { byName, Cursor, cursorOf, Id, NamePlace, placeOfName, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { maySeeValues, rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
@@ -219,7 +219,7 @@ export const eventAddressRoutes = [
       search: Search.optional(),
       state: z.enum(['on', 'no_secret', 'gone']).optional(),
       /** `next` of the page before. */
-      after: Id.optional(),
+      after: NamePlace.optional(),
       limit: z.coerce.number().int().min(1).max(PAGE).default(50),
     }),
     answer: z.object({
@@ -234,14 +234,12 @@ export const eventAddressRoutes = [
       mayAct: z.boolean(),
     }),
     async handle({ runtime, area, caller, query: { search, state, after, limit } }) {
-      const all = (await runtime.eventAddresses.list(area)).toSorted((a, b) => nameToSort(a).localeCompare(nameToSort(b), 'en') || (a.id < b.id ? -1 : 1))
-      // The last one that somebody has seen may not fit any more, such as when it was paused since then: they go on behind its place all the same.
-      // Whoever has seen one that is gone goes on at the beginning
-      const place = after === undefined ? 0 : all.findIndex(({ id }) => id === after) + 1
-      const { page, last } = pageOf(all.slice(place).filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search))), limit)
+      const all = await runtime.eventAddresses.list(area)
+      // it goes on behind the place of the last one that somebody has seen, also when that one is paused, is called something else or is gone since then
+      const { page, last } = pageOf(byName(all, nameToSort, after).filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search))), limit)
       const who = await whoOf(runtime, area, makersOf(page))
       return {
-        addresses: page.map((one) => toSee(runtime, area, one, who)), next: last?.id ?? null, count: all.length, noSecret: all.filter((one) => one.state === 'no_secret').length,
+        addresses: page.map((one) => toSee(runtime, area, one, who)), next: last ? placeOfName(last, nameToSort(last)) : null, count: all.length, noSecret: all.filter((one) => one.state === 'no_secret').length,
         mayChange: mayChange(runtime, area, caller), mayAct: mayAct(caller, area),
       }
     },
@@ -421,7 +419,7 @@ export const eventAddressRoutes = [
       const answer = await runtime.eventAddresses.example(area, id, actorOf(caller), { ...body, id: idempotencyKey(request) ?? `example-${crypto.randomUUID()}` }).catch(orKeyAway)
       if (answer === 'not_there') throw notThere()
       if (answer === 'no_secret') throw new HttpError('conflict', 'This address has no secret yet, so nothing can be signed.', { reason: 'no_secret' })
-      if (answer.kind === 'too_many') throw new HttpError('too_many', 'Too many examples came in this minute.', { headers: { 'retry-after': String(answer.seconds) } })
+      if (answer.kind === 'too_many') throw new HttpError('too_many', 'Too many examples came in this minute.', { reason: 'too_often', headers: { 'retry-after': String(answer.seconds) } })
       if (answer.kind === 'not_proven') throw new HttpError('conflict', 'The address refused its own example. Its secret was changed at this moment. Try again.', { reason: 'not_proven' })
       return { results: answer.kind === 'question' ? [] : answer.events.map(({ arrivalId, outcome, why, place, field, status, runId, message }) => ({ arrival: arrivalId, outcome, why, place, field, status, runId, message })) }
     },

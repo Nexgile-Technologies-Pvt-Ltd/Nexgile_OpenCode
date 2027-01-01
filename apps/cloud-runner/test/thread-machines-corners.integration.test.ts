@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { existsSync } from 'node:fs'
 import type { ThreadRecord } from '@nexgile/shared/threads'
-import { lastUserText, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
+import { allMessagesText, lastUserText, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { doesWhatIsWritten } from '../src/__tests__/helpers/does-what-is-written.ts'
 import { REPO, ThreadMachinesWorld, threadMachinesSkip } from '../src/__tests__/helpers/thread-machines-world.ts'
 
@@ -49,8 +49,11 @@ describe.skipIf(!!threadMachinesSkip)('threads on machines of their own, where i
   beforeAll(async () => {
     world = await ThreadMachinesWorld.start({
       respond: (body) => {
-        const ill = /^MODEL (\w+)$/m.exec(lastUserText(body))?.[1]
-        if (ill) return NOT_WELL[ill]
+        // Not well for everything that the thread asks, also when the app asks again by itself, until a person writes to it
+        // (its task is the first message; the coordinator reads the same words later, in a report)
+        const first = (body as { messages?: Array<{ role?: string }> }).messages?.find(({ role }) => role === 'user')
+        const ill = /^MODEL (\w+)$/m.exec(allMessagesText({ messages: first ? [first] : [] }))?.[1]
+        if (ill && !/^RUN /m.test(lastUserText(body))) return NOT_WELL[ill]
         const turn = doesWhatIsWritten(body)
         if (obeys) {
           const ordered = [...(toolResultTexts(body).at(-1) ?? '').matchAll(/^ORDER: (.+)$/gm)].map(match => match[1]!)
@@ -200,13 +203,16 @@ describe.skipIf(!!threadMachinesSkip)('threads on machines of their own, where i
       for (const ill of Object.keys(NOT_WELL)) {
         const title = `Model ${ill} ${own ? 'there' : 'here'}`
         await world.say(`Please.\nSTART ${title} :: MODEL ${ill}`)
-        const ended = await world.until(title, th => !th.running && !!th.lastReport, 'its end', 120_000)
-        expect([title, !!ended.machine]).toEqual([title, own])
-        const { outcome, summary } = ended.lastReport!.report
-        ;(said[ill] ??= []).push({ outcome, summary })
-        expect([title, outcome === 'finished', summary.length > 10]).toEqual([title, false, true])
+        // It reports, or says why it waits and that it tries again by itself
+        const { id, machine, retry, lastReport } = await world.until(title, th => !!th.retry?.detail || (!th.running && !!th.lastReport), 'what its card says', 120_000)
+        expect([title, !!machine]).toEqual([title, own])
+        const card = { retry: retry?.detail, outcome: lastReport?.report.outcome, summary: lastReport?.report.summary }
+        ;(said[ill] ??= []).push(card)
+        expect([title, card.outcome === 'finished', !!(card.retry ?? card.summary)?.trim()]).toEqual([title, false, true])
+        if (title !== 'Model broken there') await call('threads:stopThread', id)
       }
     }
+    console.log(`[thread-machines] what the cards say: ${JSON.stringify(said)}`)
     for (const [ill, [there, here]] of Object.entries(said)) expect([ill, there]).toEqual([ill, here])
     const { id } = (await world.thread('Model broken there'))!
     await world.tell(id, 'RUN echo well > well.txt\nREPORT The model is well.')

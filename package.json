@@ -33,8 +33,11 @@
     "local:dev": "bun scripts/local-dev.ts",
     "agents:dev": "bun --no-env-file scripts/agents-dev.ts",
     "map:measure": "bun --no-env-file scripts/company-map/measure.ts",
+    "map:mcp": "bun --no-env-file scripts/company-map/other-tools.ts",
     "map:drafts": "bun --no-env-file scripts/company-map/drafts.ts",
+    "map:wrong": "bun --no-env-file scripts/company-map/wrong.ts",
     "map:papers": "bun --no-env-file scripts/company-map/papers.ts",
+    "map:contradictions": "bun --no-env-file scripts/company-map/contradictions.ts",
     "company:dev": "bun --no-env-file scripts/company-dev.ts",
     "agents:clients": "bun --no-env-file scripts/agent-clients.ts",
     "connection:prove": "bun --no-env-file scripts/connection-prove.ts",
@@ -80,6 +83,7 @@
     "db:migrate": "bun packages/db/src/migrate.ts up",
     "admin": "bun run --cwd apps/platform-api admin",
     "test:platform": "bun scripts/run-platform-integration-tests.ts",
+    "test:day": "bun scripts/on-another-day.ts",
     "test:clients": "bun --no-env-file scripts/agent-clients/run.ts",
     "test:ready-code": "bun --no-env-file scripts/agent-clients/ready.ts",
     "test:libraries": "bun test --timeout 180000 --max-concurrency 5 ./scripts/libraries/__tests__/libraries.integration.ts",
@@ -284,6 +288,7 @@
     "playwright-core@1.63.0": "patches/playwright-core@1.63.0.patch",
     "oracledb@26.2.0": "patches/oracledb@26.2.0.patch",
     "prosemirror-view@1.44.3": "patches/prosemirror-view@1.44.3.patch",
-    "yjs@13.6.33": "patches/yjs@13.6.33.patch"
+    "yjs@13.6.33": "patches/yjs@13.6.33.patch",
+    "mongodb@8.0.0": "patches/mongodb@8.0.0.patch"
   }
 }

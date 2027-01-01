@@ -84,6 +84,18 @@ describe('the tables of a package', () => {
     expect(JSON.parse(given[0]!)).toMatchObject({ tables: [{ id: 'office', names: ['city'], parts: [Buffer.byteLength(TARGETS.tables.offices!)] }] })
   })
 
+  test('of a question over several sources only the rows of these keys: a row with a new number belongs to that one, also when nobody asks for the field with it', async () => {
+    const call = callFor(TARGETS, ['office'], 'select country from office order by 1') as ToolCall
+    const among = async (more: object): Promise<unknown> => {
+      const lines: unknown[] = []
+      const part = { among: { columns: ['t0.country'], rule: {}, keys: ['DE', 'Zürich'], ...more }, isFirstRows: false }
+      const outcome = await own.read({ ...call, operation: { ...call.operation, part } as unknown as JsonObject, rowsInto: { mostBytes: 1_000_000, take: async (piece) => { lines.push(...piece) } } })
+      return outcome.kind === 'done' ? lines : outcome
+    }
+    expect(await among({})).toEqual([['DE']])
+    expect(await among({ moved: 't0.city' })).toEqual([['CH']])
+  })
+
   test('a question that is ended, one without time, and one that is too heavy say why', async () => {
     const stop = new AbortController()
     const asked = ask('select count(*) from target', {}, stop.signal)

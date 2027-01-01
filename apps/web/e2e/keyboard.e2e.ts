@@ -18,6 +18,7 @@ import { allMessagesText } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { animationsDone } from './support/waits.ts'
 import { addModelConnection, deleteWorkspaces } from './support/workspace.ts'
 
 const POINTER_COUNT = 'nexgile.e2e.pointerEvents'
@@ -122,10 +123,25 @@ test.describe('the keyboard-only journey', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
     // The menu hears Escape from the moment that it takes the focus, sooner than a person can press it. On a busy machine that is more than a picture or two after
-    // it shows
+    // it shows, and it is fully there by then
     await page.waitForFunction(() => document.querySelector('[role="menu"]')?.contains(document.activeElement))
+    await animationsDone(page)
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
+
+    // In a low window, as with the terminal open below the message box, every mode of the permissions can still be reached:
+    // the first ones stood above the top edge of the window
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: size.width, height: 440 })
+    await permissions.press('Enter')
+    const modes = page.locator('[data-slot="popover-content"]').filter({ hasText: en('mode.permissionMode') })
+    await expect(modes).toBeVisible()
+    await expect.poll(async () => { const at = await modes.boundingBox(); return !!at && at.y >= 0 && at.y + at.height <= 440 }).toBe(true)
+    await page.keyboard.press('Home')
+    await expect(modes.getByText(en('mode.ask'), { exact: true })).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Escape')
+    await expect(modes).toHaveCount(0)
+    await page.setViewportSize(size)
 
     // The search palette: focused on its box, arrows move with the focus kept there, Escape closes. Tab is the
     // palette's own Compose key (its hint row, `SearchPalette.tsx`): it closes the palette and starts a new chat

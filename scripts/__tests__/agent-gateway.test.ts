@@ -18,13 +18,14 @@ const WAYS: Record<string, Array<{ methods: string[]; by: string[] }>> = {
   Systems: [
     { methods: ['read', 'write', 'look', 'document'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
     // No run stands behind the check of a ready connection (RDY-3), so of-check.ts asks before each call what the gateway asks for a run
-    // and of-proof.ts before each question to a database, an index, a model or a service that looks at texts (RDY-4)
-    { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`, `${RUNTIME}/gateway/of-proof.ts`] },
+    // and of-proof.ts before each question to a database, an index, a model or a service that looks at texts (RDY-4),
+    // and of-documents.ts before each question whether the source has a record that a document names, with the rights of the person whose list it is (USE-11). Only reads
+    { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`, `${RUNTIME}/gateway/of-proof.ts`, `${RUNTIME}/gateway/of-documents.ts`] },
   ],
   Gateway: [{ methods: ['forCheck'], by: [`${RUNTIME}/connection-checks/checker.ts`] }, { methods: ['forProof'], by: [`${RUNTIME}/connection-proofs/prover.ts`] }],
   // What the gateway hands to the ledger, to repeat a call or to look
   AttemptTools: [{ methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] }],
-  ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`, `${RUNTIME}/gateway/of-proof.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
+  ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`, `${RUNTIME}/gateway/of-proof.ts`, `${RUNTIME}/gateway/of-documents.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
   // A statement that changes a database: the check of a database makes and takes away a schema of its own (RDY-4), with a login that no agent has
   Session: [{ methods: ['change'], by: [`${RUNTIME}/connectors/sql/proof/place.ts`] }],
 }

@@ -191,7 +191,15 @@ test('the own secret of a connection becomes one that a second connection shares
   for (const connection of [first, second]) expect((await must('POST', `connections/${connection}/test`, {})).ok).toBe(true)
   await expect(region(page, `History of “${title}”`)).toContainText('renewed')
   await settled(page)
-  await renews.getByRole('button', { name: 'End the old one now' }).click()
+  // one press ends nothing: whoever goes back still has the old one
+  const ends = renews.getByRole('button', { name: 'End the old one now' })
+  await ends.click()
+  await expect(page.getByRole('dialog')).toContainText('A system that does not know the new one yet refuses the calls.')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Go back' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(ends).toBeFocused()
+  await expect(renews).toContainText('The old value goes on until')
+  await confirm(page, ends, 'End the old one now', null, () => expectAccessible(page))
   await hears(page, 'The old value has ended.')
 
   // one of them gets its own again, and then nobody else is touched
@@ -415,10 +423,10 @@ test('a builder and an operator see names and uses, an auditor also places and t
   await expect(region(auditor.page, 'History of “Shown to some”')).toContainText('made')
   await expect(main(auditor.page).getByRole('button', { name: /New secret|Change|Delete|Test/ })).toHaveCount(0)
   await auditor.close()
-  for (const [roles, name] of [[['employee'], 'Mia'], [[], 'Grace']] as const) {
+  for (const [roles, name, says] of [[['employee'], 'Mia', 'Your role does not show this page'], [[], 'Grace', 'There is no such area']] as const) {
     const { page, close } = await as([...roles], name)
     await expect(main(page)).not.toContainText('Shown to some')
-    await expect(main(page)).toContainText(/^There is no such (page|area)/)
+    await expect(main(page).getByRole('heading', { level: 1 })).toContainText(says)
     await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Secrets' })).toHaveCount(0)
     await close()
   }

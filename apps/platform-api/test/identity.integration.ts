@@ -542,6 +542,14 @@ describe('sign-in limits and untrusted values', () => {
     expect((await a.get('/api/v1/auth/sign-in')).headers.get('location')).toStartWith(oidc.issuer)
   })
 
+  test('whoever has IPv6 does not get past that limit with another address of the same network for each start', async () => {
+    const a = app({ config: { trustProxyHops: 1 } })
+    const from = async (address: string) => (await a.get('/api/v1/auth/sign-in', undefined, { 'x-forwarded-for': address })).headers.get('location')!
+    for (let i = 0; i < STARTS_PER_IP_MINUTE; i++) expect(await from(`2001:db8:5:5:${i + 1}::1`)).toStartWith(oidc.issuer)
+    expect(await from('2001:db8:5:5:ffff::1')).toEndWith('error=too_many')
+    expect(await from('2001:db8:5:6::1')).toStartWith(oidc.issuer)
+  })
+
   test('a loginHint of 321 characters answers 400 validation_failed; a returnTo of 2,049 characters lands on /', async () => {
     const a = app()
     const hint = `${'h'.repeat(321 - '@acme.test'.length)}@acme.test`

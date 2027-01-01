@@ -285,16 +285,15 @@ async function withWord(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, rows
 
 export async function findingsPage(env: Pick<FindingsEnv, 'decryptForOrg' | 'now'>, tx: OrgTx, reader: string, { state, after, limit, timeZone, ...query }: StudioFindingQuery): Promise<StudioFindingList> {
   if (query.projectId !== undefined) await openProject(tx, query.projectId)
-  const listed = await db.listFindings(tx, { ...query, reader, today: todayOf(env, timeZone) })
+  const listed = await db.listFindings(tx, { ...query, after, reader, today: todayOf(env, timeZone) })
   const all = query.q ? await withWord(env, tx, listed, query.q) : listed
   const states = { new: 0, back: 0, seen: 0, working: 0, repaired: 0, dismissed: 0 }
   for (const one of all) states[one.state]++
   const wanted = new Set<StudioFindingState>(state ?? ['new', 'back', 'seen', 'working'])
   const those = all.filter((one) => wanted.has(one.state))
-  // the last one of the page before can be in another state since: then the list begins anew
-  const from = after === undefined ? 0 : those.findIndex(({ id }) => id === after) + 1
-  const page = await db.findFindings(tx, those.slice(from, from + limit).map(({ id }) => id))
-  return { findings: await Promise.all(page.map((row) => findingJson(env, tx, row))), total: those.length, states, isMore: from + limit < those.length }
+  const behind = those.filter((one) => one.isBehind)
+  const page = await db.findFindings(tx, behind.slice(0, limit).map(({ id }) => id))
+  return { findings: await Promise.all(page.map((row) => findingJson(env, tx, row))), total: those.length, states, isMore: behind.length > limit }
 }
 
 async function eventJson(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, { id, at, what, details, body, by, byName, tokenName, to, toName }: db.EventRow): Promise<StudioFindingEvent> {

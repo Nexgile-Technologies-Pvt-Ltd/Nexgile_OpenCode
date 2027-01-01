@@ -271,6 +271,23 @@ test('the plan beside the code: the agent asleep, then a wait that is missing, j
   await expect(code).toContainText(j('machine.asleep'))
   await expectNoSeriousViolations(owner)
 
+  await test.step('while nobody can say which code the project has, no map is written that leaves it out', async () => {
+    consoleGuard.allow(/status of 500/)
+    const list = /\/repositories\?/
+    await owner.route(list, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } }))
+    const map = owner.locator('[data-config-job-map]')
+    await reloadShown(owner, team, map)
+    const unread = map.locator('[data-specs-problem="specs.project.notRead.repositories"]')
+    await expect(unread).toBeVisible()
+    await expect(map.locator('[data-config-map-write]')).toBeDisabled()
+    await expect(map.locator('[data-config-map-code]')).toHaveCount(0)
+    await owner.unroute(list)
+    await unread.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(map.locator('[data-config-map-code]')).toBeVisible()
+    await expect(map.locator('[data-config-map-write]')).toBeEnabled()
+    await expect(unread).toHaveCount(0)
+  })
+
   await test.step('the map with a repository that does not answer says so, and offers the plan alone', async () => {
     const map = owner.locator('[data-config-job-map]')
     await map.locator('[data-config-map-write]').click()

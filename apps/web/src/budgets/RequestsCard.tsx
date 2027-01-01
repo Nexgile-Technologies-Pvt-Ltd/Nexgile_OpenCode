@@ -16,6 +16,7 @@ import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
+import { useToldApartInOrg } from '../settings/told-apart-in-org'
 import { serverNow } from '../server-clock'
 import { apart, nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
@@ -46,8 +47,10 @@ export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: 
     isOpened.current = true
     onOpened?.(head.waiting)
   }, [head, onOpened])
-  const waiting = snapshot.items.filter(r => r.state === 'waiting' && !r.isOver)
-  const answered = snapshot.items.filter(r => r.state !== 'waiting' || r.isOver)
+  // whoever gives money has to know which of two people of one name asks
+  const items = useToldApartInOrg(orgId, snapshot.items, snapshot.items.length > 0)
+  const waiting = items.filter(r => r.state === 'waiting' && !r.isOver)
+  const answered = items.filter(r => r.state !== 'waiting' || r.isOver)
   if (whenSome && search === '' && snapshot.items.length === 0) return null
   const done = () => {
     void list.refresh()
@@ -93,7 +96,7 @@ function Asked({ request: r, timeZone }: { request: BudgetAskToAnswer; timeZone:
   return (
     <>
       <p className="wrap-anywhere whitespace-pre-line" data-ask-words="">
-        {t('web.budgets.asks.more', { amount: budgetAmount(r.amountUsd, locale), until })}{r.reason !== '' && <> <span dir="auto">“{r.reason}”</span></>}
+        {t('web.budgets.asks.more', { amount: budgetAmount(r.amountUsd, locale), until })}{r.reason !== '' && <> <span dir="auto">{t('web.budgets.asks.quoted', { text: r.reason })}</span></>}
       </p>
       <p className="text-secondary wrap-anywhere">
         {t('web.budgets.asks.for', { whose: whoseWords(r, t), period: t(PERIOD_KEYS[r.period].name) })}

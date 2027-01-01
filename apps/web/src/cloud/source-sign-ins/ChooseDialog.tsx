@@ -2,6 +2,7 @@
  * An Owner or Admin chooses whose sign-in is used at a source (CTL-7). It holds for the address of the source in every workspace of the organisation. The
  * dialog says before what ends with the choice. When somebody else chose meanwhile, it says so, and saving once more is then meant.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PERSON_SOURCES_LIMITS, PersonSource, type PersonSourceMode, type WorkspacePersonSource } from '@nexgile/platform-client'
@@ -120,7 +121,7 @@ export function ChooseDialog({ client, params, name, now, onClose, onChosen }: {
             <p className="text-label-sm text-secondary">{t('web.ownSignIns.choose.clientHint')}</p>
             <p className="rounded bg-sunken px-2 py-1.5 font-mono text-label-sm break-all select-all" data-own-client-callback="">{`${window.location.origin}${SOURCE_CALLBACK_PATH}`}</p>
             <TextField id={`${id}-client`} label={t('web.ownSignIns.choose.clientId')} value={known.id} maxLength={PERSON_SOURCES_LIMITS.clientIdChars} autoComplete="off" spellCheck={false} error={problem?.isClient ? words : null} onChange={(event) => setKnown((one) => ({ ...one, id: event.target.value }))} />
-            <TextField id={`${id}-secret`} type="password" label={t('web.ownSignIns.choose.clientSecret')} hint={t('web.ownSignIns.choose.clientSecretHint')} value={known.secret} maxLength={PERSON_SOURCES_LIMITS.clientSecretChars} autoComplete="off" onChange={(event) => setKnown((one) => ({ ...one, secret: event.target.value }))} />
+            <TextField id={`${id}-secret`} type="password" label={t('web.ownSignIns.choose.clientSecret')} hint={t('web.ownSignIns.choose.clientSecretHint')} value={known.secret} maxLength={PERSON_SOURCES_LIMITS.clientSecretChars} {...KEY_FIELD} onChange={(event) => setKnown((one) => ({ ...one, secret: event.target.value }))} />
           </fieldset>
         )}
         {problem && !problem.isClient && <Notice>{words}</Notice>}

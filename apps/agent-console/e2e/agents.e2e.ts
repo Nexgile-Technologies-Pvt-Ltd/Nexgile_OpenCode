@@ -133,6 +133,12 @@ test('an auditor sees everything and no button, and the Runtime refuses the call
   expect((await auditor.request.delete(`${at}/${stops[0]!.stopId}`, { headers, data: { reason: 'x' } })).status()).toBe(403)
   expect(stops).toHaveLength(1)
 
+  // the emails that say a stop still holds led to this address until January 2027
+  await first.goto(listAt(bench, 'east').replace(/agents$/, 'stops'))
+  await expect(first).toHaveURL(/\/areas\/east\/agents$/)
+  await expect(holds(first)).toContainText('A trial')
+  await expect(main(first).getByRole('button', { name: 'Let it go on' })).toBeVisible()
+
   const approver = await browser.newContext()
   const other = await open(bench, approver, 'east', listAt(bench, 'east'), ['approver'], 'Vera')
   await expect(main(other)).toBeVisible()
@@ -414,7 +420,7 @@ test('how many agents a filter finds is said as soon as it is known, and stays w
 
 test('an area without an agent, and an agent that is not there', async ({ context, bench }) => {
   const page = await open(bench, context, 'island')
-  await expect(main(page).getByText('No active release in this area has an agent yet. An administrator installs and activates one under “Releases”.')).toBeVisible()
+  await expect(main(page).getByText('No active release in this area has an agent yet. An operator installs and activates one under “Releases”.')).toBeVisible()
   await page.goto(`${listAt(bench, 'island')}/bookings/refund-booker`)
   await expect(h1(page)).toHaveText('Agent')
   await expect(main(page).getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)

@@ -40,7 +40,9 @@ A check that passes can still say something. These are for the person who reads 
 - two fields that say the same in every row;
 - the rows of a link that find no partner, when they are 10% or fewer. Then the link is right, and these rows are wrong;
 - the keys of a part that are not in the leading part. The support knows somebody whom the CRM has deleted, and that is no mistake of the map;
-- two rows of a part that become one key: `C 4711` and `c4711` in a list that people type are one customer. In the leading part they never are;
+- two rows of a part that become one key: `C 4711` and `c4711` in a list that people type are one customer. In the leading part they never are, unless the map says [which of several rows counts](package-format.md#things) (`first_by`);
+- rows that got a new number (`moved_to`) which no row has, or whose row got another number itself. Above 10% of the new numbers the check fails;
+- the values of a link that are old numbers of rows with a new one. Nothing is found under an old number from another table, so somebody has to write the new one there;
 - rows without a key, which belong to nobody in an answer;
 - what a number without a known answer comes to over all rows, because nobody notices when that changes;
 - a table without a new row for more than a year. An archive is old on purpose, so nothing is said about it;
@@ -97,7 +99,7 @@ It is then worked out **a second time, as the sum of its groups**. The turnover 
 - When the two differ, the whole is counted once more. If somebody has written into a source in between, the result is `not_run` and not a mistake.
 - A database that is needed for the number, and that nobody named or that is away, is named, and the number is `not_run`. One that is only needed to split it is left out.
 - A reason that holds a value of a row, such as a currency without a rate, is only said where examples may stand.
-- All questions of one number together get the 30 seconds of an entry.
+- All questions of one number together get the 30 seconds of an entry. What is known by then stays: when only its groups take too long, the `second way` is `not_run`, and the value and the known answer are there.
 
 ## The past cases of a rule
 

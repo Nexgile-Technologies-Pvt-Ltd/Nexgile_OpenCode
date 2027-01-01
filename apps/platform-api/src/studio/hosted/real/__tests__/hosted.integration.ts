@@ -195,6 +195,21 @@ describe('changes', () => {
     expect((await all.w.t.admin`select secrets_encrypted from studio_hosted where id = ${id}`)[0].secrets_encrypted.toString()).not.toContain('erp-key')
   }, 60_000)
 
+  test('its settings take as many secrets as the limit says, however they come', async () => {
+    await all.ready()
+    const { edits, text } = (await all.call('GET', '/settings')).body
+    const some = (from: number, to: number) => Object.fromEntries(Array.from({ length: to - from }, (_, at) => [`KEY_${from + at}`, 'a-made-up-key']))
+    const put = (was: number, secrets: Record<string, string | null>) => all.call('PUT', '/settings', { was, text, secrets })
+    expect((await put(edits, some(0, L.secrets - 1))).status).toBe(200)
+    const over = await put(edits + 1, some(500, 502))
+    expect([over.status, over.body.error]).toEqual([422, expect.objectContaining({ code: 'limit_reached', message: 'Its settings can have at most 100 secrets.', details: { limit: 'studio_hosted_secrets', max: L.secrets } })])
+    expect((await put(edits + 1, some(500, 501))).body.secrets).toHaveLength(L.secrets)
+    // in a full list one can be written again, and one can come for one that goes
+    expect((await put(edits + 2, some(0, 1))).status).toBe(200)
+    expect((await put(edits + 3, { ...some(600, 601), KEY_0: null })).status).toBe(200)
+    expect((await put(edits + 4, some(0, 1))).status).toBe(422)
+  }, 60_000)
+
   test('the sign-in service: its own hosts are allowed, its secret goes to no other one, and the page says when it does not answer', async () => {
     const id = await all.ready()
     const told = () => all.volumes.get(id)!.told.at(-1)!

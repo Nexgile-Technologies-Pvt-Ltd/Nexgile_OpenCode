@@ -36,6 +36,12 @@ export interface TeamsBot extends TeamsSettings {
   mostOfAFile: number
 }
 
+/** When a message was changed, and when it was written: its number says that, as milliseconds. */
+export function timesOf({ timestamp, id }: Json): Pick<ChannelEvent, 'writtenAt' | 'saidAt'> {
+  const changed = Date.parse(wordIn(timestamp))
+  return { ...(!Number.isNaN(changed) && { writtenAt: new Date(changed).toISOString() }), ...(/^1\d{12}$/.test(wordIn(id)) && { saidAt: new Date(Number(id)).toISOString() }) }
+}
+
 const placeOf = (conversation: string, service: string): string => JSON.stringify([conversation, service.replace(/\/+$/, '')])
 function readPlace(place: string): { conversation: string; service: string } {
   const [conversation, service] = JSON.parse(place) as [string, string]
@@ -97,9 +103,9 @@ export class TeamsChannel implements Channel {
         return choice !== '' ? event({ kind: 'message', key: message, choice, ...(Object.keys(fields).length > 0 && { fields }) }) : event({ kind: 'message', key: message, text: textOf(said), files: this.filesIn(said, service) })
       }
       case 'messageUpdate':
-        return change === 'editMessage' ? event({ kind: 'changed', key: `${message}:${wordIn(said.timestamp)}`, about: message, text: textOf(said), files: this.filesIn(said, service) }) : { kind: 'nothing' }
+        return change === 'editMessage' ? event({ kind: 'changed', key: `${message}:${wordIn(said.timestamp)}`, about: message, text: textOf(said), files: this.filesIn(said, service), ...timesOf(said) }) : { kind: 'nothing' }
       case 'messageDelete':
-        return change === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${message}:${wordIn(said.timestamp)}`, about: message }) : { kind: 'nothing' }
+        return change === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${message}:${wordIn(said.timestamp)}`, about: message, ...timesOf(said) }) : { kind: 'nothing' }
       case 'installationUpdate':
         if (!wordIn(said.action).startsWith('add')) return event({ kind: 'removed', key: message, person: null })
         // Whoever installs an app in their own chats sees an empty one until it writes. Teams also installs one by itself, for somebody who writes to it or has it

@@ -9,10 +9,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformObjectJson, PlatformTestPlan, PlatformUpgrade, SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideUpgrade } from '../inside'
 import { formatDate, formatDay, formatList, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform as platformClient } from '../../shell/platform'
 import { useWayFromHere } from '../../shell/router'
@@ -167,7 +167,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
                 {value.enabled && project.allowed.includes('document.edit') && <SecondaryButton onClick={() => setDialog({ kind: 'delete' })} data-upgrade-delete="">{t('specs.upgrades.delete')}</SecondaryButton>}
               </div>
             </div>
-            <div role="status" className="empty:hidden">
+            <div role="status" data-press-result="" className="empty:hidden">
               {said && <p ref={saidLine} tabIndex={-1} className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-upgrade-done="">{said}</p>}
             </div>
             <SpecsProblemNotice problem={problem} />
@@ -241,19 +241,19 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
         />
       )}
       {dialog?.kind === 'delete' && value && (
-        <ConfirmDialog
+        <DeleteForGood
           name="upgrade-delete"
+          row={value}
+          read={() => client.call('specs.platform.upgrades.get', { params: { ...params, upgradeId } })}
+          inside={insideUpgrade}
           title={t('specs.upgrades.deleteTitle', { name: value.name })}
-          description={<p>{t('specs.upgrades.deleteText')}</p>}
+          description={() => <p>{t('specs.upgrades.deleteText')}</p>}
           confirmLabel={t('specs.upgrades.delete')}
           busyLabel={t('specs.upgrades.deleting')}
-          danger
           describe={upgradesProblem}
           onClose={() => setDialog(null)}
-          onConfirm={async () => {
-            await unlessGone(client.call('specs.platform.upgrades.delete', { params: { ...params, upgradeId } }))
-            leadOn(platformUpgradesPath(org.slug, project.key), { isGone: true })
-          }}
+          remove={() => client.call('specs.platform.upgrades.delete', { params: { ...params, upgradeId } })}
+          onDeleted={() => leadOn(platformUpgradesPath(org.slug, project.key), { isGone: true })}
         />
       )}
     </ProjectFrame>

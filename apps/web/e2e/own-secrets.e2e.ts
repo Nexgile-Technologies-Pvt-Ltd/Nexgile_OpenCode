@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test'
 import type { SetPersonalSecretRulesBody, Workspace } from '@nexgile/platform-client'
 import { literal, systemSql } from './specs/support/agents.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
+import { expect, signInNew, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
 import { addOwnSecret, ownSecretsAre, turnOwnSecretsOn } from './support/own-secrets.ts'
 import { budgetCounts } from './support/perf.ts'
@@ -94,7 +94,7 @@ test('added with the keyboard, for one workspace and until a day, replaced and d
   await expect(dialog(page)).toContainText(words('fault.nameReserved'))
   await field(page, 'name').fill('my_npm_token')
   await expect(field(page, 'value')).toHaveAttribute('type', 'password')
-  await expect(field(page, 'value')).toHaveAttribute('autocomplete', 'off')
+  await expect(field(page, 'value')).toHaveAttribute('autocomplete', 'new-password')
   await field(page, 'value').fill(values[0]!)
   await dialog(page).getByRole('radio', { name: words('some') }).check()
   await dialog(page).locator('[data-own-secret-save]').click()
@@ -368,13 +368,22 @@ test('@speed 1,000 secrets of people: there in under a second (p95), searched, a
   await expectNoSeriousViolations(page)
 })
 
-test('with the switch off nothing of it is there', async ({ page, org, consoleGuard }) => {
+test('with the switch off nothing of it is there', async ({ page, browser, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of 403/)
   await turnOwnSecretsOn(org, false)
-  await page.goto('/account/connected-apps')
-  await expect(page.getByRole('tab', { name: en('web.account.tabs.connectedApps') })).toBeVisible()
-  await expect(page.getByRole('tab', { name: en('web.account.tabs.secrets'), exact: true })).toHaveCount(0)
-  await expect(card(page)).toHaveCount(0)
+  // Somebody of their own: one organisation that has it is enough for the tab, and the owner is in those of the tests beside this one
+  const context = await browser.newContext()
+  const member = await context.newPage()
+  try {
+    const { email } = await signInNew(member, `no-secrets-${randomBytes(4).toString('hex')}@example.test`)
+    await addMember(org, email, 'editor')
+    await member.goto('/account/connected-apps')
+    await expect(member.getByRole('tab', { name: en('web.account.tabs.connectedApps') })).toBeVisible()
+    await expect(member.getByRole('tab', { name: en('web.account.tabs.secrets'), exact: true })).toHaveCount(0)
+    await expect(card(member)).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
   await page.goto(`/o/${org.slug}/settings/secrets`)
   await expect(page.locator('[data-settings-table="secrets"]')).toBeVisible()
   await expect(page.locator('[data-personal-secret-rules], [data-personal-secrets]')).toHaveCount(0)

@@ -188,6 +188,13 @@ test('where each person signs in, the connection is saved first, and then everyb
   await expect.poll(async () => (await one('tickets'))?.allow.tools).toEqual(['find_order'])
   await expect(main(page)).not.toContainText('Nothing of this server is open yet.')
   await expect(main(page).getByLabel(REASON)).toHaveValue('')
+
+  // whoever takes it away reads first whose accounts end with it
+  await settled(page)
+  await button(page, 'Take it away').click()
+  await expect(dialog(page)).toContainText('No package in use works with it. Its secret is deleted.')
+  await expect(dialog(page)).toContainText('1 person has connected an account of their own with it. That ends too, and agents cannot work for them there any more.')
+  await expectAccessible(page)
 })
 
 test('a service that knows only clients made by hand says what to type, and the program signs in with it', async ({ context, bench }) => {
@@ -255,7 +262,7 @@ test('another address needs a second administrator, until then everything stays,
   await expect(main(page)).not.toContainText('Somebody else has changed this connection meanwhile.')
 
   await button(page, 'Take it away').click()
-  await expect(dialog(page)).toContainText('Its key is deleted.')
+  await expect(dialog(page)).toContainText('No package in use works with it. Its secret is deleted.')
   await dialog(page).getByLabel(REASON).fill('Nobody needs it')
   await dialog(page).getByRole('button', { name: 'Take it away' }).click()
   await expect(heading(page, 'MCP servers')).toBeVisible()

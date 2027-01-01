@@ -10,25 +10,26 @@
  * A machine that sleeps is not started because somebody looks. What only shows something is answered here instead, with what is known. What
  * does something starts it.
  */
-import { CodedError, EDITOR_COMMANDS_THAT_SHOW, isErrorCode, RPC_CHANNELS, type BrowserInstanceInfo, type SessionCommand } from '@nexgile/shared/protocol'
+import { CodedError, EDITOR_COMMANDS_THAT_SHOW, isErrorCode, RPC_CHANNELS, SCREEN_LIMITS, SCREEN_MESSAGES, type BrowserInstanceInfo, type ScreenState, type SessionCommand } from '@nexgile/shared/protocol'
 import { looksOnly } from '@nexgile/shared/protocol/cloud-rights'
-import { waitsForMachine } from '@nexgile/shared/threads'
+import { waitsForMachine, type ThreadRecord } from '@nexgile/shared/threads'
 import type { HandlerFn, RequestContext } from '../../transport/types'
 import { decodeWire, encodeWire } from '../../transport/codec'
 import { MachineStarts, type FarThreads } from './home'
 import { lineReason } from './line'
 import { fitsTheLine, type CallAnswer, type FarEvent, type Person } from './protocol'
 
-const { threads, sessions, browserPane, browserWorkflow, terminal, file, fs, workbench, sourceControl, git, review, lsp, debug, chatContext } = RPC_CHANNELS
+const { threads, sessions, browserPane, screen, browserWorkflow, terminal, file, fs, workbench, sourceControl, git, review, lsp, debug, chatContext } = RPC_CHANNELS
 
 /**
  * How a call says which thread it is about.
  * - `thread`: its third argument is the thread's id, as in every call of a workstream's thread.
  * - `first`: its first argument is one of the thread's chats, browsers, terminals or debug sessions, or a path in its folder.
  * - `any`: one of its arguments, or of their fields, is.
+ * - `last`: its last argument is one of the thread's chats (`screen`: the chat beside which a person looks at it).
  * - `page`: the thread that the last call of the same page with `any` was about (`browser-workflow`: one recording for each page).
  */
-type By = 'thread' | 'first' | 'any' | 'page'
+type By = 'thread' | 'first' | 'any' | 'last' | 'page'
 
 interface There {
   by: By
@@ -40,6 +41,8 @@ interface There {
   ms?: number
   /** Only for some of the calls of this name. */
   when?: (args: readonly unknown[]) => boolean
+  /** What a page gets while the machine does not run, where the workspace's own answer would be about something else. `here`: that answer. */
+  sleeping?: (here: () => unknown, thread: ThreadRecord) => unknown
 }
 
 const LONG = 300_000
@@ -55,6 +58,19 @@ const COMMANDS_HERE: ReadonlySet<SessionCommand['type']> = new Set<SessionComman
 /** Settings that a folder can have for itself: those of the folder are where it is, the workspace's and the person's are here. */
 const ofFolder = (args: readonly unknown[]): boolean =>
   args.some(arg => arg === 'project' || (isRecord(arg) && ['scope', 'source', 'location'].some(key => arg[key] === 'project')))
+
+/** The workspace has a screen of its own, and answers nobody with it who asks for the one of a thread's machine. */
+const noScreen = (): never => { throw new Error(SCREEN_MESSAGES.notRunning) }
+const screenOfNone = (thread: ThreadRecord): ScreenState => ({
+  status: 'asleep', size: { ...SCREEN_LIMITS.defaultSize }, programs: [], threadId: thread.id, ...(isOver(thread) ? { gone: true as const } : {}),
+})
+const sleepingScreen = async (here: () => unknown, thread: ThreadRecord): Promise<ScreenState> => {
+  // Switched off it is that for both
+  const { status } = await here() as ScreenState
+  return { ...screenOfNone(thread), ...(status === 'off' ? { status } : {}) }
+}
+/** Whether nothing of this thread goes on by itself: it is resolved, or its machine is deleted. Only a message gives it one again. */
+const isOver = ({ resolvedAt, machine }: ThreadRecord): boolean => !!resolvedAt || !machine?.id
 
 export const THERE: Readonly<Record<string, There>> = {
   // The thread
@@ -104,6 +120,11 @@ export const THERE: Readonly<Record<string, There>> = {
     browserPane.CLICK, browserPane.FILL, browserPane.SELECT, browserPane.SCREENSHOT, browserPane.EVALUATE, browserPane.SCROLL, browserPane.WATCH, browserPane.UNWATCH, browserPane.FRAME_ACK,
     browserPane.INPUT, browserPane.SET_VIEW_SIZE,
   ], shows('first', 120_000)),
+  // Its screen for programs that are no web page (MCH-7)
+  [screen.STATE]: { ...shows('last'), sleeping: sleepingScreen },
+  [screen.START]: { ...does('last', 120_000), sleeping: noScreen },
+  ...each([screen.STOP, screen.TAKEOVER, screen.SET_SIZE, screen.COPY, screen.WATCH, screen.INPUT], { ...shows('last'), sleeping: noScreen }),
+  ...each([screen.UNWATCH, screen.FRAME_ACK], { ...shows('last'), sleeping: () => undefined }),
   [browserWorkflow.START]: shows('any'),
   [browserWorkflow.STOP]: shows('page'),
   [browserWorkflow.STATUS]: shows('page'),
@@ -153,7 +174,7 @@ export const WATCHES: ReadonlySet<string> = new Set([workbench.WATCH_FILES, work
 
 /** What a thread's machine sends to every page. All else that is sent there is about that machine alone, or goes to the one page that asked. */
 export const PUSHED_ON: ReadonlySet<string> = new Set([
-  sessions.EVENT, browserPane.STATE_CHANGED, browserPane.REMOVED, browserPane.INTERACTED, terminal.LIST_CHANGED, RPC_CHANNELS.specs.CHANGED, RPC_CHANNELS.specs.SYNCED, RPC_CHANNELS.specs.TASK_STOPPED,
+  sessions.EVENT, browserPane.STATE_CHANGED, browserPane.REMOVED, browserPane.INTERACTED, screen.THREAD_STATE_CHANGED, terminal.LIST_CHANGED, RPC_CHANNELS.specs.CHANGED, RPC_CHANNELS.specs.SYNCED, RPC_CHANNELS.specs.TASK_STOPPED,
 ])
 
 function each(channels: readonly string[], there: There): Record<string, There> {
@@ -176,6 +197,8 @@ export interface FarRouterHost {
   far(): FarThreads | null
   /** The thread whose machine has this chat. */
   threadOfChat(sessionId: string): string | undefined
+  /** The chats that the machine of this thread has. */
+  chatsOfThread(threadId: string): string[]
   /** To every page of the workspace. */
   tell(channel: string, ...args: unknown[]): void
   log?: { warn(message: string): void }
@@ -189,6 +212,8 @@ export class FarRouter {
   /** The threads that each page has something open of. */
   private readonly pages = new Map<string, Set<string>>()
   private readonly recording = new Map<string, string>()
+  /** The threads whose machines have a screen. */
+  private readonly screens = new Set<string>()
 
   constructor(private readonly host: FarRouterHost) {}
 
@@ -208,6 +233,10 @@ export class FarRouter {
   private threadOf(far: FarThreads, by: By, ctx: RequestContext, args: readonly unknown[]): string | undefined {
     if (by === 'page') return this.recording.get(ctx.clientId)
     if (by === 'thread') return typeof args[2] === 'string' ? args[2] : undefined
+    if (by === 'last') {
+      const chat = args[args.length - 1]
+      return typeof chat === 'string' ? this.host.threadOfChat(chat) : undefined
+    }
     for (const name of by === 'first' ? namesIn(args.slice(0, 1)) : namesIn(args)) {
       const threadId = this.owners.get(name) ?? this.host.threadOfChat(name) ?? far.threadAt(name)
       if (threadId) return threadId
@@ -220,8 +249,9 @@ export class FarRouter {
     const person = personOf(ctx)
     // One that waits for its machine is still here, and nobody but a person calls from a page
     if (!place || waitsForMachine(place.thread) || !person) return here(ctx, ...args)
-    const wake = there.asleep === 'wake' && !there.onlyShows?.(args) && !looksOnly(person)
-    if (!wake && !far.runs(threadId)) return here(ctx, ...args)
+    const asleep = () => (there.sleeping ? there.sleeping(() => here(ctx, ...args), place.thread) : here(ctx, ...args)) as unknown
+    const wake = there.asleep === 'wake' && !there.onlyShows?.(args) && !looksOnly(person) && !(there.sleeping && isOver(place.thread))
+    if (!wake && !far.runs(threadId)) return asleep()
     const ms = there.ms ?? 60_000
     const sent = encodeWire(args) as unknown[]
     fitsTheLine(sent)
@@ -232,24 +262,30 @@ export class FarRouter {
       }, { person, timeoutMs: ms, wake })
     } catch (error) {
       if (error instanceof MachineStarts) throw error
-      if (lineReason(error) === 'asleep') return here(ctx, ...args)
+      if (lineReason(error) === 'asleep') return asleep()
       this.host.log?.warn(`[threads] ${channel} did not reach the machine of thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
       throw new MachineIsAway()
     }
     if (!answer.ok) throw new CodedError(isErrorCode(answer.error.code) ? answer.error.code : 'HANDLER_ERROR', answer.error.message, answer.error.data as Record<string, string | number | boolean> | undefined)
     const result = decodeWire(answer.result)
     this.learn(threadId, channel, ctx.clientId, args, result)
-    return result
+    return isScreenState(channel, result) ? { ...result, threadId } : result
   }
 
   /** What an answer names from now on belongs to that thread. */
   private learn(threadId: string, channel: string, page: string, args: readonly unknown[], result: unknown): void {
     this.pages.set(page, (this.pages.get(page) ?? new Set()).add(threadId))
+    if (isScreenState(channel, result)) this.hasScreen(threadId, result)
     if (channel === browserPane.CREATE && typeof result === 'string') this.owners.set(result, threadId)
     else if (channel === terminal.LIST && Array.isArray(result)) for (const { terminalId } of result as Array<{ terminalId: string }>) this.owners.set(terminalId, threadId)
     else if (channel === debug.START && typeof args[0] === 'string') this.owners.set(args[0], threadId)
     else if (channel === browserWorkflow.START) this.recording.set(page, threadId)
     else if (channel === browserWorkflow.STOP) this.recording.delete(page)
+  }
+
+  private hasScreen(threadId: string, { status }: ScreenState): void {
+    if (status === 'off') this.screens.delete(threadId)
+    else this.screens.add(threadId)
   }
 
   private withBrowsers(here: unknown): unknown {
@@ -282,8 +318,14 @@ export class FarRouter {
 
   // ─── What the machine sends ────────────────────────────────────────────────
 
-  /** An event of a thread's machine, on its way to the pages. */
-  pushed(threadId: string, { channel, args }: FarEvent): void {
+  /** An event of a thread's machine, on its way to the pages: what they get of it. */
+  pushed(threadId: string, { channel, args }: FarEvent): unknown[] {
+    if (channel === screen.THREAD_STATE_CHANGED) {
+      const state = args[0] as ScreenState
+      this.hasScreen(threadId, state)
+      return [{ ...state, threadId } satisfies ScreenState, this.host.chatsOfThread(threadId)]
+    }
+    if (channel === screen.FRAME) return [args[0], threadId]
     if (channel === browserPane.STATE_CHANGED) {
       const info = args[0] as BrowserInstanceInfo
       this.owners.set(info.id, threadId)
@@ -294,9 +336,10 @@ export class FarRouter {
     } else if (channel === terminal.LIST_CHANGED && Array.isArray(args[1])) {
       for (const { terminalId } of args[1] as Array<{ terminalId: string }>) this.owners.set(terminalId, threadId)
     }
+    return args
   }
 
-  /** The machine does not run any more: its browsers and terminals are gone. */
+  /** The machine does not run any more: its browsers, its terminals and its screen are gone. */
   gone(threadId: string): void {
     for (const [id, owner] of [...this.owners]) if (owner === threadId) this.owners.delete(id)
     for (const [id, info] of [...this.browsers]) {
@@ -304,6 +347,8 @@ export class FarRouter {
       this.browsers.delete(id)
       this.host.tell(browserPane.REMOVED, id)
     }
+    const thread = this.screens.delete(threadId) && this.host.far()?.placeOf(threadId)?.thread
+    if (thread) this.host.tell(screen.THREAD_STATE_CHANGED, screenOfNone(thread), this.host.chatsOfThread(threadId))
     for (const [page, threadIds] of this.pages) if (threadIds.delete(threadId) && !threadIds.size) this.pages.delete(page)
     for (const [page, owner] of [...this.recording]) if (owner === threadId) this.recording.delete(page)
     for (const key of [...this.watching.keys()]) if (key.endsWith(` ${threadId}`)) this.watching.delete(key)
@@ -323,6 +368,9 @@ export class FarRouter {
     for (const key of [...this.watching.keys()]) if (key.split(' ')[1] === page) this.watching.delete(key)
   }
 }
+
+const SCREEN_STATES: ReadonlySet<string> = new Set([screen.STATE, screen.START, screen.STOP, screen.SET_SIZE])
+const isScreenState = (channel: string, result: unknown): result is ScreenState => SCREEN_STATES.has(channel) && isRecord(result)
 
 class MachineIsAway extends CodedError {
   constructor() {

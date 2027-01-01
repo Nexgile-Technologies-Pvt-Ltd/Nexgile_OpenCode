@@ -80,9 +80,11 @@ export interface AcrossAt {
   isPersonal(object: string, field: string): boolean
   /** `false`: no value of a row may stand in a sentence. */
   examples: boolean
+  /** Whether the time of this entry is over. */
+  isOver(): boolean
 }
 
-export async function checkNumberAcross({ content, number, known, splits }: ReadyAcross & { number: AcrossNumber }, { askable, ask, isPersonal, examples }: AcrossAt): Promise<NumberLook> {
+export async function checkNumberAcross({ content, number, known, splits }: ReadyAcross & { number: AcrossNumber }, { askable, ask, isPersonal, examples, isOver }: AcrossAt): Promise<NumberLook> {
   const { map } = askable.overThings!
   const whole: WantedOf = { ...WHOLE, days: known?.from !== undefined && known.to !== undefined ? [{ from: known.from, to: known.to }] : null, known: known !== undefined }
   const titleOf = (id: string): string => map.numbers[id]?.title ?? id
@@ -112,6 +114,7 @@ export async function checkNumberAcross({ content, number, known, splits }: Read
         const says = isShown ? `: its groups come to ${written(wrong.groups, 6)}, and without groups it is ${written(wrong.whole, 6)}` : ''
         return failed(SECOND_WAY, [{ code: 'not_added_up', fields: [split.field], count: 1, of: 1, text: `Split by ${quote(split.title)}, ${quote(titleOf(wrong.number))} does not add up to the whole${says}. On the way to that field a row is counted twice, or left out.` }])
       } catch (error) {
+        if (isOver()) return notRun(SECOND_WAY, 'The time was over before its groups were added up.')
         if (error instanceof NoNumber && error.why === 'too_much') continue
         return { ...whyNone(error, examples), name: SECOND_WAY, outcome: 'not_run' }
       }

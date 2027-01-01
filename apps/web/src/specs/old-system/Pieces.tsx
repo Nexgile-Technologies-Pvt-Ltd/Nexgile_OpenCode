@@ -183,7 +183,7 @@ export function useDecisions(client: SpecsClient, params: SortParams, { onDecide
     })
   const notice = (
     <>
-      <p role="status" className="text-label-sm wrap-anywhere empty:hidden" data-pieces-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm wrap-anywhere empty:hidden" data-pieces-said="">{said}</p>
       <SpecsProblemNotice problem={problem} />
       {after && <Alike kind={after.kind} alike={after.alike} busy={busy} onFollow={() => decide(after.kind, after.alike.pieces.map((p) => p.id))} onLeave={() => setAfter(null)} />}
     </>

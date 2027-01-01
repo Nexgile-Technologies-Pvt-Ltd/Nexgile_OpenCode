@@ -136,7 +136,6 @@ export default [
           'shadow-thin',
           'shadow-middle',
           'shadow-strong',
-          'shadow-panel-focused',
           'shadow-modal-small',
           'shadow-dragging',
           'shadow-bottom-border',

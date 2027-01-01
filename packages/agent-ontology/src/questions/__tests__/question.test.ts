@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { askableOf, checkQuestion, everyTableOf, rowsFor } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, type CheckedQuestion, type CheckedTable, everyTableOf, rowsFor } from '@nexgile/agent-spec/asked'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
 import { daysLeft } from '../days-left.ts'
@@ -31,11 +31,14 @@ const described = (id: string): TableDescription => {
 const write = (text: string, { engine = 'postgresql' as SqlEngine, roles = ['finance-lead'], limit = 1000, clock = null as string | null } = {}): WrittenQuestion => {
   const found = checkQuestion(text, ASKABLE, { today: TODAY, limit })
   if (!found.ok) throw new Error(found.problems[0]!.message)
-  const tables = found.question.tables.map(({ as, id }): [string, QuestionTable] => {
+  return written(found.question, { engine, roles, clock })
+}
+const written = (question: CheckedQuestion, { engine = 'postgresql' as SqlEngine, roles = ['finance-lead'], clock = null as string | null } = {}): WrittenQuestion => {
+  const tables = question.tables.map(({ as, id }): [string, QuestionTable] => {
     const { fields, zone } = ASKABLE.tables.find((one) => one.id === id)!
     return [as, { alias: as, fields, table: described(id), clocks: { from: 'UTC', to: clock ?? zone ?? 'UTC' }, seen: rowsFor(FIGURES.objects[id]!, roles)!.where }]
   })
-  return writeQuestion(QUESTION_SQL[engine], found.question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' } })
+  return writeQuestion(QUESTION_SQL[engine], question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' } })
 }
 const textOf = ({ parts }: WrittenQuestion): string => parts.map((part) => (typeof part === 'string' ? part : `{${part}}`)).join('')
 
@@ -58,6 +61,24 @@ describe('the query of a question', () => {
     // nobody can write another word where the zone stands
     expect(textOf(write(query, { clock: 'America/New_York' }))).toContain("at time zone 'America/New_York')")
     expect(() => write(query, { clock: "Europe/Berlin' or 1 = 1 --" })).toThrow()
+  })
+
+  test('minutes are counted by the clock of UTC, and a day without a time has none', () => {
+    const found = checkQuestion('select avg(minutes_between(opened, closed)) from complaint', ASKABLE, { today: TODAY, limit: 9 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const written = (from: string, kind: 'moment' | 'date', engine: SqlEngine = 'postgresql') => {
+      const table = described('complaint')
+      const own = new Set(['opened', 'closed'].map((name) => (FIGURES.objects.complaint!.fields[name] as { column?: string }).column ?? name))
+      const columns = table.columns.map((column) => (own.has(column.name) ? { ...column, kind, type: kind === 'date' ? 'date' : 'timestamp without time zone' } : column))
+      return textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'complaint')!.fields, table: { ...table, columns } as TableDescription, clocks: { from, to: 'Asia/Tokyo' }, seen: null }]]), { today: TODAY }))
+    }
+    // one clock without a summer is the same for both, and so is that of the company: nothing is moved
+    expect(written('UTC', 'moment')).not.toMatch(/interval|case when t0/)
+    expect(written('Asia/Tokyo', 'moment')).not.toMatch(/interval|case when t0/)
+    // the clock of the database that changes twice a year is looked at for each of the two times
+    expect(written('Europe/Berlin', 'moment').match(/else -?\d+ end/g)).toHaveLength(2)
+    for (const engine of SQL_ENGINES) expect([engine, written('UTC', 'moment', engine).length < 700]).toEqual([engine, true])
+    expect(() => written('UTC', 'date')).toThrow('as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).')
   })
 
   test('the days that a condition lets through', () => {
@@ -84,6 +105,115 @@ describe('the query of a question', () => {
     const text = textOf(write('select c.name, count(o.order_no) from customer c left join order o on o.customer = c.customer_no group by c.name', { roles: ['sales-de'] }))
     expect(text).toContain('left join "trade"."orders" t1 on t1."cust_id" = t0."cust_id" and t1."ctry_cd" = {0}\n) r')
     expect(text).not.toContain('where')
+  })
+
+  test('puts together first what a line has both of, or neither', () => {
+    const asked = (isWith: boolean): string => {
+      const found = checkQuestion('select c.name, l.pieces from customer c left join order o on o.customer = c.customer_no left join order_line l on l.order_no = o.order_no', ASKABLE, { today: TODAY, limit: 10 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      const [lead, order, line] = found.question.tables as [CheckedTable, CheckedTable, CheckedTable]
+      return textOf(written({ ...found.question, tables: [lead, order, { ...line, ...(isWith && { isWith }) }] }))
+    }
+    expect(asked(false)).toMatch(/left join "trade"\."orders" t1 on [^\n]+\n  left join \S+ t2 on /)
+    expect(asked(true)).toMatch(/left join \("trade"\."orders" t1 join \S+ t2 on t2\.\S+ = t1\.\S+\) on t1\."cust_id" = t0\."cust_id"\n\) r/)
+  })
+})
+
+describe('one row by its number', () => {
+  const ID = '00000000-0000-4000-8abc-000000000017'
+  /** What stands in a condition for this text, when the column of the table is of another type than the map says. */
+  const condition = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string, keys?: string[]) => {
+    const found = checkQuestion(`select order_no from order where region = '${text}'`, ASKABLE, { today: TODAY, limit: 5 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const table = described('order')
+    const own = { ...table, columns: table.columns.map((one) => (one.name === 'ctry_cd' ? { ...one, ...column } : one)) }
+    const among = keys && { engine, columns: ['t0.region'], rule: null, keys }
+    const written = writeQuestion(QUESTION_SQL[engine], { ...found.question, ...(keys && { isPart: true as const, where: null }) } as CheckedQuestion, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: { id: 'u-7', email: null }, ...(among && { among }) })
+    return { where: /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(written))![1]!, values: written.values }
+  }
+
+  test('is asked in the type of the column first, so that its index finds the row, and then to the letter', () => {
+    expect(condition('postgresql', { kind: 'uuid', type: 'uuid' }, ID)).toEqual({ where: `(t0."ctry_cd" = cast('${ID}' as uuid) and t0."ctry_cd"::text = {0})`, values: [ID] })
+    expect(condition('postgresql', { kind: 'integer', type: 'bigint' }, '0017')).toEqual({ where: '(t0."ctry_cd" = 17 and t0."ctry_cd"::text = {0})', values: ['0017'] })
+    expect(condition('postgresql', { type: 'character(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = {0}::text::bpchar and t0."ctry_cd"::text = {1})')
+    expect(condition('oracle', { type: 'CHAR(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = cast({0} as char(2000)) and rtrim(t0."ctry_cd") = {1})')
+    expect(condition('sqlserver', { type: 'varchar(40)' }, 'K-17').where).toStartWith('(t0.[ctry_cd] = cast({0} as varchar(8000)) and (t0.[ctry_cd] = {1} and ')
+    expect(condition('mysql', { type: 'varchar(40)', signs: { set: 'latin1', order: 'latin1_german1_ci' } }, 'Łódź').where).toStartWith('(t0.`ctry_cd` = convert(cast({0} as char) using latin1) collate latin1_german1_ci and (upper(')
+    // what an index finds by itself stays as it was
+    expect(condition('postgresql', {}, 'AT').where).toBe('t0."ctry_cd" = {0}')
+    expect(condition('mysql', { kind: 'integer', type: 'int(8) zerofill' }, '00000017').where).not.toContain('= 17')
+  })
+
+  test('a text that no such column ever holds is no reason to look at the table', () => {
+    for (const engine of ['postgresql', 'mysql', 'sqlserver', 'oracle'] as const) expect([engine, condition(engine, { kind: 'integer', type: 'bigint' }, "17'' or 1 = 1")]).toEqual([engine, { where: '1 = 0', values: [] }])
+    for (const engine of ['postgresql', 'mariadb', 'sqlserver'] as const) for (const text of ['A-17', `${ID}''`, `{${ID}}`, ID.slice(1)]) expect([engine, text, condition(engine, { kind: 'uuid', type: 'uuid' }, text).where]).toEqual([engine, text, '1 = 0'])
+    // who knows how a database writes it is the database
+    for (const text of ['17 ', '9'.repeat(40), '1 7']) expect([text, condition('postgresql', { kind: 'integer', type: 'bigint' }, text).where]).toEqual([text, expect.stringContaining('::text = {0}')])
+    expect(condition('sqlserver', { type: 'varchar(40)' }, 'Müller').where).not.toContain('varchar(8000)')
+  })
+
+  test('and so are the numbers that another source gave', () => {
+    const whole = { kind: 'integer', type: 'bigint' } as const
+    expect(condition('postgresql', whole, 'x', ['17', 'K-1', '18'])).toEqual({ where: 't0."ctry_cd" in (17, 18) and t0."ctry_cd"::text in ({0}, {1}, {2})', values: ['17', 'K-1', '18'] })
+    expect(condition('postgresql', whole, 'x', ['K-1'])).toEqual({ where: '1 = 0', values: [] })
+    // one of them that only the database can read: all are read as texts, and no value is left over
+    expect(condition('sqlserver', { type: 'varchar(40)' }, 'x', ['A-1', 'Ä-2']).values).toEqual(['A-1', 'Ä-2', 'A-1', 'Ä-2'])
+    // SQL Server takes 2,100 values in one question, and a thousand keys still fit
+    const keys = Array.from({ length: 1000 }, (_, at) => `A-${at}`)
+    expect(condition('sqlserver', { type: 'varchar(40)' }, 'x', keys).values.length).toBe(2000)
+  })
+})
+
+describe('an order that an index of the company has', () => {
+  const ofIndex = (text: string, { engine = 'postgresql' as SqlEngine, nullable = true } = {}) => {
+    const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 1000 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const made = writeQuestion(QUESTION_SQL[engine], found.question, new Map(found.question.tables.map(({ as, id }): [string, QuestionTable] => {
+      const table = described(id)
+      const columns = table.columns.map((column) => ({ ...column, nullable }))
+      return [as, { alias: as, fields: ASKABLE.tables.find((one) => one.id === id)!.fields, table: { ...table, columns }, clocks: { from: 'UTC', to: 'Europe/Berlin' }, seen: null }]
+    })), { today: TODAY, person: { id: 'u-7', email: null } }, { isPlain: false })
+    return { early: made.early, end: /\norder by [\s\S]*$/.exec(textOf(made))?.[0].trim() ?? null, where: /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(made))?.[1] ?? null, text: textOf(made) }
+  }
+  const NEWEST = 'select order_no, order_day from order order by order_day desc limit 20'
+
+  test('is that of the column itself, and the rows without a value are left out where they would stand in front', () => {
+    expect(ofIndex(NEWEST)).toMatchObject({ early: { isWhole: false }, end: 'order by r."in_order" desc\nlimit 21', where: 't0."ord_ts" is not null' })
+    expect(ofIndex(NEWEST.replace(' desc', ''))).toMatchObject({ early: { isWhole: true }, end: 'order by r."in_order"\nlimit 21', where: null })
+    // the database says that there are no such rows
+    expect(ofIndex(NEWEST, { nullable: false })).toMatchObject({ early: { isWhole: true }, where: null })
+    for (const [engine, newest, oldest] of [['mysql', null, "t0.`ord_ts` >= date '1000-01-01'"], ['mariadb', null, "t0.`ord_ts` >= date '1000-01-01'"], ['sqlserver', null, 't0.[ord_ts] is not null'], ['oracle', 't0."ord_ts" is not null', 't0."ord_ts" is not null']] as const) {
+      expect([engine, ofIndex(NEWEST, { engine }).where, ofIndex(NEWEST.replace(' desc', ''), { engine }).where]).toEqual([engine, newest, oldest])
+    }
+    // in MySQL a day that is always there can be "0000-00-00"
+    expect(ofIndex(NEWEST.replace(' desc', ''), { engine: 'mysql', nullable: false }).early).toEqual({ isWhole: false })
+    // a partner that is not there has no day either
+    expect(ofIndex('select c.name, o.order_day from customer c left join order o on o.customer = c.customer_no order by o.order_day desc', { nullable: false }).early).toEqual({ isWhole: false })
+    // a text can be there and hold nothing but spaces
+    expect(ofIndex('select order_no from order order by order_no desc', { nullable: false })).toMatchObject({ early: { isWhole: false }, where: `btrim(t0."ord_no"::text) <> ''` })
+  })
+
+  test('is only taken when what the answer shows has the same order, and never in a warehouse without an index', () => {
+    const plain = [
+      // two orders of one minute stand in the order of their numbers
+      'select order_no, order_day from order order by order_day desc, order_no', 'select net_amount * 2 as twice from order order by 1', "select date_trunc('month', order_day) as month from order order by 1", 'select blocked from customer order by blocked',
+      'select region, max(order_day) from order group by region', 'select order_no from order', 'select region, sum(net_amount) from order group by region order by 2 desc',
+    ]
+    for (const text of plain) expect([text, ofIndex(text).early, ofIndex(text).text.includes('in_order')]).toEqual([text, undefined, false])
+    // a day and an amount show all that is there, so what stands behind them counts as ever
+    expect(ofIndex('select order_no, net_amount from order order by net_amount desc, order_no').end).toBe('order by r."in_order" desc, case when r."order_no" is null then 1 else 0 end, r."order_no"\nlimit 1001')
+    for (const engine of ['snowflake', 'bigquery', 'databricks', 'redshift'] as const) expect([engine, ofIndex(NEWEST, { engine }).early]).toEqual([engine, undefined])
+    // nobody gets it who does not say that they can ask a second time
+    expect(write(NEWEST)).not.toHaveProperty('early')
+  })
+
+  test('gives the last day and the smallest amount as its first row', () => {
+    const { early, text } = ofIndex("select max(order_day) from order where region = 'AT'")
+    expect(early).toEqual({ isWhole: true, isOne: true })
+    expect(text).not.toContain('max(')
+    expect(text).toEndWith('\n    and t0."ord_ts" is not null\n) r\norder by r."in_order" desc\nlimit 1')
+    expect(ofIndex('select min(net_amount) from order', { engine: 'sqlserver' }).end).toBe('order by r.[in_order]\noffset 0 rows fetch next 1 rows only')
+    for (const own of ['select min(net_amount), max(net_amount) from order', 'select max(net_amount - 5) from order', "select max(net_amount) filter (where state = 'open') from order"]) expect([own, ofIndex(own).early]).toEqual([own, undefined])
   })
 })
 

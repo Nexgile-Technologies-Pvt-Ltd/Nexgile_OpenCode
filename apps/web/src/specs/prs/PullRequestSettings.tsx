@@ -16,6 +16,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, retryAfterOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
+import { SettingSwitch } from '../components/SettingSwitch'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useAnswerOrder } from '../hooks/answer-order'
@@ -54,31 +55,6 @@ export interface PullRequestSettingsViewProps {
   onRescan(repositoryId: string): void
 }
 
-function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: string; name: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; note?: string | null }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised p-3">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-labelledby={`${id}-label`}
-          aria-describedby={`${id}-hint`}
-          disabled={disabled}
-          onClick={() => onChange(!on)}
-          data-pr-setting={name}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
-        >
-          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
-        </button>
-        <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
-      </div>
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{hint}</p>
-      {note && <p className="text-label-sm text-foreground/70" data-pr-privacy-note="">{note}</p>}
-    </div>
-  )
-}
-
 export function PullRequestSettingsView({ settings, canManage, canRescan, now, busy = false, rescanned = null, problem = null, videos = null, onToggle, onRescan }: PullRequestSettingsViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
@@ -99,16 +75,16 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
       <SpecsProblemNotice problem={problem} />
       <section aria-label={t('specs.prs.settings.switches')} className="grid min-w-0 gap-3 @3xl:grid-cols-3">
         {SWITCHES.map(s => (
-          <Switch
+          <SettingSwitch
             key={s.key}
             id={`${uid}-${s.key}`}
-            name={s.key}
+            mark={{ 'data-pr-setting': s.key }}
             on={prSync[s.key]}
             label={t(s.label)}
             hint={t(s.hint)}
             disabled={!canManage || busy}
             onChange={on => onToggle(s.key, on)}
-            note={s.key === 'commentOnPr' ? t('specs.prs.settings.commentPrivacy') : null}
+            note={s.key === 'commentOnPr' ? <span data-pr-privacy-note="">{t('specs.prs.settings.commentPrivacy')}</span> : null}
           />
         ))}
         {prSync.commentOnPr && noAppPermission.length > 0 && (

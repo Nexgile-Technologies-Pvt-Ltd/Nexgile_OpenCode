@@ -8,17 +8,20 @@
  * in apps/own-machine). Killed at random moments: kills.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { compile, OUT } from '../../../../../own-machine/scripts/build.ts'
 import { newReleaseKey, release } from '../../../../../own-machine/scripts/release.ts'
 import { ACCOUNT } from '../../../../../own-machine/src/native/account.ts'
 import { INSTALLED, logOf } from '../../../../../own-machine/src/native/service.ts'
 import { foldersIn, PLACES, systemHere, type NativeSystem } from '../../../../../own-machine/src/native/system.ts'
+import { HOPELESS } from '../../../../../own-machine/src/supervisor.ts'
 import { VERSION } from '../../../../../own-machine/src/version.ts'
+import { shortFolder, wordsOfRunners } from '../../../../../own-machine/test/folders.ts'
 import { connectRpc, type RpcConn } from '../../../../../cloud-runner/src/__tests__/helpers/rpc-client.ts'
 import type { Machine } from '@nexgile/platform-client'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
 import { ARCHITECTURE, notThisMachine } from './real-program.ts'
 
@@ -67,9 +70,9 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
   }
   const nexgile = (...words: string[]) => run([program, ...words])
   const powershell = async (script: string) => (await run(['powershell.exe', '-NoProfile', '-Command', script])).text.trim()
-  /** What the service said last, for a test that fails. */
+  /** What the service said last, and the runners with their keepers, for a test that fails. */
   const log = logOf(SYSTEM, FOLDER)
-  const said = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').slice(-25).join('\n') : 'the service wrote nothing')
+  const said = () => [existsSync(log) ? readFileSync(log, 'utf8').split('\n').slice(-25).join('\n') : 'the service wrote nothing', ...[...wordsOfRunners(foldersIn(FOLDER).runners)].map(([name, words]) => `[native] ${name}\n${words}`)].join('\n')
   async function comes<T>(what: string, ms: number, ask: () => Promise<T | null | undefined | false> | T | null | undefined | false): Promise<T> {
     try {
       return (await until(async () => (await ask()) || (await Bun.sleep(250), null), ms, what)) as T
@@ -90,7 +93,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
   }
 
   beforeAll(async () => {
-    work = mkdtempSync(join(tmpdir(), 'native-'))
+    work = shortFolder('native-')
     served = join(work, 'served')
     mkdirSync(served)
     for (const name of [PROGRAM, RUNNER]) copyFileSync(join(OUT, name), join(served, name))
@@ -110,7 +113,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     if (program && existsSync(FOLDER)) console.log((await nexgile('remove', '--yes')).text)
     rmSync(dirname(SETTINGS), { recursive: true, force: true })
     await m?.close()
-    if (work) rmSync(work, { recursive: true, force: true, maxRetries: 10 })
+    if (work) await removeFolder(work, 20_000)
   }, 180_000)
 
   test('without a yes nothing is installed, and the key still counts', async () => {
@@ -120,7 +123,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     mkdirSync(others)
     writeFileSync(join(others, 'letter.txt'), 'mine')
     const refused = await nexgile('pair', key, '--yes', '--folder', others)
-    expect([refused.code, refused.text]).toEqual([1, expect.stringContaining('has other files in it')])
+    expect([refused.code, refused.text]).toEqual([HOPELESS, expect.stringContaining('has other files in it')])
     expect(readdirSync(others)).toEqual(['letter.txt'])
     const asked = await nexgile('pair', key)
     expect([asked.code, asked.text]).toEqual([1, expect.stringContaining('without a container')])
@@ -294,7 +297,13 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     if (isWindows) {
       expect((await run(['sc.exe', 'query', 'NexgileMachine'])).code).not.toBe(0)
       expect(await powershell("Get-NetFirewallRule -DisplayName 'Nexgile*' -ErrorAction SilentlyContinue | ForEach-Object DisplayName")).toBe('')
-      expect(existsSync(`C:\\Users\\${ACCOUNT.windows}`)).toBe(false)
+      // or, where something still holds a file of it, with the next start of Windows, and then it says so
+      const home = `C:\\Users\\${ACCOUNT.windows}`
+      const later = await powershell("(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager').PendingFileRenameOperations")
+      if (existsSync(home)) {
+        console.log(`[native] ${home} is still there: ${removed.text}`)
+        expect(later).toContain(home)
+      }
       expect(await powershell("Get-Process | Where-Object { $_.Name -like 'nexgile*' } | ForEach-Object Name")).toBe('')
     } else {
       expect((await run(['/bin/launchctl', 'print', 'system/com.nexgileaidynamics.machine'])).code).not.toBe(0)

@@ -1,5 +1,6 @@
 /** How somebody gets to a thing and uses it: with the mouse, with a thumb, or with nothing but the keyboard. */
 import { expect, type Locator, type Page } from '@playwright/test'
+import { tabRound } from './keys.ts'
 
 export interface Hand {
   press(target: Locator): Promise<void>
@@ -23,7 +24,7 @@ export function keyboardOf(page: Page): Hand {
     await expect(target).toBeEnabled()
     for (let presses = 0; presses < 250; presses++) {
       if (await has(target)) return
-      await page.keyboard.press('Tab')
+      await tabRound(page)
     }
     throw new Error(`The keyboard does not get to ${target}. It stands at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 300))}`)
   }

@@ -76,7 +76,7 @@ const IMAGE = /^[a-z0-9][a-z0-9._:/-]*(?:@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
 const HOST = /^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9a-fA-F:]+)$/
 
-function schemas(source: SettingsSource) {
+export function schemas(source: SettingsSource) {
   const secret = secretsFrom(source)
   const count = (least: number, most: number, usual: number) => z.int().min(least).max(most).default(usual)
   const words = z.string().min(1).max(253)

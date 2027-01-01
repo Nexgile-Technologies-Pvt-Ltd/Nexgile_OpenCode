@@ -151,7 +151,8 @@ describe('meanwhile', () => {
     expect((await r.m.w.call(A.owner, 'DELETE', `/api/v1/orgs/${r.m.c.orgA.id}/studio/projects/${id}`)).status).toBeLessThan(300)
     await answer(order, files)
     const [row] = await r.m.w.t.admin`select state, failed, (select count(*)::int from studio_test_reports where project_id = ${id}) as reports from studio_runtime_orders where id = ${order.id}`
-    expect(row).toMatchObject({ state: 'failed', failed: 'could_not_run', reports: 0 })
+    // deleting it stopped its orders, so that nothing of it goes on costing money
+    expect(row).toMatchObject({ state: 'stopped', failed: null, reports: 0 })
   })
 
   test('the program stops and another one takes the order: there is one report', async () => {
@@ -235,6 +236,42 @@ describe('there is no report, and the page says why', () => {
     const changed = new Map(files).set(HEAD, new TextEncoder().encode(`${textOf(files, HEAD)}# another\n`))
     expect(await why({ result: { report: new TextDecoder().decode(await reportOf(changed, { at: new Date(r.m.w.clock.now) })) } })).toContain('A file of refund 1.0.0 was changed after the tests.')
     expect((await r.files(id)).version).toBe(version)
+  })
+
+  test('the Runtime is older than Studio: what came later than it is no mistake of the package, in tests and in a try', async () => {
+    const id = await r.approved()
+    const { version } = await r.files(id)
+    const FLOW = 'workflows/refund.yaml'
+    const says = `${FLOW}: There is no field "swiftly" here. Possible here: id, title, steps.`
+    const older = `This Runtime is older than Studio, and version ${version} says something that came later. Install a newer version of the Runtime.`
+    const why = async (body: { failed: string; message: string }, project = id): Promise<string | null> => {
+      r.m.w.clock.now += MINUTE
+      await start(project)
+      expect((await runtime.answer((await taken()).id, body)).status).toBe(200)
+      return (await last(project)).message
+    }
+    expect(await why({ failed: 'could_not_run', message: says })).toBe(`${older} It does not know this yet: ${FLOW}: There is no field "swiftly" here.`)
+    expect(await why({ failed: 'could_not_run', message: 'This version of the package has mistakes, so nothing can be tried with it. Repair them first.' })).toBe(older)
+    // about something else, its own words stay, and so do those about a file that is not in the package
+    for (const message of ['The settings of the area "tests" name no model for the role "main".', says.replace(FLOW, 'workflows/other.yaml')]) expect(await why({ failed: 'could_not_run', message })).toBe(message)
+
+    const takes = runtime.takes
+    runtime.takes = [...takes, 'try']
+    await runtime.news()
+    const tried = await r.call(A.editor, 'POST', id, '/tries', { ...PLACE(), version, start: { kind: 'workflow', id: 'refund' }, models: [null], input: {} })
+    expect([tried.status, tried.status === 201 ? '' : tried.text]).toEqual([201, ''])
+    const found = says.replace(FLOW, `${FLOW}:7`)
+    await runtime.answer((await runtime.news()).orders[0]!.id, { failed: 'package_refused', message: `The check of the package finds an error: ${found}` })
+    expect((await r.call(A.editor, 'GET', id, `/tries/${tried.body.tries[0].id}?after=0`)).body).toMatchObject({
+      try: { state: 'not_run' }, failure: { reason: 'package_refused', message: `${older} It does not know this yet: ${FLOW}:7: There is no field "swiftly" here.` },
+    })
+
+    runtime.takes = takes
+    await runtime.news()
+
+    // and a mistake that Studio finds too is one
+    await r.m.save(id, [{ path: FLOW, content: `${textOf((await r.files(id)).files, FLOW)}swiftly: true\n` }], [], A.editor)
+    expect(await why({ failed: 'could_not_run', message: says })).toBe(says)
   })
 
   test('nobody took them, the program was lost, or the Runtime was disconnected', async () => {

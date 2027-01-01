@@ -121,7 +121,7 @@ function TestCloud({ area, server }: { area: string; server: OfServer['server'] 
       <Button aria-label={t('content.clouds.test.of', { name: visible(name) })} disabled={state === 'asks'} onClick={() => void test()}>
         {t('content.clouds.test')}
       </Button>
-      <Said when={state} className="empty:hidden">
+      <Said isResult when={state} className="empty:hidden">
         {state === 'asks' ? t('content.clouds.test.asks') : tested?.isAnswered ? [t('content.clouds.test.ms', { ms: tested.ms }), t(isOfPeople ? 'content.clouds.test.nobody' : 'content.clouds.test.harmless', { found: named(tested.harmless) }), t(isOfPeople ? 'content.clouds.test.somebody' : 'content.clouds.test.harmful', { found: named(tested.harmful) })].join(' ') : null}
       </Said>
       <div role="alert" className="empty:hidden">

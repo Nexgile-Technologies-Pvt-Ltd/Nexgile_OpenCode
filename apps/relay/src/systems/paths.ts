@@ -27,32 +27,56 @@ const decoded = (text: string): string | null => {
   }
 }
 
+/** A second round, as a server does it that leaves alone what is no `%…`. */
+const decodedAgain = (text: string): string => text.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
+
+/** So often something can be written as `%…` again before nobody can mean it. */
+const ROUNDS = 5
+
 /**
  * The path as the strictest reading has it, with what is written as `%2F` decoded; null: servers read it in more than one way. That is
- * one with `.` or `..` as a part however it is written (also `..;`, which some servers take for `..`), with a backslash, with a sign that
- * is no text, or with a `%` that is still there after two rounds of decoding and stands for one of these.
+ * one with `.` or `..` as a part however it is written (also `..;` and `.. `, which some servers take for `..`), with a backslash, with a
+ * sign that is no text, or with one of these behind more than one round of `%…`.
  */
 export function meaningOf(path: string): string | null {
   const once = decoded(path)
   if (once === null) return null
-  const twice = once.includes('%') ? (decoded(once) ?? once) : once
-  for (const text of [path, once, twice]) {
+  const readings = [path, once]
+  for (let last = once; last.includes('%'); last = readings.at(-1)!) {
+    const next = decodedAgain(last)
+    if (next === last) break
+    if (readings.push(next) > ROUNDS) return null
+  }
+  for (const text of readings) {
     // oxlint-disable-next-line no-control-regex
     if (/[\\\u0000-\u001f\u007f]/.test(text)) return null
-    if (text.split('/').some((part) => /^\.{1,2}(?:;.*)?$/.test(part))) return null
+    if (text.split('/').some((part) => /^\.{1,2}\s*(?:;.*)?$/.test(part))) return null
   }
   // `//` is one `/` for many servers
   return once.replace(/\/{2,}/g, '/')
 }
 
+/**
+ * What servers make of the path; each of them has to be let through. `//orders/secret` is `/orders/secret` for many, and `/secret` of a
+ * host called `orders` for those that read what stands in the first line as an address (`new URL(path, base)`).
+ */
+function readingsOf(path: string): string[] | null {
+  const means = meaningOf(path)
+  if (means === null) return null
+  const [isAddress, below = '/'] = /^\/{2,}[^/]*(\/.*)?$/.exec(decoded(path)!) ?? []
+  return isAddress === undefined ? [means] : [means, below.replace(/\/{2,}/g, '/')]
+}
+
 /** Whether a request may go to the system. */
 export function isLetThrough(rules: readonly PathRule[], method: string, path: string): boolean {
-  const means = meaningOf(path)
-  if (means === null) return false
-  return rules.some((rule) => {
+  const readings = readingsOf(path)
+  return readings !== null && readings.every((means) => rules.some((rule) => {
     if (rule.methods && !rule.methods.includes(method)) return false
     if (!rule.isBelow) return means === rule.path
     const base = decoded(rule.path) ?? rule.path
     return means.startsWith(`${base}/`)
-  })
+  }))
 }
+
+/** Whether every request is: then there is nothing to hold one to. */
+export const isAllOpen = (rules: readonly PathRule[]): boolean => rules.some((rule) => rule.isBelow && rule.path === '' && rule.methods === null)

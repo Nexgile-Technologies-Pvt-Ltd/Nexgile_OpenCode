@@ -57,13 +57,13 @@ export function sayBeside(answers: readonly BesideAnswer[], telling: Telling): s
 
 /** A field that several systems have, in an answer that does not show whose value each record has: one that is added up, grouped by, or by which its records were chosen. */
 export interface UsedField { table: AskableTable; field: string; isAdded: boolean }
-/** `not`: those of single records, of which both values are said already. */
-export function usedFields(question: CheckedQuestion, tables: readonly AskableTable[], not: ReadonlySet<string> = new Set()): UsedField[] {
+/** `isSaid`: both values of single records are said already, so a field that stands in a column of its own is none of these. */
+export function usedFields(question: CheckedQuestion, tables: readonly AskableTable[], isSaid = false): UsedField[] {
   if (question.across) return usedByNumbers(question.across, tables)
   const added = new Set(formulasOf(question).flatMap(columnsIn))
   const chosen = question.chosen ?? []
   const paths = [
-    ...added, ...question.keys.flatMap((key, at) => (isShownAlone(question, at) && !question.isGrouped && not.has(pathsOfKey(key)[0] ?? '') ? [] : pathsOfKey(key))), ...(question.where ? columnsIn(question.where) : []),
+    ...added, ...question.keys.flatMap((key, at) => (isSaid && isShownAlone(question, at) ? [] : pathsOfKey(key))), ...(question.where ? columnsIn(question.where) : []),
     ...chosen.flatMap(({ where }) => (where ? columnsIn(where) : [])), ...everyTableOf(question).flatMap(({ on }) => (on?.only ? columnsIn(on.only) : [])),
   ]
   const places = new Map(everyTableOf(question).map(({ as, id }) => [as, id]))
@@ -112,26 +112,25 @@ export interface Counted {
   numbers: FieldDiffers | null
   /** All things of this kind. */
   things: number
+  /** Only so many of them were looked at, because there are very many. */
+  isPart: boolean
   /** Year-month-day. */
   on: string
-  /** What people call the things: "customers". */
-  named: string
 }
 /** Below an answer over many records: of how many of them the systems do not say the same, and who can decide. */
-export function sayCounted({ used: { table, field, isAdded }, numbers, things, on, named }: Counted, telling: Telling): string[] {
+export function sayCounted({ used: { table, field, isAdded }, numbers, things, isPart, on }: Counted, telling: Telling): string[] {
   const { from, open, elsewhere } = table.thing!
   const title = table.fields[field]?.title ?? field
   const part = telling.nameOf(from[field]!.part, table.id)
   // the one that counts is not for them, so they hear nothing about it
   if (elsewhere.includes(field)) return []
   const isOpen = Object.hasOwn(open, field)
+  const records = (many: number): string => `${count(many)} ${many === 1 ? 'record' : 'records'} of ${quoted(table.title)}${isPart ? ` that ${many === 1 ? 'was' : 'were'} looked at` : ''}`
+  const whose = isOpen ? `This answer has the value of ${part}, and nobody has decided which of them counts. ${telling.deciderOf(table.id)} can.` : `${part} counts${isAdded ? ', and nothing of another system is in this sum' : ''}.`
   const said: string[] = []
-  const can = `${telling.deciderOf(table.id)} can decide it.`
-  if (numbers && numbers.differ > 0) {
-    const whose = isOpen ? `This answer has the value of ${part}, and nobody has decided which of them counts. ${can}` : `${part} counts${isAdded ? ', and nothing of another system is in this sum' : ''}.`
-    said.push(`${title}: for ${count(numbers.differ)} of ${count(numbers.compared)} ${named} the systems say two different things. ${whose} Counted on ${on}.`)
-  } else if (isOpen) said.push(`${title}: ${can}`)
-  const alone = numbers ? Math.max(0, ...Object.values(numbers.parts).map((one) => one.alone)) : 0
-  if (numbers && alone > 0 && numbers.beside === from[field]!.part) said.push(`${title}: ${count(alone)} of ${count(things)} ${named} have none in ${part} and one in another system. They are not in it, because ${isOpen ? 'this answer has the values of' : 'it is'} ${part}${isOpen ? '' : ' that counts'}.`)
+  if (numbers && numbers.differ > 0) said.push(`${title}: the systems say two different things about ${count(numbers.differ)} of ${records(numbers.compared)}. ${whose} Counted on ${on}.`)
+  else if (isOpen) said.push(`${title}: several systems have it. ${whose}`)
+  const missing = numbers?.parts[from[field]!.part]?.missing ?? 0
+  if (missing > 0) said.push(`${title}: ${count(missing)} of ${records(things)} ${missing === 1 ? 'has' : 'have'} none in ${part} and one in another system. That one is not in this answer, because ${isOpen ? `it has the values of ${part}` : `${part} counts`}.`)
   return said
 }

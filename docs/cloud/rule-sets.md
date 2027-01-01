@@ -32,7 +32,7 @@ It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#clo
 | --- | --- | --- | --- |
 | `models` | only these models: words of the organisation (**Recommended**, **Strong**, **Quick**) and names, with `*` for any signs | what both allow | the runner, before each call of a model |
 | `mode` | the highest permission mode | the lower one | the runner, at each step of an agent |
-| `approvals` | what a person says yes to each time, whatever the mode: commands, pushes, pull requests, sources, the web | all of both | the runner, at each step |
+| `approvals` | what a person says yes to each time, whatever the mode: commands, pushes, pull requests, sources, the web | all of both | the runner, at each step. It reads a command as the shell does: quotes inside of a word, an alias that the line itself gives and a command that is handed to another program (`find -exec`, `git rebase -x`) change nothing, and a word that only the shell can read (`git $WHAT`) counts as a push |
 | `network` | only these addresses, with or without the registries of packages | what both allow | the proxy of the chat's sandbox, and the web tools |
 | `sources` | only these sources and MCP servers | what both allow | the runner, when a source is offered and at each call |
 | `skills` | only these skills | what both allow | the runner, when a skill is offered and at each use |

@@ -85,7 +85,7 @@ function One({ orgId, own, ask, onChanged }: { orgId: string; own: Own; ask: Bud
       <span className="text-secondary wrap-anywhere">
         {askedWords(ask, t)} · {ask.byRule ? t('web.budgets.asks.byRule', { when }) : ask.answeredBy ? t('web.budgets.asks.answeredBy', { name: apart(ask.answeredBy.name.trim() || t('web.budgets.somebody')), when }) : when}
       </span>
-      {ask.reason !== '' && <span className="text-secondary wrap-anywhere whitespace-pre-line" dir="auto">“{ask.reason}”</span>}
+      {ask.reason !== '' && <span className="text-secondary wrap-anywhere whitespace-pre-line" dir="auto">{t('web.budgets.asks.quoted', { text: ask.reason })}</span>}
       {budget && <span className="text-secondary wrap-anywhere">{waitingWords(budget, t, locale)}</span>}
       {waits && <SecondaryButton className="self-start" onClick={() => void back()} disabled={busy} aria-busy={busy} data-ask-back="">{t('web.budgets.asks.back')}</SecondaryButton>}
       {problem && <ProblemNotice problem={problem} />}

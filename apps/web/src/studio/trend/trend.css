@@ -1,12 +1,13 @@
 /* The lines of the trend (QUA-6). One line has the colour of the product. Judges have a colour, a mark and a dash of their own each, in this
-   order, which was checked with the validator for colours of charts against both surfaces: neighbours stay apart for people who see less colour. */
+   order, which was checked with the validator for colours of charts against both surfaces: neighbours stay apart for people who see less colour,
+   and each has 3 to 1 on the card (WCAG 1.4.11; `__tests__/colours.test.ts`). */
 .trend {
   --trend-line: var(--accent-solid);
   --trend-1: #257de0;
-  --trend-2: #f47230;
-  --trend-3: #00b894;
-  --trend-4: #f2a600;
-  --trend-5: #ee7fac;
+  --trend-2: #e0601d;
+  --trend-3: #00a080;
+  --trend-4: #b87f00;
+  --trend-5: #dc5b93;
   --trend-6: #008a17;
 }
 .dark .trend {

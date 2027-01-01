@@ -19,7 +19,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, open, readdir, rm, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import {
   ChatMovesDropArgs, ChatMovesGiveArgs, ChatMovesGoneArgs, ChatMovesLookArgs, ChatMovesPrepareArgs, ChatMovesTakeArgs, TRANSFER_CONTENT_TYPE, TRANSFER_PART_BYTES, TRANSFER_PART_TIMEOUT_SECONDS, TRANSFER_SIZE_HEADER,
   type ChatMovesDropResult, type ChatMovesPrepareResult, type ChatMovesTakeResult,
@@ -231,10 +231,10 @@ export class RunnerChatMoves {
       // CLI-6: a chat that was here before goes on in the folder that it left, while nothing is open there. Nobody else works in it
       goOnIn: async (folder, partner) => {
         const [was] = partner && !partner.wentOn ? this.engine().foldersOfChat(partner.chatId, o.workspace()!.id) ?? [] : []
-        return was && folder.git && (was.startsWith(`${join(o.configDir, 'worktrees')}/`) || was.startsWith(`${parent}/`)) ? { folder: was, orBeside: true } : null
+        return was && folder.git && [join(o.configDir, 'worktrees'), parent].some(place => was.startsWith(`${place}${sep}`)) ? { folder: was, orBeside: true } : null
       },
       folderMade: async folder => {
-        if (folder.startsWith(`${parent}/`)) o.moved.add(folder)
+        if (folder.startsWith(`${parent}${sep}`)) o.moved.add(folder)
       },
       chats: {
         newId: o.newChatId,

@@ -24,3 +24,44 @@ export function isSameTerm(one: string, other: string): boolean {
   const [left, right] = [wordsOf(one), wordsOf(other)]
   return left.length > 0 && left.length === right.length && left.every((word, at) => isSameWord(word, right[at]!))
 }
+
+/** The words of short texts that were looked at last: a map has the same ten thousand names each time that somebody looks at it, and to take them apart is the slow part. */
+const KEPT = new Map<string, readonly string[]>()
+const MOST_KEPT = 30_000
+function wordsKept(text: string): readonly string[] {
+  if (text.length > 200) return wordsOf(text)
+  const kept = KEPT.get(text)
+  if (kept) return kept
+  const words = wordsOf(text)
+  if (KEPT.size >= MOST_KEPT) KEPT.delete(KEPT.keys().next().value!)
+  KEPT.set(text, words)
+  return words
+}
+
+/** Many terms, and which of them are the same as another one (`isSameTerm`), without a look at each of them. */
+export class Terms<Of> {
+  private readonly at = new Map<string, Array<{ words: readonly string[]; of: Of }>>()
+
+  add(text: string, of: Of): void {
+    const words = wordsKept(text)
+    const one = { words, of }
+    for (const [place, word] of words.entries()) for (const form of formsOf(word)) {
+      const key = `${words.length} ${place} ${form}`
+      const there = this.at.get(key)
+      if (there) there.push(one)
+      else this.at.set(key, [one])
+    }
+  }
+
+  same(text: string): Of[] {
+    const words = wordsKept(text)
+    let few: Array<{ words: readonly string[]; of: Of }> | null = null
+    // those that have the word of this place too. The place where the fewest do is enough to look at
+    for (const [place, word] of words.entries()) {
+      const there = formsOf(word).flatMap((form) => this.at.get(`${words.length} ${place} ${form}`) ?? [])
+      if (there.length === 0) return []
+      if (few === null || there.length < few.length) few = there
+    }
+    return [...new Set((few ?? []).filter((one) => one.words.every((word, place) => isSameWord(word, words[place]!))).map(({ of }) => of))]
+  }
+}

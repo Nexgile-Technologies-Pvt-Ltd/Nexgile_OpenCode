@@ -38,7 +38,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   store: 'store.delete store.withdraw store.bringBack store.decide given.report giving.allow giving.send giving.takeBack',
   skills: 'skills.decide skills.decideAll',
   runtimes: `
-    runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send
+    runtimes.create runtimes.rename runtimes.lookAtDelete runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send
     hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
     hosted.setTold hosted.tryTold hosted.askHelp hosted.endHelp
     hosted.askRestore hosted.answerRestore hosted.useRestore hosted.dropRestore hosted.setWindow hosted.updateNow hosted.makeExport hosted.takeExport`,
@@ -48,6 +48,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     improve.take improve.refuse improve.allow
     toolTexts.estimate toolTexts.start toolTexts.work toolTexts.take toolTexts.leave`,
   settings: 'ways.create ways.change ways.delete registry.settings registry.makeField registry.changeField registry.deleteField builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin rulePapers.setState rulePapers.addFile rulePapers.setPoints rulePapers.delete mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
+  company_map: 'companyMap.ofProject companyMap.entries companyMap.effect companyMap.take companyMap.given companyMap.give companyMap.projects',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']

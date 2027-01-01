@@ -14,7 +14,7 @@ import { ask, countOf, notReady } from './ask.ts'
 import { type DataEnv, MAP_FLAG } from './env.ts'
 import type { NoteKit } from './notes-handlers.ts'
 import { dropOwnAccount, lockedSecret, OWN_ACCOUNT_LABEL, type OwnAccount, putOwnAccount } from './own-accounts.ts'
-import { beginOwnSignIn, dropOwnSignIn, openWithOwn } from './own-sign-in.ts'
+import { beginOwnSignIn, dropOwnSignIn, openWithOwn, triedOut } from './own-sign-in.ts'
 import { fieldNames, peoplePage, personById, putFields } from './people.ts'
 import { type Place, placeFrom, secretFrom } from './place.ts'
 import { accessTo, factsOf, NOTHING_KNOWN, type RowsFor } from './rows-of-person.ts'
@@ -146,7 +146,7 @@ export function rowHandlers(env: DataEnv, { now, viewer, person, inOrg, connecti
         const secret = secretFrom(place, parts)
         const account: OwnAccount = { id: Bun.randomUUIDv7(), userId, account: String(place.settings.user), setAt: now(), isEnded: false }
         try {
-          await env.sessions.tryOut({ ...openWithOwn(env, orgId, row, account), secret: () => Promise.resolve(secret) }, AbortSignal.any([ctx.signal, AbortSignal.timeout(SIGN_IN_MS)]))
+          await triedOut(env, { ...openWithOwn(env, orgId, row, account), secret: () => Promise.resolve(secret) }, row, userId, AbortSignal.any([ctx.signal, AbortSignal.timeout(SIGN_IN_MS)]))
         } catch (error) {
           ctx.signal.throwIfAborted()
           env.sessions.forgetPerson(orgId, id, userId)
@@ -198,7 +198,7 @@ export function rowHandlers(env: DataEnv, { now, viewer, person, inOrg, connecti
   }
 
   async function answer(ctx: Parameters<NoteKit['connectionOf']>[0], tx: OrgTx, id: string) {
-    return (await connectionViews(tx, [await connectionOf(ctx, tx, id)], viewer(ctx), now()))[0]!
+    return (await connectionViews(tx, [await connectionOf(ctx, tx, id)], viewer(ctx), now(), env.mapIsOn(tx.orgId)))[0]!
   }
   /** `by`: how somebody signs in there with an account of their own. */
   async function withOwnAccounts(ctx: Parameters<NoteKit['connectionOf']>[0], tx: OrgTx, id: string, by: 'typed' | 'page'): Promise<store.ConnectionRow> {

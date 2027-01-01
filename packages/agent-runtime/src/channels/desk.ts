@@ -17,13 +17,14 @@ import { pause } from '../clock/index.ts'
 import { inboxLink } from '../people/index.ts'
 import { openSecret, sealSecret, SecretUnreadable, type SealedSecret } from '../secrets/index.ts'
 import {
-  addChannelMessage, addTrouble, askedChannelEvent, changeIsSeenTo, completeChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, dropChannelTalk, endChannelEvent, findHeldEvent, getArea, getAsked, getChannelMessage, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent, personOfChannel,
-  holdNewEvent, holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listLinksBeforeEnd, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, rewriteNewEvent, seeChannelPerson, sha256, takeChannelEvent,
+  addChannelMessage, addTrouble, askedChannelEvent, changeIsSeenTo, completeChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, dropChannelTalk, endBeforeItComes, endChannelEvent, findHeldEvent, getArea, getAsked, getChannelMessage, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent, personOfChannel,
+  holdArea, holdNewEvent, holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listLinksBeforeEnd, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, rewriteNewEvent, seeChannelPerson, sha256, takeChannelEvent,
   type AreaTx, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
 } from '../store/index.ts'
 import type { Asks } from './asks.ts'
 import { Cards, isOfCard } from './cards.ts'
 import { withWords } from '../claims/index.ts'
+import { saidProblem } from '../conversations/sentences.ts'
 import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, NEVER, type RawEvent, type Read, type SaidBefore, type SignsIn, wordOf } from '../chat/index.ts'
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
 import { LEASE_MS, noteProblem, type OutboxDeps, sendNextMessage } from './outbox.ts'
@@ -207,6 +208,8 @@ export class ChannelDesk {
     if (directory === null) return unknown
     const { kind } = of.channel
     const isKnown = await this.write(areaId, async (tx) => {
+      // the record of the area says who was linked, and who changes the settings of a channel holds the area first too
+      await holdArea(tx)
       const { id } = await seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind, outsideId: outside.id, name: outside.name.slice(0, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language, at: this.deps.clock.now() })
       const person = (await getChannelPerson(tx, id, { hold: true }))!
       // each program of a person, such as the one on the phone, says it for itself
@@ -368,16 +371,22 @@ export class ChannelDesk {
     return sendNextMessage(this.deps, areaId, (kind) => this.of(areaId, kind)?.channel ?? null, (area, personId, ref) => this.deps.talks.file(area, personId, ref), signal)
   }
 
-  /** What was refused since the last word about it, links of people who have left, and rows that are old. */
+  /** Links of people who have left, and rows that are old. Also in an area that has no bot any more. */
+  async clean(areaId: string): Promise<number> {
+    await this.links.round(areaId)
+    const before = new Date(this.deps.clock.now().getTime() - KEEP_MS)
+    return await this.deps.store.inArea(areaId, (tx) => deleteOldChannelRows(tx, before), 'channels.clean')
+  }
+
+  /** What was refused since the last word about it, and what has no use any more. */
   private async keepOrder(areaId: string): Promise<void> {
     const now = this.deps.clock.now().getTime()
     try {
       for (const [name, { toldAt }] of this.refused) if ((JSON.parse(name) as string[])[0] === areaId && now - toldAt >= TELL_REFUSED_MS) await this.tellRefused(areaId, name)
       for (const [id, { seenAt }] of this.grown) if (now - seenAt > FORGET_MS) this.grown.delete(id)
       if (now - (this.cleanedAt.get(areaId) ?? -Infinity) < HOUR) return
-      await this.links.round(areaId)
       await this.tellRolesEnd(areaId)
-      await this.deps.store.inArea(areaId, (tx) => deleteOldChannelRows(tx, new Date(now - KEEP_MS)), 'channels.clean')
+      await this.clean(areaId)
       this.cleanedAt.set(areaId, now)
     } catch (error) {
       this.deps.log.warn('channels.not_cleaned', { area: areaId, error: nameOf(error) })
@@ -455,7 +464,7 @@ export class ChannelDesk {
         const isMine = await endChannelEvent(tx, row.id, { result: 'failed', at })
         if (isMine && !isLost && !isAway) {
           const { place, language, choice } = this.eventOf(areaId, row)
-          await this.out(tx, areaId, row, `answer:${row.id}:0`, place.id, { text: say(language, isOfCard(choice) ? 'card_failed' : 'failed') })
+          await this.out(tx, areaId, row, `answer:${row.id}:0`, place.id, { text: say(language, isOfCard(choice) ? 'card_failed' : 'failed', { number: row.id }) })
         }
         await addTrouble(tx, { code: 'channel.not_answered', about: { channel: row.kind }, message: `A message in the channel "${this.of(areaId, row.kind)?.channel.title ?? row.kind}" got no answer, because it could not be worked on. The log has more under "channels.event_failed".`, at })
       }, 'channels.failed')
@@ -489,7 +498,8 @@ export class ChannelDesk {
     if (place.isShared) return this.tellShared(areaId, at)
     if (place.isChannel && !of.inChannels) return void (event.kind === 'message' ? await this.write(areaId, (tx) => this.end(tx, areaId, at, 'only_chats', [this.words(at, 'only_chats', {}, true)]), 'channels.only_chats') : await end('only_chats'))
     if ((event.kind === 'changed' || event.kind === 'deleted') && !row.isInstead && !(await this.seeToChange(areaId, at))) return
-    if (event.writtenAt !== undefined && row.receivedAt.getTime() - Date.parse(event.writtenAt) > TOO_OLD_MS) return this.tellTooOld(areaId, at)
+    // a change that is the question now was written in time, or the question of before is not answered any more
+    if (event.kind !== 'changed' && event.writtenAt !== undefined && row.receivedAt.getTime() - Date.parse(event.writtenAt) > TOO_OLD_MS) return this.tellTooOld(areaId, at)
     if (person.personId === null) return this.askWhoItIs(areaId, at)
     const account = await store.inArea(areaId, (tx) => getPersonInArea(tx, person.personId!), 'channels.who')
     if (!hasRole(account)) return this.tellNoRole(areaId, at)
@@ -598,15 +608,17 @@ export class ChannelDesk {
       return false
     }
     const before = event.about === undefined ? null : await store.inArea(areaId, (tx) => holdQuestion(tx, { channelPersonId: person.id, kind: row.kind, about: keyOf(event.about!) }, until), 'channels.before')
-    if (!before) return end('too_late')
-    const question = this.eventOf(areaId, before)
     const isDeleted = event.kind === 'deleted'
+    if (!before) return (await this.comesFirst(areaId, row, event)) ? !isDeleted || end('deleted') : end('too_late')
+    const question = this.eventOf(areaId, before)
+    // a newer change was here first, and the question says already what the person wrote last
+    if (!isDeleted && event.writtenAt !== undefined && question.writtenAt !== undefined && Date.parse(event.writtenAt) < Date.parse(question.writtenAt)) return end('older', (tx) => this.goesOn(tx, before, now))
     if (before.conversation === null || before.turn === null || person.personId === null) {
-      const { text, files } = event
-      return isDeleted ? end('deleted', (tx) => endChannelEvent(tx, before.id, { result: 'deleted', at: now })) : end('changed', (tx) => rewriteHeldEvent(tx, before.id, this.sealEvent(areaId, before.id, { ...question, text, files }), until))
+      const { text, files, writtenAt } = event
+      return isDeleted ? end('deleted', (tx) => endChannelEvent(tx, before.id, { result: 'deleted', at: now })) : end('changed', (tx) => rewriteHeldEvent(tx, before.id, this.sealEvent(areaId, before.id, { ...question, text, files, ...(writtenAt !== undefined && { writtenAt }) })))
     }
     // some chat programs say so too when they have added a picture to a link
-    if (!isDeleted && event.text.trim() === question.text.trim()) return end('same', (tx) => delayChannelEvent(tx, before.id, now))
+    if (!isDeleted && event.text.trim() === question.text.trim()) return end('same', (tx) => this.goesOn(tx, before, now))
     await talks.stop(areaId, { personId: person.personId, conversation: before.conversation, turn: before.turn })
     const grows = `grows:${before.id}`
     if (isDeleted) {
@@ -620,6 +632,23 @@ export class ChannelDesk {
       await changeIsSeenTo(tx, row.id)
     }, 'channels.changed')
     return true
+  }
+
+  /** Of a question with an agent, the answer is looked for again now. One that waits for a word of the person waits as long as before. */
+  private goesOn = (tx: AreaTx, { id, turn }: { id: string; turn: string | null }, now: Date): Promise<void> => (turn === null ? Promise.resolve() : delayChannelEvent(tx, id, now))
+
+  /**
+   * The change or the deletion of a message that has not come yet: the chat program brings what nobody took once more, and a minute later. What the person
+   * wrote last counts, so the message is over when it comes, and a change is the question from here on. Only where every message is for the bot: elsewhere,
+   * it may not have got this one because nobody called it.
+   */
+  private async comesFirst(areaId: string, row: ChannelEventRow, { kind, place, about, saidAt }: ChannelEvent): Promise<boolean> {
+    if (!place.isPrivate || about === undefined || saidAt === undefined || row.receivedAt.getTime() - Date.parse(saidAt) > TOO_OLD_MS) return false
+    return this.write(areaId, async (tx) => {
+      const isFirst = await endBeforeItComes(tx, { id: Bun.randomUUIDv7(), kind: row.kind, key: keyOf(about), place: place.id, result: kind, at: this.deps.clock.now() })
+      if (isFirst && kind === 'changed') await changeIsSeenTo(tx, row.id)
+      return isFirst
+    }, 'channels.comes_first')
   }
 
   /** 1. Nobody has shown who this is. In a group, only that is said, and the link goes to the person alone. */
@@ -815,7 +844,7 @@ export class ChannelDesk {
     const { caseId } = turn.answer
     const mayStand = caseId === undefined || !this.deps.classes || (await store.inArea(areaId, async (tx) => this.deps.classes!.mayStandIn(tx, caseId, row.kind, turn.answer.seenBy === 'everyone' && !place.isPrivate ? null : (await getPersonInArea(tx, person.personId!))?.roles ?? []), 'channels.class'))
     // nothing of it is shown while it is written either
-    const answer: TalkAnswer = mayStand ? turn.answer : { ...turn.answer, text: '', unsourced: [], sources: [], files: [], beside: [] }
+    const answer: TalkAnswer = mayStand ? { ...turn.answer, ...(turn.answer.failed && { text: saidProblem(language, turn.answer.failed) }) } : { ...turn.answer, text: '', unsourced: [], sources: [], files: [], beside: [] }
     const isHere = place.isPrivate || answer.seenBy === 'everyone'
     if (turn.kind === 'done' && turn.needsThem && !place.isPrivate && (await this.askAlone(areaId, at, asked))) return
     if (turn.kind === 'works') {

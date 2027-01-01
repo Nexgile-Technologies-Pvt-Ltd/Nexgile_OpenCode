@@ -147,7 +147,7 @@ describe('a ticket', () => {
     expect(await found('deleted-ticket', { ticket: '1' }, [{ id: 1 }])).toBe(0)
     expect(await found('restored-ticket', { ticket: '1' }, [{ id: 1 }])).toBe(1)
     expect(await found('restored-ticket', { ticket: '1' }, [{ id: 1, deleted: true }])).toBe(0)
-    expect(found('deleted-ticket', { ticket: '1' }, [new Error('503')])).rejects.toThrow('503')
+    await expect(found('deleted-ticket', { ticket: '1' }, [new Error('503')])).rejects.toThrow('503')
   })
 })
 
@@ -210,7 +210,7 @@ describe('the fields of the company', () => {
     expect(fields.filter(({ isFixed }) => isFixed).map(({ name }) => name)).toEqual([FRESHDESK_MARK, 'cf_fixed'])
   })
   test('a list without the usual ones is no answer', async () => {
-    expect(read([])).rejects.toThrow()
-    expect(FIELDS.of('deal', {} as never)).rejects.toThrow('Freshdesk')
+    await expect(read([])).rejects.toThrow()
+    await expect(FIELDS.of('deal', {} as never)).rejects.toThrow('Freshdesk')
   })
 })

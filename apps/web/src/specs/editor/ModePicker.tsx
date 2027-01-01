@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Eye, MessageSquarePlus, PencilLine } from 'lucide-react'
 import { MODE_SHORTCUTS, type ModeOption } from './modes'
 import type { SpecEditorMode } from './registries'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 export const MODE_LABEL_KEYS: Record<SpecEditorMode, string> = {
   editing: 'specs.editor.mode.editing',
@@ -18,7 +19,7 @@ export const MODE_LABEL_KEYS: Record<SpecEditorMode, string> = {
 /** The shortcut as people read it: `Ctrl+Alt+E`, or `⌘⌥E` on macOS. */
 export function shortcutText(mode: SpecEditorMode, mac: boolean): string {
   const letter = MODE_SHORTCUTS[mode].slice(-1)
-  return mac ? `⌘⌥${letter}` : `Ctrl+Alt+${letter}`
+  return mac ? `⌘⌥${letter}` : `${ctrlKeyName()}+Alt+${letter}`
 }
 
 export function ModePicker({ options, mode, onChange, mac }: { options: readonly ModeOption[]; mode: SpecEditorMode; onChange: (mode: SpecEditorMode) => void; mac: boolean }) {

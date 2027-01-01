@@ -590,7 +590,7 @@ describe('connections, observations, entries and stops', () => {
       await tx`select set_config('role', ${store.PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', 'finance', true)`
       await tx`update stops set reason = 'x' where id = 'all'`
     })
-    expect(change).rejects.toThrow('row-level security')
+    await expect(change).rejects.toThrow('row-level security')
     await change.catch(() => {})
     await owner.close()
     expect(await inFinance((tx) => store.remindStop(tx, 'one', at(3)))).toBe(true)

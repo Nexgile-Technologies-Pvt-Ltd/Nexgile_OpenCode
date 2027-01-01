@@ -5,7 +5,7 @@
  * workspace reads, and kept in `workspace_access_held`: so no page, no route, no agent and no schedule has to think of it, and what is written tomorrow
  * does it right too. When they may read all again, or an owner allows them by name, the row goes back as it was.
  */
-import type { OrgTx } from '@nexgile/db'
+import { asUpkeep, type OrgTx } from '@nexgile/db'
 import type { ClosedPlace, GitProvider, RepositoryRightsProblem, WorkspaceRole } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { likePattern } from '../../automations/test-runs.ts'
@@ -86,10 +86,10 @@ export async function settlePlaces(tx: OrgTx, audit: AuditSink, which: { userId?
   for (const place of opening) if (await giveBack(tx, audit, place)) back++
   if (firstClosed !== null) {
     // why it is closed can change: the host was away, and now says no
-    await tx.named('repository_rights.why_held')`
+    await asUpkeep(tx, () => tx.named('repository_rights.why_held')`
       update workspace_access_held h set why = v.why, provider = v.provider, base_url = v."baseUrl"
       from workspace_access_held a cross join lateral (${firstClosed}) v
-      where ${theirs} and h.org_id = a.org_id and h.workspace_id = a.workspace_id and h.user_id = a.user_id and (h.why, h.base_url) is distinct from (v.why, v."baseUrl")`
+      where ${theirs} and h.org_id = a.org_id and h.workspace_id = a.workspace_id and h.user_id = a.user_id and (h.why, h.base_url) is distinct from (v.why, v."baseUrl")`)
   }
   return { held, back }
 }

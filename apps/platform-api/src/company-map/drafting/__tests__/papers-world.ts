@@ -35,9 +35,10 @@ export async function newText({ x }: Pick<DraftWorld, 'x'>, fileId: string, text
   }
 }
 
-export type Asked = 'read' | 'place' | 'against' | 'agent'
+export type Asked = 'read' | 'place' | 'against' | 'rows' | 'numbers' | 'look' | 'agent'
 /** What a question to the model is about. */
-export const askedFor = ({ instructions }: GotByModel): Asked => (instructions.startsWith('You read a piece of a paper') ? 'read' : instructions.includes('to which entry each sentence belongs') ? 'place' : instructions.includes('where the papers do not fit together') ? 'against' : 'agent')
+export const askedFor = ({ instructions }: GotByModel): Asked => (instructions.startsWith('You read a piece of a paper') ? 'read' : instructions.includes('to which entry each sentence belongs') ? 'place' : instructions.includes('where the papers do not fit together') ? 'against'
+  : instructions.startsWith('You look at the tables of a company') ? 'rows' : instructions.startsWith('You write down the numbers') ? 'numbers' : instructions.startsWith('Somebody wrote down how the numbers') ? 'look' : 'agent')
 const json = (value: unknown): ModelSays => ({ text: JSON.stringify(value) })
 export interface SaidMeaning { word: string; about?: 'word' | 'number' | 'table'; quote: string; more?: string[]; also?: string[]; tables?: string[] }
 const flat = (text: string) => text.replace(/\s+/g, ' ')
@@ -59,6 +60,6 @@ export const honest = (said: readonly SaidMeaning[] = LUMINA, agent: (got: GotBy
   let n = 0
   return (got: GotByModel): ModelSays => {
     const what = askedFor(got)
-    return what === 'read' ? reading(got, said) : what === 'place' ? json({ places: [] }) : what === 'against' ? json({ against: [] }) : agent(got, ++n)
+    return what === 'read' ? reading(got, said) : what === 'place' ? json({ places: [] }) : what === 'against' ? json({ against: [] }) : what === 'rows' ? json({ moved: [], first: [] }) : what === 'numbers' ? json({ rates: null, numbers: [] }) : what === 'look' ? json({ numbers: [] }) : agent(got, ++n)
   }
 }

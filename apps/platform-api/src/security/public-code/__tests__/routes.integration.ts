@@ -237,6 +237,10 @@ describe('the record', () => {
     for (const word of ['To be written anew', 'waiting-line 2.1.0', 'GPL-3.0-only', 'lib/waiting-line.js:', 'Write it anew', 'https://waiting-line.example.test']) expect(lines[3]).toContain(word)
     expect((await x.ask(P().viewer, 'GET', '/checks/file?separator=semicolon&show=hits&q=feature/line')).text.trimEnd().split('\r\n')).toHaveLength(2)
     expect(await audits('public_code.exported')).toEqual([{ actorType: 'user', actorId: P().viewer.userId, targetType: 'organization', targetId: x.f.org, details: { checks: 3 } }, { actorType: 'user', actorId: P().viewer.userId, targetType: 'organization', targetId: x.f.org, details: { checks: 1 } }])
+    // a person gets the time by their own clock, and the spreadsheet can sort it
+    const here = (await x.ask(P().viewer, 'GET', '/checks/file?timeZone=Asia/Kolkata')).text.replace(/^\ufeff/, '').split('\r\n')
+    expect(here[0]).toStartWith('Checked at (Asia/Kolkata),Repository,')
+    expect(here[1]).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,acme\//)
   })
   test('where the Git host decides who opens a repository, nobody sees a check, a number or a line of one that is not theirs', async () => {
     await three()

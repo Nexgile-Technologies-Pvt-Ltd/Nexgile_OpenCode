@@ -188,7 +188,7 @@ export function OperatorsView({ list, error, reading, find, at, said, onFind, on
         <label htmlFor={`${id}-find`} className="text-label-sm font-medium">{t('studio.trial.operators.find')}</label>
         <input id={`${id}-find`} type="search" dir="auto" maxLength={100} value={find} onChange={(event) => onFind(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-trial-find="" />
       </div>
-      <SaidHere>{said && <p className="text-label-sm" data-trial-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="text-label-sm" data-trial-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
       {!list && error === null && <LoadingRows label={t('studio.trial.loading')} />}
       <SaidHere>{list && list.trials.length === 0 && <p className="py-2" data-trial-none="">{t(find.trim() === '' ? 'studio.trial.operators.none' : 'studio.trial.operators.noneFound')}</p>}</SaidHere>

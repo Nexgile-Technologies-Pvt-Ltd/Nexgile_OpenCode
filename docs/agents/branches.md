@@ -95,7 +95,7 @@ branch that made it. When none did, the change was made on the other branch, or 
 ## Delete, and bring back
 
 A branch that is not the main one can be deleted, and brought back for 30 days, as a project. The question says how many of its versions the main one does not have. A branch with a published release or a lock cannot be deleted. When
-the project is deleted, all of its branches go with it, and they come back with it. The main branch goes only with the whole project.
+the project is deleted, all of its branches go with it, and they come back with it. What a deleted branch has running in a Runtime is [stopped](projects.md#deleting). The main branch goes only with the whole project.
 
 ## For programs
 

@@ -1,16 +1,20 @@
 /**
  * An answer that somebody kept as a page (WIS-5, docs/cloud/data-questions.md). It asks its database when it is opened, with the rights of whoever opens it, or shows the
  * numbers of then with their date. In a creation the same page stands without its settings.
+ *
+ * One over the company map (USE-3) asks several sources, and says once to each person what changed in the map since it was made.
  */
-import { Suspense, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, RotateCw } from 'lucide-react'
-import type { DataAnswerCard as Card, DataPage, DataSchedule } from '@nexgile/platform-client'
-import { ANSWER_BUTTON, ANSWER_BUTTON_STRONG, DataAnswerCard } from '@nexgile/ui/data-answer'
+import { CalendarClock, RotateCw, TriangleAlert } from 'lucide-react'
+import type { DataAnswerCard as Card, DataPage, DataSchedule, DataScheduleRun } from '@nexgile/platform-client'
+import { mapChangesInWords, markIn } from '@nexgile/shared/databases/answer-words'
+import { ANSWER_BUTTON, ANSWER_BUTTON_STRONG, type AnswerMark, DataAnswerCard, DataAnswerEntryContext, type DataAnswerEntryProps, DataAnswerWorkedOutContext } from '@nexgile/ui/data-answer'
 import { i18n } from '@nexgile/shared/i18n'
-import { withMapStrings } from '../../app-strings'
+import { withCoworkStrings, withMapStrings } from '../../app-strings'
 import { lazyPart } from '@nexgile/ui/lazy-part'
-import { formatDateTime, formatNumber } from '../../format'
+import { activeLanguage, formatDate, formatDateTime, formatNumber } from '../../format'
 import { chatPath } from '../../home/waiting-words'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -23,15 +27,21 @@ import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
-import { type KeptPlace, keptPagesPath, placeWords, runWords, scheduleState, whenWords, zoneWords } from './kept'
+import { FromTheMap } from './from-the-map'
+import { databasesOf, type KeptPlace, placeWords, runWords, scheduleState, whenWords, wordingOf, zoneWords } from './kept'
+import { keptPagesPath } from './kept-path'
 import { Ask, Refusal, WhyNot } from './kept-parts'
 import { NotRead, Pill } from './parts'
 import { ScheduleDialog } from './ScheduleDialog'
+import { ThisIsWrong } from './this-is-wrong'
+import { MapHasNumber, UseNumberDialog } from './UseNumberDialog'
 import { dataProblem } from './words'
 
 /** The version of the company map that an answer rests on (CMP-7). It is loaded with the texts of the map, and only for an answer that rests on it. */
 const OfVersion = lazyPart(withMapStrings(i18n, () => import('../../company-map/versions/WorkedOutWith')), { isQuiet: true })
 const WorkedOutWith = (props: ComponentProps<typeof OfVersion>) => (props.version ? <Suspense fallback={null}><OfVersion {...props} /></Suspense> : null)
+
+const WorkedOutBelow = lazy(withCoworkStrings(i18n, () => import('./WorkedOut')))
 
 const REREAD_MS = 30_000
 const ASKING_MS = 2_500
@@ -70,34 +80,78 @@ function useKept(place: KeptPlace, pageId: string, isSeen: boolean, { isHeld = f
   }, [asksByItself])
   const isWaiting = page?.mySchedules.some(({ runs }) => runs[0]?.state === 'waiting' && runs[0].reason === null) ?? false
   usePeriodicRefresh(() => { if (!read.reading && !asking.busy && !isHeld) read.again() }, isWaiting ? ASKING_MS : REREAD_MS)
-  return { read, page, answer, ask, asking }
+  /** The page has another question: what its database said is not its answer any more. */
+  const isAnother = (saved: DataPage) => { put(saved); setAnswer(null) }
+  return { read, page, answer, ask, asking, isAnother }
 }
 
 /** The card with the numbers of now, or with those of then while the database is asked, or because it says nothing. */
-function Answer({ kept: { page, answer, ask, asking }, children }: { kept: ReturnType<typeof useKept>; children?: ReactNode }) {
+function Answer({ place, kept: { read, page, answer, ask, asking }, onUseNumber, children }: { place: KeptPlace; kept: ReturnType<typeof useKept>; onUseNumber?(): void; children?: ReactNode }) {
   const { t } = useTranslation()
+  const [isWorkedOut, setWorkedOut] = useState(false)
+  const { client, orgId, slug } = place
+  const workedOut = useMemo(() => ({ show: () => setWorkedOut((was) => !was), isShown: () => isWorkedOut }), [isWorkedOut])
+  const Entry = useMemo(() => function EntryOfMap(props: DataAnswerEntryProps) { return <Suspense fallback={null}><FromTheMap show="entry" place={{ client, orgId, slug }} {...props} /></Suspense> }, [client, orgId, slug])
   if (!page) return null
+  const isOfMap = page.connection === null
   const card = answer?.card ?? page.kept
   const isOld = answer?.card === null || answer === null
   // what it rests on can have been stopped since, and then nobody has to ask to hear it
   const no = answer === null ? page.stopped : answer.no
   const { busy, error } = asking
+  // the plan of a question is for whoever asked it, and the kept numbers can be those of somebody else
+  const plan = isOld ? undefined : card?.across?.id
+  const hasNumber = onUseNumber && page.mapNumbers && <MapHasNumber numbers={page.mapNumbers} onUse={onUseNumber} />
   const again = <button type="button" className={ANSWER_BUTTON_STRONG} disabled={busy} onClick={() => ask()} data-ask-again=""><RotateCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : ''} />{t(busy ? 'web.data.answer.asking' : 'web.data.answer.again')}</button>
   return (
     <div className="flex min-w-0 flex-col gap-3" aria-busy={busy || undefined} data-page-answer={card === null ? 'none' : isOld ? 'kept' : 'now'}>
-      <div role="status" className="text-label-sm text-secondary empty:hidden" data-page-said="">{busy ? t(card === null ? 'web.data.page.asking' : 'web.data.page.askingOver') : null}</div>
+      <div role="status" className="text-label-sm text-secondary empty:hidden" data-page-said="">{busy ? t(card === null ? 'web.data.page.asking' : 'web.data.page.askingOver', wordingOf(isOfMap)) : null}</div>
       {!busy && no && <Notice><WhyNot no={no} /></Notice>}
       {!busy && error !== null && <Refusal error={error} />}
       {card !== null
         ? (
           <div className={busy ? 'opacity-60' : ''}>
-            <DataAnswerCard
-              card={card} hasTitle actions={<>{again}{children}</>}
+            <DataAnswerWorkedOutContext.Provider value={plan === undefined ? null : workedOut}><DataAnswerEntryContext.Provider value={isOfMap ? Entry : null}><DataAnswerCard
+              card={card} hasTitle isStatementClosed={isOfMap} marks={marksOf(page, card, t)} beside={isOfMap ? <MapChanged place={place} page={page} card={card} put={read.put} /> : hasNumber}
+              actions={<>{again}{children}<ThisIsWrong place={place} about={{ kind: 'page', id: page.id }} card={card} /></>}
               said={isOld && <span className="rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" data-kept-at="">{t('web.data.page.keptAt', { time: formatDateTime(page.keptAt) })}</span>}
-            />
+            /></DataAnswerEntryContext.Provider></DataAnswerWorkedOutContext.Provider>
+            {isWorkedOut && plan !== undefined && <div className="mt-3"><Suspense fallback={null}><WorkedOutBelow place={place} id={plan} /></Suspense></div>}
           </div>
         )
-        : !busy && (answer !== null || error !== null) && <div className={`${CARD} flex flex-wrap gap-2 p-4`}>{again}{children}</div>}
+        : !busy && (answer !== null || error !== null) && <div className={`${CARD} flex flex-wrap gap-2 p-4`}>{hasNumber && <div className="min-w-0 basis-full">{hasNumber}</div>}{again}{children}</div>}
+    </div>
+  )
+}
+
+const DAY_MS = 86_400_000
+/** So long a change of the map is said on a page to somebody who has not read it. Later its mark in the chart says it. */
+const SAID_DAYS = 90
+type Changes = NonNullable<DataPage['changes']>
+const plainOf = (changes: Changes) => changes.map(({ version, ...change }) => ({ ...change, number: version.number, at: version.at }))
+/** Whether the numbers of a card were worked out with this change. */
+const isIn = (card: Card, { version }: Changes[number]): boolean => card.mapAt !== undefined && Date.parse(card.mapAt) >= Date.parse(version.at)
+
+/** The days on which the numbers began to mean something else, in the chart. */
+function marksOf({ changes = [] }: DataPage, card: Card, t: TFunction): AnswerMark[] {
+  const labels = card.points?.labels ?? []
+  return changes.flatMap(({ title, version: { at } }) => { const mark = markIn(labels, at); return mark ? [{ ...mark, text: t('web.data.mapChange.mark', { date: formatDate(at), title }) }] : [] })
+}
+
+/** What of the company map changed since the page was made: until this person says that they read it. */
+function MapChanged({ place: { client, orgId }, page, card, put }: { place: KeptPlace; page: DataPage; card: Card; put(page: DataPage): void }) {
+  const { t } = useTranslation()
+  const { busy, error, run } = useStep()
+  const isNew = (page.changes ?? []).filter(({ isRead, version }) => !isRead && Date.now() - Date.parse(version.at) < SAID_DAYS * DAY_MS)
+  const last = isNew.map(({ version }) => version.at).toSorted().at(-1)
+  if (last === undefined) return null
+  const after = !isNew.every((change) => isIn(card, change)) ? 'before' : card.points || card.change ? 'anew' : 'differs'
+  return (
+    <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 rounded-md bg-info-tint px-3 py-2 text-label" data-map-changed={isNew.length}>
+      <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-info" />
+      <p dir="auto" className="min-w-0 flex-1 basis-56 text-info wrap-anywhere">{mapChangesInWords({ changes: plainOf(isNew), moreChanges: page.moreChanges, after }, (key, values) => String(t(key, values)), activeLanguage()).join(' ')}</p>
+      <button type="button" className={ANSWER_BUTTON} disabled={busy} onClick={() => run(async () => { put((await client.call('data.readChanges', { params: { orgId, pageId: page.id }, body: { upTo: last } })).page) })} data-changes-read="">{t('web.data.mapChange.read')}</button>
+      <Refusal error={error} />
     </div>
   )
 }
@@ -120,7 +174,7 @@ export default function KeptPageInText({ place, pageId, title }: { place: KeptPl
       {read.error !== null && (dataProblem(read.error).gone || dataProblem(read.error).notAllowed ? <Notice tone="info">{t('web.data.page.gone')}</Notice> : <NotRead error={read.error} reading={read.reading} onRetry={read.again} />)}
       {page && (
         <>
-          <Answer kept={kept} />
+          <Answer place={place} kept={kept} />
           <ShellLink href={keptPagesPath(place.slug, page.id)} className={`${LINK} self-start`} data-open-page="">{t('web.data.answer.open')}</ShellLink>
         </>
       )}
@@ -132,7 +186,7 @@ export default function KeptPageInText({ place, pageId, title }: { place: KeptPl
 export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; pageId: string; back: ReactNode; onOff(error: unknown): void }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
-  const [dialog, setDialog] = useState<{ of: 'change' | 'delete' } | { of: 'clock' | 'stop'; schedule: DataSchedule | null } | null>(null)
+  const [dialog, setDialog] = useState<{ of: 'change' | 'delete' | 'number' } | { of: 'clock' | 'stop'; schedule: DataSchedule | null } | null>(null)
   const kept = useKept(place, pageId, true, { isHeld: dialog !== null, onOff })
   const { read, page } = kept
   const { client, orgId, slug } = place
@@ -146,7 +200,8 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
       </>
     )
   }
-  const { title, connection, createdBy, createdAt, may, workspaceId, sessionId, opensWith, mySchedules } = page
+  const { title, createdBy, createdAt, may, workspaceId, sessionId, opensWith, mySchedules } = page
+  const words = wordingOf(page.connection === null)
   const close = () => setDialog(null)
   // nothing was read under the dialog
   const leave = () => { close(); read.again() }
@@ -158,9 +213,9 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
         <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
           <h1 ref={heading} tabIndex={-1} className={`${PAGE_TITLE} wrap-anywhere`} {...nameProps(title, 120)} />
           <p className="text-label text-secondary wrap-anywhere" data-page-about="">
-            {t(createdBy.name === null ? 'web.data.page.aboutNobody' : 'web.data.page.about', { database: shortName(connection.name), name: createdBy.name ?? '', time: formatDateTime(createdAt) })} {t(`web.data.page.opens.${opensWith}`)}
+            {t(createdBy.name === null ? 'web.data.page.aboutNobody' : 'web.data.page.about', { database: databasesOf(page), name: createdBy.name ?? '', time: formatDateTime(createdAt), ...words })} {t(`web.data.page.opens.${opensWith}`, words)}
           </p>
-          <WorkedOutWith slug={slug} version={page.mapVersion} />
+          <WorkedOutWith slug={slug} version={page.mapVersion} asksTheMap={page.connection === null} />
           {workspaceId !== null && sessionId !== null && <ShellLink href={chatPath(slug, { workspaceId, runnerProjectId: null, sessionId })} className={`${LINK} self-start`} data-to-chat="">{t('web.data.page.chat')}</ShellLink>}
         </div>
         {may.change && (
@@ -170,7 +225,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
           </div>
         )}
       </header>
-      <Answer kept={kept}>
+      <Answer key={page.connection === null ? 'map' : 'own'} place={place} kept={kept} onUseNumber={() => setDialog({ of: 'number' })}>
         {mySchedules.length === 0 && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => setDialog({ of: 'clock', schedule: null })} data-each-monday=""><CalendarClock aria-hidden="true" />{t('web.data.answer.eachMonday')}</button>}
         {may.change && opensWith === 'kept' && <button type="button" className={ANSWER_BUTTON} disabled={kept.asking.busy} onClick={() => kept.ask(true)} data-keep-numbers="">{t('web.data.page.keepNow')}</button>}
       </Answer>
@@ -183,13 +238,14 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
           <ul className="flex min-w-0 flex-col divide-y divide-border">{mySchedules.map((schedule) => <Schedule key={schedule.id} place={place} page={page} schedule={schedule} put={read.put} onOld={read.again} onChange={() => setDialog({ of: 'clock', schedule })} onDelete={() => setDialog({ of: 'stop', schedule })} />)}</ul>
         </section>
       )}
-      {dialog?.of === 'clock' && <ScheduleDialog place={place} before={ofDialog} isKept keep={async () => page} onOld={read.again} onSaved={(saved) => { read.put(saved); close() }} onClose={leave} />}
+      {dialog?.of === 'clock' && <ScheduleDialog place={place} before={ofDialog} isKept isOfMap={page.connection === null} keep={async () => page} onOld={read.again} onSaved={(saved) => { read.put(saved); close() }} onClose={leave} />}
       {dialog?.of === 'stop' && ofDialog && (
         <Ask
           name="data-schedule-delete" title={t('web.data.clock.delete.title')} about={t('web.data.clock.delete.about', { when: whenWords(ofDialog, t) })} button={t('web.data.clock.delete.button')} onClose={leave}
           act={async () => { read.put((await client.call('data.deleteSchedule', { params: { orgId, pageId, scheduleId: ofDialog.id } })).page); close() }}
         />
       )}
+      {dialog?.of === 'number' && <UseNumberDialog place={place} page={page} onSaved={(saved) => { kept.isAnother(saved); close() }} onOld={read.again} onClose={leave} />}
       {dialog?.of === 'change' && <ChangePage place={place} page={page} onSaved={(saved) => { read.put(saved); close() }} onOld={read.again} onClose={leave} />}
       {dialog?.of === 'delete' && (
         <Ask
@@ -208,6 +264,8 @@ function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, 
   const params = { orgId, pageId: page.id, scheduleId: schedule.id }
   const { nextAt, paused, runs, timeZone, whenAway } = schedule
   const zone = zoneWords(timeZone)
+  const words = wordingOf(page.connection === null)
+  const last = runs.find(({ awaySource }) => awaySource !== undefined) === runs[0] ? runs[0] : undefined
   const change = (isPaused: boolean) => run(async () => {
     try {
       put((await client.call('data.updateSchedule', { params, body: { expectedVersion: schedule.version, isPaused } })).page)
@@ -216,15 +274,17 @@ function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, 
       throw refused
     }
   })
+  const said = (one: DataScheduleRun): string => { const { key, values } = runWords(one, t); return t(key, { ...values, ...words }) }
   const isAsking = runs[0]?.state === 'waiting' && runs[0].reason === null
   return (
     <li className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0" data-schedule={schedule.id}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
         <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
           <h3 className="text-label font-medium wrap-anywhere">{whenWords(schedule, t)}{zone !== null && <span className="font-normal text-secondary"> ({zone})</span>}</h3>
-          <p className="text-label-sm text-secondary wrap-anywhere">{placeWords(schedule, t)}. {t(`web.data.clock.away.${whenAway}Short`)}</p>
+          <p className="text-label-sm text-secondary wrap-anywhere">{placeWords(schedule, t)}. {t(`web.data.clock.away.${whenAway}Short`, words)}</p>
           {nextAt !== null && <p className="text-label-sm text-secondary">{t('web.data.clock.next', { time: formatDateTime(nextAt) })}</p>}
-          {paused !== null && paused !== 'person' && <p className="text-label-sm wrap-anywhere" data-stopped={paused}>{t(`web.data.clock.stopped.${paused}`)}</p>}
+          {paused !== null && paused !== 'person' && <p className="text-label-sm wrap-anywhere" data-stopped={paused}>{t(`web.data.clock.stopped.${paused}`, words)}</p>}
+          {last && <p className="text-label-sm wrap-anywhere" data-last-time={last.state}>{t('web.data.clock.lastTime', { what: said(last) })}</p>}
         </div>
         <Pill said={scheduleState(schedule)} name="schedule" />
       </div>
@@ -240,10 +300,10 @@ function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, 
           <summary className={`${LINK} cursor-pointer`}>{t('web.data.clock.runs', { count: runs.length, number: formatNumber(runs.length) })}</summary>
           <ul className="flex flex-col gap-1.5 pt-2">
             {runs.map((one) => {
-              const { key, values, tone } = runWords(one, t)
+              const { tone } = runWords(one, t)
               return (
                 <li key={one.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label-sm" data-run={one.state} data-tone={tone}>
-                  <time dateTime={one.dueAt} className="text-secondary tabular-nums">{formatDateTime(one.dueAt)}</time><span className="min-w-0 wrap-anywhere">{t(key, values)}{one.message !== null && one.state === 'failed' && <span className="block text-secondary">{one.message}</span>}</span>
+                  <time dateTime={one.dueAt} className="text-secondary tabular-nums">{formatDateTime(one.dueAt)}</time><span className="min-w-0 wrap-anywhere">{said(one)}{one.message !== null && one.state === 'failed' && <span className="block text-secondary">{one.message}</span>}</span>
                   <WorkedOutWith slug={slug} version={one.mapVersion} isShort />
                 </li>
               )
@@ -258,6 +318,7 @@ function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, 
 function ChangePage({ place: { client, orgId }, page, onSaved, onOld, onClose }: { place: KeptPlace; page: DataPage; onSaved(page: DataPage): void; onOld(): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const words = wordingOf(page.connection === null)
   const [title, setTitle] = useState(page.title)
   const [opensWith, setOpensWith] = useState(page.opensWith)
   const { busy, error, run } = useStep()
@@ -287,7 +348,7 @@ function ChangePage({ place: { client, orgId }, page, onSaved, onOld, onClose }:
           {(['again', 'kept'] as const).map((one) => (
             <label key={one} className="flex cursor-pointer items-start gap-2 text-label max-sm:min-h-11">
               <input type="radio" name={`${id}-opens`} value={one} checked={opensWith === one} onChange={() => setOpensWith(one)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" data-choice={one} />
-              <span className="min-w-0">{t(`web.data.page.choice.${one}`)}<span className="block text-label-sm text-secondary">{t(`web.data.page.choice.${one}About`)}</span></span>
+              <span className="min-w-0">{t(`web.data.page.choice.${one}`, words)}<span className="block text-label-sm text-secondary">{t(`web.data.page.choice.${one}About`, words)}</span></span>
             </label>
           ))}
         </fieldset>

@@ -213,3 +213,11 @@ describe('the volumes of a large PDF', () => {
     expect(volumes.at(-1)).toMatchObject({ first: 'Funktion 7', last: 'Funktion 7' })
   })
 })
+
+test('features and people with names in Arabic keep their place beside our words and numbers (#2509)', () => {
+  const [name, sign] = ['الدفع', '\u200e']
+  const blocks = tree([item({ id: 'a', old: entity({ name }), new: [entity({ name })], state: 'changed', decision: decided('changed', { by: { id: 'u', name } }) }), item({ level: 'rule', parentId: 'a', old: entity({ ruleId: 'r', name, ref: null, text: name }) })])
+  expect(blocks.flatMap((b) => (b.type === 'list' ? b.items.map((i) => paragraphs(i)[0]) : []))).toEqual([`${sign}${name}${sign}: 1 rule is open`])
+  // the heading is the name alone, as somebody typed it
+  expect(paragraphs(below(blocks, name))[0]!.split('\n')).toEqual(expect.arrayContaining([`New: ${name}`, `${sign}${name}${sign}, 2026-12-19`]))
+})

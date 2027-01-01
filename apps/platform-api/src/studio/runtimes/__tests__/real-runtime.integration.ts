@@ -1373,8 +1373,9 @@ test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as 
   await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
   arrived.length = 0
   let letters = 0
+  // a number is a case, and a case has one run: the numbers of the tests before (`Brief-1`) would be answered with their runs
   const write = async (who: TestCaller) => {
-    const { runId } = await ask(who, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${++letters}`, letter: `Hans Kundenname fragt zum ${letters}. Mal` } })
+    const { runId } = await ask(who, 'POST', '/workflows/letter/runs', { input: { number: `Brief-IV-${++letters}`, letter: `Hans Kundenname fragt zum ${letters}. Mal` } })
     await until('the run is done', async () => (await ask(olga, 'GET', `/runs/${runId}`)).state === 'done')
   }
   for (const who of [olga, olga, adele]) await write(who)

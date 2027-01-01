@@ -112,7 +112,7 @@ A step that would do one of these fails and writes nothing. With `on_failure` th
 | `kept_hidden` | The area [hides](content-checks.md) something in the value, such as an IBAN, or it holds a sign that stands for it | Take it as the `key`, or as an entry of a long list. There a digest of it stands, which nobody can turn back without the key of the area |
 | `kept_marked` | The value looks like an order to an agent | Keep a number or a word from a list, and not a text that somebody has sent |
 | `kept_harmful` | The value can hurt people | |
-| `kept_of_a_person` | It rests on something that was read with the [own access of a person](person-access.md), and the next run is not in their name | Read it with the access of the application |
+| `kept_of_a_person` | It rests on something that was read with the [own access of a person](person-access.md), or on what a system told an agent when it refused such a read, and the next run is not in their name | Read it with the access of the application |
 | `kept_shape` | The value does not fit `schema`, or is longer than 64,000 characters | A smaller value, or a long list |
 | `kept_full` | A long list has 1,000,000 entries, or a value has 100,000 keys | A shorter `keep` |
 | `empty_key` | The key or the entry is empty. All customers without a number would else share one value | Ask for the field in `input` |

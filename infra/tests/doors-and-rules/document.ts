@@ -49,6 +49,9 @@ The corners of the table have a test of their own at the door for programs, [\`d
 a rule that changes in the second in which it is asked, a second copy of the platform that heard of no change, a person with two roles and three groups, and the
 person who set the rules.
 
+An organisation that is halted has no row, because no company sets that: an operator suspended it, or [its own key](doors-of-cowork.md#an-organisations-own-key) does not open
+its data any more. The same tests try both at each door of the platform: nothing begins while it is halted, and the door opens again afterwards.
+
 ## The long walk
 
 What needs a workspace that runs is tried by [\`strict-company.e2e.ts\`](../../apps/web/e2e/walks/strict-company.e2e.ts): a made-up company with a person for each
@@ -57,15 +60,15 @@ every rule is tight, then with one rule loose and the others tight, while that r
 times: as a page sets them, with the [API for settings](../cloud/settings-api.md), and with clicks on the pages. Some fields are tried once more by somebody in the workspace of another person, and by
 the administrator who set the rules. At the end it opens the audit log as an administrator, and writes a page (\`walk.html\`) with this table, every fault, and who was refused what.
 
-It needs the [local stack](../cloud/local-stack.md) with a runner image of today and takes about an hour with all rules, so it does not run with every push:
+It needs the [local stack](../cloud/local-stack.md) with a runner image of today and takes about an hour with all rules, so it does not run with every push. The workflow \`cowork-walks.yml\` runs it every night, in three parts at the same time:
 
 \`\`\`sh
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --web=dist --detach --gitlab=fake
-(cd apps/web && bun run test:walk)
+(cd apps/web && bun run test:walk strict-company)
 \`\`\`
 
-\`WALK_RULES=merge,budget\` takes some rules only, \`WALK_DOORS=page,terminal\` some doors, \`WALK_WAYS=pages\` one way of setting them, and \`WALK_HAND=0\` leaves the clicks out.
-All ten rules have six workspaces at work at the same time. A machine with 16 GB takes them in two halves, and \`bun infra/tests/doors-and-rules/page.ts <walk.json>… > walk.html\` puts what each run left into one page.
+\`WALK_RULES=merge,budget\` takes some rules only, \`WALK_DOORS=page,terminal\` some doors, \`WALK_WAYS=pages\` one way of setting them, and \`WALK_HAND=0\` leaves the clicks out (\`WALK_HAND=only\` does nothing else).
+All rules together have six workspaces at work at the same time. A machine with 16 GB takes them in two halves, and \`bun infra/tests/doors-and-rules/page.ts <walk.json>… > walk.html\` puts what each run left into one page.
 
 ## A new door, a new rule
 

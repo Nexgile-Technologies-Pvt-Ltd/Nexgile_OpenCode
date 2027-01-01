@@ -24,6 +24,7 @@ from nexgile_adk import (
 
 SALES, FINANCE = role("sales-head"), role("finance-head")
 SINCE = "2027-01-01"
+COUNTED = "2027-01-04T09:00:00Z"
 EVERYBODY = [rows(role("sales-de"), lambda c: c.row.country == "DE"), all_rows(role("finance-lead"))]
 SHOW: list[data.ColumnRight] = ["show"]
 JOIN: list[data.ColumnRight] = ["show", "join"]
@@ -91,6 +92,10 @@ client = business_object(
     key=["ref"],
     fields={
         "ref": data.field(data.text(title="Number of the client", description="Typed by hand, such as c4711 or C 4711."), agents_may=JOIN),
+        "new_ref": data.field(
+            data.text(nullable=True, title="New number", description="Only of a client who was typed in twice."), agents_may=JOIN
+        ),
+        "since": data.field(data.date(title="First asked"), agents_may=GROUP),
         "name": data.field(data.text(title="Name"), agents_may=GROUP),
         "country": data.field(data.text(title="Country"), agents_may=GROUP),
         "happy": data.field(data.integer(title="How happy they are", description="From 1 to 5."), agents_may=GROUP),
@@ -100,6 +105,7 @@ client = business_object(
     source=source("database", "support", place="support.clients"),
     owner=SALES,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 invoice = business_object(
     "invoice",
@@ -144,6 +150,13 @@ order_line = business_object(
         ),
         "country": data.field(data.text(title="Country"), column="LAND1", agents_may=GROUP),
         "plant": data.field(data.text(title="Plant"), column="WERKS", agents_may=GROUP),
+        "customs_duty": data.field(
+            data.decimal(
+                currency_field="parcel.currency", title="Customs duty", description="In the currency in which its parcel is paid."
+            ),
+            column="ZOLLB",
+            agents_may=ADD_UP,
+        ),
     },
     questions=questions(erp, rows=EVERYBODY),
     state="approved",
@@ -256,7 +269,14 @@ customer = things.thing(
             account, "account_no", things.key_rule(strip="C-", zeros="none"), fields={"name": "account_name"}
         ),  # C-004711 becomes 4711
         "erp": things.part(kna1, "kunnr", things.key_rule(zeros="none")),  # 0000004711 becomes 4711
-        "support": things.part(client, "ref", things.key_rule(only="digits", zeros="none")),  # c4711 becomes 4711
+        "support": things.part(
+            client,
+            "ref",
+            things.key_rule(only="digits", zeros="none"),
+            moved_to="new_ref",
+            first_by="since",
+            missing=things.missing(beside=10, no_number=30),
+        ),  # c4711 becomes 4711
     },
     leading="crm",
     leads={"name": "crm", "country": "erp", "account_manager": "crm"},
@@ -265,6 +285,7 @@ customer = things.thing(
     owner=SALES,
     valid_from=SINCE,
     approved=APPROVED,
+    company_map=COUNTED,
 )
 line_of_order = things.thing(
     "order-line",
@@ -310,6 +331,7 @@ turnover = number(
     source=source("person", "The head of finance"),
     owner=FINANCE,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 credit_given = number(
     "credit-given",
@@ -353,6 +375,20 @@ freight_share = number(
     owner=FINANCE,
     valid_from=SINCE,
 )
+depots_in_use = number(
+    "depots-in-use",
+    description="The depots from which something was sent in the 30 days up to the one that somebody asks about.",
+    thing=line_of_order,
+    formula=lambda c: c.count_different(c.row.depot),
+    unit="depots",
+    day="sent_on",
+    looks_back="30 days",
+    known=known("3", from_="2026-12-02", to="2026-12-31"),
+    state="approved",
+    source=WAREHOUSE,
+    owner=FINANCE,
+    valid_from=SINCE,
+)
 
 customer_plant = link(
     "customer-plant",
@@ -360,6 +396,7 @@ customer_plant = link(
     from_=(customer, ["delivering_plant"], things.key_rule(zeros=4)),
     to=plant,
     many="from",
+    missing=things.missing(beside=5, no_number=40),
     state="approved",
     source=WAREHOUSE,
     owner=SALES,
@@ -376,6 +413,7 @@ invoice_customer = link(
     source=source("database", "erp", place="dbo.INVOICES.CUSTNO"),
     owner=SALES,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 invoice_order_line = link(
     "invoice-order-line",
@@ -426,6 +464,7 @@ words = [
         owner=SALES,
         valid_from=SINCE,
         approved=APPROVED,
+        company_map=COUNTED,
     ),
     things.word(
         "key-account",
@@ -478,6 +517,7 @@ package = agent_package(
         credit_given,
         ask_company,
         freight_share,
+        depots_in_use,
         customer_plant,
         invoice_customer,
         invoice_order_line,

@@ -47,12 +47,14 @@ const LOOK_MS = 100
 /**
  * Keeps the caret in sight while the page is still being opened: what comes above the text later (the approvals, the
  * toolbar) moves the place away, and the text takes the focus only once it can be edited. Ends as soon as the person does
- * something. With `placeOf` it is that place in place of the caret, and the caret and the focus stay where they are.
+ * something. With `placeOf` it is that place in place of the caret, and the caret and the focus stay where they are. With
+ * `isSliding` the text is on its way there: it is looked at again only where it has come to a stand.
  */
-export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, ms = OPENING_MS, { placeOf, ...options }: RevealOptions & { placeOf?: () => number | null } = {}): void {
+export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, ms = OPENING_MS, { placeOf, isSliding = false, ...options }: RevealOptions & { placeOf?: () => number | null; isSliding?: boolean } = {}): void {
   const { view } = editor
   const page = view.dom.ownerDocument
   let focused = view.editable || options.keepsFocus === true || placeOf !== undefined
+  let before: number | null = null
   const stop = () => {
     clearInterval(timer)
     clearTimeout(end)
@@ -62,6 +64,12 @@ export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, 
     if (editor.isDestroyed) return stop()
     const from = placeOf ? placeOf() : editor.state.selection.from
     if (from === null) return
+    if (isSliding) {
+      const top = topOf(view, from)
+      const isStill = top === before
+      before = top
+      if (!isStill) return
+    }
     if (!focused && view.editable) {
       focused = true
       revealRange(editor, { from, to: from }, options)
@@ -92,6 +100,15 @@ function selectOnPage(view: Editor['view'], from: number, to: number): void {
     view.dom.ownerDocument.getSelection()?.setBaseAndExtent(start.node, start.offset, end.node, end.offset)
   } catch {
     // a position the view has not drawn
+  }
+}
+
+function topOf(view: Editor['view'], pos: number): number | null {
+  try {
+    return Math.round(view.coordsAtPos(pos).top)
+  } catch {
+    // a position the view has not drawn
+    return null
   }
 }
 

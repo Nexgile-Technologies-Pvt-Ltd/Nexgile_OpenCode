@@ -75,6 +75,64 @@ In **Viewing**, the terms with a meaning have a thin line under them. Point at o
 shows the agreed word, its meaning, the other words for it and the name in the code. Escape closes it. Tab stops at a
 term once under each heading. **Terms**, beside the modes, turns the lines off and on, for you and in this browser.
 
+## Words of the company map
+
+While [the company map](../cloud/company-map.md) is switched on for the organisation, its words, things and numbers are marked in the documents of every project like the project's own terms, in Viewing, with a stronger
+line. Nobody has to put them on a list. The card at the word says what it means, out of which sources it comes, who is responsible for it, and **Open in the map**. Each person sees what they may see of the map: an entry
+that rests on a source which they may not ask is not marked for them, and nothing says that one is missing.
+
+- The project goes first. A word that is on its own list, or on the organisation's, means there what the list says, and has no mark of the map.
+- A word is found in the endings of its language, in German also with those of its adjective (`aktive Kunden` for "aktiver Kunde"), and in Chinese and Japanese wherever its characters stand. It is not found in code, in a
+  link, in a quote and in a name: "Order Street" is no order.
+- Where a number and a word have the same name, the mark is the number's.
+- An entry that stops counting has no mark from then on, also in a document that was approved with it. The text of the document stays as it is.
+- With the keyboard: Tab goes to the word, Enter into its card, Escape back to the word.
+
+A guest of the project sees none of it until the project says so ([guests.md](guests.md#words-of-the-company-map)).
+
+### The value of a number
+
+The card of a number has **Ask for its value**, for whoever may ask databases. Only the press asks the sources, with the rights of that person, and for the last full month when the number has days. The value stays on the
+page until the card is closed. It is not written into the document, not kept, not sent to anybody else, and it is in no export, no shared link and no PDF.
+
+Where the sentence says what the number should be, such as "returns paid on time SHALL stay above 95 %", the card says whether the value reaches it. Such a requirement stands under **What was measured** too
+([measurements.md](measurements.md#targets-for-numbers-of-the-company-map)). Read are `above`, `at least`, `below`, `at most` and words like them in English, German and French. A sentence with two numbers, a range, or a unit
+that the number does not have is no target.
+
+### When a requirement says something else
+
+The checks compare what a document says about a word of the map with what the map says ([checks.md](checks.md#what-is-checked)): "an active customer (an order in the last 12 months)" beside 90 days there is a warning, and a
+word that the map says not to use is a hint. Only what a sentence says *about the word* counts. "Pay back an active customer within 5 days" says nothing about who is one.
+
+A program sees other amounts, periods, net beside gross, and with beside without. The rest is for **Analyze requirements** of the agent, whose report has a group "Something else than in the company map". Of each finding the
+program keeps only what holds: the entry has to be one that the agent was given, the words have to stand in the document and must not just repeat the map, and every number has to stand in the document or in the map. Each
+reader of the report gets only what is about an entry that they may see.
+
+`bun run map:contradictions` measures both with a made-up shop: 15 sentences that say something else than its map, and 15 that only look like it.
+
+| Who looks | Found | Wrong | Measured |
+| --- | --- | --- | --- |
+| The program alone | 9 of 15 | 0 | 1 January 2027 |
+| The agent, and both together (`deepseek-flash`, thinking as the product has it) | 15 of 15 in each of three runs | 0 | 1 January 2027 |
+| Both together, the same model without thinking | 14 or 15 of 15 in seven of eight runs, 9 in one | 0 to 4 | 1 January 2027 |
+
+### Beside the company map
+
+While the map is on, **Project settings > Terms** has a column **In the map**:
+
+| It says | What it means | What you can do |
+| --- | --- | --- |
+| the same as Customer | Both say the same, or the term shows the map's text already | Open the entry |
+| the map says 90 days | The two say something else | **Take the map's**: the term shows the map's text from then on, and its meaning is changed there |
+| in the map: Customer | The map has the word, and a program cannot tell whether both mean the same | **Take the map's** |
+| not there yet | No entry has this word | **Propose for the map**: a draft in your name, which somebody else approves. Everybody who may read the map sees the word then |
+| waits for approval in the map | It was proposed | |
+
+**Take the map's** needs the right to change the term, and **Propose for the map** also the right to write in the map. Nothing in the map changes by either of them without an approval there. A term of a private project is not
+named there by its project.
+
+The map says where it is used: **Who uses it** at an entry lists the documents of Specs with their requirements, for those who may open them.
+
 ## The agent
 
 A draft, a refinement, a check and an update of a feature document get the agreed terms that occur in the text they work
@@ -138,6 +196,9 @@ line is somebody else's file: the export then says it was changed in the reposit
 overwrites nothing by itself. A project document called `glossary` keeps the path, and the terms are then not exported.
 An import skips the file the export wrote.
 
+While the company map is on, the file also has the words, the things and the numbers of the map that the project's documents use, and the links between them, each in a table of its own. Who reads a repository is not for
+Nexgile to say, so the file has only what every colleague may see of the map. Nothing of a source that is open for some people alone is in it, no line that names a source, and no value of a number.
+
 ## Copying a project
 
 **Copy project** offers **Terms** as a part: the project's own terms go into the copy, without the person to ask. The
@@ -148,3 +209,5 @@ organisation's apply to the copy anyway.
 The kill switch `specs.terms` ([kill-switches.md](../runbooks/kill-switches.md#specsterms)) turns off everything above
 at once: the list still shows and cannot be changed, and no document, prompt, search of the code or export uses it. No term is
 deleted.
+
+What the company map adds goes by its own switch, `cloud.company_map`. While it is off, documents, checks, the list of terms, the agent and the export are as they were without a map.

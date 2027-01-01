@@ -11,7 +11,7 @@ const TURNOVER: CompanyMapNumberOffer = {
   description: 'Without cancelled orders.',
   unit: 'EUR',
   noDays: null,
-  splits: [{ by: 'order.region', title: 'Region', isPrivate: false }, { by: 'order.customer', title: 'Customer', isPrivate: true }],
+  splits: [{ by: 'order.region', title: 'Region', way: [], isPrivate: false }, { by: 'order.customer', title: 'Customer', way: [], isPrivate: true }],
   noToken: null,
 }
 const row = (number: CompanyMapNumberOffer, more: Partial<Parameters<typeof NumberRow>[0]> = {}) => renderToStaticMarkup(<NumberRow number={number} chosen={null} isFull={false} id="n" onTick={() => {}} onSplit={() => {}} {...more} />)
@@ -40,6 +40,12 @@ describe('the numbers of a token', () => {
     expect(html).not.toContain('order.customer')
     // splits show only for a number that is ticked
     expect(row(TURNOVER)).not.toContain('data-token-number-split=')
+  })
+
+  test('a field behind other tables says over which ones', () => {
+    const far = (way: string[]) => row({ ...TURNOVER, splits: [{ by: 'region.name', title: 'Name (Region)', way, isPrivate: false }] }, { chosen: { id: 'turnover', by: [] } })
+    expect(far(['Order', 'Sales office']).replaceAll(/<[^>]*>/g, '')).toEndWith('Name (Region) web.apiTokens.numbers.over')
+    expect(far([])).not.toContain('data-token-number-way')
   })
 
   test('a number that no token gets says why and cannot be ticked, but one that was chosen before can be taken out', () => {

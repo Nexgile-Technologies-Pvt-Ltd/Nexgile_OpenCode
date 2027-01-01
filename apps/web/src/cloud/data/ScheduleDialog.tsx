@@ -8,13 +8,13 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FIELD, FOCUS, LABEL } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
-import { dayName, type KeptPlace } from './kept'
+import { DaysChoice } from './DaysChoice'
+import { type KeptPlace, wordingOf } from './kept'
 import { Refusal } from './kept-parts'
 import { NotRead } from './parts'
 import { dataProblem } from './words'
 
 type Draft = Omit<DataScheduleBody, 'id' | 'when' | 'goesTo'> & { every: 'week' | 'month'; days: number[]; monthDay: number; to: 'me' | 'chat' | 'channel'; programId: string; roomId: string }
-const DAYS = [1, 2, 3, 4, 5, 6, 7] as const
 const MONTH_DAYS = Array.from({ length: 28 }, (_, at) => at + 1)
 
 function draftOf(before: DataSchedule | null): Draft {
@@ -26,12 +26,14 @@ function draftOf(before: DataSchedule | null): Draft {
   }
 }
 
-export function ScheduleDialog({ place: { client, orgId }, before, isKept, keep, onSaved, onOld, onClose }: {
+export function ScheduleDialog({ place: { client, orgId }, before, isKept, isOfMap, keep, onSaved, onOld, onClose }: {
   place: KeptPlace
   /** Null: a new one. */
   before: DataSchedule | null
   /** Whether the answer is a page already. If not, it is kept with the schedule. */
   isKept: boolean
+  /** It asks several sources, over the company map. */
+  isOfMap: boolean
   /** The page, which is made now when there is none. */
   keep(): Promise<Pick<DataPage, 'id'>>
   onSaved(page: DataPage, scheduleId: string): void
@@ -40,6 +42,7 @@ export function ScheduleDialog({ place: { client, orgId }, before, isKept, keep,
   onClose(): void
 }) {
   const { t } = useTranslation()
+  const words = wordingOf(isOfMap)
   const id = useId()
   const [draft, setDraft] = useState(() => draftOf(before))
   const [scheduleId] = useState(() => before?.id ?? crypto.randomUUID())
@@ -74,7 +77,7 @@ export function ScheduleDialog({ place: { client, orgId }, before, isKept, keep,
   return (
     <SettingsDialog
       name="data-schedule" wide scrollBody busy={busy} title={t(before ? 'web.data.clock.change' : 'web.data.clock.title')} onClose={onClose} onSubmit={save}
-      description={<p>{t(isKept ? 'web.data.clock.about' : 'web.data.clock.aboutNew')}</p>}
+      description={<p>{t(isKept ? 'web.data.clock.about' : 'web.data.clock.aboutNew', words)}</p>}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || !isWhole} data-save-schedule="">{t(busy ? (isKept ? 'web.data.clock.saving' : 'web.data.clock.keeping') : 'web.data.clock.save')}</PrimaryButton></>}
     >
       <div className="flex min-w-0 flex-col gap-4">
@@ -83,14 +86,7 @@ export function ScheduleDialog({ place: { client, orgId }, before, isKept, keep,
             {(['week', 'month'] as const).map((every) => <Radio key={every} name={`${id}-every`} checked={draft.every === every} onChoose={() => change({ every })} value={every}>{t(`web.data.clock.every.${every}`)}</Radio>)}
           </div>
           {draft.every === 'week' ? (
-            <div role="group" aria-label={t('web.data.clock.days')} className="flex flex-wrap gap-1.5" data-days="">
-              {DAYS.map((day) => (
-                <label key={day} className={`inline-flex min-h-9 cursor-pointer items-center rounded-md border px-2.5 text-label max-sm:min-h-11 has-focus-visible:ring-2 has-focus-visible:ring-accent ${draft.days.includes(day) ? 'border-accent bg-accent-tint font-medium text-accent' : 'border-[color:var(--border-control)] text-foreground hover:bg-fill-hover'}`}>
-                  <input type="checkbox" className="sr-only" aria-label={dayName(day)} checked={draft.days.includes(day)} onChange={({ target }) => change({ days: target.checked ? [...draft.days, day].sort() : draft.days.filter((one) => one !== day) })} data-day={day} />
-                  <span aria-hidden="true">{dayName(day, 'short')}</span>
-                </label>
-              ))}
-            </div>
+            <DaysChoice days={draft.days} label={t('web.data.clock.days')} onChange={(days) => change({ days })} />
           ) : (
             <label className="flex flex-wrap items-center gap-2 text-label">{t('web.data.clock.monthDay')}
               <select value={draft.monthDay} onChange={({ target }) => change({ monthDay: Number(target.value) })} className={`${FIELD} h-9 max-sm:h-11`} data-month-day="">{MONTH_DAYS.map((day) => <option key={day} value={day}>{formatNumber(day)}</option>)}</select>
@@ -112,7 +108,7 @@ export function ScheduleDialog({ place: { client, orgId }, before, isKept, keep,
           {draft.to === 'chat' && chats.length > 1 && (
             <select aria-label={t('web.data.clock.where.program')} value={program?.id} onChange={({ target }) => change({ programId: target.value })} className={`${FIELD} ms-6 h-9 max-w-full self-start max-sm:h-11`} data-program="">{chats.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}</select>
           )}
-          {(rooms.length > 0 || draft.to === 'channel') && <Radio name={`${id}-to`} checked={draft.to === 'channel'} onChoose={() => change({ to: 'channel' })} value="channel" hint={t('web.data.clock.where.channelAbout')}>{t('web.data.clock.where.channel')}</Radio>}
+          {(rooms.length > 0 || draft.to === 'channel') && <Radio name={`${id}-to`} checked={draft.to === 'channel'} onChoose={() => change({ to: 'channel' })} value="channel" hint={t('web.data.clock.where.channelAbout', words)}>{t('web.data.clock.where.channel')}</Radio>}
           {draft.to === 'channel' && (
             <select aria-label={t('web.data.clock.where.which')} required value={room?.id ?? ''} onChange={({ target }) => change({ roomId: target.value })} className={`${FIELD} ms-6 h-9 max-w-full self-start max-sm:h-11`} data-room="">
               <option value="" disabled>{t('web.data.clock.where.which')}</option>
@@ -122,10 +118,10 @@ export function ScheduleDialog({ place: { client, orgId }, before, isKept, keep,
           {isLost && <Notice>{t('web.data.clock.where.lost')}</Notice>}
           {canLink && chats.length === 0 && <p className="text-label-sm text-secondary" data-can-link="">{t('web.data.clock.where.canLink')}</p>}
         </Group>
-        <Group legend={t('web.data.clock.away')} name="away">
+        <Group legend={t('web.data.clock.away', words)} name="away">
           {DATA_WHEN_AWAY.map((whenAway) => <Radio key={whenAway} name={`${id}-away`} checked={draft.whenAway === whenAway} onChoose={() => change({ whenAway })} value={whenAway} hint={t(`web.data.clock.away.${whenAway}About`)}>{t(`web.data.clock.away.${whenAway}`)}</Radio>)}
         </Group>
-        <p className="text-label-sm text-secondary">{t('web.data.clock.rights')}</p>
+        <p className="text-label-sm text-secondary">{t('web.data.clock.rights', words)}</p>
         <Refusal error={error} />
       </div>
     </SettingsDialog>

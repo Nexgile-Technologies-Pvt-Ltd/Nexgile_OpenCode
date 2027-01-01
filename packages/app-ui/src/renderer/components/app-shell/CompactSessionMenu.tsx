@@ -88,7 +88,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { showFileLabel } from '@/lib/file-place'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
-import { useComputerEditor, useHostCapabilities, useWebEditor } from '@/host'
+import { useComputerEditor, useHostCapabilities, useWebEditor, useMayChangeChat, useRoleAllows } from '@/host'
 
 type View = 'root' | 'status' | 'labels'
 
@@ -208,6 +208,10 @@ export function CompactSessionMenu({
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
+  // Whoever only looks at the workspace keeps what reads the chat: the rest would be refused
+  const mayChange = useMayChangeChat()
+  const mayMark = useRoleAllows('sessions:command', [undefined, { type: 'markUnread' }])
+  const mayDelete = useRoleAllows('sessions:delete')
   const webEditor = useWebEditor()
   const computerEditor = useComputerEditor()
 
@@ -275,6 +279,8 @@ export function CompactSessionMenu({
               hasMessages={_hasMessages}
               hasUnread={_hasUnread}
               hasTransferTargets={hasTransferTargets}
+              mayChange={mayChange}
+              mayDelete={mayDelete}
               onShowInfo={closeAfter(onShowInfo)}
               onShowBrowser={closeAfter(onShowBrowser)}
               onShowTerminal={closeAfter(onShowTerminal)}
@@ -291,7 +297,7 @@ export function CompactSessionMenu({
               onUnflag={closeAfter(onUnflag)}
               onArchive={closeAfter(onArchive)}
               onUnarchive={closeAfter(onUnarchive)}
-              onMarkUnread={closeAfter(onMarkUnread)}
+              onMarkUnread={mayMark ? closeAfter(onMarkUnread) : undefined}
               onRename={closeAfter(onRename)}
               onRefreshTitle={closeAfter(actions.refreshTitle)}
               onOpenInNewWindow={closeAfter(onOpenInNewWindow)}
@@ -344,6 +350,9 @@ interface RootPaneProps {
   hasMessages: boolean
   hasUnread: boolean
   hasTransferTargets?: boolean
+  /** Whether the person may change the chat (its name, status, labels), and delete it */
+  mayChange: boolean
+  mayDelete: boolean
   onShowInfo?: () => void
   onShowBrowser?: () => void
   onShowTerminal?: () => void
@@ -384,6 +393,8 @@ function RootPane({
   hasMessages,
   hasUnread,
   hasTransferTargets,
+  mayChange,
+  mayDelete,
   onShowInfo,
   onShowBrowser,
   onShowTerminal,
@@ -439,52 +450,60 @@ function RootPane({
       {onShare && <Row icon={<UserPlus className="h-4 w-4" />} label={t('chat.share.title')} onTap={onShare} />}
       {onLookBack && <Row icon={<Footprints className="h-4 w-4" />} label={t('lookBack.title')} onTap={onLookBack} />}
 
-      <Separator />
+      {mayChange && (
+        <>
+          <Separator />
 
-      <Row
-        icon={<span style={statusColor ? { color: statusColor } : undefined}>{statusIconNode}</span>}
-        label={t('sessionMenu.status')}
-        chevron
-        onTap={onOpenStatusSub}
-      />
+          <Row
+            icon={<span style={statusColor ? { color: statusColor } : undefined}>{statusIconNode}</span>}
+            label={t('sessionMenu.status')}
+            chevron
+            onTap={onOpenStatusSub}
+          />
 
-      {hasLabels && (
-        <Row
-          icon={<Tag className="h-4 w-4" />}
-          label={t('sessionMenu.labels')}
-          trailing={labelsCount > 0 ? <CountBadge count={labelsCount} /> : undefined}
-          chevron
-          onTap={onOpenLabelsSub}
-        />
+          {hasLabels && (
+            <Row
+              icon={<Tag className="h-4 w-4" />}
+              label={t('sessionMenu.labels')}
+              trailing={labelsCount > 0 ? <CountBadge count={labelsCount} /> : undefined}
+              chevron
+              onTap={onOpenLabelsSub}
+            />
+          )}
+
+          <Row
+            icon={<Brain className="h-4 w-4" />}
+            label={t('sessionMenu.memory')}
+            trailing={memoryEnabled ? <Check className="h-4 w-4" /> : undefined}
+            onTap={onToggleMemory}
+          />
+
+          {!isFlagged ? (
+            <Row icon={<Flag className="h-4 w-4 text-info" />} label={t('sessionMenu.flag')} onTap={onFlag} />
+          ) : (
+            <Row icon={<FlagOff className="h-4 w-4" />} label={t('sessionMenu.unflag')} onTap={onUnflag} />
+          )}
+
+          {!isArchived ? (
+            <Row icon={<Archive className="h-4 w-4" />} label={t('sessionMenu.archive')} onTap={onArchive} />
+          ) : (
+            <Row icon={<ArchiveRestore className="h-4 w-4" />} label={t('sessionMenu.unarchive')} onTap={onUnarchive} />
+          )}
+        </>
       )}
 
-      <Row
-        icon={<Brain className="h-4 w-4" />}
-        label={t('sessionMenu.memory')}
-        trailing={memoryEnabled ? <Check className="h-4 w-4" /> : undefined}
-        onTap={onToggleMemory}
-      />
-
-      {!isFlagged ? (
-        <Row icon={<Flag className="h-4 w-4 text-info" />} label={t('sessionMenu.flag')} onTap={onFlag} />
-      ) : (
-        <Row icon={<FlagOff className="h-4 w-4" />} label={t('sessionMenu.unflag')} onTap={onUnflag} />
-      )}
-
-      {!isArchived ? (
-        <Row icon={<Archive className="h-4 w-4" />} label={t('sessionMenu.archive')} onTap={onArchive} />
-      ) : (
-        <Row icon={<ArchiveRestore className="h-4 w-4" />} label={t('sessionMenu.unarchive')} onTap={onUnarchive} />
-      )}
-
-      {!hasUnread && hasMessages && (
+      {onMarkUnread && !hasUnread && hasMessages && (
         <Row icon={<MailOpen className="h-4 w-4" />} label={t('sessionMenu.markAsUnread')} onTap={onMarkUnread} />
       )}
 
-      <Separator />
+      {mayChange && (
+        <>
+          <Separator />
 
-      <Row icon={<Pencil className="h-4 w-4" />} label={t('common.rename')} onTap={onRename} />
-      <Row icon={<RefreshCw className="h-4 w-4" />} label={t('sessionMenu.regenerateTitle')} onTap={onRefreshTitle} />
+          <Row icon={<Pencil className="h-4 w-4" />} label={t('common.rename')} onTap={onRename} />
+          <Row icon={<RefreshCw className="h-4 w-4" />} label={t('sessionMenu.regenerateTitle')} onTap={onRefreshTitle} />
+        </>
+      )}
 
       <Separator />
 
@@ -504,14 +523,18 @@ function RootPane({
       <Row icon={<FileCode className="h-4 w-4" />} label={t('sessionMenu.exportHtml')} onTap={onExportHtml} />
       {canSavePdf && <Row icon={<FileText className="h-4 w-4" />} label={t('sessionMenu.exportPdf')} onTap={onExportPdf} />}
 
-      <Separator />
+      {mayDelete && (
+        <>
+          <Separator />
 
-      <Row
-        icon={<Trash2 className="h-4 w-4" />}
-        label={t('common.delete')}
-        destructive
-        onTap={onDelete}
-      />
+          <Row
+            icon={<Trash2 className="h-4 w-4" />}
+            label={t('common.delete')}
+            destructive
+            onTap={onDelete}
+          />
+        </>
+      )}
     </div>
   )
 }

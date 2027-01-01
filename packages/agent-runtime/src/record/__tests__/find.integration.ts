@@ -223,7 +223,7 @@ describe('the copy of a case', () => {
       saved.set(fileNameFor(file), new TextDecoder().decode(bytes))
       return fileNameFor(file)
     })
-    expect(count).toEqual({ runs: 2, events: 2, areaEvents: 0, lists: 0, hiddenValues: 2, files: 2, lostFiles: [] })
+    expect(count).toEqual({ runs: 2, events: 2, areaEvents: 0, lists: 0, lostEvents: 0, hiddenValues: 2, files: 2, lostFiles: [] })
     expect(lines.map(({ kind }) => kind)).toEqual(['case', 'hidden-value', 'hidden-value', 'run-name', 'run', 'run-event', 'run', 'run-event', 'file', 'file'])
     expect(lines[0]).toEqual({ kind: 'case', areaId: 'finance', caseId: scope.caseId, key: `case of ${scope.runId}`, package: 'refunds', workflow: 'refund', isTry: false, createdAt: '2026-12-02T10:00:00.000Z' })
     expect(lines.slice(1, 4)).toEqual([

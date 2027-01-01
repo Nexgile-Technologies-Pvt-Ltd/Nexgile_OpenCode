@@ -50,6 +50,7 @@ identities.list GET /api/v1/areas/{area}/identities
 agents.list GET /api/v1/areas/{area}/agents
 agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
 costs.list GET /api/v1/areas/{area}/costs
+costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
 budgets.list GET /api/v1/areas/{area}/budgets
 alerts.list GET /api/v1/areas/{area}/alerts
 alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -92,6 +93,7 @@ releases.install POST /api/v1/areas/{area}/releases
 releases.get GET /api/v1/areas/{area}/releases/{release}
 releases.report GET /api/v1/areas/{area}/releases/{release}/report
 releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+releases.stands_still GET /api/v1/areas/{area}/releases/{release}/stands-still
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
@@ -159,6 +161,8 @@ knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
 knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
 knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -1522,6 +1526,7 @@ class RunInfoNamesOthers(TypedDict):
 
 
 class _RunInfoNames(TypedDict, total=False):
+    connections: dict[str, str]
     others: dict[str, RunInfoNamesOthers]
 
 
@@ -1614,6 +1619,7 @@ class _RunInfo(TypedDict, total=False):
     hasTries: bool
     throughKey: RunInfoThroughKey
     searches: dict[str, str]
+    bases: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None

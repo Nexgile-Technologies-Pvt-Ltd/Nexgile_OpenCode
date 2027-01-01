@@ -56,7 +56,7 @@ test('from the start page to a connected Runtime, its key taken back, a new code
   const field = connect.getByLabel(en('studio.runtimes.name'))
   await expect(field).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(connect.getByText(en('studio.runtimes.nameMissing'))).toBeVisible()
+  await expect(connect.getByText(en('studio.runtimes.nameMissing')).first()).toBeVisible()
   await expect(field).toBeFocused()
   const name = 'Berlin 柏林 🏭'
   await field.fill(`  ${name} `)

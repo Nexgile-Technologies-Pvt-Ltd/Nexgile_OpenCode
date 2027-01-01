@@ -11,6 +11,16 @@ import type { EntryContent } from './entry.ts'
 export const RISKS = ['high', 'middle', 'low'] as const
 export type Risk = (typeof RISKS)[number]
 
+/** What a program counted for a guess, for a person who decides: numbers, and keys that somebody made up. Nothing that a row holds. */
+export interface Evidence {
+  /** How sure it is, from 0 to 1. */
+  sure?: number
+  /** Of so many keys, so many have a partner. */
+  keys?: { found: number; of: number }
+  /** Keys in the same shape as the real ones, and none of them is there: here, on the other side, and what both become. At most three. */
+  examples?: { here: string; there: string; common: string }[]
+}
+
 export interface OpenPoint {
   /**
    * `guess`: the draft holds a value, or proposes one, that nothing proves. `question`: only a person knows the answer, and the draft
@@ -28,6 +38,8 @@ export interface OpenPoint {
   value?: unknown
   /** For a guess: what made the machine think so. */
   reason?: string
+  /** For a guess: what was counted. */
+  evidence?: Evidence
 }
 
 /** The value of a field that is named with points, or `undefined`. */

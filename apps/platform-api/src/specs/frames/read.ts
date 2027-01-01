@@ -128,15 +128,21 @@ interface HeldFile {
   failures: number
 }
 interface Held {
+  /** Until when, which is also when the file is due again, unless somebody has it asked for meanwhile. */
+  until: Date
   files: HeldFile[]
   frames: FrameRow[]
   policy: PersonalDataPolicy | null
 }
 
-/** Holds the rows of the file that are due, for each project that shows it. */
+/**
+ * Holds the rows of the file that are due, for each project that shows it. They are due again when the lease ends: a
+ * message from Figma, or a source that names a frame, sets it to now meanwhile, which `letGo` then finds.
+ */
 async function hold(tx: OrgTx, due: Due, now: Date): Promise<Held | null> {
+  const until = new Date(now.getTime() + LEASE_MS)
   const files = await tx.named('specs.figma.hold')<HeldFile>`
-    update figma_files set lease_until = ${new Date(now.getTime() + LEASE_MS)}
+    update figma_files set lease_until = ${until}, due_at = ${until}
     where org_id = ${tx.orgId} and id in (
       select m.id from figma_files m join spec_projects p on p.id = m.project_id and p.org_id = m.org_id
       where m.org_id = ${tx.orgId} and m.connection_id = ${due.connectionId} and m.file_key = ${due.key} and m.removed_at is null and m.due_at is not null and p.archived_at is null
@@ -144,7 +150,7 @@ async function hold(tx: OrgTx, due: Due, now: Date): Promise<Held | null> {
       order by m.id for update of m skip locked)
     returning id, file_version as "fileVersion", failures`
   if (files.length === 0) return null
-  return { files, frames: await namedFrames(tx, files.map((f) => f.id)), policy: await policyOf(tx) }
+  return { until, files, frames: await namedFrames(tx, files.map((f) => f.id)), policy: await policyOf(tx) }
 }
 
 export function createFileReader(deps: FrameReadDeps) {
@@ -157,9 +163,10 @@ export function createFileReader(deps: FrameReadDeps) {
     const held = await inTx('hold', (tx) => hold(tx, due, ctx.now()))
     if (!held) return 'skipped'
     const ids = held.files.map((f) => f.id)
+    // one that was asked for since stays due: what changed, or was named, may not be in what was read
     const letGo = (set: { dueAt: Date | null; problem: string | null; failures: number }) =>
       inTx('let_go', (tx) => tx.named('specs.figma.let_go')`
-        update figma_files set lease_until = null, due_at = ${set.dueAt}, problem = ${set.problem}, failures = ${set.failures}, updated_at = ${ctx.now()}
+        update figma_files set lease_until = null, due_at = case when due_at = ${held.until} then ${set.dueAt}::timestamptz else least(due_at, ${set.dueAt}::timestamptz) end, problem = ${set.problem}, failures = ${set.failures}, updated_at = ${ctx.now()}
         where org_id = ${orgId} and id = any(${uuidArray(ids)}::uuid[]) and connection_id = ${connectionId}`)
     if (held.frames.length === 0) {
       // the last source that named a frame of it was taken away

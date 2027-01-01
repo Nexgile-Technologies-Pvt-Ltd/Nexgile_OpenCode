@@ -7,11 +7,15 @@
  * - a small digit above or below the line is one there too, `10²`, `H₂O`, `the shop¹`: neither `102` nor a line of its own;
  * - `REQ-` and `001` below it are one number again;
  * - the bullets of Word's fonts for signs are `•`;
+ * - a piece that begins after the last one ended, a little higher or lower than it, stands in the same row: a cell or a box to tick
+ *   in another font (#2498);
  * - a line that ends a sentence, with more room below it than between the lines of a paragraph, ends its paragraph: an empty line;
  * - a line of Arabic or Hebrew that is drawn from left to right is read from right to left.
  *
  * The pieces are read in the order in which the page draws them, as before: that is how a page with two columns stays readable.
  */
+
+import { STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 
 /** A piece of text as pdf.js gives it. */
 export interface PdfWords {
@@ -28,6 +32,8 @@ const WIDE = '   '
 const SPACE_FROM = 0.15
 const SPACED_LETTERS = 0.3
 const WIDE_FROM = 1.5
+/** So much higher or lower a cell of a row may stand, whose text has another font or size than the one before it. */
+const ROW_OFF = 0.35
 /** Chinese and Japanese have no spaces between their words, so a smaller gap says nothing. */
 const UNSPACED = 1
 
@@ -63,8 +69,9 @@ const count = (text: string, letters: RegExp) => text.match(letters)?.length ?? 
 /** The gap between two pieces, whichever stands first; below 0 where they lie on each other. */
 const gapOf = (a: Piece, b: Piece) => Math.max(b.from - a.to, a.from - b.to)
 
-/** What stands between two pieces of a line. */
-function between(a: Piece, b: Piece): string {
+/** What stands between two pieces of a line, whose marks of struck-through text say nothing here. */
+function between(one: Piece, other: Piece): string {
+  const [a, b] = [one, other].map((piece) => ({ ...piece, str: withoutMarks(piece.str) })) as [Piece, Piece]
   if (a.str === '' || b.str === '') return ''
   const gap = gapOf(a, b) / Math.max(a.size, b.size)
   if (gap >= WIDE_FROM) return WIDE
@@ -119,9 +126,13 @@ const SENTENCE_ENDS = /[.;:!?\u3002\uff1b\uff1a\uff01\uff1f]["'\u201d\u2019\u00b
 /** What begins a line that goes on with the one above it, or an entry of its list. */
 const GOES_ON = /^\s*(?:\p{Ll}(?!\))|[\u2022\u25aa\u25ab\u25cf\u25cb\u25e6\u2023\u2043\u27a2\uf020-\uf0ff*\u2013\u2014-])/u
 
+/** Two struck-through pieces that stand side by side are one passage. */
+const STRUCK_TWICE = new RegExp(`${STRUCK_END}([^\\S\\n]*)${STRUCK_START}`, 'g')
+
 /** The lines of a page as one text, with an empty line below each paragraph. */
 function inParagraphs(lines: readonly Piece[][]): string {
-  const texts = lines.map((line) => written(inReadingOrder(line)))
+  const marked = lines.map((line) => written(inReadingOrder(line)).replace(STRUCK_TWICE, '$1'))
+  const texts = marked.map(withoutMarks)
   const steps = lines.map((line, i) => {
     const next = lines[i + 1]?.[0]
     const step = next && next.direction === line[0]!.direction ? line[0]!.across - next.across : 0
@@ -130,10 +141,10 @@ function inParagraphs(lines: readonly Piece[][]): string {
   const inside = steps.filter((step, i): step is number => step !== null && texts[i]!.trim() !== '' && !SENTENCE_ENDS.test(texts[i]!) && GOES_ON.test(texts[i + 1]!)).sort((a, b) => a - b)
   const usual = inside.length > 1 ? inside[Math.floor(inside.length / 2)]! : null
   return texts.reduce((text, line, i) => {
-    if (i === 0) return line
+    if (i === 0) return marked[0]!
     const step = steps[i - 1] ?? null
     const isEnd = step !== null && line.trim() !== '' && step > MORE_ROOM * (usual ?? USUAL_STEP * lines[i - 1]![0]!.size) && SENTENCE_ENDS.test(texts[i - 1]!) && !GOES_ON.test(line)
-    return `${text}\n${isEnd ? '\n' : ''}${line}`
+    return `${text}\n${isEnd ? '\n' : ''}${marked[i]}`
   }, '')
 }
 
@@ -158,6 +169,11 @@ export function linesOf(items: readonly PdfWords[]): string {
       const gap = gapOf(last, piece) / main.size
       if (side !== 0 && gap > -0.2 && gap < SPACE_FROM * 2) {
         line.push({ ...piece, str: small(piece.str, side) })
+        continue
+      }
+      if (Math.abs(piece.across - main.across) < Math.min(main.size, piece.size) * ROW_OFF && piece.from > last.to + last.size * SPACE_FROM) {
+        line.push(piece)
+        main = piece
         continue
       }
     }

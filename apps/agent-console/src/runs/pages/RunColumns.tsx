@@ -3,6 +3,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } fr
 import { useTexts } from '../../state/console.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
@@ -10,6 +11,8 @@ import { type Column, type ColumnId, columnsText, type Look, moved, nameOfColumn
 
 /** So far a pointer has to go until something is moved, and not only pressed. */
 const DRAG_FROM_PX = 4
+/** For whoever cannot pull the edge of a column in the table. Null: as wide as it is by itself. */
+const WIDTHS = { usual: null, narrow: 96, medium: 180, wide: 320, widest: 520 } as const
 
 export interface RunColumnsProps {
   by: RowsBy
@@ -118,7 +121,18 @@ export function RunColumns({ by, columns, look, at, isOfAddress, onKeep, refresh
                     focusOn.current = (chosen[index + 1] ?? chosen[index - 1])?.id ?? null
                     change(chosen.filter(({ id }) => id !== column.id))
                   }} />
-                  {/* the same for whoever can press, and not pull */}
+                  {/* the same for whoever can press, and not pull: the width, and the place */}
+                  <select
+                    aria-label={t('runs.rows.width', { name })} value={column.width ?? ''} className={`${FIELD} w-24! shrink-0 px-1.5! sm:w-32!`}
+                    onChange={({ target: { value } }) => change(chosen.map((one) => (one.id === column.id ? { ...one, width: value === '' ? null : Number(value) } : one)))}
+                  >
+                    {column.width !== null && !Object.values<number | null>(WIDTHS).includes(column.width) && <option value={column.width}>{t('runs.rows.columns.width.pulled')}</option>}
+                    {(Object.keys(WIDTHS) as Array<keyof typeof WIDTHS>).map((width) => (
+                      <option key={width} value={WIDTHS[width] ?? ''}>
+                        {t(`runs.rows.columns.width.${width}`)}
+                      </option>
+                    ))}
+                  </select>
                   {([['up', -1], ['down', 1]] as const).map(([way, by]) => (
                     <button
                       key={way} type="button" aria-label={t(`runs.rows.columns.${way}`, { name })} aria-disabled={chosen[index + by] === undefined || undefined}

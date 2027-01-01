@@ -3,6 +3,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
+import { MayCome } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { asOf, ProposalList } from './Proposals.tsx'
 
@@ -18,7 +19,8 @@ export function WaitingCard({ area }: { area: AreaOfMe }) {
   const hadSome = useRef(false)
   if (data && data.count > 0) hadSome.current = true
   // after the last answer the card stays, so the keyboard does not lose its place
-  if (!data || (data.count === 0 && !hadSome.current)) return null
+  if (!data) return <MayCome known={known} />
+  if (data.count === 0 && !hadSome.current) return null
   return (
     <section aria-labelledby={id} className="mt-6 max-w-3xl rounded-lg border bg-paper px-4 py-3">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

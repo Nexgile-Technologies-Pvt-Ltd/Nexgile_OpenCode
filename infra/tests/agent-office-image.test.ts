@@ -26,12 +26,14 @@ test('infra/Dockerfile.agent-runtime: LibreOffice comes only when it is asked fo
   expect(packages('infra/Dockerfile.agent-runtime')).toMatch(/^libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui /)
   expect(packages('infra/Dockerfile.agent-runtime')).toBe(packages('infra/Dockerfile.api')!)
   // FIL-4: only this one prints
-  expect(/ fonts="([^"]+)" ;;/.exec(dockerfile)?.[1]).toBe('fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core fonts-noto-cjk')
+  expect(/ fonts="([^"]+)"; first="tini" ;;/.exec(dockerfile)?.[1]).toBe('fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core fonts-noto-cjk')
 })
 
-describe.skipIf(!ENABLED)(`the built image (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
+/** OpenShift gives the program a number that nobody knew before, without a name and a home, in the group 0. */
+const STARTS = [{ as: 'its own user', user: '10001', options: [] }, { as: 'a user of OpenShift', user: '1000650000', options: ['--user', '1000650000:0', '--group-add', '1000650000'] }]
+for (const { as, user, options } of STARTS) describe.skipIf(!ENABLED)(`the built image as ${as} (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
   const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 32 << 20 })
-  const name = `agent-office-test-${process.pid}`
+  const name = `agent-office-test-${process.pid}-${user}`
   const platform = ['--platform', ENABLED ? docker('image', 'inspect', IMAGE, '--format', '{{.Os}}/{{.Architecture}}').stdout.trim() : '']
   const folder = mkdtempSync(join(tmpdir(), 'agent-office-image-'))
   const key = crypto.randomUUID().replaceAll('-', '')
@@ -60,7 +62,7 @@ areas:
     writeFileSync(join(folder, 'letter.docx'), LETTER)
     cpSync(OLD_OFFICE, folder, { recursive: true })
     chmodSync(folder, 0o755)
-    const { status, stderr } = docker('run', '-d', '--name', name, ...platform, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--network', 'none', '-e', `OFFICE_KEY=${key}`, '-v', `${folder}:/etc/nexgile-agents:ro`, IMAGE, 'office', 'serve')
+    const { status, stderr } = docker('run', '-d', '--name', name, ...platform, ...options, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--network', 'none', '-e', `OFFICE_KEY=${key}`, '-v', `${folder}:/etc/nexgile-agents:ro`, IMAGE, 'office', 'serve')
     if (status !== 0) throw new Error(stderr)
     for (const end = Date.now() + 30_000; !docker('logs', name).stdout.includes('listening'); await Bun.sleep(200)) {
       if (Date.now() > end) throw new Error(`The service did not start: ${docker('logs', name).stderr}`)
@@ -102,7 +104,14 @@ areas:
   test('takes files with its key only, and holds no right', () => {
     expect(beside('office', 'state', '--settings', '/etc/nexgile-agents/other.yaml')).toMatchObject({ status: 1, stderr: expect.stringContaining('key') })
     const status = docker('exec', name, 'cat', '/proc/1/status').stdout
-    expect([/^Uid:\s+(\d+)/m.exec(status)![1], /^CapEff:\s+(\w+)/m.exec(status)![1], /^NoNewPrivs:\s+(\d)/m.exec(status)![1]]).toEqual(['10001', '0000000000000000', '1'])
+    expect([/^Uid:\s+(\d+)/m.exec(status)![1], /^CapEff:\s+(\w+)/m.exec(status)![1], /^NoNewPrivs:\s+(\d)/m.exec(status)![1]]).toEqual([user, '0000000000000000', '1'])
+  }, 60_000)
+
+  test('no dead program stays behind: LibreOffice starts others and ends before they do', async () => {
+    const dead = () => docker('exec', name, 'sh', '-c', 'grep -l "^State:.Z" /proc/[0-9]*/status 2>/dev/null | wc -l').stdout.trim()
+    expect(docker('logs', name).stdout.split('file_opened').length).toBeGreaterThan(8)
+    for (const end = Date.now() + 10_000; dead() !== '0' && Date.now() < end; ) await Bun.sleep(300)
+    expect(dead()).toBe('0')
   }, 60_000)
 
   test('ends when it is told to, and its log has neither its key nor a word of a file', () => {

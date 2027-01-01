@@ -12,7 +12,7 @@ There is another way to SharePoint: with a connection of the kind [`sharepoint`]
 
 ## Connect an account
 
-The connection is one of the area, on the page **Connections** or in the settings file ([connections.md](connections.md)). Its area needs `knowledge` among its `features`, and the page needs `connections` and `settings` too.
+The connection is one of the area, on the page **Connections** or in the settings file ([connections.md](connections.md)). Its area needs the part `knowledge`, and the page needs `connections` and `settings` too ([how to turn a part on](new-parts.md#turn-a-part-on-and-off)).
 
 **On the page:** press **Add a connection**, then **Documents for knowledge bases**, and choose the system. The page says first what somebody does over there, step by step and with the names of the rights as the pages of the vendor have them. Below it stands what the Runtime needs: the sites or the address, and the account. After **Connect it** the connection has a page of its own. Press **Test now** there: it says what can be read, and what is missing so that the rights of the documents are known. Then a knowledge base can choose from it ([Add a source](#add-a-source)).
 

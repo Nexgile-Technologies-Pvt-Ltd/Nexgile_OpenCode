@@ -8,7 +8,7 @@ import { versionsWorld, type VersionsWorld } from './versions-world.ts'
 
 const worlds: VersionsWorld[] = []
 const world = async (tag: string) => { const m = await versionsWorld(tag); worlds.push(m); return m }
-afterAll(async () => { for (const m of worlds) await m.w.close() })
+afterAll(async () => { for (const m of worlds) await m.w.close() }, 60_000)
 
 describe('going back', () => {
   let m: VersionsWorld

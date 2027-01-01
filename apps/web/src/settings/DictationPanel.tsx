@@ -98,7 +98,7 @@ export function DictationPlaceView({ stored, place, busy, isSaved, problem, onCh
             value={place.connection}
             disabled={busy}
             onChange={(event) => onChange({ kind: 'connection', connection: event.target.value })}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-dictation-connection=""
           >
             {!isListed && <option value={place.connection}>{t('web.settings.ai.dictation.goneOption', { name: place.connection })}</option>}
@@ -110,7 +110,7 @@ export function DictationPlaceView({ stored, place, busy, isSaved, problem, onCh
       {problem && !problem.conflict && <ProblemNotice problem={problem} />}
       <div className="flex flex-wrap items-center gap-3">
         <PrimaryButton type="submit" disabled={busy || !isChanged || !isListed}>{t('common.save')}</PrimaryButton>
-        <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden" data-dictation-saved={isSaved && !isChanged ? '' : undefined}>
+        <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden" data-dictation-saved={isSaved && !isChanged ? '' : undefined}>
           {isSaved && !isChanged && <><CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success" />{t('web.settings.ai.dictation.saved')}</>}
         </p>
       </div>

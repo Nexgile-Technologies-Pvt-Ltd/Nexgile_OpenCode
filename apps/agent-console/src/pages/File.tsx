@@ -35,7 +35,7 @@ function FileAlone({ area, id, page }: { area: string; id: string; page: number 
   const refresh = async (): Promise<void> => void (await known.refresh())
   const reading = pages.data?.reading ?? null
   return (
-    <Page title={file ? visible(file.name) : t('areaFiles.title')} known={known} above={file?.run ? <BackToRun area={area} run={file.run} file={id} page={page} /> : file?.base && <BackToDocument area={area} base={file.base} />} actions={reading && <LevelSwitch area={area} file={id} known={pages} reading={reading} onDone={refresh} />}>
+    <Page title={file ? visible(file.name) : t('areaFiles.title')} known={known} above={file?.run ? <BackToRun area={area} run={file.run} file={id} page={page} /> : file?.base ? <BackToDocument area={area} base={file.base} /> : known.error === null && <NoWay />} actions={reading && <LevelSwitch area={area} file={id} known={pages} reading={reading} onDone={refresh} />}>
       {file && (mayLook ? <PageViewer isAlone area={area} file={file} values={[]} title="" page={page} goTo={goTo} onCorrected={refresh} beside={reading && <WellCard area={area} reading={reading} />} /> : <Notice>{t(file.isShut ? 'files.shut' : file.hasPassword ? 'files.password' : 'paper.case.noPages')}</Notice>)}
     </Page>
   )
@@ -45,6 +45,9 @@ function FileAlone({ area, id, page }: { area: string; id: string; page: number 
 const stateNow = (pages: Answer<'files.pages'> | undefined) => pages?.pages.find(({ found }) => found?.state === 'open' || found?.state === 'reading')?.found?.state
 
 const WAY_BACK = 'inline-flex min-h-8 max-w-full items-center gap-1 underline underline-offset-2 pointer-coarse:min-h-11'
+/** Its place, also for a file that belongs to nothing: so the heading and the ways to the other pages of the file do not move away when that is known. */
+const NoWay = () => <p aria-hidden className="mb-3 text-label"><span className={WAY_BACK} /></p>
+
 /** The document of a knowledge base that is made of this file. */
 function BackToDocument({ area, base: { id, title, document } }: { area: string; base: NonNullable<Answer<'files.get'>['base']> }) {
   return (
@@ -62,8 +65,8 @@ function BackToDocument({ area, base: { id, title, document } }: { area: string;
 /** Whoever is only asked about the file does not see the run. */
 function BackToRun({ area, run: id, file, page }: { area: string; run: string; file: string; page: number }) {
   const { t } = useTexts()
-  const { data: run } = useAnswer('runs.get', { params: { area, run: id } })
-  if (!run) return null
+  const { data: run, error } = useAnswer('runs.get', { params: { area, run: id } })
+  if (!run) return <NoWay />
   return (
     <p className="mb-3 text-label">
       <Link to={areaPath(area, 'runs', id, 'files', file, String(page))} className={WAY_BACK}>

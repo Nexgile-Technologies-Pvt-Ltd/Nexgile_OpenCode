@@ -2,25 +2,27 @@
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import type { GitAction, GitRead } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
-import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
-import { readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type ThingEntry } from './things.ts'
+import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
+import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, isExpr, numberNamed, ofRows, passedOn, pathOf, root, rowOf, rowOfTable, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
+/** Of the kinds that a project can take from the company map. */
+const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'rates', 'questions', ...ENTRY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'rates', 'questions', ...COPY_FIELDS],
   ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
   valueWord: ['word', 'values'],
   roleRows: ['who', 'where', 'all'],
-  link: ['from', 'to', 'many', 'when', ...ENTRY_FIELDS],
+  link: ['from', 'to', 'many', 'when', 'missing', ...COPY_FIELDS],
   linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
-  number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'also', 'known', ...ENTRY_FIELDS],
+  number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'looksBack', 'also', 'known', ...COPY_FIELDS],
   ratesOfNumber: ['object', 'day'],
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
@@ -58,7 +60,7 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'things', 'across', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language'],
+  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language', 'things', 'across', 'about'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   searchAge: ['counts', 'halfAfterDays', 'neverBelow', 'day', 'field'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
@@ -138,7 +140,7 @@ export interface RatesSpec<F extends Shape> {
   where?: Condition | ((values: { row: ObjectExpr<F> }) => Condition)
 }
 
-export interface ObjectSpec<F extends Shape> extends EntryFields {
+export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   /** Where it lies in its source, exactly as it is written there: "finance.invoices". Of a table that came as a file: what `tableFile()` gave, or its id. */
   table?: string | Ref<Entry<'tables'>>
   /** The fields that make one of them different from all others. */
@@ -254,7 +256,7 @@ export interface ThingEnd {
   object?: never
   keyRule?: KeyReading
 }
-export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFields {
+export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFields, CopyFields {
   /** The object that holds the reference, such as the invoice with the number of its customer. */
   from: LinkEnd<From> | ThingEnd
   /** The object that is meant, such as the customer. */
@@ -263,6 +265,8 @@ export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFie
   many: 'from' | 'to' | 'both' | 'none'
   /** The link holds only when this field of the side "from" has this value. */
   when?: { field: keyof From & string; equals: string | boolean | number }
+  /** What an answer does when rows of one side have no partner on the other, where the two lie in different sources. */
+  missing?: MissingPartners
 }
 
 /**
@@ -295,7 +299,7 @@ export function link<const From extends Shape, const To extends Shape>(id: strin
       return said({ object: compiler.use(object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...fields!], key_rule })
     }
     if (spec.when) only(spec.when, '"when" of a link', MAP_FIELDS.linkWhen)
-    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when } }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when }, missing: missingOf(spec.missing, 'a link') }), ...fieldsOf(spec) }
   })
 }
 
@@ -325,7 +329,7 @@ const FORMULA_WORDS: FormulaWords = {
 }
 
 type RowCondition<F extends Shape> = Condition | ((values: { row: ObjectExpr<F> }) => Condition)
-export interface NumberSpec<F extends Shape> extends EntryFields {
+export interface NumberSpec<F extends Shape> extends EntryFields, CopyFields {
   /** The object over whose rows it is worked out. It has "questions". */
   object: Ref<ObjectEntry<F>>
   thing?: never
@@ -351,6 +355,8 @@ type ThingCondition = Condition | ((values: { row: ThingRow } & OtherRows) => Co
 /** Another number of the map: `({ of }) => of(claims).times(1000).by(of(orders))`. Each is worked out in its own source first. */
 type NumberWord = { of(number: Ref<NumberEntry>): DecimalExpr }
 /** A number over a thing, whose rows lie in several sources. */
+/** So many days, weeks, months, quarters or years: "90 days". */
+export type LengthOfTime = `${number} ${'day' | 'week' | 'month' | 'quarter' | 'year'}${'s' | ''}`
 export interface ThingNumberSpec extends Omit<NumberSpec<Shape>, 'object' | 'thing' | 'formula' | 'where' | 'day' | 'known'> {
   /** The thing over which it is worked out. */
   thing: Ref<ThingEntry>
@@ -363,6 +369,8 @@ export interface ThingNumberSpec extends Omit<NumberSpec<Shape>, 'object' | 'thi
   rates?: { object: Ref<ObjectEntry>; day?: string }
   /** The field that says on which day one counts, such as "ordered_on", or "order.ordered_on" when it is one of another table. */
   day?: string
+  /** It counts over the time that ends with the day somebody asks for, that day too: "90 days" or "12 months" for the customers who have ordered in them. Needs `day`. */
+  looksBack?: LengthOfTime
   /** One answer that somebody knows to be right, of a time that is over. */
   known?: { from?: Day; to?: Day; where?: ThingCondition; is: DecimalText }
 }
@@ -409,7 +417,7 @@ export function number<const F extends Shape>(id: string, spec: NumberSpec<F> | 
       ...headOf(id, spec),
       ...said({ object: object.id, thing: thing?.id }),
       formula: text,
-      ...said({ where: where(spec.where, 'where'), unit: spec.unit, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
+      ...said({ where: where(spec.where, 'where'), unit: spec.unit, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, looks_back: (spec as ThingNumberSpec).looksBack, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
       ...fieldsOf(spec),
     }
   })
@@ -659,6 +667,15 @@ interface SearchCall extends SearchedOnTheWeb {
   limit?: number
   /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
   finds?: 'pages' | 'news' | 'pictures' | 'videos'
+  /**
+   * Only for a knowledge base: the things of several sources that the documents may be about, such as [customer]. Each part of a document that is
+   * found then says which ones it names, with the key in the source that leads. Only what the person may see there is said.
+   */
+  things?: readonly Ref<ThingEntry>[]
+  /** The connections that lead one of `things`: the source in which the record lies. */
+  across?: readonly string[]
+  /** Only the documents about one thing: its key or its name, a text or a field of the input. */
+  about?: string | AnyExpr
 }
 /** A question to the web that a service on the internet answers itself, with its sources. Its answer is a text of a stranger. */
 interface AskWebCall extends SearchedOnTheWeb {
@@ -805,7 +822,8 @@ const textsOf = (values: object, where: string): Record<string, string> =>
 const ofTheWeb = (call: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries((['since', 'until', 'country', 'language'] as const).flatMap((name) => (call[name] === undefined ? [] : [[name, templateText(call[name], `call.${name}`)]])))
 
-function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
+/** `compiler`: only a read has things of the map in its call, and they come into the package with it. */
+function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action', compiler?: Compiler): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
   if (!isGroup(call)) throw new DescriptionError(`"call" says how the system is ${kind === 'read' ? 'read' : 'called'}: { method: 'GET', path: '/invoices/{invoiceId}' }, or a function that gets the input and gives that.`)
   const sent = (value: unknown, where: string) => (value === undefined ? undefined : passedOn(value, where))
@@ -874,7 +892,8 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     })
     const { halfAfterDays, neverBelow, ...age } = (call.age ?? {}) as SearchAge
     if (call.age !== undefined) only(call.age as object, 'call.age', MAP_FIELDS.searchAge)
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, ...ofTheWeb(call) })
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, across: call.across,
+      things: call.things === undefined ? undefined : thingsIn(call.things, compiler!), about: call.about === undefined ? undefined : templateText(call.about, 'call.about'), ...ofTheWeb(call) })
   }
   if ('askWeb' in call) {
     only(call, 'A call with "askWeb"', MAP_FIELDS.askWebCall)
@@ -911,6 +930,12 @@ function questionOf(call: QuestionCall, compiler: Compiler, place = 'call.questi
     things: call.things?.map((thing, index) => compiler.use(thing, `${place === 'about' ? '' : 'call.'}things[${index}]`, 'things').id), across: call.across && [...call.across],
     given_tables: call.givenTables, person: call.person, limit: call.limit, behind: call.behind,
   })
+}
+
+/** The things of a search. */
+function thingsIn(things: unknown, compiler: Compiler): string[] {
+  if (!Array.isArray(things)) throw new DescriptionError('"things" is a list of things that lie in several sources, such as [customer].')
+  return (things as Ref<ThingEntry>[]).map((thing, index) => compiler.use(thing, `call.things[${index}]`, 'things').id)
 }
 
 // --- Reads --------------------------------------------------------------------------------------------------------------------------------
@@ -960,7 +985,7 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
     only(spec, 'A read', MAP_FIELDS.read)
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
     const { call } = spec
-    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read')
+    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read', compiler)
     return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use, needs_all: spec.needsAll }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
   })
 }

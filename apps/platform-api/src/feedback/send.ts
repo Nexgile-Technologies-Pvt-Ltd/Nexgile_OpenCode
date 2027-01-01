@@ -72,6 +72,7 @@ import { FEEDBACK_OWN_AUDIT, hitLimit, rateLimited } from './public-form.ts'
 import { orgOfSenderKey, openSender, secretOfSender, senderHeard, validSignature, type SenderRow } from './senders.ts'
 import { createFeedbackItem, invalidFeedback, type FeedbackEnv, type Intake } from './service.ts'
 import { countAgain, itemOfMessage, messagesOfSenderSince, type ItemRow, type SentError, type StoredSubmitter } from './store.ts'
+import { networkOf } from '../http/middleware/client-ip.ts'
 
 export const SENDER_KEY = "a sender's public key, which stands in a page and can only send: it is looked up inside its own organisation, and a wrong one, a changed one and one that is switched off answer 404"
 export const APPLICATION_FEEDBACK_FLAG = 'specs.feedback_button'
@@ -238,7 +239,7 @@ export function sendFeedbackHandlers(deps: AppDeps, envOf: (ctx: RequestContext)
           const person = said(body.person, SENT_FEEDBACK_LIMITS.personChars)
           try {
             // a signed message comes from the customer's server, one address for all their people
-            if (!signature) await hitLimit(deps, 'sender_ip', SENDER_MESSAGES, `${sender.id}|ip:${ctx.clientIp}`)
+            if (!signature) await hitLimit(deps, 'sender_ip', SENDER_MESSAGES, `${sender.id}|ip:${networkOf(ctx.clientIp)}`)
             else if (person) await hitLimit(deps, 'sender_person', SENDER_MESSAGES, `${sender.id}|person:${sha256(person)}`)
           } catch (err) {
             throw refused(ctx, 'rate_limited', err as ApiError)

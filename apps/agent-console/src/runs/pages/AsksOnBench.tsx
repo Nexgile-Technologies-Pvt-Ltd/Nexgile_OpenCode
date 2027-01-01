@@ -1,7 +1,7 @@
 /** The agent of a workbench waits for a yes, such as for a pull request (TOL-5): what would happen, and the decision, for whoever may take it, right beside its work. */
 import { useId, useState } from 'react'
 import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
-import { deedOf } from '../../inbox/own-question.ts'
+import { deedOf } from '../../inbox/own-title.ts'
 import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import { Decide } from '../../inbox/pages/Decide.tsx'
 import { ChangeOf } from '../../inbox/pages/OnChange.tsx'

@@ -11,6 +11,7 @@
  * browser and accepts.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Eye, EyeOff, MessageSquareText } from 'lucide-react'
@@ -190,7 +191,7 @@ function FieldInput({
             name={field.name}
             type={secret && !reveal ? 'password' : 'text'}
             inputMode={field.kind === 'number' ? 'decimal' : undefined}
-            autoComplete="off"
+            {...KEY_FIELD}
             value={typeof value === 'string' ? value : ''}
             onChange={event => onChange(event.target.value)}
             autoFocus={autoFocus}
@@ -253,7 +254,7 @@ function FieldInput({
           id={id}
           value={typeof current === 'string' ? current : ''}
           onChange={event => onChange(event.target.value)}
-          className="h-9 w-full rounded-md border border-border/60 bg-background px-2 text-label"
+          className="h-9 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label"
           autoFocus={autoFocus}
         >
           {field.required && <option value="" disabled>{t('mcp.elicitation.choose')}</option>}

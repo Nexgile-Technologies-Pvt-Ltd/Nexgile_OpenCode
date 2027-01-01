@@ -17,6 +17,7 @@ import { exportPathOf, HOSTED_PATHS, isProof } from './call.ts'
 import { addressIn, type HostedConfig, type HostedRegion, labelIn, regionOf, SIGN_IN_BACK } from './settings.ts'
 import { besideOf, isForBeside, signsInBeside } from './copies/door.ts'
 import type { HostedTable, Shown } from './table.ts'
+import { networkOf } from '../../../http/middleware/client-ip.ts'
 
 /** Whoever comes while the machine is changed waits for so long. */
 export const HOLD_MS = 60_000
@@ -108,7 +109,7 @@ export class HostedDoor {
   }
 
   private async nobody(request: Request, meta: HostedMeta): Promise<Response> {
-    const { allowed, resetAt } = await this.o.limits.hit(`hosted:${meta.clientIp}`, HOSTED_STRANGERS.limit, HOSTED_STRANGERS.windowSeconds).catch(() => ({ allowed: true, resetAt: 0 }))
+    const { allowed, resetAt } = await this.o.limits.hit(`hosted:${networkOf(meta.clientIp)}`, HOSTED_STRANGERS.limit, HOSTED_STRANGERS.windowSeconds).catch(() => ({ allowed: true, resetAt: 0 }))
     if (!allowed) return page(request, 429, 'often', { 'retry-after': String(Math.max(1, Math.ceil((resetAt - this.o.now()) / 1000))) })
     return page(request, 404, 'nobody')
   }
@@ -165,7 +166,7 @@ export class HostedDoor {
     back.delete('set-cookie')
     for (const one of theirs) back.append('set-cookie', one.replace(/;\s*domain=[^;]*/gi, ''))
     if (one.isCopy) signsInBeside(back, one.label)
-    if (isExport) back.set('content-disposition', 'attachment; filename="runtime-export.tar"')
+    if (isExport) back.set('content-disposition', `attachment; filename="runtime-export-${one.label}.tar"`)
     return new Response(answer.body, { status: answer.status, headers: back })
   }
 

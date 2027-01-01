@@ -251,6 +251,24 @@ describe('the databases of a workspace', () => {
     expect(await databases.map({ personId: ANA, what: 'search', words: 'x' })).toBe('unreachable')
   })
 
+  it('which words mean several things is looked up and kept, and a platform of before knows of none (USE-1)', async () => {
+    const SEVERAL = { several: [{ word: 'turnover', means: ['north', 'south'].map((one) => ({ key: `number/turnover-${one}`, name: `turnover_${one}`, title: 'Turnover', about: `Of the ${one}.`, kind: 'number' })) }], kept: false }
+    const asks = [{ what: 'look', personId: ANA, said: 'What was our turnover?' }, { what: 'keep', personId: ANA, word: 'turnover', means: 'number/turnover-south' }] as const
+    answer = () => Response.json(SEVERAL)
+    for (const ask of asks) expect(await databases.words(ask)).toEqual(SEVERAL as never)
+    expect(asked).toEqual(asks.map((body) => ({ path: '/internal/v1/runner/data/map-words', body, authorization: 'Bearer nrs_session' })))
+    for (const [status, end] of [[404, { several: [], kept: false }], [400, { several: [], kept: false }], [503, 'unreachable'], [401, 'unreachable']] as const) {
+      answer = () => Response.json({ error: { code: 'x', message: 'No.' } }, { status })
+      expect([status, await databases.words(asks[0])]).toEqual([status, end as never])
+    }
+    answer = () => Response.json({ several: 'turnover' })
+    expect(await databases.words(asks[0])).toBe('unreachable')
+    setDisabledFeatures([COMPANY_MAP_FEATURE])
+    asked.length = 0
+    expect([await databases.words(asks[0]), asked]).toEqual(['off', []])
+    setDisabledFeatures([])
+  })
+
   it('a question over several sources goes as one line, and ends as one to one database does (ACR-3)', async () => {
     const ask = () => databases.askAcross({ ...ACROSS, chatId: 'above', from: ['door:slack'], title: 'How many' }, new AbortController().signal)
     answer = () => streams([json({ line: 'wait' }), 10, json(ACROSS_ANSWER)])
@@ -309,5 +327,49 @@ describe('the databases of a workspace', () => {
     again.abort()
     expect(await other).toBe('stopped')
     expect(await databases.ask(QUESTION, again.signal)).toBe('stopped')
+  })
+
+  it('a number of the company map that measures a goal: its value with what it means, and why there is none (#2470)', async () => {
+    const goal = { projectId: 'p1', goalId: 'g1', version: 2, by: ANA, now: { workstream: 'Less returns', slug: 'less-returns', way: 'over' as const, target: 95, until: null, unit: '%', isPaused: false, numbers: [{ id: 'on-time', days: 7, isMain: true }] } }
+    const question = { personId: ANA, projectId: 'p1', number: 'on-time', days: 7, timeZone: 'Europe/Berlin', goal }
+    const ask = () => databases.numbers.ask(question, new AbortController().signal)
+    answer = () => streams([json({ line: 'wait' }), 10, json({ line: 'answer', value: '91.4', meaning: 'm1' })])
+    expect(await ask()).toEqual({ value: 91.4, meaning: 'm1' })
+    const { by: _by, ...told } = goal
+    expect(asked).toEqual([{ path: '/internal/v1/runner/data/number', body: { ...question, goal: told }, authorization: 'Bearer nrs_session' }])
+    expect(lines.at(-1)).toContain('runner.goal_number_asked')
+    expect(lines.join('')).not.toMatch(/91\.4|Less returns|on-time/)
+    for (const [line, end] of [
+      [{ line: 'no', why: 'away', message: 'ERP does not answer.' }, { no: 'ERP does not answer.', isAway: true }],
+      [{ line: 'no', why: 'failed' }, { no: 'The number could not be asked.', isAway: true }],
+      [{ line: 'no', why: 'closed', message: 'Ben may not ask for it.' }, { no: 'Ben may not ask for it.', isAway: false }],
+      [{ line: 'no', why: 'none', message: 'Nothing counts.' }, { no: 'Nothing counts.', isAway: false }],
+      [{ line: 'no', why: 'off' }, 'off'],
+      // no zero for what is no number
+      ...['', ' ', 'many', 'NaN', '1e999'].map((value) => [{ line: 'answer', value, meaning: 'm1' }, { no: 'What the sources gave is no number.', isAway: false }]),
+    ] as Array<[object, unknown]>) {
+      answer = () => streams([json(line)])
+      expect(await ask()).toEqual(end as never)
+    }
+    answer = () => streams(['no json\n'])
+    expect(await ask()).toMatchObject({ isAway: true })
+    // an older platform has no such route
+    answer = () => Response.json({ error: { code: 'not_found', message: 'Not found.' } }, { status: 404 })
+    expect(await ask()).toBe('off')
+    setDisabledFeatures([COMPANY_MAP_FEATURE])
+    const before = asked.length
+    expect([databases.numbers.isOn(), await ask(), await databases.numbers.find(ANA, '')]).toEqual([false, 'off', 'off'])
+    expect(asked.length).toBe(before)
+  })
+
+  it('the numbers that a person may choose from, and a platform that is gone (#2470)', async () => {
+    const found = { numbers: [{ id: 'on-time', title: 'Delivered on time', unit: '%', noDays: null }], isMore: false }
+    answer = () => Response.json(found)
+    expect(await databases.numbers.find(ANA, 'on time')).toEqual(found)
+    expect(asked).toEqual([{ path: '/internal/v1/runner/data/map-numbers', body: { personId: ANA, words: 'on time' }, authorization: 'Bearer nrs_session' }])
+    answer = () => Response.json({ error: { code: 'not_found', message: 'Not found.' } }, { status: 404 })
+    expect(await databases.numbers.find(ANA, '')).toEqual({ numbers: [], isMore: false })
+    answer = () => new Response(null, { status: 503 })
+    expect(await databases.numbers.find(ANA, '')).toBe('unreachable')
   })
 })

@@ -68,8 +68,8 @@ async function run(input: object): Promise<any> {
   return now
 }
 const eventsOf = async (id: string): Promise<any[]> => (await world.ask(otto, 'GET', `${AREA}/runs/${id}/events?limit=200`)).body.events
-/** A Thursday, ten past eight in Köln. */
-const THURSDAY = '2027-04-01T08:10:00+02:00'
+/** The first Thursday of July next year, ten past eight in Köln: still to come whenever this runs, and in the summer, so its hour is known. */
+const THURSDAY = ((first) => `${new Date(first + ((11 - new Date(first).getUTCDay()) % 7) * 86_400_000).toISOString().slice(0, 10)}T08:10:00+02:00`)(Date.UTC(new Date().getUTCFullYear() + 1, 6, 1))
 const OFFICE = 'Hafenstraße 4, 50676 Köln'
 const CUSTOMERS = ['Hauptstraße 5', 'Kölner Straße 8, Düsseldorf', 'Industriestraße 12, Siegburg', 'Ehrenstraße 41, Köln']
 
@@ -96,7 +96,10 @@ test('a trip to four customers in the best order with the traffic of the day, an
   const before = await eventsOf(trip.id)
   const [did] = before.filter(({ event }) => event.type === 'run.finished').map(({ event }) => event.output.did.split('\n'))
   expect(did).toHaveLength(4)
-  for (const line of did) expect(line).toMatch(/^\d\. \[.+\]\(https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=[^)]+\), there at 2027-04-01T/)
+  for (const line of did) {
+    expect(line).toMatch(/^\d\. \[.+\]\(https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=[^)]+\), there at /)
+    expect(line).toContain(`, there at ${THURSDAY.slice(0, 11)}`)
+  }
   // no other order of the four is shorter: the way in the order in which they were given takes longer
   script = ({ answers }): ReturnType<Script> => (answers.length === 0 ? { tool: 'way', input: { from: OFFICE, to: OFFICE, over: ['Hauptstraße 5, Bonn', ...CUSTOMERS.slice(1)], stay: 45, leaveAt: THURSDAY } } : (heard.push(answerOf(answers[0]!)), { says: { did: 'Compared' } }))
   await run({ case: 'as-given', customers: [] })

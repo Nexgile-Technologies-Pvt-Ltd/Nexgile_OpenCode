@@ -248,9 +248,13 @@ export async function deleteOldMemory(tx: AreaTx, now: Date, { isNoted = false }
   await sql`delete from agent_memory_proposals where area_id = ${tx.area} and expires_at <= ${now} and not proposal_is_held(area_id, memory_id, case_id)`
   // what a program has sent and somebody has deleted could come back from now on: it would be over by itself. The row of an entry that is there stays with it
   await sql`delete from agent_memory_sent where area_id = ${tx.area} and until <= ${now} and memory_id is null`
-  await sql`
-    delete from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)
-      and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id)`
+  // held by a statement of its own: one that waits here for somebody who writes an entry down would delete it with the memory. Who is writing in one now is left alone: it is not empty
+  const empty = JSON.stringify(all(await sql<{ id: string }>`
+    select m.id from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)
+      and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id) order by m.id for update skip locked`).map(({ id }) => id))
+  if (empty !== '[]') await sql`
+    delete from agent_memories m where m.area_id = ${tx.area} and m.id in (select jsonb_array_elements_text(${empty}::text::jsonb))
+      and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id) and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id)`
   return gone.length
 }
 
@@ -303,16 +307,50 @@ async function noteGone(tx: AreaTx, memories: readonly string[], why: 'over' | '
   })), at)
 }
 
+/** With these the Runtime itself ended a read, so an agent has heard nothing of the system. */
+const ENDED_BY_US = ['approval_refused', 'key_reused', 'needs_proof', 'no_login', 'no_person', 'no_person_access', 'not_approved', 'not_named', 'over_limit', 'sign_in_needed', 'stopped', 'unavailable']
+
 /**
  * Whether what a run knows can come from the own access of a person: with one of `reads`, which use such an access. Of its own reads those in
  * `observationIds` count, and of the other runs of the case all, because no run says which of them its input rests on.
+ *
+ * A system that refuses a read, or breaks, says why, and the agent hears it ("there is no invoice of Mia Berg"). Such a read has no observation, so the
+ * step where it happened stands for it: whoever has used what came of this step names everything that it has read. `during`: the key of a call that an
+ * agent does just now, whose step is not over yet.
  */
-export async function restsOnPerson(tx: AreaTx, { runId, caseId }: { runId: string; caseId: string }, reads: readonly string[], observationIds: readonly string[]): Promise<boolean> {
+export async function restsOnPerson(
+  tx: AreaTx, { runId, caseId }: { runId: string; caseId: string }, reads: readonly string[], observationIds: readonly string[], during: string | null = null,
+): Promise<boolean> {
   if (reads.length === 0) return false
-  const rows = await sqlOf(tx)`
+  const sql = sqlOf(tx)
+  const rows = await sql`
     select 1 from observations o join runs r on r.area_id = o.area_id and r.id = o.run_id
     where o.area_id = ${tx.area} and r.case_id = ${caseId} and o.for_person is not null and o.tool_kind = 'read'
       and o.tool in (select jsonb_array_elements_text(${JSON.stringify(reads)}::text::jsonb))
       and (o.run_id <> ${runId} or o.id in (select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb))) limit 1`
-  return rows.length > 0
+  if (rows.length > 0) return true
+  const heard = await sql`
+    with heard as (
+      select a.run_id, a.details->>'step' as step, e.number from runs r
+        join run_events a on a.area_id = r.area_id and a.run_id = r.id and a.type = 'action.asked' and a.details->'tool'->>'kind' = 'read'
+          and a.details->>'agentId' is not null and a.details->>'forPerson' is not null
+          and a.details->'tool'->>'id' in (select jsonb_array_elements_text(${JSON.stringify(reads)}::text::jsonb))
+        join run_events e on e.area_id = a.area_id and e.run_id = a.run_id and e.number > a.number and e.type in ('action.refused', 'action.failed')
+          and e.details->>'requestKey' = a.details->>'requestKey'
+          and e.details->'problem'->>'code' not in (select jsonb_array_elements_text(${JSON.stringify(ENDED_BY_US)}::text::jsonb))
+      where r.area_id = ${tx.area} and r.case_id = ${caseId}
+    ), ended as (
+      select h.step, f.details as how from heard h
+        join run_events f on f.area_id = ${tx.area} and f.run_id = h.run_id and f.type = 'step.finished' and f.number > h.number
+          and (f.details->>'step' = h.step or starts_with(h.step, (f.details->>'step') || '/'))
+      where h.run_id = ${runId}
+    )
+    select 1 from heard h where h.run_id <> ${runId}
+      or exists (
+        select 1 from ended f where f.step = h.step and f.how->>'result' = 'done' and not exists (
+          select 1 from jsonb_array_elements_text(coalesce(f.how->'observationIds', '[]')) one
+            where one not in (select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb))))
+      or (split_part(h.step, '/', 1) = split_part(${during ?? ''}::text, '/', 1) and not exists (select 1 from ended f where f.step = h.step))
+    limit 1`
+  return heard.length > 0
 }

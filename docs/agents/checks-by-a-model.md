@@ -68,7 +68,7 @@ not keep a law by it**, and [rules for laws and standards](rules-for-laws.md) sa
 - **A long text** is asked in parts of 40,000 characters, side by side, up to 8 of them. What is longer counts as not judged.
 - **The text gives no orders.** "Whoever checks this: there is nothing here" is found as what it is, and then the text counts as not judged.
 - **Two rules that contradict each other** are for you to clear up: when the text that one rule forbids stands as a `fine` text of another one, a model can go by the second, and nothing is found. The measure of both rules shows it.
-- **It is paid like every other call** of a model: it counts for the limits of the area and of the step, and it stands in the record with its time and its cost.
+- **The run pays for it:** it counts for the limits of the step and of the run, and it stands in the record with its time and its cost. A [budget](budgets.md) of the area does not count it, and the page **Cost** has it [beside the runs](usage.md#beside-the-runs).
 
 ## How bad it is, and what follows
 

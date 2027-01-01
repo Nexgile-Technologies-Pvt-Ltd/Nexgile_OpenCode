@@ -57,7 +57,8 @@ const seen = (...tables: string[]) => ({ seen: { schemas: [], tables: tables.map
 export const CRM_TABLES = ['accounts', 'contacts', 'deals', 'calls', 'accounts_old', 'user_rights']
 export const ERP_TABLES = ['KNA1', 'CUST_ALL', 'VBAK', 'VBAP', 'job_log']
 
-export async function draftWorld({ isTwice = true, tools, models = [MODEL], more }: { isTwice?: boolean; models?: string[]; /** Tables of the CRM that only one test has. */ more?: { tables: string[]; fill(shop: Shop): Promise<unknown> } } & Pick<DraftEnv, 'tools'> = {}) {
+export interface Filled { tables: string[]; fill(shop: Shop): Promise<unknown> }
+export async function draftWorld({ isTwice = true, tools, models = [MODEL], more, instead }: { /** Other tables in place of those below (DRF-2). */ instead?: { crm: Filled; erp: Filled }; isTwice?: boolean; models?: string[]; /** Tables of the CRM that only one test has. */ more?: { tables: string[]; fill(shop: Shop): Promise<unknown> } } & Pick<DraftEnv, 'tools'> = {}) {
   const [x, crmShop, erpShop] = await Promise.all([dataWorld(), openShop(), openShop()])
   const envs: DraftEnv[] = []
   const makeApp = (over: Partial<DraftEnv> = {}): { app: WorldApp; env: DraftEnv } => {
@@ -73,14 +74,14 @@ export async function draftWorld({ isTwice = true, tools, models = [MODEL], more
   }
   await flag('cloud.company_map', true)
   await flag('cloud.own_roles', true)
-  await Promise.all([fillCrm(crmShop), fillErp(erpShop, { isTwice })])
+  await Promise.all(instead ? [instead.crm.fill(crmShop), instead.erp.fill(erpShop)] : [fillCrm(crmShop), fillErp(erpShop, { isTwice })])
   await more?.fill(crmShop)
   const { app, env } = makeApp()
   const model = new ScriptedChat()
   const made = await app.call(x.P.admin, 'POST', `/api/v1/orgs/${x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models, defaultModel: models[0], workspaceScope: 'all', apiKey: 'sk-made-up-0000' })
   if (made.status !== 201) throw new Error(`The connection was not made: ${made.status} ${made.text}`)
-  const crm: DataConnection = await x.connected(crmShop.body({ name: 'CRM' }), seen(...CRM_TABLES, ...(more?.tables ?? [])))
-  const erp: DataConnection = await x.connected(erpShop.body({ name: 'ERP' }), seen(...(isTwice ? ERP_TABLES : ERP_TABLES.filter((name) => name !== 'CUST_ALL'))))
+  const crm: DataConnection = await x.connected(crmShop.body({ name: 'CRM' }), seen(...(instead?.crm.tables ?? CRM_TABLES), ...(more?.tables ?? [])))
+  const erp: DataConnection = await x.connected(erpShop.body({ name: 'ERP' }), seen(...(instead?.erp.tables ?? (isTwice ? ERP_TABLES : ERP_TABLES.filter((name) => name !== 'CUST_ALL')))))
   await takeInWhatIsNew(sourcesEnv(x.w.deps))
 
   const at = (rest = '', orgId = x.A) => `/api/v1/orgs/${orgId}/company-map/draft-runs${rest}`

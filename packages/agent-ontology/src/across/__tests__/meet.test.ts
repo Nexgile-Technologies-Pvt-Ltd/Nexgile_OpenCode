@@ -6,7 +6,7 @@ import type { KeyEnds, KeyPlace } from '../keys.ts'
 import { findKeyRule, findKeyRules, type KeyEnd } from '../meet.ts'
 import { keyBy, type SideRule } from '../rule.ts'
 import { sayMeeting, sayRule } from '../say.ts'
-import { endsFor, waysOf } from '../slice.ts'
+import { endsFor, endsOfOwn, waysOf } from '../slice.ts'
 import type { RawKey } from '../tried.ts'
 
 const numbers = (from: number, to: number, write: (number: number) => string): RawKey[] => Array.from({ length: to - from }, (_, at) => [write(from + at)])
@@ -27,7 +27,7 @@ function end(source: string, keys: readonly RawKey[], more: { isKey?: boolean; d
       count: () => answer({ rows: keys.length, empty: keys.length - filled.length, long: 0, keys: filled.length, isKey: more.isKey ?? true }, false),
       look: (_: KeyPlace, most: number) => within(most, more.most) ?? answer(filled.slice(0, most).map(({ key }) => key)),
       joined: (_: KeyPlace, rule: SideRule) => { if (more.noWhole) return Promise.resolve({ ok: false as const, why: 'too_slow' as const }); const all = filled.flatMap(({ key }) => keyBy(rule, key) ?? []); return answer({ rows: all.length, same: all.length - new Set(all).size }) },
-      keys: (_: KeyPlace, most: number, ends?: KeyEnds) => { const over = within(most + 1, more.most); if (over) return over; const found = ends ? filled.filter(({ key }) => ends.in.some((one) => key[ends.column]!.toUpperCase().endsWith(one))) : filled; return answer({ all: !ends && found.length <= most, keys: found.slice(0, most) }) },
+      keys: (_: KeyPlace, most: number, ends?: KeyEnds) => { const over = within(most + 1, more.most); if (over) return over; const found = ends ? filled.filter(({ key }) => ends.in.some((one) => key[ends.column]!.toUpperCase().endsWith(one))) : filled; return answer({ all: found.length <= most, keys: found.slice(0, most) }) },
     },
   } as unknown as KeyEnd
 }
@@ -215,6 +215,29 @@ describe('the same part of two large tables', () => {
     for (const side of [met.proof.lead, met.proof.other]) { expect(side.looked).toBeLessThan(most); expect(side.looked).toBeGreaterThan(most / 10) }
   })
 
+  test('a few claims beside 60,000 orders: the part is made of the keys of the claims, so that enough of them are compared and the share is right', async () => {
+    const orders = Array.from({ length: 60_000 }, (_, at): RawKey => [padded(10)(7_000_000 + at * 2 + (at % 7 === 0 ? 1 : 0))])
+    // written in three ways, and each tenth names an order that is not there
+    const claims = Array.from({ length: 900 }, (_, at): RawKey => { const one = at % 10 === 9 ? String(9_100_000 + at) : orders[(at * 7919) % orders.length]![0]!.slice(3); return [[`#${one}`, `A-${one}`, one][at % 3]!] })
+    const met = await findKeyRule(end('ERP', orders, { most: 1_000 }), end('Support', claims, { most: 1_000, isKey: false }))
+    if (!met.ok) throw new Error(met.why)
+    expect(sayRule(met.other)).toBe('only digits')
+    const { looked, one, none, several } = met.proof.other
+    expect(looked).toBeGreaterThanOrEqual(150)
+    expect([one + none, several]).toEqual([looked, 0])
+    expect(Math.abs(one / looked - 0.9)).toBeLessThan(0.04)
+    expect(met.proof.all).toBe(false)
+    // ten shops number their orders alike: more orders end like a claim than others do, and none of them may be missing
+    const shops = Array.from({ length: 60_000 }, (_, at): RawKey => [String((10 + (at % 10)) * 1_000_000 + 10_000 + Math.floor(at / 10) * 3)])
+    const all = await findKeyRule(end('ERP', shops, { most: 1_000 }), end('Support', Array.from({ length: 900 }, (_, at): RawKey => [`#${shops[(at * 7919) % shops.length]![0]!}`]), { most: 1_000, isKey: false }))
+    expect(all).toMatchObject({ ok: true, proof: { other: { none: 0, several: 0 } } })
+    expect(all.ok && all.proof.other.looked).toBeGreaterThanOrEqual(20)
+    // more of them end alike than one part has room for: nobody says then that a claim finds no order
+    const same = Array.from({ length: 60_000 }, (_, at): RawKey => [String((10 + (at % 48)) * 1_000_000 + 10_000 + Math.floor(at / 48) * 3)])
+    const full = await findKeyRule(end('ERP', same, { most: 1_000 }), end('Support', Array.from({ length: 900 }, (_, at): RawKey => [`#${same[(at * 7919) % same.length]![0]!}`]), { most: 1_000, isKey: false }))
+    expect(full.proof?.other.none ?? 0).toBe(0)
+  })
+
   test('two keys outside of that part that the rule makes one are counted by the source, and refuse the rule', async () => {
     const [lead, other] = [withGaps(numbers(10_000, 100_000, (number) => `C-${padded(6)(number)}`), 9), [...withGaps(numbers(20_000, 110_000, padded(10)), 11), ['8100'], ['0000008100']]]
     const met = await findKeyRule(end('CRM', lead), end('ERP', other), { most: 4_000 })
@@ -229,6 +252,13 @@ describe('the same part of two large tables', () => {
     const keys = Array.from({ length: 300 }, (_, at) => `${padded(6)(4000 + at * 7)}-01`)
     expect(waysOf(keys)).toContainEqual({ from: '-' })
     expect(waysOf(keys)).not.toContainEqual(null)
+  })
+
+  test('the ends of a small side are its own, and one begins with a zero only where the number goes on before it', () => {
+    const ends = endsOfOwn(['C-4100042', 'C-0000042', 'KD000043', '9217345', '17', '8100001', '8213002'], null, 60_000, 1_000)!
+    expect(ends).toEqual(['00001', '00042', '13002', '17345'])
+    expect(endsOfOwn(['17', '18', '29', '4100043'], null, 60_000, 1_000)).toBeNull()
+    expect(endsOfOwn(Array.from({ length: 900 }, (_, at) => String(5_000_000 + at * 37)), null, 430_000, 1_000)).toHaveLength(200)
   })
 
   test('no end begins with a zero, and texts that all end alike give none', () => {

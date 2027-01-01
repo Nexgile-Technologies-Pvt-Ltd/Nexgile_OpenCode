@@ -13,8 +13,8 @@ import { ANY_CAPITALS, inPortions, runPlan, type Source } from '../run/index.ts'
 
 /** SQL Server takes no more than 2,100 values in one question. */
 const MOST_KEYS = 2_000
-/** So many rows come at once, so that no program has to hold a table. */
-const LINES = 50_000
+/** So many rows come at once, so that no program has to hold a table. Each time the source adds up its groups anew, so they are not few: the turnover of each customer in each month is soon 300,000. */
+const LINES = 200_000
 /** Every row counts here, so no condition asks who it is. But nobody puts rows together without a name. */
 const CHECK = { id: 'check-of-the-map', email: null }
 /** These say that the map asks for something that cannot be. All others end when there are fewer rows, or more time. */
@@ -45,8 +45,8 @@ export const askSeveral: AskSeveral = ({ map, tables, today, signal }) => {
 
   return asking({
     map, tables: tables.map(({ asked }) => asked), today,
-    async run(question, over) {
-      const made = planQuestion({ question, tables: over, rowsOf })
+    async run(question, over, fits) {
+      const made = planQuestion({ question, tables: over, rowsOf, ...(fits && { fits }) })
       if (!made.ok) throw new NoNumber(made.message, made.why === 'too_many_rows' ? 'too_much' : 'not_possible')
       const { plan } = made
       if (plan.last !== null) {

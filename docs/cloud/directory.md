@@ -72,15 +72,16 @@ and Okta document are in the tests, word for word. No real tenant was tried yet:
 | adds somebody who has none | they are expected (**Waiting for their first sign-in**), and a member with their first sign-in through the company, also when "add people on their first sign-in" is off |
 | switches somebody off, or deletes them | the membership ends as if an owner had ended it (`member.removed`, reason `directory`): their API tokens stop, open pages close, what they looked after is listed for those who stay. Their access as a [guest](../specs/guests.md) ends, open invitations are withdrawn, and the sessions they opened through the company's sign-in are closed (`directory_off`) |
 | switches them on again | back at once, with the role they had, or the one their groups give now |
-| changes a name or an address | kept with the entry of the directory. Accounts keep the name and address people have here |
+| changes a name or an address | kept with the entry of the directory. Accounts keep the name and address people have here until their next sign-in |
+| sends somebody with the address of a person whom it switched off or deleted | a new person: they wait for their first sign-in and get an account of their own ([why](single-sign-on.md#when-an-address-goes-to-somebody-else)) |
 | changes a group | the roles of the people in it follow, by the table **Roles from groups** |
 
 **The role** of somebody the directory adds is that of their group, else the one they had before, else the role for new members of the
 provider.
 
 **An account is taken by the directory's word** only when there is a reason to: the person is a member or a guest of the organisation already,
-they signed in through its provider under the id that the directory gives them, or their address is at a domain that the organisation
-verified. For any other address the directory waits until they sign in through the company.
+they signed in through its provider under the id that the directory gives them, the directory had them under the same `externalId` before, or
+their address is at a domain that the organisation verified and the directory had that account under no other `externalId`. For any other address the directory waits until they sign in through the company.
 
 **Owners.** The directory can switch an owner off like everybody else, but not the last one: it gets an error, shows it to its
 administrator, and the attempt is in the audit log (`directory.refused`). An owner who is switched on again comes back as an admin,

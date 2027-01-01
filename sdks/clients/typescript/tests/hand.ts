@@ -134,8 +134,8 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
 const KINDS = [Refused, NotReached, TookTooLong, Stopped, RunFailed, FileRefused, WrongSignature, NexgileError]
 function failed(error: unknown): Values {
   const kind = KINDS.find((one) => error instanceof one)?.name ?? (error instanceof TypeError ? 'WrongUse' : 'Unknown')
-  const { status, reason, code, fields, say, retryAfterMs, state, runId, message } = error as Values
-  return { kind, status, reason, code, fields, say, retryAfterMs, state, runId, message, text: `${String(error)}\n${(error as Error).stack}\n${inspect(error, { depth: 9, showHidden: true })}\n${JSON.stringify(error)}` }
+  const { status, reason, code, fields, say, requestId, retryAfterMs, state, runId, message } = error as Values
+  return { kind, status, reason, code, fields, say, requestId, retryAfterMs, state, runId, message, text: `${String(error)}\n${(error as Error).stack}\n${inspect(error, { depth: 9, showHidden: true })}\n${JSON.stringify(error)}` }
 }
 
 createInterface({ input: process.stdin }).on('line', (line) => {

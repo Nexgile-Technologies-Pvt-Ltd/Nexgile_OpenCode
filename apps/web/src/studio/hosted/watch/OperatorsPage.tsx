@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { type AllHostedForOperators, type HostedForOperators, STUDIO_HOSTED_WATCH as W, type StudioHostedBreak, type StudioHostedWindow } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { browserTimeZone, formatDate, formatDateTime, formatDateTimeRange, formatList, formatNumber, zoneName } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -36,6 +37,7 @@ import { TAG } from '../TrialCard'
 import { STILL } from '../trial-words'
 import { InsidePage } from './InsidePage'
 import { minutesOf, NOWS, percentOf, seesOf, spanOf, WHATS, watchProblem, whyOf } from './words'
+import { useMoreAgain } from '../../kept-place'
 
 export const operatorsPath = (place: { runtime?: string; door?: string; find?: string } = {}): string => {
   const query = new URLSearchParams(Object.entries(place).filter(([, value]) => value)).toString()
@@ -77,6 +79,7 @@ function Everything({ client, find }: { client: StudioClient; find: string }) {
     const all = await client.call('me.hosted.list', { query: { find, ...(after && { after }) } })
     return { items: all.runtimes, nextCursor: all.next, all }
   }, { keyOf: (one) => one.id })
+  useMoreAgain('hosted', list.status === 'ready' ? list.items.length : null, list.hasMore && !list.loadingMore && list.error === null ? () => void store.loadMore() : null)
   const [noOperator, noSupport] = [isNobody(list.error), isNobody(doors.error)]
   if (noOperator && noSupport) return <NotFoundPage />
   const isReady = (noOperator || list.status !== 'loading') && !doors.reading
@@ -123,7 +126,7 @@ function AllRuntimes({ client, find, list: { items, status, error, hasMore, load
         <h2 id={id} className={SECTION_TITLE}>{t('studio.hosted.operators.all')}</h2>
         {all && <SecondaryButton onClick={() => { setSaid(null); setOpen(true) }} className="min-h-10" data-hosted-action="announce">{t('studio.hosted.operators.announce')}</SecondaryButton>}
       </div>
-      <SaidHere>{said !== null && <p data-hosted-announced={said}>{t('studio.hosted.operators.announced', { count: said, formatted: formatNumber(said) })}</p>}</SaidHere>
+      <SaidHere isResult>{said !== null && <p data-hosted-announced={said}>{t('studio.hosted.operators.announced', { count: said, formatted: formatNumber(said) })}</p>}</SaidHere>
       {all && (
         <p className="text-label-sm text-secondary wrap-anywhere" data-hosted-places={all.places.length}>
           {all.places.length === 0 ? t('studio.hosted.operators.noPlaces') : t('studio.hosted.operators.places', { places: formatList(all.places.map(({ name, lastAt }) => (lastAt ? t('studio.hosted.operators.place', { name, time: formatDateTime(lastAt) }) : t('studio.hosted.operators.placeSilent', { name })))) })}
@@ -131,7 +134,7 @@ function AllRuntimes({ client, find, list: { items, status, error, hasMore, load
       )}
       <div role="search" className="relative w-full max-w-sm">
         <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-        <input type="search" dir="auto" maxLength={100} value={words} onChange={(event) => setWords(event.target.value)} aria-label={t('studio.hosted.operators.find')} placeholder={t('studio.hosted.operators.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find-runtime="" />
+        <LookFor dir="auto" maxLength={100} value={words} onLook={setWords} aria-label={t('studio.hosted.operators.find')} placeholder={t('studio.hosted.operators.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find-runtime="" />
       </div>
       {status === 'loading' && <LoadingRows label={t('studio.hosted.operators.loading')} />}
       <SaidHere>{status === 'ready' && items.length === 0 && <p>{t(find ? 'studio.hosted.operators.foundNone' : 'studio.hosted.operators.none')}</p>}</SaidHere>

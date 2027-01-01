@@ -6,7 +6,8 @@
 import { findingId, joinTexts } from './find.ts'
 import type { TidyFinding, TidyNote } from './types.ts'
 
-export const TIDY_ASK_LIMITS = { notes: 150, noteChars: 400, calls: 6, pairs: 30, reasonChars: 200, answerTokens: 1_500, timeoutMs: 60_000 } as const
+/** The model thinks before it answers, and that counts in `answerTokens`: without it, it named pairs of which its own reason said that they agree (`__tests__/tidy/real-model.ts`). */
+export const TIDY_ASK_LIMITS = { notes: 150, noteChars: 400, calls: 6, pairs: 30, reasonChars: 200, answerTokens: 8_192, timeoutMs: 120_000 } as const
 
 export const TIDY_SYSTEM_PROMPT = [
   'You look through the notes that a team keeps, and name pairs of notes that a person should look at.',

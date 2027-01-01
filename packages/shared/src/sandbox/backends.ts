@@ -17,6 +17,7 @@ import { spawn } from 'child_process';
 import { realpathSync } from 'fs';
 import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
+import { ownSystem } from './own-system.ts';
 import { SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV } from './settings.ts';
 import { SANDBOX_SYSTEMS_BRIDGE_ENV } from './systems.ts';
 import { systemTreeArgs, type SystemTree } from './system-tree.ts';
@@ -37,6 +38,8 @@ export interface SandboxBackendInfo {
    * commands outside it.
    */
   claudeSdk?: { supported: boolean; reason?: string };
+  /** MCH-11: on a company's Mac those of `CLOSED_ON_OWN_MAC` that this macOS knows. */
+  closedOnOwnMac?: readonly string[];
 }
 
 /** How a limited-network command reaches the session's egress proxy. */
@@ -95,6 +98,12 @@ export interface SandboxPlanInput {
   tmpDir: string;
   network: 'blocked' | 'limited' | 'open';
   egress?: EgressRoute;
+  /**
+   * MCH-11: on a company's Mac. With `limited` network a command reaches the servers of the workspace at `localhost`, as it does in a container, but not these
+   * ports. A Mac has one `localhost` for all its programs, so without this none is open: on a person's own Mac it has more than a workspace.
+   * `rules`: what is closed besides (`SandboxBackendInfo.closedOnOwnMac`).
+   */
+  ownMac?: { closedPorts: readonly number[]; rules: readonly string[] };
   /** Paths that must stay visible because the runtime or bridge lives there (Linux /tmp AppImage mounts). */
   runtimeDirs?: string[];
   /**
@@ -242,7 +251,8 @@ function bwrapMounts(input: SandboxPlanInput, mapPath: (p: string) => string, re
   // `leads`: where a link leads, as an older version follows it: what is hidden in there is hidden after it
   const mounts: { path: string; leads: string; rank: number; args: string[] }[] = [];
   for (const [path, isDirectory] of empty) if (!isInEmpty(path)) mounts.push({ path, leads: path, rank: 0, args: isDirectory ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path] });
-  for (const [path, leads] of readable) mounts.push({ path, leads, rank: 1, args: ['--ro-bind', path, path] });
+  // Each of them was there a moment ago. What is taken away meanwhile (the worktree of another thread that is over) is not shown, and the command runs
+  for (const [path, leads] of readable) mounts.push({ path, leads, rank: 1, args: ['--ro-bind-try', path, path] });
   for (const [path, leads] of writable) mounts.push({ path, leads, rank: 2, args: ['--bind', path, path] });
   mounts.sort((a, b) => depth(a.leads) - depth(b.leads) || a.rank - b.rank || a.path.localeCompare(b.path));
   return mounts.flatMap(mount => mount.args);
@@ -353,15 +363,38 @@ export function buildSeatbeltProfile(input: SandboxPlanInput, resolvePath?: (pat
       if (reopen.some(isInner)) lines.push(`(allow file-read* ${subpaths(reopen.filter(isInner))})`);
       if (reopenWrite.some(isInner)) lines.push(`(allow file-write* ${subpaths(reopenWrite.filter(isInner))})`);
     }
+    // Git asks for each folder on the way to the one that it works in. That they are there is no secret, and what is in them stays one
+    const onTheWay = new Set<string>();
+    for (const path of back) for (let at = posix.dirname(path); at !== posix.dirname(at) && isInHidden(at); at = posix.dirname(at)) onTheWay.add(at);
+    if (onTheWay.size) lines.push(`(allow file-read-metadata ${[...onTheWay].map(p => `(literal ${sbString(p)})`).join(' ')})`);
   }
   if (input.network !== 'open') {
     lines.push('(deny network-outbound (remote ip "*:*"))');
+    if (input.network === 'limited' && input.ownMac) {
+      lines.push('(allow network-outbound (remote ip "localhost:*"))');
+      const { closedPorts } = input.ownMac;
+      if (closedPorts.length) lines.push(`(deny network-outbound ${closedPorts.map(port => `(remote ip "localhost:${port}")`).join(' ')})`);
+    }
     if (input.network === 'limited' && input.egress?.kind === 'tcp') {
       lines.push(`(allow network-outbound (remote ip "localhost:${input.egress.port}"))`);
     }
   }
+  if (input.ownMac) lines.push(...input.ownMac.rules);
   return lines.join('\n');
 }
+
+/**
+ * MCH-11: the ways of a command on a company's Mac to somebody who does something for it outside of its sandbox, where only the firewall is left, which goes by whose a
+ * program is. The kernel opens the folders that other computers share, as the system and at any port, and so does a service for whoever asks; and what `launchctl`, `open`
+ * or a word to another app starts is no child of the command any more. Tried on a real Mac: apps/own-machine/test/ways-out.test.ts.
+ */
+export const CLOSED_ON_OWN_MAC = [
+  '(deny file-mount)',
+  '(deny mach-lookup (global-name "com.apple.netauth.sys.auth") (global-name "com.apple.netauth.sys.gui") (global-name "com.apple.netauth.user.auth") (global-name "com.apple.netauth.user.gui"))',
+  '(deny job-creation)',
+  '(deny lsopen)',
+  '(deny appleevent-send)',
+] as const;
 
 /** C:\Users\me → /mnt/c/Users/me (WSL's default automount). */
 export function toWslPath(windowsPath: string): string {
@@ -378,7 +411,10 @@ export function buildSandboxPlan(input: SandboxPlanInput, resolvePath?: (path: s
     return { file: 'bwrap', args, env };
   }
   if (input.backend === 'sandbox-exec') {
-    const env: Record<string, string> = { TMPDIR: input.tmpDir, NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network };
+    // Apple's compilers keep what they made of the system's headers in a folder of the user that TMPDIR does not move (/var/folders/…/C). It is closed here, and without it nothing in Swift builds
+    const env: Record<string, string> = {
+      TMPDIR: input.tmpDir, CLANG_MODULE_CACHE_PATH: posix.join(input.tmpDir, 'clang-modules'), NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network,
+    };
     if (input.network === 'limited' && input.egress?.kind === 'tcp') Object.assign(env, proxyEnv(`http://127.0.0.1:${input.egress.port}`));
     return { file: 'sandbox-exec', args: ['-p', buildSeatbeltProfile(input, resolvePath), input.file, ...input.args], env };
   }
@@ -441,6 +477,14 @@ export function claudeSdkSupportOnLinux(socat: { ok: boolean }, nested: { ok: bo
   return { supported: true };
 }
 
+/** Those of `rules` that the sandbox of this macOS knows: Apple names them in no document, and with one that it does not know no command would start. */
+async function knownHere(rules: readonly string[]): Promise<readonly string[]> {
+  const isKnown = async (...some: string[]) => (await probe('sandbox-exec', ['-p', ['(version 1)', '(allow default)', ...some].join('\n'), '/usr/bin/true'])).ok;
+  if (await isKnown(...rules)) return rules;
+  const known = await Promise.all(rules.map(rule => isKnown(rule)));
+  return rules.filter((_, i) => known[i]);
+}
+
 /** Find a working sandbox on this machine. Probes actually start a sandbox, so a blocked bwrap is caught. */
 export async function detectSandboxBackend(platform: NodeJS.Platform = process.platform): Promise<SandboxBackendInfo> {
   if (platform === 'linux') {
@@ -463,7 +507,10 @@ export async function detectSandboxBackend(platform: NodeJS.Platform = process.p
   }
   if (platform === 'darwin') {
     const result = await probe('sandbox-exec', ['-p', '(version 1) (allow default)', '/usr/bin/true']);
-    if (result.ok) return { kind: 'sandbox-exec', supportsLimitedNetwork: true, claudeSdk: { supported: true } };
+    if (result.ok) {
+      const closed = ownSystem(process.env, platform) === 'macos' ? await knownHere(CLOSED_ON_OWN_MAC) : null;
+      return { kind: 'sandbox-exec', supportsLimitedNetwork: true, claudeSdk: { supported: true }, ...(closed && { closedOnOwnMac: closed }) };
+    }
     return { kind: null, supportsLimitedNetwork: false, reason: `sandbox-exec is not available: ${result.output || 'unknown error'}` };
   }
   if (platform === 'win32') {

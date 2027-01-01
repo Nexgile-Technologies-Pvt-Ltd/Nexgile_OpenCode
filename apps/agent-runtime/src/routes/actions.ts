@@ -75,7 +75,7 @@ export const actionRoutes = [
         case 'failed':
           return { outcome: 'refused' as const, problem: { code: result.code, message: result.message }, action }
         case 'needs_access':
-          throw new HttpError('conflict', 'Taking this back needs an account of your own. Connect it first.')
+          throw new HttpError('conflict', 'Taking this back needs an account of your own. Connect it first.', { reason: 'needs_access' })
       }
     },
   }),

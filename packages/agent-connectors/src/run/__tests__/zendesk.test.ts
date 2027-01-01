@@ -144,7 +144,7 @@ describe('the fields of a ticket', () => {
     expect(fields).toHaveLength(102)
     expect(fields.slice(-2)).toEqual([{ name: 'field_203', key: '203', title: 'Order', type: 'record' }, { name: 'field_204', key: '204', title: 'Card', type: 'other' }])
   })
-  test('another kind is not there', () => {
-    expect(FIELDS.of('user', {} as never)).rejects.toThrow('Zendesk has no kind of record "user"')
+  test('another kind is not there', async () => {
+    await expect(FIELDS.of('user', {} as never)).rejects.toThrow('Zendesk has no kind of record "user"')
   })
 })

@@ -84,6 +84,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "https://<host>/api/v1/orgs/$ORG/membe
 
 Answers carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds); a refusal is 429 with
 `Retry-After`. Each route sets its own limit, per person, per organisation or per address.
+Of an IPv6 address the first 64 bits count.
 
 API tokens have their own limits on top:
 - 600 requests a minute per token;
@@ -139,7 +140,9 @@ each and `If-Match` for each change, and `POST …/config/check`, which says wha
   app and the desktop app leave a field they do not know out (`packages/platform-client/src/newer-answers.ts`), so a page
   that is open during a deploy works on. A new value in a list of values (a new source of feedback, a new trigger) is
   something that a page from before cannot read: that answer fails there with `invalid_response`, and the web app then
-  says **The app was updated** with **Reload** (`apps/web/src/shell/newer-app.ts`); its other pages work on.
+  says **The app was updated** with **Reload** (`apps/web/src/shell/newer-app.ts`); its other pages work on. When the
+  answer to a change cannot be read, the change was made all the same: the page says that it was done, and not that it
+  went wrong (`wasDoneUnread` in `apps/web/src/shell/errors.ts`).
 - **A breaking change** gets a new route id and path (PLT-13); the old route keeps working until its sunset.
 - **A route on its way out** declares `deprecated: { since, sunset, link }`. Every answer of it carries:
   - `Deprecation: @<unix seconds>` (RFC 9745, a Structured Field Date);

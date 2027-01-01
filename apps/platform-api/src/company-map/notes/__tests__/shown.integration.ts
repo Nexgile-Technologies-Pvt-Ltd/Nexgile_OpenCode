@@ -14,7 +14,7 @@ let n: NotesWorld
 let sales: string
 beforeAll(async () => { n = await notesWorld(); sales = (await n.connect('Sales')).id }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 const notes = async (who: Person = n.P.member, connection = sales): Promise<DataNote[]> => ((await n.ok(n.app.call(who, 'GET', `/api/v1/orgs/${n.A}/data-connections/${connection}/notes`))) as { items: unknown[] }).items.map((one) => DataNote.parse(one))
 const note = async (id: string, who?: Person) => (await notes(who)).find((one) => one.id === id)!

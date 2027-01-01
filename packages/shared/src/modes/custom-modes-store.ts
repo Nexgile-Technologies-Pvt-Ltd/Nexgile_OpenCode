@@ -214,7 +214,7 @@ export function loadCustomModesWithDetails(location: ModesLocation = {}): Loaded
     const root = location.projectRoot;
     const trusted = location.projectTrusted ?? isFolderTrusted(root);
     const agentsDir = join(root, '.nexgile', 'agents');
-    const agents = loadModeAgentsDir(agentsDir);
+    const agents = loadModeAgentsDir(agentsDir, root);
     warnings.push(...agents.warnings.map(fileWarning));
     const nexgilemodesFile = getFolderModesPath(root);
     const own = readModesFile(nexgilemodesFile, 'project');
@@ -432,7 +432,7 @@ export function modeAgentFiles(slug: string, location: ModesLocation = {}): Arra
   if (location.projectRoot) dirs.push({ dir: join(location.projectRoot, '.nexgile', 'agents'), source: 'project' });
   dirs.push({ dir: join(resolveConfigDir(), 'agents'), source: 'global' });
   return dirs.flatMap(({ dir, source }) => {
-    const file = loadModeAgentsDir(dir).files[slug];
+    const file = loadModeAgentsDir(dir, source === 'project' ? location.projectRoot : undefined).files[slug];
     return file && existsSync(file) ? [{ file, source }] : [];
   });
 }

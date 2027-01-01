@@ -10,6 +10,7 @@ import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { type Kept, type Offer, PROBLEMS, TRY_TAKES, type WhereKept } from '../service.ts'
 import { CheckOutput, linesIn } from './ServiceTrial.tsx'
 
@@ -139,6 +140,7 @@ export function KeepTalks({ area, known, toCard, service, offer, isOn }: OfServi
   const focusOn = useFocusAfterDrawing()
   const name = visible(offer.talks?.title ?? service.title)
   const words = isOn ? 'memoryService.talks.on' : 'memoryService.talks.off'
+  const saw = useSaw(offer.change)
   return (
     <ReasonDialog
       label={t(words)}
@@ -147,6 +149,7 @@ export function KeepTalks({ area, known, toCard, service, offer, isOn }: OfServi
       confirm={t(isOn ? 'memoryService.talks.on.now' : 'memoryService.talks.off')}
       reasonLabel={t('changes.reason')}
       onOpen={() => {
+        saw.open()
         waits.current = false
         setAgreed(false)
         setMissing(false)
@@ -158,7 +161,7 @@ export function KeepTalks({ area, known, toCard, service, offer, isOn }: OfServi
         return !lacks
       }}
       send={async (reason) => {
-        const { state } = await client('memory.service_talks', { params: { area: area.id, service: service.id }, body: { isOn, replaces: offer.change, reason } }, { timeoutMs: TRY_TAKES })
+        const { state } = await saw.send((replaces) => client('memory.service_talks', { params: { area: area.id, service: service.id }, body: { isOn, replaces, reason } }, { timeoutMs: TRY_TAKES }))
         waits.current = state === 'waits'
       }}
       failed={(failure) => <NotTaken failure={failure} />}
@@ -204,6 +207,7 @@ export function BringBack({ area, known, toCard, now: { offers }, services, stay
   const waits = useRef(false)
   const isStop = services.length === 1 && services[0]!.state === 'moving'
   const name = services.map(({ title }) => visible(title)).join(', ')
+  const saw = useSaw(offers)
   const words = isStop ? 'memoryService.stop' : services.length > 1 ? 'memoryService.allBack' : 'memoryService.back'
   return (
     <ReasonDialog
@@ -213,12 +217,15 @@ export function BringBack({ area, known, toCard, now: { offers }, services, stay
       confirm={t(words)}
       leave={t(isStop ? 'memoryService.stop.leave' : 'memoryService.back.leave')}
       reasonLabel={t('changes.reason')}
-      onOpen={() => (waits.current = false)}
+      onOpen={() => {
+        saw.open()
+        waits.current = false
+      }}
       send={async (reason) => {
         for (const { id } of [...services].sort((one) => (one.state === 'moving' ? -1 : 1))) {
-          const body = { to: 0, replaces: offers.find((one) => one.id === id)?.change ?? null, reason, ...(!isStop && { knows: ['has_moved'] }) }
+          const knows = !isStop && { knows: ['has_moved'] }
           try {
-            const { state } = await client('settings.back', { params: { area: area.id, name: `memoryServices.${id}` }, body })
+            const { state } = await saw.send((seen) => client('settings.back', { params: { area: area.id, name: `memoryServices.${id}` }, body: { to: 0, replaces: seen.find((one) => one.id === id)?.change ?? null, reason, ...knows } }))
             waits.current ||= state === 'waits'
           } catch (error) {
             // everything had moved a moment ago, and with that the one of before has gone by itself

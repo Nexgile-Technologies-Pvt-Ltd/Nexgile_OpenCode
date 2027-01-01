@@ -10,6 +10,7 @@
 import { OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import type { Clock, Decimal, ModelClient, ModelFailure } from '../contracts/index.ts'
 import { timeLimit } from '../engine/time-limit.ts'
+import { OF_THE_TEXT } from '../models/failures.ts'
 import { NoMoneyLeft, PriceUnknown, Purse } from '../quality/purse.ts'
 import { holdDraftMoney, settleDraftMoney, type Store } from '../store/index.ts'
 
@@ -99,6 +100,7 @@ export class Drafts {
   private async make({ question, ...wanted }: DraftWanted): Promise<Draft | NoDraft> {
     const begun = performance.now()
     const text = await this.write(wanted, { instructions: INSTRUCTIONS, text: question, maxOutputTokens: MOST_TOKENS, withinMs: 2 * (this.parts.withinMs ?? WITHIN_MS) })
+    if (text === '') return new NoDraft('away', 'The model gave an empty draft.')
     return typeof text === 'string' ? { text: text.slice(0, LONGEST), ms: Math.round(performance.now() - begun) } : text
   }
 
@@ -126,7 +128,10 @@ export class Drafts {
     return price.kind === 'cost' ? price.usd : new NoDraft('no_price', '')
   }
 
-  /** As `write`, out of other money. `isCut`: the model had more to say, and the most that it may write was reached. */
+  /**
+   * As `write`, out of other money. `isCut`: the model had more to say, and the most that it may write was reached. A model can also answer with nothing. That
+   * is its answer to this text and no sign that it is away, so the text is empty then.
+   */
   async ask({ areaId, forRelease }: { areaId: string; forRelease?: string }, { instructions, text: whole, maxOutputTokens, withinMs, signal }: Written, money: DraftMoney): Promise<{ text: string; isCut: boolean; model: string } | NoDraft> {
     const { models, roleOf, labelsOf, allowed } = this.parts
     const role = roleOf(areaId)
@@ -144,8 +149,7 @@ export class Drafts {
       if (said.kind === 'failed') return new NoDraft(said.code === 'not_for_agent' ? 'kept' : said.code === 'not_set_up' ? 'no_model' : 'away', said.message, said.code)
       used.inputTokens += said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
       used.outputTokens += said.usage.output
-      const written = said.message.text.trim()
-      return written === '' ? new NoDraft('away', 'The model gave an empty draft.') : { text: written, isCut: said.ended === 'length', model: `${said.model.connection}/${said.model.model}` }
+      return { text: said.message.text.trim(), isCut: said.ended === 'length', model: `${said.model.connection}/${said.model.model}` }
     } catch (err) {
       if (err instanceof NoMoneyLeft) return new NoDraft('no_money', err.message)
       if (err instanceof PriceUnknown) return new NoDraft('no_price', err.message)
@@ -180,4 +184,9 @@ export class NoDraft {
     /** What the vendor has said, when it was asked. */
     readonly failure: ModelFailure | null = null,
   ) {}
+
+  /** A rule of the area, or the vendor, does not take this one text. The next one can be all right. */
+  get isOfText(): boolean {
+    return this.why === 'kept' || (this.failure !== null && OF_THE_TEXT.has(this.failure))
+  }
 }

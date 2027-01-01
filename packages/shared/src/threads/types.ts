@@ -1265,6 +1265,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
       target: z.string().optional(),
       by: z.string().optional(),
       why: z.string().optional(),
+      /** #2470: a number of the company map measures it. Its value is for the people of the workspace who may ask for it, and goes nowhere else. */
+      ofMap: z.literal(true).optional(),
     }).optional().catch(undefined),
     /** CTL-1 `budget_end`: the coordinator waits for money (`detail`: the same in words, for an app that is older). */
     budgetEnd: threadBudgetEndSchema.optional().catch(undefined),

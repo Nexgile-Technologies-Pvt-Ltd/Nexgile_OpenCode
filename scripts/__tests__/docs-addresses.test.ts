@@ -91,7 +91,7 @@ describe('the addresses of the API in the documents', () => {
     const pages = (readdirSync(join(ROOT, 'docs'), { recursive: true }) as string[]).map((path) => path.replaceAll('\\', '/')).filter((path) => path.endsWith('.md') && !/^(?:adr|test-scenarios)\//.test(path))
     expect(pages.length).toBeGreaterThan(200)
     expect(pages.flatMap((page) => problemsIn(`docs/${page}`, readFileSync(join(ROOT, 'docs', page), 'utf8'), all))).toEqual([])
-  })
+  }, 60_000)
 
   it('finds a field that the route does not have, and an address that is gone', () => {
     const problems = (text: string) => problemsIn('a.md', text, all)

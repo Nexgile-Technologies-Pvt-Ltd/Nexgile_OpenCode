@@ -16,6 +16,7 @@ import { sensitivePaths } from '@nexgile/shared/sandbox'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { NexgileCloudAccount } from '../../cloud/cloud-account'
 import { LocalFolders } from '../../local-folders/bridge'
+import { programPlaces } from '../../local-folders/paths'
 import { ruleOf } from '../../local-folders/rules'
 import type { HandlerDeps } from '../handler-deps'
 
@@ -53,7 +54,7 @@ export function makeLocalFolders(server: RpcServer, deps: HandlerDeps, account: 
       set: value => getCredentialManager().set(SECRET, { value }),
       delete: async () => { await getCredentialManager().delete(SECRET) },
     },
-    places: () => sensitivePaths(homedir(), process.platform, CONFIG_DIR),
+    places: () => [...sensitivePaths(homedir(), process.platform, CONFIG_DIR), ...programPlaces(homedir(), process.platform)],
     ruleOf,
     isManagedOff: () => getManagedSettings().allowCloudFolders === false,
     changed: state => {

@@ -232,6 +232,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.pr_sync.rescanned': 'specs.project.activity.repositoryRescanned',
   // CWK-5: how long the videos of runs are kept
   'specs.run_videos.settings_changed': 'specs.project.activity.runVideosChanged',
+  // USE-5: whether its guests read what a word of the company map means
+  'specs.company_map.settings_changed': 'specs.project.activity.companyMapChanged',
   // DOC-5: templates (named by nothing: the entry holds the type's code only)
   'specs.template.updated': 'specs.project.activity.templateUpdated',
   'specs.template.reset': 'specs.project.activity.templateReset',

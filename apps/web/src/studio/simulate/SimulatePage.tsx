@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { ReadResult } from '@nexgile/agent-spec/files'
 import type { TalkReport } from '@nexgile/agent-spec/simulate'
-import type { StudioRound, StudioRoundList, StudioRoundNew, StudioRoundPlace } from '@nexgile/platform-client'
+import type { StudioRound, StudioRoundNew, StudioRoundPlace } from '@nexgile/platform-client'
 import { Notice } from '../../pages/page-parts'
 import { statusOf } from '../../shell/errors'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -15,6 +15,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem } from '../changes/parts'
+import { useOlder } from '../changes/use-pages'
 import type { StudioClient } from '../home-store'
 import { CARD } from '../layout'
 import type { TakeFocus } from '../meanwhile'
@@ -77,13 +78,15 @@ export function SimulatePage({ client, params, place, hrefOf, onMove, onShown, o
   const look = lookAnswer.value?.round.id === roundId ? lookAnswer.value : null
   const isWorking = look !== null && isOpen(look.round)
   useAgain(isWorking, lookAnswer.again, AGAIN_MS)
-  /** Older ones that the person asked for. */
-  const [older, setOlder] = useState<Pick<StudioRoundList, 'rounds' | 'more'> | null>(null)
+  const newestOnes = useMemo(() => list.value && { items: list.value.rounds, more: list.value.more }, [list.value])
+  const older = useOlder('rounds', newestOnes, useCallback(async (before: string, signal: AbortSignal) => {
+    const { rounds: items, more } = await client.call('studio.rounds.list', { params: { orgId, projectId }, query: { before } }, { signal })
+    return { items, more }
+  }, [client, orgId, projectId]))
   const rounds = useMemo((): StudioRound[] => {
-    const all = [...(list.value?.rounds ?? []), ...(older?.rounds ?? [])].map((one) => (one.id === look?.round.id ? look.round : one))
-    const known = [...new Map(all.map((one) => [one.id, one])).values()]
+    const known = (older.items ?? []).map((one) => (one.id === look?.round.id ? look.round : one))
     return look && !known.some(({ id }) => id === look.round.id) ? [...known, look.round] : known
-  }, [list.value, older, look])
+  }, [older.items, look])
   const isRunning = rounds.some(isOpen)
   // another one than the one that is looked at
   useAgain(rounds.some((one) => isOpen(one) && one.id !== look?.round.id), list.again, 2 * AGAIN_MS)
@@ -144,12 +147,6 @@ export function SimulatePage({ client, params, place, hrefOf, onMove, onShown, o
     talkAnswer.again()
     onSay(t('studio.rounds.did.takenBack'))
   })
-  const readMore = () => void changing.run('more', async () => {
-    const last = (older?.rounds ?? list.value!.rounds).at(-1)!
-    const { rounds: next, more } = await client.call('studio.rounds.list', { params: { orgId, projectId }, query: { before: last.id } })
-    setOlder((before) => ({ rounds: [...(before?.rounds ?? []), ...next], more }))
-  })
-
   const isThere = list.value !== null && (roundId === null || look !== null || lookAnswer.error !== null)
   const isAlone = place.talk !== null
   const noLook = lookAnswer.error !== null && !look
@@ -198,7 +195,7 @@ export function SimulatePage({ client, params, place, hrefOf, onMove, onShown, o
           </div>
           {look && (
             <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 xl:col-start-auto">
-              <Refused error={changing.error} />
+              <Refused error={changing.error ?? older.error} />
               {line && shownTalk && user && wish && (
                 <div className={isAlone ? '' : 'hidden lg:block'}>
                   <Facts user={user} wish={wish} line={line} value={shownTalk} mayEdit={mayEdit} busy={changing.busy !== null} onKeep={canKeep ? () => setDialog('keep') : null} onSay={() => setDialog('say')} onTakeBack={takeBack} />
@@ -206,8 +203,8 @@ export function SimulatePage({ client, params, place, hrefOf, onMove, onShown, o
               )}
               <div className={isAlone ? 'hidden lg:block' : ''}>
                 <LastRound
-                  look={look} rounds={rounds} more={older ? older.more : list.value!.more} isReadingMore={changing.busy === 'more'} mayEdit={mayEdit} busy={changing.busy !== null}
-                  onStop={stop} onMore={readMore} onChoose={(id) => navigateShell(hrefOf({ page: 'simulate', round: id }))}
+                  look={look} rounds={rounds} more={older.more} isReadingMore={older.reading} mayEdit={mayEdit} busy={changing.busy !== null}
+                  onStop={stop} onMore={older.error !== null ? older.again : older.readMore} onChoose={(id) => navigateShell(hrefOf({ page: 'simulate', round: id }))}
                 />
               </div>
             </div>

@@ -28,6 +28,8 @@ describe.skipIf(fixture.isMissing)('a reference to code in the text', () => {
   })
   const caretBefore = async (page: Page, words: string) => {
     await page.locator('p').first().click({ position: { x: 3, y: 5 } })
+    // for 20 ms after a click the editor puts the caret back to where that was: on a fast computer "Home" came before
+    await page.waitForTimeout(100)
     await page.keyboard.press('Home')
     for (let i = 0; i < words.length; i++) await page.keyboard.press('ArrowRight')
   }
@@ -141,7 +143,7 @@ describe.skipIf(fixture.isMissing)('a reference to code in the text', () => {
       for (let i = 0; i < 'Refused #'.length; i++) await page.keyboard.press('ArrowLeft')
       for (let i = 0; i < 'Refused '.length; i++) await page.keyboard.press('Delete')
       expect(await stored(page)).toMatch(/^#\[\[file:acme\/shop\/\/services\/orders\/src\/cancel-order\.ts#L7-L14\]\], and it is kept\./)
-      await page.keyboard.press('Control+End')
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
       await page.keyboard.press('Backspace')
       expect(await stored(page)).toEndWith('the shop #[[file:acme/shop//apps/shop-web/src/main.ts]]\n')
     })
@@ -150,8 +152,7 @@ describe.skipIf(fixture.isMissing)('a reference to code in the text', () => {
   test('what is copied is the whole reference, and at 320 pixels nothing goes over the edge', async () => {
     await open(async (page) => {
       await page.locator('p').first().click({ position: { x: 3, y: 5 } })
-      await page.keyboard.press('Control+Home')
-      await page.keyboard.press('Control+a')
+      await page.keyboard.press('ControlOrMeta+a')
       const copied = await page.evaluate(() => {
         const data = new DataTransfer()
         document.querySelector('.ProseMirror')!.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))

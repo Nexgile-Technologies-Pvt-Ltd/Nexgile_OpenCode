@@ -167,7 +167,7 @@ test('who may ask is changed without a switch, an ended program is named as ende
   await dialog(page).getByRole('checkbox', { name: /^shop assistant/ }).check()
   await reason(page, 'Save')
   await hears(page, 'Saved who may ask')
-  await expect(its).toContainText(/Partner <i>Freight<\/i> شحن, shop assistant/)
+  await expect(its).toContainText(/Partner <i>Freight<\/i> شحن\u2069, shop assistant/)
   await expect(its.getByRole('switch')).toBeChecked()
 
   await bench.tell('endKey', { area: 'rostrum', id: freight.id })
@@ -175,7 +175,7 @@ test('who may ask is changed without a switch, an ended program is named as ende
   await page.reload()
   // its title was in the release, so only its name is left
   const gone = row(page, 'refund')
-  await expect(gone).toContainText('Partner <i>Freight</i> شحن (ended)')
+  await expect(gone).toContainText('Partner <i>Freight</i> شحن\u2069 (ended)')
   await expect(gone).toContainText('No active release has it now, so nobody can ask it.')
   // it can still be switched off, and then not on again
   await gone.getByRole('switch').click()

@@ -55,8 +55,8 @@ installation. If yours is refused, export or write a table.
 | **by a rule** | `rule`, `targeting`, or a column such as `segment` with whom it chooses |
 | **not known** | everything else, and an empty cell. The word stays beside the state, so that somebody can clear it up |
 
-0 % is off and 100 % is on. A day is read as `2026-03-03`, `3.3.2026` or `3 March 2026`. `04/03/2026` can be read in two ways: such a day is
-left out, and the page says how many were. So is the day of a row that has the states of several environments: it does not
+0 % is off and 100 % is on. A day is read as `2026-03-03`, `3.3.2026` or `3 March 2026`. Of `04/03/2026` the other days of the
+column decide which number is the month; when they do not tell, such a day is left out, and the page says how many were. So is the day of a row that has the states of several environments: it does not
 say which of them it is of. Write a row for each state then.
 
 A file with two different states of one flag in one environment is refused, with the numbers of the rows. At most 5,000

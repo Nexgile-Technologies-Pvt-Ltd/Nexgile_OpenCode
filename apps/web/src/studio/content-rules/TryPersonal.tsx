@@ -57,7 +57,7 @@ export function TryPersonal({ client, orgId, page, isSaving }: { client: StudioC
       <Refused error={error} problemOf={tryProblem} stays />
       <p role="status" className="sr-only">{tried && t('studio.contentRules.personal.try.done', { count: signs.length, number: formatNumber(signs.length) })}</p>
       {tried && (
-        <div className="flex min-w-0 flex-col gap-2" data-personal-tried={signs.length}>
+        <div data-press-result="" className="flex min-w-0 flex-col gap-2" data-personal-tried={signs.length}>
           <p className="text-label-sm font-medium">{t('studio.contentRules.try.reads.model')}</p>
           {!isSameQuestion(answered!.asked, now) && <p className="text-label-sm text-secondary" data-rules-is-old="">{t('studio.contentRules.try.old')}</p>}
           {endWords(t, tried, 'to_model').map(({ key, text: words, tone }) => <p key={key} className={`text-label-sm font-medium ${tone === 'stop' ? 'text-destructive' : ''}`} data-rules-end={key}>{words}</p>)}

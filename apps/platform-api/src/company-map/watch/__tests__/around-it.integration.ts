@@ -4,6 +4,7 @@ import type { CompanyMapSourceChanges, CompanyMapSourceChangesList } from '@nexg
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
+import { COMPANY_MAP_FLAG } from '../../flag.ts'
 import { type Columns, CUSTOMER, CUSTOMERS, INVOICE, INVOICES, type MadeUpTable, renamed, type WatchWorld, watchWorld } from './watch-world.ts'
 
 let w: WatchWorld
@@ -12,7 +13,7 @@ let count = 0
 const DAY = 86_400_000
 
 beforeAll(async () => { w = await watchWorld('around-it') }, 120_000)
-afterAll(async () => { await w?.w.close() })
+afterAll(async () => { await w?.w.close() }, 60_000)
 beforeEach(async () => {
   count += 1
   await w.clear()
@@ -122,3 +123,18 @@ test('500 people: whoever is responsible hears it once, and where nobody is whoe
     await w.sql`delete from memberships where org_id = ${w.A} and user_id in (select id from users where primary_email like 'many-%@load.test')`
   }
 }, 60_000)
+
+test('with the switch off each of the routes says that this part is off and nothing else, and what was found stays for the day it is on again', async () => {
+  await gone('total')
+  const seen = await now()
+  const routes = [['GET', '/source-changes', undefined], ['POST', `/source-changes/${erp}`, same(seen)], ['POST', `/source-changes/${erp}/look`, {}], ['POST', `/source-changes/${erp}/repair`, {}]] as const
+  await w.flag(COMPANY_MAP_FLAG, false)
+  try {
+    for (const who of [w.owner, w.viewer]) for (const [method, path, body] of routes) {
+      const no = await w.w.call(who, method, w.url(path), body)
+      expect([method, path, no.status, no.body.error.code]).toEqual([method, path, 403, who === w.viewer && method === 'POST' ? expect.stringMatching(/^(feature_disabled|forbidden)$/) : 'feature_disabled'])
+      expect(no.text).not.toMatch(/invoices|total|ERP/)
+    }
+  } finally { await w.flag(COMPANY_MAP_FLAG, true) }
+  expect((await now()).mark).toBe(seen.mark)
+})

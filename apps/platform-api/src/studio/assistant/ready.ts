@@ -13,6 +13,7 @@ import type { StudioFit, StudioNeed } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput, SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { currentMap } from '../ontology/catch-up.ts'
 import { readEntries } from '../ontology/store.ts'
+import { earliestToday } from '../ontology/view.ts'
 import { openProject } from '../projects/service.ts'
 import { saysOf } from '../releases/unit-says.ts'
 import { mayConnect } from '../units/rules-store.ts'
@@ -91,7 +92,8 @@ const NOTHING =
 export async function readReadyConnections(env: ToolsEnv, turn: StudioTurnRef, { find, entries }: SpecsMcpToolInput<'read_ready_connections'>): Promise<Said<SpecsMcpToolOutput<'read_ready_connections'>>> {
   const connections = await connectionsNow(env, turn, 'read_ready_connections')
   if (entries) {
-    const day = new Date(env.now()).toISOString().slice(0, 10)
+    // by every clock, so that the person can try the workflow at once, wherever they and it are
+    const day = earliestToday(env.now())
     const asked = [...new Set(entries)].map((name) => ({ name, ready: readyOf(name) }))
     const shown = asked.filter(({ ready }) => ready).map(({ name }) => name)
     return {

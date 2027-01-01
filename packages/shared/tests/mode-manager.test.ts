@@ -1594,7 +1594,8 @@ describe('shouldAllowToolInMode - Bash plans folder exception', () => {
     });
 
     it('should allow direct redirect to plans folder', () => {
-      const command = `cat > ${plansFolderPath}/plan.md`;
+      // `/` also on Windows: without quotes Git Bash takes each `\` away
+      const command = `cat > ${plansFolderPath.replaceAll('\\', '/')}/plan.md`;
       const result = shouldAllowToolInMode(
         'Bash',
         { command },
@@ -1604,7 +1605,7 @@ describe('shouldAllowToolInMode - Bash plans folder exception', () => {
       expect(result.allowed).toBe(true);
     });
 
-    it.skipIf(!isWindows)('should allow PowerShell Out-File to plans folder', () => {
+    it('should allow PowerShell Out-File to plans folder', () => {
       const windowsPlansFolderPath = 'C:\\Users\\test\\.nexgile\\workspaces\\ws\\sessions\\s1\\plans';
       const command = `@('# Plan', '', '## Steps', '1. Do thing') | Out-File -FilePath '${windowsPlansFolderPath}\\plan.md' -Encoding utf8`;
       const result = shouldAllowToolInMode(
@@ -1616,7 +1617,7 @@ describe('shouldAllowToolInMode - Bash plans folder exception', () => {
       expect(result.allowed).toBe(true);
     }, POWERSHELL_START_MS);
 
-    it.skipIf(!isWindows)('should allow PowerShell Set-Content to plans folder', () => {
+    it('should allow PowerShell Set-Content to plans folder', () => {
       const windowsPlansFolderPath = 'C:\\Users\\test\\.nexgile\\workspaces\\ws\\sessions\\s1\\plans';
       const command = `'# Plan content' | Set-Content -Path '${windowsPlansFolderPath}\\plan.md'`;
       const result = shouldAllowToolInMode(
@@ -2119,13 +2120,10 @@ describe('unwrapPowerShellCommand', () => {
 // ============================================================
 
 describe('PowerShell plans folder exception', () => {
-  const psAvailable = isPowerShellAvailable();
   const plansFolderPath = 'C:\\Users\\test\\.nexgile\\workspaces\\ws\\sessions\\s1\\plans';
 
   describe('should allow Out-File to plans folder', () => {
     it('allows Out-File with -FilePath to plans folder', () => {
-      if (!psAvailable) return;
-
       const command = `@('# Sample Plan','','## Goal','Test') | Out-File -FilePath '${plansFolderPath}\\sample-plan.md' -Encoding utf8`;
       const result = shouldAllowToolInMode(
         'Bash',
@@ -2137,8 +2135,6 @@ describe('PowerShell plans folder exception', () => {
     });
 
     it('allows Set-Content to plans folder', () => {
-      if (!psAvailable) return;
-
       const command = `'# Plan content' | Set-Content -Path '${plansFolderPath}\\plan.md'`;
       const result = shouldAllowToolInMode(
         'Bash',
@@ -2152,8 +2148,6 @@ describe('PowerShell plans folder exception', () => {
 
   describe('should block Out-File outside plans folder', () => {
     it('blocks Out-File to temp folder', () => {
-      if (!psAvailable) return;
-
       const command = `@('data') | Out-File -FilePath 'C:\\temp\\evil.txt' -Encoding utf8`;
       const result = shouldAllowToolInMode(
         'Bash',
@@ -2165,8 +2159,6 @@ describe('PowerShell plans folder exception', () => {
     });
 
     it('blocks Set-Content outside plans folder', () => {
-      if (!psAvailable) return;
-
       const command = `'content' | Set-Content -Path 'C:\\Users\\test\\Desktop\\file.txt'`;
       const result = shouldAllowToolInMode(
         'Bash',
@@ -2182,8 +2174,6 @@ describe('PowerShell plans folder exception', () => {
     it('allows write when path case differs from plansFolderPath (on Windows; elsewhere paths keep their case)', () => {
       // PowerShell runs on Linux too (GitHub's Linux runners have pwsh): there, as for every path on Linux and
       // macOS (normalizeForComparison), a folder whose case differs is another folder
-      if (!psAvailable) return;
-
       // plansFolderPath uses lowercase 'test', command uses 'Test'
       const command = `@('plan') | Out-File -FilePath 'C:\\Users\\Test\\.nexgile\\workspaces\\ws\\sessions\\s1\\plans\\plan.md'`;
       const result = shouldAllowToolInMode(
@@ -2197,9 +2187,7 @@ describe('PowerShell plans folder exception', () => {
   });
 
   describe('powershell.exe -Command wrapper targeting plans folder', () => {
-    const isWindows = process.platform === 'win32';
-
-    it.skipIf(!isWindows)('should allow Set-Content inside powershell.exe -Command wrapper targeting plans folder', () => {
+    it('should allow Set-Content inside powershell.exe -Command wrapper targeting plans folder', () => {
       // This is the exact pattern that was failing: Codex wraps Set-Content in powershell.exe -Command "..."
       const command = `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Set-Content -Path \\"${plansFolderPath}\\\\plan.md\\" -Value @('# Plan')"`;
       const result = shouldAllowToolInMode('Bash', { command }, 'safe', { plansFolderPath });
@@ -2212,13 +2200,13 @@ describe('PowerShell plans folder exception', () => {
       expect(result.allowed).toBe(false);
     });
 
-    it.skipIf(!isWindows)('should allow Out-File inside wrapper targeting plans folder', () => {
+    it('should allow Out-File inside wrapper targeting plans folder', () => {
       const command = `powershell.exe -Command "@('# Plan') | Out-File -FilePath \\"${plansFolderPath}\\\\plan.md\\" -Encoding utf8"`;
       const result = shouldAllowToolInMode('Bash', { command }, 'safe', { plansFolderPath });
       expect(result.allowed).toBe(true);
     }, POWERSHELL_START_MS);
 
-    it.skipIf(!isWindows)('should allow the exact Codex-generated command from session 260208-aware-bamboo (escaped quotes)', () => {
+    it('should allow the exact Codex-generated command from session 260208-aware-bamboo (escaped quotes)', () => {
       // Real-world regression test: this was the command that got blocked
       const realPlansFolder = 'C:\\Users\\balin\\.nexgile\\workspaces\\my-workspace\\sessions\\260208-aware-bamboo\\plans';
       const command = `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Set-Content -Path \\"${realPlansFolder}\\\\slack-api-source-plan.md\\" -Value @('# Plan: Add Slack API source (OAuth, read/write)','', '## Goal','Set up a Slack API source for the whole workspace with OAuth and full read/write access.', '', '## Steps','1. Create source folder.','2. Write config.json.','3. Write guide.md.','4. Run source_test.','5. Trigger OAuth.')"`;
@@ -2226,17 +2214,17 @@ describe('PowerShell plans folder exception', () => {
       expect(result.allowed).toBe(true);
     }, POWERSHELL_START_MS);
 
-    it.skipIf(!isWindows)('should allow the exact Codex-generated command with unescaped inner quotes', () => {
+    it('should allow the exact Codex-generated command with unescaped inner quotes', () => {
       // Second real-world variant: Codex sometimes emits unescaped inner quotes.
       // The -Path "C:\..." uses regular " not \" inside the outer -Command "..." string.
-      // This is handled by extractBashWriteTarget Pattern 6 (regex), not AST unwrapping.
+      // plainPowerShellWriteTarget knows this form; no parser does.
       const realPlansFolder = 'C:\\Users\\balin\\.nexgile\\workspaces\\my-workspace\\sessions\\260208-aware-bamboo\\plans';
       const command = `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Set-Content -Path "${realPlansFolder}\\slack-api-source-plan.md" -Value @('# Plan: Add Slack API source (OAuth, read/write)','', '## Goal','Set up a Slack API source for the whole workspace with OAuth and full read/write access.', '', '## Steps','1. Create the source folder at C:\\Users\\balin\\.nexgile\\workspaces\\my-workspace\\sources\\slack.','2. Write config.json with baseUrl https://slack.com/api/, bearer auth, and testEndpoint POST auth.test; set an icon (emoji by default) and tagline.','3. Write permissions.json allowing GET/POST/PUT/PATCH/DELETE for full API access in Explore mode.','4. Write guide.md tailored to whole-workspace usage (search messages, list channels/users, post messages, etc.).','5. Run source_test to validate the configuration.','6. Trigger source_slack_oauth_trigger to authenticate Slack OAuth.')"`;
       const result = shouldAllowToolInMode('Bash', { command }, 'safe', { plansFolderPath: realPlansFolder });
       expect(result.allowed).toBe(true);
     }, POWERSHELL_START_MS);
 
-    it.skipIf(!isWindows)('should allow the verbatim command from session 260208-aware-bamboo (exact JSON string)', () => {
+    it('should allow the verbatim command from session 260208-aware-bamboo (exact JSON string)', () => {
       // This is the EXACT command string as received from Codex via JSON-RPC.
       // Pasted verbatim from the blocked command log.
       const realPlansFolder = 'C:\\Users\\balin\\.nexgile\\workspaces\\my-workspace\\sessions\\260208-aware-bamboo\\plans';

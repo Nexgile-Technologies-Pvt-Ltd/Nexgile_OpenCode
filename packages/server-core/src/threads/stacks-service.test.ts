@@ -226,7 +226,7 @@ describe('PRQ-10: a stack from the card to the last merge', () => {
     expect(threads()).toEqual([])
 
     expect((await start(card!)).map(one => one.title)).toEqual(['Table', 'Route', 'Page'])
-    expect(start(card!)).rejects.toThrow('started or dismissed already')
+    await expect(start(card!)).rejects.toThrow('started or dismissed already')
     await works('Table', { 'db/table.sql': 'create table returns;\n' })
     // the second part has the first one's work, and knows its place
     await works('Route', { 'api/route.ts': 'route\n' })
@@ -247,7 +247,7 @@ describe('PRQ-10: a stack from the card to the last merge', () => {
     expect(news()).toEqual(['#220 changed, and #221, #222 were brought up to date with it.'])
 
     // nothing merges before what is below it, whoever asks
-    expect(service.runner.prAction('ws', project.id, thread('Page').id, 'merge_it')).rejects.toThrow('It stands on "Route", which is not merged yet')
+    await expect(service.runner.prAction('ws', project.id, thread('Page').id, 'merge_it')).rejects.toThrow('It stands on "Route", which is not merged yet')
 
     await service.stackAction('ws', project.id, thread('Page').id, 'merge', 'ann')
     // pressed twice
@@ -434,7 +434,7 @@ describe('PRQ-10: a stack from the card to the last merge', () => {
   it('fewer places than parts today: nothing starts, and the card stays', async () => {
     await ask({ operation: 'post', parts: three })
     settings = { ...settings, dailyCap: 2 }
-    expect(start(cards()[0]!)).rejects.toThrow('The stack has 3 parts, and only 2 more can start today (daily cap 2). Nothing was started.')
+    await expect(start(cards()[0]!)).rejects.toThrow('The stack has 3 parts, and only 2 more can start today (daily cap 2). Nothing was started.')
     expect(threads()).toEqual([])
     settings = { ...settings, dailyCap: 50 }
     expect(await start(cards()[0]!)).toHaveLength(3)
@@ -523,8 +523,8 @@ describe('PRQ-10: a stack from the card to the last merge', () => {
     world.calls.length = 0
     isOn = false
     expect((await ask({ operation: 'post', parts: three }))[0]).toContain('switched off')
-    expect(start(cards()[1]!)).rejects.toThrow('switched off')
-    expect(service.stackAction('ws', project.id, thread('Route').id, 'merge', 'ann')).rejects.toThrow('switched off')
+    await expect(start(cards()[1]!)).rejects.toThrow('switched off')
+    await expect(service.stackAction('ws', project.id, thread('Route').id, 'merge', 'ann')).rejects.toThrow('switched off')
     world.byHand(thread('Table').branch!, { 'table.sql': 'new\n' })
     await service.prWatcher.setMergeWhenReady('ws', project.id, thread('Route').id, true, 'ann')
     await looks(2)
@@ -579,7 +579,7 @@ describe('PRQ-10: a large branch is taken apart from the card', () => {
     big()
     await ask({ operation: 'post', branch: 'big', parts: [{ key: 'a', title: 'A', task: 'a', files: ['db/'] }, { key: 'b', title: 'B', task: 'b' }] })
     world.byHand('big', { 'late.ts': 'late\n' })
-    expect(start(cards()[0]!)).rejects.toThrow('has other commits than when this card was made')
+    await expect(start(cards()[0]!)).rejects.toThrow('has other commits than when this card was made')
     expect(threads()).toEqual([])
   })
 

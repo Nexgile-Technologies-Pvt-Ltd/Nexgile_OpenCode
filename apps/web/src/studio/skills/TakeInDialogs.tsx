@@ -120,7 +120,7 @@ function TakeIn({ client, name, title, about, chosen, busy, onClose, beside, chi
           <FoundList candidates={candidates} choices={choices} onChoose={chosen.choose} outcomes={outcomes} isAsked={isAsked} disabled={isSending} />
         </div>
       )}
-      <SaidHere>{isDone && <p ref={said} tabIndex={-1} className="text-label-sm font-medium outline-none" data-take-in-said="">{t('studio.skills.takeIn.waits')}</p>}</SaidHere>
+      <SaidHere isResult>{isDone && <p ref={said} tabIndex={-1} className="text-label-sm font-medium outline-none" data-take-in-said="">{t('studio.skills.takeIn.waits')}</p>}</SaidHere>
     </SettingsDialog>
   )
 }
@@ -240,7 +240,7 @@ export function GitDialog({ client, onTaken, onClose }: TakeInProps) {
     <TakeIn
       client={client} name="studio-skill-git" title={t('studio.skills.takeIn.gitTitle')} about={t('studio.skills.takeIn.gitAbout')} chosen={chosen} busy={isBusy} onClose={onClose}
       beside={seen && (
-        <p className="text-label-sm text-secondary" data-git-commit={seen.commit}>
+        <p className="text-label-sm text-secondary" data-press-result="" data-git-commit={seen.commit}>
           {t('studio.skills.takeIn.commit', { commit: seen.commit.slice(0, 7) })}{seen.url !== null && <> <a href={seen.url} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2`}>{t('studio.skills.source.open')}<span className="sr-only"> {t('studio.skills.source.newTab')}</span></a></>}
           {seen.isMore && <> {t('studio.skills.takeIn.more', { count: chosen.candidates.length, number: formatNumber(chosen.candidates.length) })}</>}
         </p>

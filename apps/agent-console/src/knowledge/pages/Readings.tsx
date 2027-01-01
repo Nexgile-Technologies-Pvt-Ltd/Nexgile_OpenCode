@@ -2,6 +2,7 @@
 import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { useId, useRef, useState } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -211,7 +212,7 @@ function OneReading({ area, base, reading, known }: { area: string; base: OneBas
           ))}
         </ul>
       )}
-      {why && !isOver && <p className="font-medium">{t(WAITS[why])}</p>}
+      {why && !isOver && <p className="font-medium">{inWords(t, WAITS, why)}</p>}
       {state === 'paused' && isOfMoney && <Amount id={id} label={t('bases.facts.reading.newMost')} value={more} isWrong={isWrong} onWrite={setMore} />}
       {!isOver && (
         <div className="flex flex-wrap gap-2">

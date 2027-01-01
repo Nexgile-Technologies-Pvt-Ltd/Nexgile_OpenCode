@@ -40,7 +40,7 @@ describe('the words', () => {
     const stop = line({ about: 'stop', kind: 'still_stopped', until: null, link: stopsLink('https://agents.example.com/', 'finance') })
     const { subject, text } = mailText({ area, lines: [stop], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop still holds')
-    expect(text.split('\n').slice(0, 3)).toEqual(['A stop still holds after one day. Let it go on, or leave it as it is.', 'https://agents.example.com/areas/finance/stops', ''])
+    expect(text.split('\n').slice(0, 3)).toEqual(['A stop still holds after one day. Let it go on, or leave it as it is.', 'https://agents.example.com/areas/finance/agents', ''])
     expect(mailText({ area, lines: [stop, line()], hasMore: false, inbox }).subject).toBe('Finance: 2 things wait')
   })
 
@@ -63,7 +63,7 @@ describe('the words', () => {
   test('runs that are stopped until an operator decides, because of a revoked key', () => {
     const { subject, text } = mailText({ area, lines: [line({ about: 'stop', kind: 'asked', until: null, link: stopsLink('https://agents.example.com', 'finance') })], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop waits')
-    expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/stops'])
+    expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/agents'])
   })
 
   test('approved documents with a new version: how many, and no name', () => {
@@ -357,6 +357,38 @@ describe('a mail server', () => {
     server.answers.login = '535 no'
     expect(await check()).toMatchObject({ name: 'MailDelayed', code: '535' })
     expect(await check('smtp://127.0.0.1:1')).toMatchObject({ name: 'MailDelayed', code: 'ECONNREFUSED' })
+  })
+
+  test('that takes no password: says so for the one in the address, and takes a token in its place, which is asked for again when it is refused', async () => {
+    server.takes = (token) => token === 'second'
+    expect(await errorOf(send())).toMatchObject({ name: 'MailDelayed', code: '535_5_7_139' })
+    expect(server.logins).toEqual([{ user: 'agents', password: 'made-up' }])
+
+    const asked: Array<string | null> = []
+    const given = ['first', 'second', 'second', 'third', 'fourth']
+    const mailer = smtpMailer({ url: server.url.replace('agents:made-up@', ''), from: 'Agents <agents@example.com>', requireTls: false, token: { user: 'agents@example.com', get: async (refused) => (asked.push(refused), given.shift()!) } })
+    const mail = { to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Grüße' }
+    server.logins.length = 0
+    await mailer.check()
+    expect(asked).toEqual([null, 'first'])
+    expect(server.logins).toEqual(['first', 'second'].map((token) => ({ user: 'agents@example.com', token })))
+    // each connection asks for one: whoever gives it knows whether the last one still holds
+    await mailer.send({ id: 'n-1', ...mail })
+    expect([asked.length, server.mails.length]).toEqual([3, 1])
+    // one that is refused twice is a fault of the settings, and the mail is kept
+    expect(await errorOf(mailer.send({ id: 'n-2', ...mail }))).toMatchObject({ name: 'MailDelayed', code: '535_5_7_3' })
+    expect([asked, server.mails.length]).toEqual([[null, 'first', 'first', 'first', 'third'], 1])
+    await mailer.close()
+  })
+
+  test('is not asked when there is no token to sign in with: the error says why, in the words of whoever gives it', async () => {
+    server.takes = () => true
+    const mailer = smtpMailer({ url: server.url.replace('agents:made-up@', ''), from: 'agents@example.com', requireTls: false, token: { user: 'agents@example.com', get: () => Promise.reject(new Error('The secret of the client has ended.')) } })
+    for (const work of [mailer.check(), mailer.send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y' })]) {
+      expect(await errorOf(work)).toMatchObject({ name: 'MailDelayed', code: 'no_token', message: 'no_token: The secret of the client has ended.', why: 'The secret of the client has ended.' })
+    }
+    expect([server.logins, server.mails]).toEqual([[], []])
+    await mailer.close()
   })
 
   test('that cannot encrypt gets nothing, when encryption is asked for, and the code says which mistake it is', async () => {

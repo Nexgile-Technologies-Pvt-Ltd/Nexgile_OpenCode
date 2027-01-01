@@ -1,0 +1,15 @@
+id: turnover-of-products
+title: Turnover of products
+description: "The same money as in the turnover, added up over the lines of the orders, so that it can be split by product. A line is in the currency of its order."
+thing: order
+formula: sum(order_line.net_amount)
+where: state != "X" and not customer.is_test
+unit: EUR
+rates: { object: rate }
+day: ordered_on
+also: [turnover by product, sales of products]
+known: { from: 2026-01-01, to: 2026-12-31, where: product.group == "TIS", is: "79657217.35" }
+state: approved
+source: { kind: person, ref: The lead of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

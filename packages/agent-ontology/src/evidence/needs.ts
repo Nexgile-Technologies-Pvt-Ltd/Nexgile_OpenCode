@@ -1,7 +1,7 @@
 /** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { checkAcross, checkNumber, partsOf } from '@nexgile/agent-spec/meanings'
-import { answerOf, isObjectLink, isObjectNumber, objectsAsked, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { checkAcross, checkNumber, partsOf, Reach } from '@nexgile/agent-spec/meanings'
+import { answerOf, isObjectLink, isObjectNumber, objectsAsked, pathFields, sourcesOf, thingsSearched, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
 import { partId } from '@nexgile/agent-spec/tables'
 import { elementsIn, fieldOfName, readTemplate, referenceOf, type TemplateElement } from '@nexgile/agent-spec/xml'
 import { routeOf } from '../from-openapi/operations.ts'
@@ -85,9 +85,11 @@ export interface EntryNeeds {
 /** Every entry of a package that rests on a database, a service or a document. The tools of MCP servers have a watch of their own. */
 export function needsOf(pkg: AgentPackage): EntryNeeds[] {
   const found: EntryNeeds[] = []
+  let ways: Reach | undefined
+  const reach = (): Reach => (ways ??= new Reach(pkg))
   for (const part of ENTRY_PARTS) {
     for (const [id, entry] of Object.entries(pkg[part])) {
-      const needs = new Needs(pkg)
+      const needs = new Needs(pkg, reach)
       if (part === 'objects') needs.ofObject(id, pkg.objects[id]!)
       if (part === 'links') needs.ofLink(pkg.links[id]!)
       if (part === 'numbers') needs.ofNumber(pkg.numbers[id]!)
@@ -100,7 +102,7 @@ export function needsOf(pkg: AgentPackage): EntryNeeds[] {
   for (const [id, rule] of Object.entries(pkg.rules)) {
     for (const { id: variant, title, source, owner = rule.owner, approved } of rule.table?.variants?.of ?? []) {
       if (!source) continue
-      const needs = new Needs(pkg)
+      const needs = new Needs(pkg, reach)
       needs.ofSource(source)
       if (needs.all.length > 0) found.push({ part: 'rules', id: partId(id, variant), title: `${rule.title}: ${title}`, owner, digest: approved?.digest ?? '', needs: needs.all, of: id })
     }
@@ -112,7 +114,8 @@ type Pkg = Pick<AgentPackage, 'objects' | 'reads' | 'connections' | 'things' | '
 
 class Needs {
   readonly all: Need[] = []
-  constructor(private readonly pkg: Pkg) {}
+  /** `reach`: the ways between the tables of the package. They are read once for all of its numbers, and only when one of them is over a thing. */
+  constructor(private readonly pkg: Pkg, private readonly reach: () => Reach) {}
 
   ofObject(id: string, object: AgentPackage['objects'][string]): void {
     const columns = Object.entries(object.fields).map(([name, { column, ...shape }]): ColumnNeed => ({ name: column ?? name, shape }))
@@ -152,7 +155,7 @@ class Needs {
 
   /** Over a thing: the columns of each table that it adds up in, with those of the numbers in its formula and of the rates. */
   private ofNumberAcross(number: AgentPackage['numbers'][string]): void {
-    const { number: checked } = checkAcross(number.id, this.pkg)
+    const { number: checked } = checkAcross(number.id, this.pkg, this.reach())
     const named = new Map<string, Set<string>>()
     const add = (object: string, field: string) => named.set(object, (named.get(object) ?? new Set<string>()).add(field))
     const inExpr = (expr: Expr) => { for (const one of partsOf(expr)) if (one.kind === 'reference' && one.reference.root === 'row') add(one.reference.path[0]!, one.reference.path[1]!) }
@@ -181,6 +184,7 @@ class Needs {
   }
 
   ofRead({ connection, call, input, output }: AgentPackage['reads'][string]): void {
+    if ('search' in call) for (const { object, connection: source } of thingsSearched({ call }, this.pkg)) if (this.isKind(source, 'sql')) this.ofAsked(source, this.pkg.objects[object])
     if (this.isKind(connection, 'sql')) {
       if ('columns' in call) {
         const row = output.type === 'array' ? output.items : output

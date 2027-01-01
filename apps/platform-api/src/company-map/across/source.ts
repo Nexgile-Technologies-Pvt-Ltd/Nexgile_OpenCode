@@ -10,12 +10,15 @@
  */
 import type { Source } from '@nexgile/agent-ontology/across'
 import { commonKeyQuestions, type CommonKeyQuestions } from '@nexgile/agent-ontology/checks'
-import { ConnectionLost, type DatabaseReader, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, type DatabaseReader, placeOf, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
-import { ask } from '../../data-connections/ask.ts'
+import { ask, type Asking } from '../../data-connections/ask.ts'
+import { isCutShort } from '../../data-connections/catalogue.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
+import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
+import { asksForRoutines, ROUTINES_SAID, routinesIn, type StoredRoutine } from '../../data-connections/routines.ts'
 import * as store from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
 
@@ -25,6 +28,8 @@ export interface Reader {
   userId: string
   /** They look after the connections (`data.manage`). */
   manages: boolean
+  /** ACR-9: a program works with their rights, and they do not wait for it. It comes after the people at each source (data-connections/turns.ts). */
+  isProgram?: boolean
 }
 export interface PersonSource extends Source {
   connectionId: string
@@ -33,6 +38,21 @@ export interface PersonSource extends Source {
   reader: DatabaseReader
   /** So many of its tables give this person only some of their rows. */
   ownRows: number
+  /** DRF-2: for whoever looks where the company counts today. */
+  counts: HowItCounts
+}
+export interface HowItCounts {
+  system: store.ConnectionRow['system']
+  /** Where a name without a schema is looked for. */
+  schema: string | null
+  /** How each view is made, by its `tableKey`. Null: the database does not say it to this account, or it was too long to keep. */
+  views: ReadonlyMap<string, string | null>
+  /** Tables of which this person gets only their own rows, as `schema.name`. A number over one of them is theirs, and nobody else may read it. */
+  ownTables: ReadonlySet<string>
+  /** How its procedures and functions are written, as far as the account may read it. Their text names what this person may not see, so it goes nowhere from there. */
+  procedures(): Promise<StoredRoutine[]>
+  /** One statement that only reads, asked as all the others are. */
+  query(statement: string): Promise<Record<string, string | number | null>[]>
 }
 
 /** So long a question waits for a place while others of this person run. */
@@ -42,12 +62,12 @@ const WHY: Partial<Record<DataReason, ReturnType<WhyOf>>> = {
   time: 'too_slow', too_many_at_once: 'too_slow', no_table: 'gone', no_column: 'gone', no_right: 'no_right', hidden_column: 'no_right', look_at_view: 'no_right', lost_rule: 'no_right', database: 'failed',
 }
 /** Over a limit of the connection, which is no fault of the source. */
-const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls', 'too_large'])
-const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'stopped'])
+export const OVER_LIMITS: ReadonlySet<string> = new Set<DataReason>(['bytes', 'day', 'no_estimate', 'calls', 'too_large'])
+const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'stopped', 'hour', 'people_only'])
 /** As PostgreSQL says it, which everybody here knows. */
 const NO_LOGIN = '28000'
 /** Null: nobody gets in any more, so nothing else has to be asked. Whatever our own check refuses it would refuse once more, so the question stays without an answer and the next one is asked. */
-const whyOf = <O extends string>(code: string, over: O) => (OVER.has(code as DataReason) ? over : WHY[code as DataReason] ?? (code === NO_LOGIN ? null : 'failed'))
+const whyOf = <O extends string>(code: string, over: O) => (OVER_LIMITS.has(code) ? over : WHY[code as DataReason] ?? (code === NO_LOGIN ? null : 'failed'))
 
 /** Throws `not_found` for a source that is not there and for one that this person may not ask: nobody learns which of the two it is. */
 export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId: string, { title, signal, onAsked, onRefused }: { title: string; signal: AbortSignal; onAsked?: () => void; /** There is no answer. `isAway`: the source is not reached now, and every further question would end the same. */ onRefused?: (why: DataReason | null, isAway: boolean) => void }): Promise<PersonSource> {
@@ -62,25 +82,29 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
   if (!found) throw new ApiError('not_found')
   const { row, tables } = found
 
+  const asked = async (question: Pick<Asking, 'statement' | 'recorded' | 'ofCatalogue'>): Promise<{ rows: Record<string, unknown>[]; isCut: boolean }> => {
+    onAsked?.()
+    const { question: { reason, message }, answer } = await ask(env, {
+      ...reader, ...question, connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), waitsForPlaceMs: PLACE_MS,
+    }, signal).catch((error: unknown) => {
+      // the right to it was taken away since: the other sources go on
+      throw error instanceof ApiError && error.code === 'not_found' ? new SqlFailed('no_right', 'This connection is not open for this person any more.') : error
+    })
+    signal.throwIfAborted()
+    if (answer === null) {
+      const failure = failureOf(reason, message)
+      onRefused?.(reason, isAway(failure))
+      throw failure
+    }
+    return { rows: answer.rows.map((values) => Object.fromEntries(answer.columns.map(({ name }, at) => [name, values[at] ?? null]))), isCut: answer.isCut }
+  }
   const connection: SqlConnection = {
     query: async (text, values) => {
       const written = values.map(String)
-      onAsked?.()
-      const { question, answer } = await ask(env, {
-        ...reader, connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement: withValues(row.system, text, written), recorded: recordedOf(text, written.length), waitsForPlaceMs: PLACE_MS,
-      }, signal).catch((error: unknown) => {
-        // the right to it was taken away since: the other sources go on
-        throw error instanceof ApiError && error.code === 'not_found' ? new SqlFailed('no_right', 'This connection is not open for this person any more.') : error
-      })
-      signal.throwIfAborted()
-      if (answer === null) {
-        const failure = failureOf(question.reason, question.message)
-        onRefused?.(question.reason, isAway(failure))
-        throw failure
-      }
+      const { rows, isCut } = await asked({ statement: withValues(row.system, text, written), recorded: recordedOf(text, written.length) })
       // a part of an answer would be counted as if it were all of it
-      if (answer.isCut) throw new SqlFailed('too_large', 'The answer has more rows than this connection gives.')
-      return answer.rows.map((values) => Object.fromEntries(answer.columns.map(({ name }, at) => [name, values[at] ?? null])))
+      if (isCut) throw new SqlFailed('too_large', 'The answer has more rows than this connection gives.')
+      return rows
     },
   }
   // one that is given in part is read as it is now, without a sample: the first rows take its place
@@ -88,7 +112,13 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
   const described = tables.flatMap((table) => describeTable(table, row.system) ?? [])
   const firstRows = (table: TableName) => inPart.has(tableKey(table))
   return {
-    connectionId, name: row.name, tables: described, ownRows: tables.filter(({ state }) => state === 'own_rows').length, firstRows, ask: commonKeyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => whyOf(code, 'too_much') }),
+    connectionId, name: row.name, tables: described, ownRows: tables.filter(({ state }) => state === 'own_rows').length, firstRows,
+    counts: {
+      system: row.system, schema: row.cataloguePlace?.schema ?? null, views: new Map(tables.flatMap((table) => (table.kind === 'view' ? [[tableKey(table), isCutShort(table.definition) ? null : table.definition] as const] : []))),
+      ownTables: new Set(tables.flatMap((table) => (seesWhole(row.rowRules, table, reader) ? [] : [placeOf(table)]))), query: (statement) => connection.query(statement, []) as Promise<Record<string, string | number | null>[]>,
+      procedures: async () => (asksForRoutines(row.system) ? routinesIn(row.system, (await asked({ statement: ROUTINES_SAID, ofCatalogue: 'routines' })).rows) : []),
+    },
+    ask: commonKeyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => whyOf(code, 'too_much') }),
     reader: storedReader(connection, {
       name: row.name, engine: row.system, tables: described, firstRows, whyOf: ({ code }) => whyOf(code, 'too_slow'),
       // what the database itself said stays with it: two columns that it cannot compare as they are is one of the things that it can be

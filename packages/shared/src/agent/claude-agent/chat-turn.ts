@@ -74,6 +74,7 @@ import { createSourceProxyServers, createToolScriptServer } from './source-proxy
 import { getMcpToolSettings } from '../../mcp-config/tool-settings.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME, TOOL_SCRIPT_SERVER } from '../tool-script/names.ts'
 import { describeRunToolScript } from '../tool-script/run-tool-script.ts'
+import { agentsOfRepository, instructionsForSubAgents } from './own-files.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
@@ -934,14 +935,14 @@ export async function* chatTurn(
         }],
 
         // ═══════════════════════════════════════════════════════════════════════════
-        // SUBAGENT HOOKS: Logging only - parent tracking uses SDK's parent_tool_use_id
+        // SUBAGENT HOOKS: the project's instructions - parent tracking uses SDK's parent_tool_use_id
         // ═══════════════════════════════════════════════════════════════════════════
         SubagentStart: [{
           hooks: [async (input, _hookToolUseID) => {
             const typedInput = input as { agent_id?: string; agent_type?: string };
             debug(`[ClaudeAgent] SubagentStart: agent_id=${typedInput.agent_id}, type=${typedInput.agent_type}`);
             return { continue: true };
-          }],
+          }, ...instructionsForSubAgents(() => this.claudeMdForSubAgent())],
         }],
         SubagentStop: [{
           hooks: [async (input, _toolUseID) => {
@@ -1018,10 +1019,10 @@ export async function* chatTurn(
       // No plugins — skills are handled by BaseAgent.chat() via read-before-execute
       // (the model reads SKILL.md files directly, enforced by PrerequisiteManager)
       plugins: [],
-      // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`
+      // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`, and those of a trusted repository
       ...(() => {
         try {
-          const agents = forChat(sessionId, () => loadPluginAgentDefinitions(this.workspaceRootPath));
+          const agents = { ...agentsOfRepository(resolvedCwd), ...forChat(sessionId, () => loadPluginAgentDefinitions(this.workspaceRootPath)) };
           return Object.keys(agents).length > 0 ? { agents } : {};
         } catch (e) {
           debug('[chat] Failed to load plugin agents:', e);

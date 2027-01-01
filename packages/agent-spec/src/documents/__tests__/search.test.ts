@@ -37,7 +37,7 @@ describe('a question', () => {
     const stop = new AbortController()
     const search = searchDocuments('lantern', large, 3, stop.signal)
     stop.abort(new Error('enough'))
-    expect(search).rejects.toThrow('enough')
+    await expect(search).rejects.toThrow('enough')
   })
 })
 

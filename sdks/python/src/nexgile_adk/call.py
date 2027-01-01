@@ -33,7 +33,20 @@ from dataclasses import dataclass
 from typing import Literal, TypeAlias, overload
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, share, value_with, written
+from nexgile_adk.part import (
+    Answered,
+    Condition,
+    Duration,
+    Part,
+    Requested,
+    Used,
+    Value,
+    maybe_duration,
+    maybe_expression,
+    share,
+    value_with,
+    written,
+)
 
 __all__ = [
     "ActionCall", "Age", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Record", "Soap", "Where", "age", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
@@ -46,6 +59,8 @@ class ReadCall:
     """A call that changes nothing."""
 
     value: Mapping[str, Json]
+    parts: tuple[Part, ...] = ()
+    """The parts that the call names. They come into the package with the read that has it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -443,6 +458,9 @@ def search(
     until: str | Callable[[Requested], Value] | None = None,
     country: str | Callable[[Requested], Value] | None = None,
     language: str | Callable[[Requested], Value] | None = None,
+    things: Sequence[Part | str] | None = None,
+    across: Sequence[Part | str] | None = None,
+    about: str | Callable[[Requested], Value] | None = None,
 ) -> ReadCall:
     """Parts of documents: ``call.search(lambda c: c.input.question, by="both", limit=5)``.
 
@@ -457,7 +475,12 @@ def search(
     The others are only for the web. ``finds`` says what is looked for, ``"pages"`` when nothing is written; not every search finds the others.
     ``since`` is ``"day"``, ``"week"``, ``"month"``, ``"year"`` or a day such as ``"2027-01-31"``, and ``until`` the last day that counts beside a first
     one. ``country`` and ``language`` are two letters each, such as ``"DE"`` and ``"de"``.
+
+    ``things`` are those of ``nexgile_adk.things`` that the documents of a knowledge base may be about, and ``across`` the connections that lead
+    them. Each part that is found then says which ones it names, and only those that the person may see there. ``about`` searches only in the
+    documents about one of them, by its key or its name: ``about=lambda c: c.input.customer``.
     """
+    used = Used()
     only = None if where is None else [condition.value for condition in where]
     return ReadCall(
         written(
@@ -468,7 +491,11 @@ def search(
             limit=limit,
             finds=finds,
             **_of_the_web(since, until, country, language),
-        )
+            things=None if things is None else [used.id(one) for one in things],
+            across=None if across is None else [used.id(one) for one in across],
+            about=None if about is None else value_with(about, Requested()),
+        ),
+        tuple(used.parts),
     )
 
 

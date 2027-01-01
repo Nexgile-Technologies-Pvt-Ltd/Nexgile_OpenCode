@@ -2,7 +2,7 @@
  * A list of agents that comes page by page. The first answer after a start of the service can have a part of them only (`waiting`): then it asks
  * again until all are there. What stood there before stays while it reads for other words or after a change, so the page does not jump.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import { useReadAgain } from '../changes/use-read'
 import { keptCount, useKeepPlace } from '../kept-place'
 
@@ -99,7 +99,8 @@ export function usePaged<S extends Part, I>(name: string, ask: (after: number, s
           const { said, items } = await readOnFrom<S, I>({ said: first, items: itemsOf(first) }, least, { ask: (after) => ask(after, now.signal), itemsOf, keyOf, nextOf, totalOf })
           if (now.signal.aborted) return
           const isAll = said.waiting === 0 || turns === TURNS - 1
-          setState({ said, items, error: null, reading: !isAll && !quiet, readingMore: false })
+          // A thousand rows take a while on a slow computer, and it answers a press and a letter in between
+          startTransition(() => setState({ said, items, error: null, reading: !isAll && !quiet, readingMore: false }))
           if (isAll) return
         }
       } catch (error) {
@@ -119,7 +120,7 @@ export function usePaged<S extends Part, I>(name: string, ask: (after: number, s
     try {
       const { said, items } = await readOnFrom<S, I>({ said: state.said, items: state.items }, most, { ask: (after) => ask(after, now.signal), itemsOf, keyOf, nextOf: ({ next }) => next, totalOf })
       if (now.signal.aborted) return null
-      setState((before) => ({ ...before, said, items, readingMore: false }))
+      startTransition(() => setState((before) => ({ ...before, said, items, readingMore: false })))
       return items
     } catch (error) {
       if (!now.signal.aborted) setState((before) => ({ ...before, error, readingMore: false }))

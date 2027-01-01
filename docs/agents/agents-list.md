@@ -53,7 +53,8 @@ Tick one agent or many, then press **Put into a folder**, **Add a tag** or **Nam
 - **A tag** is a word or a few, such as `pilot` or `customer data`. An agent can have 20. Capital and small letters are the same: `EU only` and `eu only` are one
   tag, written as it was written first.
 - **Who answers** is a person of the organisation, or a role that you name yourself, such as `it-lead`. When a person leaves the organisation, their agents
-  say **Nobody** from that moment, and the Owners and Admins get one [message](../cloud/notifications.md) about it, however many agents it is.
+  say **Nobody** from that moment, and the Owners and Admins get one [message](../cloud/notifications.md) about it, however many agents it is. Whoever removes them can give the agents to
+  somebody else in the same step ([handover](../specs/handover.md)).
 
 What you note here belongs to the organisation, not to the package. It needs no new version and no release, and it does not travel with an export.
 
@@ -109,7 +110,9 @@ When only Owners and Admins may change that note, the line says whom to ask.
 
 **Take notes in from a file** reads an Excel file (`.xlsx`) or a CSV file, up to 4 MB, 10,000 rows and 100 columns. The first row has the names of the columns. One column says which
 agent a row is about: `Agent`, with its name or its id. When several agents have this name, a column `Project` says which one, or a column `File name` with its id.
-Every other column is a note. **Save as CSV** writes such a file, so you can save the list, fill it in and take it in again.
+Every other column is a note. **Save as CSV** writes such a file, so you can save the list, fill it in and take it in again. A cell that nobody changed is never a mistake and changes nothing.
+
+A note that a spreadsheet would change when it opens the file begins with an apostrophe there, such as `'004711`, `'+49 30 1234` or `'10:30`. Leave it, or write your own words without it: it goes again when the file is taken in.
 
 First the page looks at the file and says what it found: how many rows are right, which are wrong and why, and how many values it would write over. You choose
 which columns are taken in; a note with a new name only when you tick it. Nothing is written before you press **Take in**. Rows that are wrong are left out, the others are taken in, and an empty cell changes nothing.

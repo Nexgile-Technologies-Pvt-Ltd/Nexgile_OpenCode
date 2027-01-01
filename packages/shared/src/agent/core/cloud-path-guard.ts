@@ -142,18 +142,31 @@ function classOf(path: string, list: readonly CloudDenyEntry[]): CloudPathClass 
   return null;
 }
 
+/**
+ * The list with the real place of each entry beside the one it is known by. A Mac's temporary folder (MCH-11) is behind a link, `/var` to
+ * `/private/var`: whoever asked for it by its real path was let in.
+ */
+function withRealPlaces(list: readonly CloudDenyEntry[]): CloudDenyEntry[] {
+  return list.flatMap((entry) => {
+    const real = canonical(entry.path);
+    return real === entry.path ? [entry] : [entry, { ...entry, path: real }];
+  });
+}
+
 /** The class of a file path on the deny list (as written or as its target), or null. */
 export function classifyCloudPath(path: string, list: readonly CloudDenyEntry[] = getCloudDenyList()): CloudPathClass | null {
   const lexical = resolve(path);
-  return classOf(lexical, list) ?? classOf(canonical(lexical), list);
+  const closed = withRealPlaces(list);
+  return classOf(lexical, closed) ?? classOf(canonical(lexical), closed);
 }
 
 /** The class of a deny-list path a search from `root` would reach (the root inside one, or one inside the root), or null. */
 export function classifyCloudSearchRoot(root: string, list: readonly CloudDenyEntry[] = getCloudDenyList()): CloudPathClass | null {
+  const closed = withRealPlaces(list);
   for (const candidate of new Set([resolve(root), canonical(resolve(root))])) {
-    const within = classOf(candidate, list);
+    const within = classOf(candidate, closed);
     if (within) return within;
-    for (const entry of list) if (inside(entry.path, candidate)) return entry.pathClass;
+    for (const entry of closed) if (inside(entry.path, candidate)) return entry.pathClass;
   }
   return null;
 }

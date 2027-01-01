@@ -23,6 +23,7 @@
 import { execFile } from 'node:child_process'
 import { closeSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { classifyModeTool, EXPLORE_MODE_SLUG } from '@nexgile/shared/modes'
 import { parseMcpToolName } from '@nexgile/shared/agent/tool-categories'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -127,7 +128,7 @@ const textOf = (value: unknown): string => (typeof value === 'string' ? value : 
 /** `git` in `folder`: its output, or null when it failed. */
 function git(folder: string, args: readonly string[]): Promise<string | null> {
   return new Promise(done => {
-    execFile('git', ['-c', 'core.quotePath=false', ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 30_000 }, (error, stdout) => done(error ? null : stdout))
+    execFile(programOnPath('git'), ['-c', 'core.quotePath=false', ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 30_000 }, (error, stdout) => done(error ? null : stdout))
   })
 }
 

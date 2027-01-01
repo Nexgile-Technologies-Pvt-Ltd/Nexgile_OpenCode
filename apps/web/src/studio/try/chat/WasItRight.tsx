@@ -32,7 +32,7 @@ type Open = 'right' | 'wrong' | null
 interface Typed { question?: string; what?: string; words?: string }
 const isTyped = (kept: unknown): kept is Typed => isGroup(kept) && Object.values(kept).every(isText)
 const isWhat = (what: string | undefined): what is StudioNotRight => STUDIO_NOT_RIGHT.includes(what as StudioNotRight)
-const CHOSEN = '!border-accent-solid !bg-accent-tint !text-accent'
+const CHOSEN = '!border-accent !bg-accent-tint !text-accent'
 
 export function WasItRight({ of, question, saysAll, numbers, tables, look }: WasItRightProps) {
   const { t } = useTranslation()
@@ -96,7 +96,7 @@ export function WasItRight({ of, question, saysAll, numbers, tables, look }: Was
         <Form key={open} which={open} place={placeOf(desk, of)} question={question} numbers={numbers} tables={tables} isBusy={isBusy} onSend={(what) => void send(what)} onClose={() => close(open)} />
       )}
       {desk.refused?.at === at && <Refused error={desk.refused.error} />}
-      <SaidHere>{mine && <Said mark={mine} desk={desk} />}</SaidHere>
+      <SaidHere isResult>{mine && <Said mark={mine} desk={desk} />}</SaidHere>
       {others.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1">{others.map((mark) => <li key={mark.id}><Said mark={mark} desk={desk} /></li>)}</ul>}
       {look === 'card' && !mine && desk.mayEdit && open === null && <p className="text-secondary">{t('studio.try.right.about')}</p>}
     </div>

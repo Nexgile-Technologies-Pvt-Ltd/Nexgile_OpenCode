@@ -4,8 +4,8 @@ The credit check belongs to the finance team. The sales team needs it for every 
 the flow of the finance team instead of copying it, and an agent **asks** an agent of the other package. The rules, the notes and the systems
 of the credit check stay with the finance team, and only the result comes back.
 
-**What it needs:** both packages are installed in the same area of a [Runtime](runtime.md), and the area has the part `flows` in its settings
-(`features: [flows]`). Without the part a release that calls another package, or one with a team of more than one level, cannot be activated
+**What it needs:** both packages are installed in the same area of a [Runtime](runtime.md), and the area has the part `flows`
+(an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or its settings say `features: [flows]`). Without the part a release that calls another package, or one with a team of more than one level, cannot be activated
 there (`missing_features`).
 
 ## Offer something to others

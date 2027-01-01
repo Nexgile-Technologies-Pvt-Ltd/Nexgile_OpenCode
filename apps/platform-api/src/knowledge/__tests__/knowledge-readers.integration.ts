@@ -329,6 +329,7 @@ describe('in the database', () => {
     recovery_orders: 'a text in it that tells an agent what to do; specs/recovery/orders.ts leaves out what stands in a file that is closed to somebody',
     recovery_promises: 'what a long run found only on paper; specs/recovery (source-view.ts, source-state.ts, report-lines.ts) leaves out what stands in a file that is closed to somebody',
     rule_wishes: 'the requests of a file; specs/rule-reasons/read.ts leaves out those of a file that is closed to somebody (hiddenFrom)',
+    company_draft_papers: 'which files a run read for a draft of the company map, by id, with numbers; company-map/drafting/view.ts names those that somebody may open and counts the others',
     vendor_upgrade_findings: 'the finding is for everyone; specs/platform-upgrades/service.ts counts the names out of a file that somebody may not open',
   }
 

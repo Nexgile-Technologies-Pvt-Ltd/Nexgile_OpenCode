@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { LinkSchema } from '@nexgile/agent-spec/schema'
-import { around, endToTry, linkContent, type MapTexts } from '../index.ts'
+import { KeyReadingSchema, LinkSchema, ThingPartSchema } from '@nexgile/agent-spec/schema'
+import { ABOUT_PART, around, endToTry, linkContent, type MapTexts } from '../index.ts'
 import { AROUND, COMPANY, mapOf, text, TWO_THINGS } from './made-up.ts'
 
 describe('where the sides of a link lie', () => {
@@ -16,6 +16,20 @@ describe('where the sides of a link lie', () => {
     expect(thing.end.places[1]).toMatchObject({ key: ['KUNNR'], rule: { zeros: 'none' } })
     // what the thing calls a column, and not what its object does
     expect(Object.fromEntries(thing.fields[0]!)).toMatchObject({ account_name: 'name' })
+  })
+
+  test('what a part says about its rows is no rule for its key, so a link to it can be tried', () => {
+    const letter = text('object', 'letter', { title: 'Letter', table: 'desk.letters', key: ['id'], questions: { connection: 'support' }, fields: { id: { type: 'string' }, claim_no: { type: 'string' }, written_at: { type: 'string' } } })
+    const buyer = text('object', 'buyer', { title: 'Buyer', table: 'shop.buyers', key: ['no'], questions: { connection: 'shop' }, fields: { no: { type: 'string' }, merged_into: { type: 'string' } } })
+    const map = mapOf(letter, buyer, text('thing', 'claim', { title: 'Claim', in: {
+      support: { object: 'letter', key: 'claim_no', zeros: 'none', first_by: 'written_at' }, shop: { object: 'buyer', key: 'no', moved_to: 'merged_into' }, by_hand: { source: 'shop', object: 'buyer', key: 'no', match: 'buyers' },
+    }, leading: 'support' }))
+    const claim = endToTry(map, 'thing/claim')
+    if (typeof claim === 'string') throw new Error(claim)
+    expect(claim.end.places.map(({ rule, isFirst }) => [rule, isFirst])).toEqual([[{ zeros: 'none' }, true], [undefined, undefined], [undefined, undefined]])
+    // a field that is new in the form of a part is one or the other
+    const named = new Set<string>([...ABOUT_PART, ...Object.keys(KeyReadingSchema.shape)])
+    expect(Object.keys(ThingPartSchema.shape).filter((name) => !named.has(name))).toEqual([])
   })
 
   test('nobody has said where it lies', () => {

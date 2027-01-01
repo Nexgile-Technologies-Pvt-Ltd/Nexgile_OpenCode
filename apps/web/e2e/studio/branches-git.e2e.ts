@@ -203,7 +203,8 @@ test('what somebody makes over there comes in, or says why not; what somebody de
   await gone.locator('[data-git-decide]').click()
   await inStep(page)
   expect(await fakeGithub.readFile(repo, `${FOLDER}/${AGENT}`, 'old-letters')).toContain('Reads old letters')
-  await expect(row(page, 'old-letters').locator('[data-in-git-state]')).toHaveCount(0, A_WHILE)
+  // the list says it with the card, and not when it asks again by itself
+  await expect(row(page, 'old-letters').locator('[data-in-git-state]')).toHaveCount(0, { timeout: 4_000 })
 
   // once more, and this time it goes here too
   await fakeGithub.pointRef(repo, 'refs/heads/old-letters', null)

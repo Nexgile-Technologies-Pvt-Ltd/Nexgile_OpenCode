@@ -1,6 +1,6 @@
 /** `areas/<area>/public-agents`: the agents with which people without an account talk. `public-agents/<id>`: one of them (docs/agents/public-agents.md). */
 import { lookedFor } from '@nexgile/agent-spec/signs'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { AgentCard } from '../public-agents/pages/AgentCard.tsx'
 import { OpenAgent } from '../public-agents/pages/Dialogs.tsx'
@@ -8,6 +8,7 @@ import { OneAgent } from '../public-agents/pages/OneAgent.tsx'
 import { nameOf, type OfAgents, type OpenedAgent } from '../public-agents/words.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { useOpened } from '../state/use-opened.ts'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
 import { GuideLink } from '../ui/GuideLink.tsx'
@@ -77,7 +78,7 @@ function All({ area: { id: area, roles } }: { area: AreaOfMe }) {
 
 function Cards({ area, known, agents, mayChange }: OfAgents & { agents: OpenedAgent[]; mayChange: boolean }) {
   const { t } = useTexts()
-  const [shown, setShown] = useState(AT_ONCE)
+  const [shown, setShown] = useOpened('agents', AT_ONCE)
   const list = useRef<HTMLDivElement>(null)
   const more = agents.length - shown
   return (

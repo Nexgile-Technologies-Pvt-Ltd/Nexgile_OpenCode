@@ -5,7 +5,7 @@
  * `ChatFake` is what a chat program is for a test: what people do there, and what they see. The tests of `chat-program-suite.ts` need nothing else, so the
  * same ones run with the made-up program here and with each real one.
  */
-import { ChannelProblem, type ChannelEvent, type RawEvent } from '@nexgile/agent-runtime/chat'
+import { ChannelProblem, type ChannelEvent, type Fetch, type RawEvent } from '@nexgile/agent-runtime/chat'
 import { MadeUpChannel } from '@nexgile/agent-runtime/chat/testing'
 import type { FlagKey, PreparedChatProgram } from '@nexgile/platform-client'
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
@@ -170,6 +170,8 @@ export function madeUpChat(now: () => number): ChatFake & { channel: MadeUpRooms
   let n = 0
   const roomOf = (room: Room | null) => (room ? { room: { id: room.id, name: room.name, isClosed: room.isClosed === true } } : {})
   const placeOf = (at: Spot): ChannelEvent['place'] => ({ id: at.id, isPrivate: at.room === null, ...roomOf(at.room) })
+  /** Whoever changes a message that names the bot leaves the name in it. */
+  const callIn = (at: Spot, key: string): Partial<ChannelEvent> => (at.room !== null && !channel.history.some(({ event: one }) => one.key === key && one.isAside) ? { isCall: true } : {})
   const raw = (event: Partial<ChannelEvent> & { key: string }): RawEvent => channel.event(event, { at: new Date(now()) })
   return {
     channel,
@@ -219,8 +221,8 @@ export function madeUpChat(now: () => number): ChatFake & { channel: MadeUpRooms
       if (!button?.choice) throw new Error(`no button "${label}" that can be pressed: ${shown.buttons.map((one) => one.label).join(', ')}`)
       return raw({ key: `p${++n}`, person: { ...by }, place: placeOf(at), text: '', choice: button.choice, ...(fields ? { fields } : {}), writtenAt: new Date(now()).toISOString() })
     },
-    edit: ({ by, in: at, key, text }) => raw({ key: `e${++n}`, kind: 'changed', about: key, person: { ...by }, place: placeOf(at), text, writtenAt: new Date(now()).toISOString() }),
-    erase: ({ by, in: at, key }) => raw({ key: `e${++n}`, kind: 'deleted', about: key, person: { ...by }, place: placeOf(at), text: '', writtenAt: new Date(now()).toISOString() }),
+    edit: ({ by, in: at, key, text }) => raw({ key: `e${++n}`, kind: 'changed', about: key, person: { ...by }, place: placeOf(at), ...callIn(at, key), text, writtenAt: new Date(now()).toISOString() }),
+    erase: ({ by, in: at, key }) => raw({ key: `e${++n}`, kind: 'deleted', about: key, person: { ...by }, place: placeOf(at), ...callIn(at, key), text: '', writtenAt: new Date(now()).toISOString() }),
     added: (room) => (channel.inRooms.set(room.id, room), raw({ key: `r${++n}`, kind: 'added', person: null, place: { id: room.id, isPrivate: false, ...roomOf(room) } })),
     removed: (room) => (channel.inRooms.delete(room.id), raw({ key: `r${++n}`, kind: 'removed', person: null, place: { id: room.id, isPrivate: false, room: { id: room.id } } })),
     renamed: ({ isArchived, ...room }) => raw({ key: `r${++n}`, kind: 'room', person: null, place: { id: room.id, isPrivate: false, room: { ...room, ...(isArchived === undefined ? {} : { isArchived }) } } }),
@@ -290,6 +292,13 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
 const OURS = [HEAR_JOB, SEND_JOB, DATA_JOB, CHECK_JOB, LIVES_JOB, WORK_JOB, STOP_JOB]
 const HOUR = 3_600_000
 
+/** The platform's own way out (`safeFetch`), as with the real programs. Only its last step leads somewhere else: what would go to them over HTTPS ends at the made-up ones on this machine. */
+function wayOut(at: string): Fetch {
+  const there = 'https://chats.test'
+  const out = chatFetch({ resolve: async () => ['93.184.216.34'], fetch: (address, init) => fetch(at + address.slice(there.length), init) })
+  return (address, init) => out(String(address).replace(at, there), init)
+}
+
 /** `on`: another world whose people and clock it shares. */
 export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>, on?: Parameters<typeof threadsWorld>[1]): Promise<ChatWorld<F>> {
   const T = await threadsWorld(tag, on)
@@ -299,7 +308,7 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
   env.sleep = () => Promise.resolve()
   ;(env.kinds as Map<string, ChatProgramKind>).set(fake.kind.kind, fake.kind)
   env.runnerCalls = T.runner.deps
-  if (fake.at !== undefined) Object.assign(env.kindDeps, { at: fake.at, fetch: chatFetch(undefined, fake.at) })
+  if (fake.at !== undefined) Object.assign(env.kindDeps, { at: fake.at, fetch: wayOut(fake.at) })
   const flag: ChatWorld['flag'] = async (key, on) => {
     await changeFlag(w.t.db, key, () => ({ enabled: on, ...(on ? { allowOrgs: [A, T.c.orgB.id] } : {}) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DOR-4 test' })
     // the first may be a reading that began before the change: whoever asks meanwhile is given that one

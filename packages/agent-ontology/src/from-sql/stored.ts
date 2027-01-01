@@ -36,6 +36,8 @@ const postgres: PlainSql = {
   dayOf: (value) => `to_char(${value}, 'YYYY-MM-DD')`,
   dayAfterTomorrow: (place) => `(cast(${place} as date) + 2)`,
   fromNothing: '',
+  // who sees only some rows of a table asks a list of them, in which no index helps: a query inside of a sum reads the whole list once for each value
+  joins: true,
   areDifferentOrders: differentTexts,
   whyOf: whyOfPostgres,
 }

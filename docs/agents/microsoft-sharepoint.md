@@ -59,6 +59,8 @@ A page is made from headings, texts, lists, tables, pictures and links:
 
 ```yaml
 - id: page
+  title: Write the page about travel
+  kind: action
   action: make-page
   with:
     site: https://acme.sharepoint.com/sites/finance
@@ -67,7 +69,7 @@ A page is made from headings, texts, lists, tables, pictures and links:
       - { kind: heading, text: Hotels }
       - { kind: text, text: "What counts since **1 January**. Ask [the desk](mailto:desk@example.com)." }
       - { kind: table, columns: [Country, One night], rows: [[Norway, "180"]] }
-      - { kind: picture, picture: "${case.map}", alt: Where our hotels are }
+      - { kind: picture, picture: "${input.map}", alt: Where our hotels are }
 ```
 
 - **A draft is seen by whoever may change the site**, and by nobody else. Where the site wants a person to look at each page, it is shown after their yes, and the answer says so.

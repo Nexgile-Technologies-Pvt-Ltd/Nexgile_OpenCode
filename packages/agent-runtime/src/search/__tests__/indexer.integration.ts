@@ -201,7 +201,7 @@ describe('several programs, and one that is stopped', () => {
     // sixteen batches, and two of them at the same time
     const one = model({ sideBySide: 2, atOnce: 4, before: () => Bun.sleep(5) })
     const indexer = programOf(madeUpModels(one), { store })
-    expect(once(indexer)).rejects.toThrow('the line is gone')
+    await expect(once(indexer)).rejects.toThrow('the line is gone')
     await until(async () => (await counts()).parts === 64 && one.calls.length > 0, 'it reads')
     await Bun.sleep(100)
     expect(one.calls.length).toBeLessThanOrEqual(2)

@@ -1,12 +1,12 @@
 /**
  * MCH-11 (#2336): runners without containers, on the system that this runs on and as whoever runs it: the same contracts as Docker's runners and snapshots, and what is
- * special here. With an account of its own where a whole computer is free for it (`NEXGILE_TEST_THIS_MACHINE=1`, as an administrator). The service, the firewall and the real
+ * special here. With an account of its own where a whole computer is free for it (`NEXGILE_TEST_THIS_MACHINE=1`, as root, on Windows as the system itself: ../scripts/ci.ts). The service, the firewall and the real
  * runner: apps/platform-api/src/modules/own-machines/__tests__/native.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { contractSpec, runProviderContract } from '../../platform-api/src/modules/runners/provider-contract.ts'
 import { runSnapshotContract } from '../../platform-api/src/modules/runners/volume-snapshots-contract.ts'
 import { Doors } from '../src/doors.ts'
@@ -15,18 +15,19 @@ import { REGION } from '../src/machine.ts'
 import { Disks, DiskSnapshots } from '../src/native/disks.ts'
 import { familyOf, straysOf } from '../src/native/tree.ts'
 import { SameAccount } from '../src/native/account.ts'
-import { LOG } from '../src/native/keeper.ts'
+import { LOG, startFileIn } from '../src/native/keeper.ts'
 import { accountFor, closeFolder, removeNative, startKeeper } from '../src/native/native.ts'
 import { packageIn } from '../src/native/packages.ts'
 import { NativeRunners } from '../src/native/runners.ts'
 import { foldersIn, systemHere, type NativeSystem } from '../src/native/system.ts'
 import { doorsIn, type Settings } from '../src/settings.ts'
 import { RunnerCertificates } from '../src/tls.ts'
+import { isWindows, shortFolder, wordsOfRunners } from './folders.ts'
 import { stubPackage } from './stub-package.ts'
 
-const folder = realpathSync(mkdtempSync(join(tmpdir(), 'nm-')))
+const folder = shortFolder('nm-')
 const quiet: Log = { info() {}, warn() {} }
-const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
+const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [], windows: [], macos: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
 
 const REPO = resolve(import.meta.dir, '../../..')
 const IMAGE = `sha256:${'1'.repeat(64)}`
@@ -45,12 +46,17 @@ const packageWith = (id: string) => (id === IMAGE ? { ...packageIn(PACKAGE, id),
 const disks = new Disks(folder, account)
 const doors = new Doors(doorsIn(folder), { begin: () => null, log: quiet }, 'port')
 const certificates = RunnerCertificates.in(join(folder, 'tls'))
-const made = () => new NativeRunners({ folder, system: isWhole ? (systemHere() as NativeSystem) : null, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
+const made = (system = isWhole ? (systemHere() as NativeSystem) : null) => new NativeRunners({ folder, system, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
 const runners = made()
+/** What each runner and its keeper said, kept over the end of both: nobody can look at a computer of GitHub afterwards. */
+const said = new Map<string, string>()
+const listening = process.env.CI ? setInterval(() => wordsOfRunners(foldersIn(folder).runners).forEach((words, name) => said.set(name, words)), 500) : undefined
 afterAll(async () => {
+  clearInterval(listening)
+  for (const [name, words] of said) console.log(`[native] ${name}\n${words}`)
   for (const { providerRef } of await runners.listManaged()) await runners.delete(providerRef)
   doors.stop()
-  rmSync(folder, { recursive: true, force: true, maxRetries: 20 })
+  await removeFolder(folder, 20_000)
   if (isWhole) await removeNative({ folder }, systemHere() as NativeSystem)
 })
 
@@ -109,12 +115,15 @@ describe('a runner without a container', () => {
 
   test('works on its own disk, with nothing of this program in its environment', async () => {
     process.env.NEXGILE_SECRET_OF_THE_MACHINE = 'x'
-    const { env, tokenLength } = await ask<{ env: Record<string, string>; tokenLength: number }>('/env')
+    const { env: given, tokenLength } = await ask<{ env: Record<string, string>; tokenLength: number }>('/env')
+    // On Windows HTTPS_PROXY and https_proxy are one variable, which has the name that came first.
+    const env: Record<string, string> = isWindows ? { ...given, ...Object.fromEntries(Object.entries(given).map(([name, value]) => [name.toUpperCase(), value])) } : given
     const disk = foldersIn(folder).disk(spec.workspaceId)
     expect(env).toMatchObject({ NEXGILE_RUNNER_DATA_DIR: disk, HOME: join(disk, 'home'), TMPDIR: join(disk, 'tmp'), NEXGILE_WORKSPACE_ROOT: join(disk, 'workspace'), NEXGILE_RUNNER_MODE: 'platform', NEXGILE_SANDBOX_REQUIRED: '1', NO_PROXY: 'localhost,127.0.0.1,::1' })
     expect(env.HTTPS_PROXY).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
     expect(env.NEXGILE_PLATFORM_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name))).toEqual([])
+    // but for what the computer gives every program on it
+    expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name) && !(isWindows && process.env[name] !== undefined))).toEqual([])
     expect(tokenLength).toBe(spec.bootstrapToken.length)
     expect(JSON.stringify(env)).not.toContain(spec.bootstrapToken)
   })
@@ -122,6 +131,16 @@ describe('a runner without a container', () => {
   test('a socket in its home folder is short enough for macOS, also with the folder of an installed program', () => {
     const { disk } = foldersIn('/opt/nexgile-machine')
     expect(join(disk(spec.workspaceId), 'home/.nexgile/git.sock').length).toBeLessThan(100)
+  })
+
+  test('asks for a token of Git at a socket in its home folder, and on Windows, which has none in folders, at a pipe that it names itself', async () => {
+    for (const system of ['windows', 'macos'] as const) {
+      const other = contractSpec(IMAGE)
+      const { providerRef } = await made(system).create(other)
+      const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
+      await runners.delete(providerRef)
+      expect<unknown>([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
+    }
   })
 
   test('the network goes through its gateway, which refuses what nobody allowed', async () => {

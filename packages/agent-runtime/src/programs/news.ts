@@ -85,7 +85,7 @@ export class RunNews {
         if (calls > 0) onCalls(areaId)
       }
       await this.wake(areaId)
-      await this.clean(areaId)
+      await this.cleanNowAndThen(areaId)
     }
     return isMore
   }
@@ -105,10 +105,16 @@ export class RunNews {
     for (const one of [...all]) if (one.run === null || !those || those.has(one.run)) one.wake()
   }
 
-  private async clean(areaId: string): Promise<void> {
+  private async cleanNowAndThen(areaId: string): Promise<void> {
     const now = this.deps.clock.now()
     if (now.getTime() - (this.cleanedAt.get(areaId) ?? 0) < CLEAN_MS) return
     this.cleanedAt.set(areaId, now.getTime())
+    await this.clean(areaId)
+  }
+
+  /** What nobody can follow any more, and the calls that went out long ago. Also in an area in which nobody follows runs now. */
+  async clean(areaId: string): Promise<void> {
+    const now = this.deps.clock.now()
     const before = new Date(now.getTime() - NEWS_KEPT_MS)
     await this.deps.store.inArea(areaId, async (tx) => {
       while ((await deleteOldRunNews(tx, before)) > 0);

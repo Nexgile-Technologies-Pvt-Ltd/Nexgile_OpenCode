@@ -1,6 +1,6 @@
 /** What becomes of the databases beside a workspace when somebody chooses, connects, empties, or something breaks (MCH-6). The servers themselves are tried in the runner's image. */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +18,7 @@ let scripts: string[]
 const running: SideServices[] = []
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'side-services-'))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'side-services-')))
   did = []
   told = []
   engines = {}
@@ -330,6 +330,32 @@ describe('what stays', () => {
     expect((await ask('PORT 5432 app\n')).answer).toStartWith('AT ')
     expect(did).toEqual(['setPasswords', 'start'])
     expect(engines.postgres!.read('app')).toBe('one\ntwo\n')
+  })
+
+  test('the disk was copied for the machine of a thread: what somebody added is there, and the databases of the other threads are not', async () => {
+    const about = join(root, 'data/side-services/data/postgres/about.json')
+    const [TH2, TH3] = [sideDatabaseName('th_2'), sideDatabaseName('th_3')]
+    const first = await serve()
+    first.set('postgres', chosen('postgres', { fill: 'db/seed.sql' }))
+    await until(first, 'postgres', 'ready')
+    engines.postgres!.write('app', 'three')
+    for (const thread of [TH1, TH2]) await ask(`PORT 5432 ${thread}\n`)
+    await first.shutdown()
+    const copied = JSON.parse(readFileSync(about, 'utf8')) as Record<string, unknown>
+    // The runner is killed after it has begun with them, or not
+    for (const change of [{}, { workspaceId: 'ws-2', strangers: [TH1, TH2] }]) {
+      writeFileSync(about, JSON.stringify({ ...copied, ...change }))
+      for (const thread of [TH1, TH2]) writeFileSync(join(root, 'data/side-services/data/postgres/16/databases', thread), 'theirs\n')
+      did = []
+      const services = await serve({ workspaceId: 'ws-2' })
+      if ('strangers' in change) await engines.postgres?.setPasswords()
+      expect((await ask(`PORT 5432 ${TH3}\n`)).answer).toStartWith('AT ')
+      expect(did.filter(one => !one.startsWith('setPasswords'))).toEqual(['start', `drop ${TH1}`, `drop ${TH2}`, `copyMain ${TH3}`])
+      expect(engines.postgres!.read('app')).toBe('one\ntwo\nthree\n')
+      expect(engines.postgres!.read(TH3)).toBe('one\ntwo\nthree\n')
+      expect(stateOf(services, 'postgres')).toMatchObject({ status: 'ready', threads: 1, filled: { path: 'db/seed.sql' } })
+      await services.shutdown()
+    }
   })
 
   test('killed while it was made, filled or copied: the same step begins again', async () => {

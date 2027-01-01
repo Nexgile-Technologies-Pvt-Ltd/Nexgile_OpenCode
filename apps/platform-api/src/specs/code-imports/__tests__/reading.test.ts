@@ -11,6 +11,7 @@ import { gzipSync, zipSync } from 'fflate'
 import { packEntryHead, packHead, readTreeObject, unpackObject, type GitObject } from '../git-objects.ts'
 import { MAX_LISTED, OWN_FILES, ReadingError, RULES_FILE, readUpload, unpackUpload, type ReadingFailure, type ReadingInput, type ReadingResult } from '../reading.ts'
 import { readUploadInThread } from '../thread.ts'
+import { encodeDos, encodeText, encodeUtf16 } from '@nexgile/file-readers/testing/encode-text'
 import { exportText, type ExportedObject } from '../../../testing/db-export.ts'
 
 const FIXTURES = join(import.meta.dir, '../../../../../../packages/shared/src/db-export/__tests__/fixtures')
@@ -201,6 +202,35 @@ describe('archives', () => {
     const zip = zipSync({ 'export.txt': utf8(text) })
     expect(code(() => readUpload(input(packed.slice(0, packed.length - 12))))).not.toBe('no error')
     for (const broken of [zip.slice(0, zip.length - 30), zip.slice(0, 40)]) expect(code(() => unpackUpload(broken, 1_000_000))).toBe('archive_damaged')
+  })
+})
+
+// #2498: what the tools of the databases and other programs make of the file, when nobody asked them for UTF-8
+describe('files that are written otherwise', () => {
+  const name = 'Kündigungen'
+  const body = 'create view v as select 1 -- für die Rückgabe: höchstens 30 Tage, auch für Größen über 50'
+  const text = exportText('oracle', [{ kind: 'view', schema: 'shop', name, text: body }])
+  const plain = readUpload(input(utf8(text)))
+
+  test('in the letters of Windows or of a DOS window every one is kept, and it is said that they are a guess', () => {
+    for (const [as, bytes] of [['Windows-1252', encodeText(text, 'windows-1252')], ['CP850', encodeDos(text)]] as const) {
+      const r = readUpload(input(bytes))
+      const path = `shop/views/${name}.sql`
+      expect(textOf(r, path)).toBe(textOf(plain, path))
+      expect(r.facts.missing).toEqual([{ what: 'letters', reason: `The file is not in UTF-8. Letters such as é were read as ${as}. Where one is wrong, run the script again as its first lines say.` }])
+    }
+  })
+  test('a letter that is broken among many is said too', () => {
+    const many = utf8(exportText('oracle', [{ kind: 'view', schema: 'shop', name, text: [body, ...Array.from({ length: 5 }, () => `-- ${'äöü'.repeat(20)}`)].join('\n') }]))
+    const broken = many.indexOf(0xc3) + 1
+    expect(readUpload(input(many)).facts.missing).toEqual([])
+    expect(readUpload(input(many.filter((_, i) => i !== broken))).facts.missing[0]!.reason).toStartWith('Some letters of the file are damaged')
+  })
+  test('UTF-16 with and without its sign, line ends that were written twice, and those of an old Mac are the same export', () => {
+    const utf16 = encodeUtf16(text, 'le')
+    for (const bytes of [new Uint8Array([0xff, 0xfe, ...utf16]), utf16, utf8(text.replaceAll('\n', '\r\n')), utf8(text.replaceAll('\n', '\r\r\n')), utf8(text.replaceAll('\n', '\r'))]) {
+      expect(readUpload(input(bytes)).treeSha).toBe(plain.treeSha)
+    }
   })
 })
 

@@ -66,7 +66,7 @@ export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'nu
       )}
       {rule.now === null && <p className="text-label-sm font-medium">{t('specs.openPoints.rule.gone')}</p>}
       {other && (
-        <div className="flex min-w-0 flex-col gap-0.5 border-l-2 border-accent-solid pl-2 text-label-sm" data-point-rule-now="">
+        <div className="flex min-w-0 flex-col gap-0.5 border-l-2 border-accent pl-2 text-label-sm" data-point-rule-now="">
           <span className="font-medium">{t('specs.openPoints.rule.now')}</span>
           <span className="min-w-0 wrap-anywhere" dir="auto">{rule.now}</span>
         </div>

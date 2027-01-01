@@ -3,10 +3,11 @@
  * the place or the secret of a connection changes, its open ones end; when nobody asks for a while, too.
  */
 import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, type Reader, refusalWith, type Session, SessionPool, SqlFailure, type SqlSettings, secretOf, secretsIn, type TablePath, type Taken, testWith, trusting, withoutSecrets } from '@nexgile/agent-runtime/connectors/sql/alone'
-import { isDataApp } from '@nexgile/platform-client'
+import { type DataSystem, isDataApp } from '@nexgile/platform-client'
 import { type LineRules, lineOf } from './line.ts'
 import { type Place, type QuestionLimits, settingsOf, withLimits } from './place.ts'
 import { type Dial, RELAY_ACCOUNT, type Relayed, relayedLine } from './relayed.ts'
+import type { Turn } from './turns.ts'
 
 /** What one connection is, for a question. */
 export interface OpenPlace {
@@ -25,8 +26,12 @@ export interface OpenPlace {
   /** It is in the network of a company, and their relay calls it: what that one says of it now. Rejects with a `SqlFailure` when it is not what somebody chose. Null: it is called from here. */
   relayed: (() => Promise<Relayed>) | null
 }
+/** ACR-9: the same with a turn. Nothing here asks a source without one (turns.ts), and whoever took it gives it back. */
+export interface Turned extends OpenPlace {
+  turn: Turn
+}
 
-/** Questions of one connection at the same time, in one process of the platform. */
+/** Questions of one connection at the same time, in one process of the platform. Where everybody has a budget together, there are as many sessions as that one has places. */
 export const AT_ONCE = 6
 /** The same with the account of one person. */
 const AT_ONCE_OF_PERSON = 3
@@ -38,6 +43,7 @@ const UNUSED_MS = 10 * 60_000
 const TRIES = 3
 
 interface Kept {
+  system: DataSystem
   version: string
   pool: SessionPool
   secrets: string[]
@@ -88,19 +94,20 @@ export class DataSessions {
     return { settings, secret: text, fetch: trusting(this.around(open, settings).fetch, settings as Parameters<typeof trusting>[1]) }
   }
 
-  private of(open: OpenPlace): Kept {
+  private of(open: Turned): Kept {
     const { placeVersion, limits } = open
     const at = this.now()
     for (const [key, { usedAt, pool }] of this.kept) if (at - usedAt > UNUSED_MS) this.kept.delete(key) && pool.close()
     const key = keyOf(open)
-    const version = `${placeVersion}/${limits.seconds}/${limits.bytes}/${limits.calls}`
+    const atOnce = open.personId === null ? Math.max(AT_ONCE, open.turn.places) : AT_ONCE_OF_PERSON
+    const version = `${placeVersion}/${limits.seconds}/${limits.bytes}/${limits.calls}/${atOnce}`
     const before = this.kept.get(key)
     if (before?.version === version) return Object.assign(before, { usedAt: at })
     before?.pool.close()
     let around: Around | null = null
     const kept: Kept = {
-      version, usedAt: at, secrets: [],
-      pool: new SessionPool(open.personId === null ? AT_ONCE : AT_ONCE_OF_PERSON, async (signal) => {
+      system: open.place.system, version, usedAt: at, secrets: [],
+      pool: new SessionPool(atOnce, async (signal) => {
         const { settings: found, text } = await this.signIn(open)
         const settings = withLimits(found, limits)
         const parts = secretOf(settings, text)
@@ -131,6 +138,16 @@ export class DataSessions {
     return kept
   }
 
+  /** At this moment, by the kind of database: open connections, and questions that wait because all connections of a source have one. */
+  nowBySystem(): Map<DataSystem, { open: number; waiting: number }> {
+    const found = new Map<DataSystem, { open: number; waiting: number }>()
+    for (const { system, pool } of this.kept.values()) {
+      const [before, { open, waiting }] = [found.get(system) ?? { open: 0, waiting: 0 }, pool.now()]
+      found.set(system, { open: before.open + open, waiting: before.waiting + waiting })
+    }
+    return found
+  }
+
   /** Ends what is open of a connection that is gone or paused, with every account. */
   forget(orgId: string, id: string): void {
     const key = keyOf({ orgId, id, personId: null })
@@ -149,7 +166,7 @@ export class DataSessions {
   }
 
   /** Signs in once, and looks that the account can only read. Rejects with a `SqlFailure`. Gives the name of the account, where the system says it. */
-  tryOut(open: OpenPlace, signal: AbortSignal): Promise<string | null> {
+  tryOut(open: Turned, signal: AbortSignal): Promise<string | null> {
     return this.run(open, signal, async (session) => (await session.whoAmI?.(signal)) ?? null)
   }
 
@@ -159,17 +176,24 @@ export class DataSessions {
   }
 
   /** Rejects with a `SqlFailure` without a secret in it, or with the reason of `signal`. */
-  private async run<T>(open: OpenPlace, signal: AbortSignal, work: (session: Session) => Promise<T>): Promise<T> {
+  private async run<T>(open: Turned, signal: AbortSignal, work: (session: Session) => Promise<T>): Promise<T> {
     const kept = this.of(open)
+    // whether a source is back is asked once
+    const tries = open.turn.isTry ? 1 : TRIES
+    let used: Session | null = null
     for (let attempt = 1; ; attempt++) {
       try {
-        return await kept.pool.use(signal, work, TURN_WITHIN_MS)
+        return await kept.pool.use(signal, (session) => work(used = session), TURN_WITHIN_MS)
       } catch (error) {
+        // it can go on over there after nobody waits for it here
+        const isOver = (used as Session | null)?.isOver ?? null
+        if (signal.aborted || isOver) open.turn.stops(isOver)
         signal.throwIfAborted()
+        // an old connection had ended, which says nothing of how the source is now
         if (error instanceof GoneBefore && attempt < TRIES) continue
         if (!(error instanceof SqlFailure)) throw error
         // nothing was asked yet, and it passes in a moment
-        if (error.mayPass && error.kind === 'not_sent' && attempt < TRIES) {
+        if (error.mayPass && error.kind === 'not_sent' && attempt < tries) {
           await Bun.sleep(500 * attempt ** 2)
           continue
         }
@@ -180,25 +204,25 @@ export class DataSessions {
   }
 
   /** The bytes that a statement would read, by the word of the warehouse. Null: it does not say it. `taken`: of a system whose calls are counted, those of the question. */
-  estimate(open: OpenPlace, sql: string, tables: readonly TablePath[], signal: AbortSignal, { person, taken }: { person?: string | undefined; taken?: Taken | undefined } = {}): Promise<number | null> {
+  estimate(open: Turned, sql: string, tables: readonly TablePath[], signal: AbortSignal, { person, taken }: { person?: string | undefined; taken?: Taken | undefined } = {}): Promise<number | null> {
     return this.run(open, signal, async (session) => (await session.estimate?.({ kind: 'query', parts: [sql], values: new Map(), isRead: true }, tables, signal, person, taken)) ?? null)
   }
 
   /** `person`: whom the rules of the database itself hear about, and the tables that have to have one. */
-  read(open: OpenPlace, { sql, rows, questionId, person = null, taken }: { sql: string; rows: number; questionId: string; person?: Reader | null; taken?: Taken | undefined }, signal: AbortSignal): Promise<RawAnswer> {
+  read(open: Turned, { sql, rows, isInLists = false, questionId, person = null, taken }: { sql: string; rows: number; isInLists?: boolean; questionId: string; person?: Reader | null; taken?: Taken | undefined }, signal: AbortSignal): Promise<RawAnswer> {
     const timeoutMs = open.limits.seconds * 1000
     return this.run(open, signal, (session) =>
-      session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person, taken, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
+      session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true, ...(isInLists && { isInLists }) }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person, taken, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
   }
 
-  /** For the list of what is in it. */
-  asking(open: OpenPlace, signal: AbortSignal) {
+  /** For the list of what is in it. With one place among those of everybody it asks one question after the other. */
+  asking(open: Turned, signal: AbortSignal) {
     const { system } = open.place
-    return askOver({ use: (inner, work) => this.of(open).pool.use(AbortSignal.any([inner, signal]), work, TURN_WITHIN_MS) }, { connections: AT_ONCE, timeoutMs: 60_000, waitMs: 90_000, signal, title: ASKED_SYSTEMS[system].title, secrets: this.of(open).secrets })
+    return askOver({ use: (inner, work) => this.of(open).pool.use(AbortSignal.any([inner, signal]), work, TURN_WITHIN_MS) }, { connections: open.turn.isOfAll ? 1 : AT_ONCE, timeoutMs: 60_000, waitMs: 90_000, signal, title: ASKED_SYSTEMS[system].title, secrets: this.of(open).secrets })
   }
 
   /** The check: the way there, the certificate, the account, and that it can only read. With a connection of its own. */
-  async test(open: OpenPlace) {
+  async test(open: Turned) {
     const { settings, text } = await this.signIn(open)
     const parts = secretOf(settings, text)
     const found = await testWith(systemOf(settings) as never, settings, parts, this.around(open, settings))

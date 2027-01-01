@@ -120,8 +120,9 @@ test.describe('files into a folder of the workspace (SHW-8)', () => {
     const large = made('walkthrough.mp4', 41 * MiB)
     const sent = partsOf(page)
     await addTo(page, 'media', [join(scratch, 'notes.txt'), join(scratch, 'empty.csv'), large.path])
-    await expect(row(page, 'walkthrough.mp4')).toBeVisible({ timeout: 90_000 })
+    // what is done stays there for a few seconds, and the large one may take longer
     await expect(card(page, 'notes.txt')).toContainText(add('addedAs', { name: 'notes (2).txt' }))
+    await expect(row(page, 'walkthrough.mp4')).toBeVisible({ timeout: 90_000 })
     expect(inRunner(workspace.id, `cat '${folder}/notes.txt' '${folder}/notes (2).txt'; wc -c < '${folder}/empty.csv'`)).toBe('was here before\nanother one\n0')
     expect(shaIn(workspace.id, `${folder}/walkthrough.mp4`)).toBe(large.sha256)
     expect(sent.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6])

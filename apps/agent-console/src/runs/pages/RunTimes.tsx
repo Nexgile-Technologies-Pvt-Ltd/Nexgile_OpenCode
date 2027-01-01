@@ -4,6 +4,7 @@ import { useAnswer, useTexts } from '../../state/console.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import type { Answer } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -159,7 +160,7 @@ function Line({ line: { label, place, part, spans, marks, ms, said }, whole }: {
 function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area: string; run: string; times: TimesOfRun; names: NamesAt; events: readonly RunEventView[] }) {
   const texts = useTexts()
   const { t, language } = texts
-  const [shown, setShown] = useState(FIRST_CALLS)
+  const [shown, setShown] = useOpened('calls', FIRST_CALLS)
   const columns = useMemo((): Column[] => (['call', 'firstWord', 'speed', 'in', 'cached', 'thinking', 'out', 'stopped'] as const).map((id) => ({ id, name: t(`times.calls.${id}`) })), [t])
   const tries = useMemo(() => otherTries(texts, calls, names), [texts, calls, names])
   const paused = useMemo(() => calls.reduce((sum, call) => sum + (pauseAfter(calls, call) ?? 0), 0), [calls])
@@ -240,7 +241,7 @@ function Thought({ view }: { view: RunEventView | undefined }) {
   return (
     <details>
       <summary className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('times.thought')}</summary>
-      <p className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 whitespace-pre-wrap" tabIndex={0} role="region" aria-label={t('times.thought')}>
+      <p className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 whitespace-pre-wrap" tabIndex={0} role="group" aria-label={t('times.thought')}>
         {view!.values !== 'shown' ? t('times.thought.hidden') : event.text === null ? t('times.thought.held') : visible(event.text)}
       </p>
       {event.isCut && <p className="mt-1 text-secondary">{t('times.thought.cut')}</p>}

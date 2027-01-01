@@ -4,6 +4,7 @@ import type { Known } from '../state/answers.ts'
 import { EVERY_MS, useConnection, useConsole, useNow, useTexts, type Shown } from '../state/console.tsx'
 import { Button } from './Button.tsx'
 import { ErrorNotice } from './ErrorNotice.tsx'
+import { linksTo } from './links-to.ts'
 import { Notice } from './Notice.tsx'
 import { PRODUCT } from './product.ts'
 import { agoIn, clockIn } from './time.ts'
@@ -42,7 +43,8 @@ export function Page({ title, of: own, open = null, part, known, above, actions,
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return
     // After "back", the browser shows the place where the person was. The keyboard goes on there too, and not at the start of a long list
-    const link = address.cameBackFrom === null ? null : document.querySelector<HTMLElement>(`main a[href="${CSS.escape(address.cameBackFrom)}"]`)
+    const links = address.cameBackFrom === null ? [] : linksTo(address.cameBackFrom)
+    const link = links[address.cameBackBy] ?? links[0]
     if (link) link.focus({ preventScroll: true })
     else heading.current?.focus()
   }, [])
@@ -96,11 +98,11 @@ export interface KnownPartProps {
 /** A part of a page that shows what the Runtime answered: with its age when it is old, and what stands there without an answer. */
 export function KnownPart({ known, isSecond = false, children }: KnownPartProps) {
   const { t, language } = useTexts()
-  const { awaySince } = useConnection()
+  const { saidSince } = useConnection()
   const now = useNow()
   const { at, error, data, refresh, isLost } = known
-  const isSaid = isSecond && awaySince !== null
-  const isOld = !isSaid && at !== null && (awaySince !== null || now - at > 3 * EVERY_MS)
+  const isSaid = isSecond && saidSince !== null
+  const isOld = !isSaid && at !== null && (saidSince !== null || now - at > 3 * EVERY_MS)
   return (
     <>
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}
@@ -108,6 +110,11 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
       {error ? null : data !== undefined ? children : isSaid ? <span hidden data-not-yet="" /> : <Waiting isLost={isLost} />}
     </>
   )
+}
+
+/** In the place of a part of which nobody knows yet whether there is one. What stands below it waits for the answer too, and does not move away under a finger. */
+export function MayCome({ known }: { known: Pick<Known<unknown>, 'data' | 'error'> }) {
+  return known.data === undefined && !known.error && <div data-answer-waits="" />
 }
 
 /** Why the Runtime said no, with a way to ask once more after a mistake of its own. Nothing while there is no error. */
@@ -136,7 +143,7 @@ export function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>
   }, [])
   const ask = async (): Promise<void> => {
     setAsks(true)
-    await Promise.all([refresh?.(), answers.askFailed()])
+    await answers.askFailed(refresh)
     if (!isThere.current) return
     setAsks(false)
     // the sentence above stays as it is, so nothing would be read out
@@ -157,7 +164,7 @@ export function Waiting({ label, isLost = false }: { label?: string; isLost?: bo
   // with words of its own it is an answer that somebody has asked for on this page, such as a search. That takes long, and leaves the keyboard where it is
   useHeldVoice(isOnTheWay && label === undefined)
   return (
-    <p data-not-yet="" className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${isOnTheWay ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
+    <p data-not-yet="" data-answer-waits={isOnTheWay ? '' : undefined} className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${isOnTheWay ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
       {isOnTheWay && <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />}
       {isOnTheWay ? label ?? t('shell.loading') : t('shell.nothingYet')}
     </p>

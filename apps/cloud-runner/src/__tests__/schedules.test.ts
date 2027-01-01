@@ -63,7 +63,7 @@ describe('RUN-08 due times', () => {
 
   it('countMissedRuns logs one schedule.missed per task and adds each count to runner_schedule_missed_total', () => {
     const missed = countMissedRuns([
-      { id: 'a', cron: '0 * * * *' },
+      { id: 'a', cron: '0 * * * *', timezone: 'UTC' },
       { name: 'Nightly audit', cron: '0 2 * * *', timezone: 'UTC' },
       { id: 'quiet', cron: '0 0 1 1 *' },
     ], T('2026-11-30T00:30:00Z'), T('2026-11-30T03:10:00Z'), 'stopped', deps)
@@ -91,7 +91,7 @@ describe('RUN-08 ScheduleWatch', () => {
   it('at start, counts what was due while the runner was stopped, up to now (the scheduler\'s first tick is the next minute)', () => {
     const configDir = tempDir()
     let now = T('2026-11-30T10:00:20Z')
-    const matchers = [{ id: 'every-10', cron: '*/10 * * * *' }]
+    const matchers = [{ id: 'every-10', cron: '*/10 * * * *', timezone: 'UTC' }]
     const first = new ScheduleWatch({ configDir, matchers: () => matchers, nextCronRun, switchedOff: () => false, now: () => now, intervalMs: 1_000_000 })
     first.start()
     first.stop()
@@ -107,7 +107,7 @@ describe('RUN-08 ScheduleWatch', () => {
     const configDir = tempDir()
     // The state was written 1.5 s after 10:00, after the scheduler's tick ran the 10:00 task
     writeFileSync(scheduleStatePath(configDir), JSON.stringify({ version: 1, lastAliveAt: new Date(T('2026-11-30T10:00:00Z') + MINUTE_TICK_LAG_MS).toISOString() }))
-    const w = new ScheduleWatch({ configDir, matchers: () => [{ id: 'h', cron: '0 * * * *' }], nextCronRun, switchedOff: () => false, now: () => T('2026-11-30T10:40:00Z'), intervalMs: 1_000_000 })
+    const w = new ScheduleWatch({ configDir, matchers: () => [{ id: 'h', cron: '0 * * * *', timezone: 'UTC' }], nextCronRun, switchedOff: () => false, now: () => T('2026-11-30T10:40:00Z'), intervalMs: 1_000_000 })
     expect(w.start()).toEqual([])
     w.stop()
   })

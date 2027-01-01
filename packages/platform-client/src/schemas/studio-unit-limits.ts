@@ -6,7 +6,7 @@
  * They are a part of what holds in a unit (studio-unit-rules.ts), are written with it, and each one of a line holds by itself.
  */
 import { z } from 'zod'
-import { Id, Timestamp } from './common.ts'
+import { Id, noUnseenSigns, Timestamp } from './common.ts'
 import { StudioUnitRef } from './studio-projects.ts'
 
 export const STUDIO_UNIT_LIMIT_LIMITS = {
@@ -54,7 +54,7 @@ export const StudioUnitLimit = z
     amount: Amount,
     atEnd: z.enum(STUDIO_UNIT_LIMIT_END),
     /** What whoever is held back reads. */
-    says: z.string().trim().min(1).max(L.says).refine((text) => !/[\p{Cc}\p{Cf}]/u.test(text), 'has signs in it that nobody can see').optional(),
+    says: z.string().trim().min(1).max(L.says).refine((text) => !/\p{Cc}/u.test(text) && noUnseenSigns(text), 'has signs in it that nobody can see').optional(),
     /** Whose hours, days, weeks and months are meant, such as `Europe/Berlin`. They are the same ones in every Runtime. Null: the time rolls. */
     timeZone: z.string().min(1).max(100).refine(isTimeZone, 'is not a time zone such as Europe/Berlin').nullable(),
     /** What is there on top until then. The reason stands with the set of rules. */

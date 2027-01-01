@@ -106,7 +106,7 @@ export class Words {
     return at < 1 ? null : this.agent(id.slice(at + 1), id.slice(0, at))
   }
   /** Of somebody outside the company, the name is a value of the case. */
-  person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id)
+  person = (id: string): string => visible(nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id))
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
   tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
   /** A tool by the name that a model knows: its id, or its kind and its id when two have the same id. */

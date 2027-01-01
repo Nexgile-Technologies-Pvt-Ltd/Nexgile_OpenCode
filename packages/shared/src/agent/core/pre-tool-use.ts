@@ -55,9 +55,10 @@ import {
 } from '../mode-manager.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { commandShellOf } from '../command-shell.ts';
 import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
-import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
+import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandDomains, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
 import { withoutVariables } from '../extra-env.ts';
@@ -91,6 +92,7 @@ import {
   folderScopeRememberKey,
   getFolderScopeViolation,
 } from './folder-scope.ts';
+import { gitProgramOfCommand } from './git-programs.ts';
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse, getSessionMode } from '../../modes/policy.ts';
@@ -104,7 +106,7 @@ import { isArbitraryExecutionShellRule } from '../auto-mode/index.ts';
 import type { GuardedModeRisk } from './guarded-mode.ts';
 import { isPathInside, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { shellWordToPath } from './folder-scope.ts';
-import { threadMergeRefusal } from '../../threads/pr-watch.ts';
+import { threadMergeRefusal, threadToolMergeRefusal } from './thread-merge.ts';
 import { getSessionAsHelper, getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession, sessionTriesOut } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
@@ -1216,6 +1218,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     workspaceRootPath,
     activeSourceSlugs,
     readCommands: readCommandsOf(sessionId),
+    shell: commandShellOf(ctx.shellProfile),
   };
 
   // Canonical mode source of truth for this session.
@@ -1369,8 +1372,14 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
 
   // ============================================================
   // 1d. THREADS (THR-16): a thread never merges a pull request on its own. `gh pr merge` runs only
-  // within an hour of the person's Merge it on that PR; a merge through `gh api` never does.
+  // within an hour of the person's Merge it on that PR; any other way to merge, on any host, never does.
   // ============================================================
+  const ofSource = isThreadSession(sessionId) ? personCall(toolName, input) : undefined;
+  const toolMergeRefusal = ofSource?.source !== undefined ? threadToolMergeRefusal(ofSource.tool ?? '', input) : undefined;
+  if (toolMergeRefusal) {
+    onDebug?.(`Thread: blocking ${toolName} — ${toolMergeRefusal}`);
+    return { type: 'block', reason: toolMergeRefusal };
+  }
   if (isThreadSession(sessionId) && typeof input.command === 'string') {
     const mergeRefusal = threadMergeRefusal(input.command, getThreadMergeGrant(sessionId), Date.now());
     if (mergeRefusal) {
@@ -1739,6 +1748,25 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // Until the session's folder is trusted, shell commands that are not read-only ask,
   // also in Guarded and Execute, and where a saved rule allows them (Ask asks anyway; Explore blocks them at step 1).
   const isShellTool = toolName === 'Bash' || (toolName === 'Monitor' && typeof input.command === 'string');
+  // Reading with Git is not only reading where the folder brought Git settings that start a program: it asks in every mode
+  const gitProgram = isShellTool ? gitProgramOfCommand(String(input.command ?? ''), workingDirectory ?? workspaceRootPath) : null;
+  if (gitProgram) {
+    const command = String(input.command ?? '');
+    const why = `Git would use settings that came with an untrusted folder and can start a program (${gitProgram})`;
+    const rememberKey = getBashRememberKey(command);
+    if (!(rememberKey && permissionManager.isCommandWhitelisted(rememberKey))) {
+      onDebug?.(`${why}: ${command}`);
+      if (effectivePermissionMode === 'safe' && !planAsks) return { type: 'block', reason: withPermissionModeContext(`${why}.`, sessionId, effectivePermissionMode) };
+      return {
+        type: 'prompt',
+        promptType: 'bash',
+        description: `${why} · ${command}`,
+        command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: rememberKey ? { kind: 'command', key: rememberKey } : undefined,
+      };
+    }
+  }
   if (isShellTool && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all' || shellRule)
     && workingDirectory && !isFolderTrusted(workingDirectory)) {
     const command = String(input.command ?? '');
@@ -2074,8 +2102,8 @@ export function shouldPromptInAskMode(
       return null;
     }
 
-    // Domain whitelist for a single plain curl/wget call: every host it contacts must be approved.
-    const hosts = getNetworkCommandHosts(command);
+    // Domain whitelist for a single plain curl/wget call: every host it contacts must be approved, for what it does there.
+    const hosts = getNetworkCommandDomains(command);
     if (hosts && hosts.length > 0 && hosts.every(host => permissionManager.isDomainWhitelisted(host))) {
       onDebug?.(`Auto-allowing ${baseCommand} to ${hosts.join(', ')} (domains whitelisted)`);
       return null;

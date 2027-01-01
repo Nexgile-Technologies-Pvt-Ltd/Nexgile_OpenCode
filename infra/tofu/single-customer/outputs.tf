@@ -11,12 +11,20 @@ output "address" {
   value       = local.public_url
 }
 
+output "previews_address" {
+  description = "What the previews of apps have their names below; null without customer.previews_domain."
+  value       = one(module.previews[*].address)
+}
+
 output "name_servers" {
   description = "Name servers of each domain: whoever owns the domain delegates it to them, once."
-  value = {
-    (local.c.domain)        = module.dns.name_servers
-    (local.c.frames_domain) = module.dns_frames.name_servers
-  }
+  value = merge(
+    {
+      (local.c.domain)        = module.dns.name_servers
+      (local.c.frames_domain) = module.dns_frames.name_servers
+    },
+    { for zone in module.dns_previews : local.c.previews_domain => zone.name_servers },
+  )
 }
 
 output "secrets_to_fill" {

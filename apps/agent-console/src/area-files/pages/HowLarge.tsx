@@ -2,11 +2,11 @@
 import { useId } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { SaveDraft, useSettingDraft, WaitingChange } from '../../pages/SettingDraft.tsx'
+import { SaveDraft, useSettingDraft, WaitingChange, WhyNoForm } from '../../pages/SettingDraft.tsx'
 import { type Shown, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { Failed, KnownPart } from '../../ui/Page.tsx'
+import { KnownPart } from '../../ui/Page.tsx'
 import type { Space } from '../look.ts'
 
 /** In MB, as the setting `fileSizes` has them. No start: nobody counts the files of one together. */
@@ -97,7 +97,7 @@ function Choice({ area, me, now, refresh }: Pick<HowLargeProps, 'area' | 'me' | 
     return (
       <>
         <Rows sizes={now} />
-        {isLocked ? <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}
+        <WhyNoForm isLocked={isLocked} error={error} />
       </>
     )
   }

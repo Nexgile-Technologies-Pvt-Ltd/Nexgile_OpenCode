@@ -18,6 +18,7 @@ import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
 import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
+import { CHECK_SAYS } from './check-says.ts'
 import { type Contents, contentsOf, describedContents, isAskedSystem } from './contents.ts'
 import { MAX_PART_MS, MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { noQueries, onlyFixedReads, SqlFailure } from './failure.ts'
@@ -28,7 +29,7 @@ import { SessionPool } from './pool.ts'
 import { behindInWords, operationOf, personOf, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
-import { isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
+import { DEFAULT_AT_ONCE, isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
 import { refusalOf, systemOf } from './systems.ts'
 import { takesSecret, testConnection } from './test.ts'
 
@@ -96,7 +97,6 @@ export type ConnectedCatalogue = Pick<OpenedDatabase, 'reader' | 'rows'> & {
 /** The first try and two more. */
 const TRIES = 3
 const WAIT_MS = 150
-const DEFAULT_AT_ONCE = 5
 /** A look at a database with thousands of tables. Each question of it has the time of a read. */
 const LOOK_MS = 120_000
 /** Something in the text of a query is not there any more, or is of another sort. */
@@ -192,9 +192,9 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** The query of this database for a question that a model asks. */
-  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes: string[] }> {
+  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, isPlain: boolean, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes: string[] }> {
     const { tables, unseen, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
-    return { ...madeFor(asks, tables, found.settings), isKept, notes: unseenIn(asks, unseen) }
+    return { ...madeFor(asks, tables, found.settings, isPlain), isKept, notes: unseenIn(asks, unseen) }
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -246,12 +246,13 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const end = begin + withinMs
       const readMs = inCloud?.readMs(found.settings) ?? (asks?.part ? MAX_PART_MS : MAX_READ_MS)
       const label = { area: call.areaId, agent: call.from?.agentId ?? null, run: call.from?.runId ?? null }
+      let isPlain = false
       for (let attempt = 1; ; attempt++) {
         const at = now()
         let isIn = false
         let made: Awaited<ReturnType<typeof madeOf>> | null = null
         try {
-          made = asks && (await madeOf(asks, call.connection, found, over.signal))
+          made = asks && (await madeOf(asks, call.connection, found, isPlain, over.signal))
           const question = made ? made.question : written!.question
           const into = asks?.part && { mostBytes: call.rowsInto!.mostBytes, take: (rows: RawAnswer['rows']) => { hasGiven = true; return call.rowsInto!.take(made!.lines(rows)) } }
           const most = made ? { limit: made.limit, ...(made.question && made.allowed && { allowed: made.allowed }) } : { limit }
@@ -261,12 +262,18 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             began = performance.now()
             if (made) sent.asked = made.asked
             const leftMs = Math.max(1, Math.floor(end - performance.now()))
-            const timeoutMs = Math.min(readMs, leftMs, call.timeoutMs)
+            // an index gives the first rows at once. Where nearly no row fits, it is the long way, and there has to be time for the other one
+            const timeoutMs = Math.ceil(Math.min(readMs, leftMs, call.timeoutMs) / (made?.early && made.question ? 2 : 1))
             if (made?.pipeline) return asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label, ...(into && { into }) }, over.signal)
             // the time in which a warehouse wakes up is on top of the time of the question, and never a part of it
             return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label, ...(into && { into }) }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
-          }, Math.max(0, end - performance.now() - withinMs / 2))
+          }, Math.max(0, end - performance.now() - withinMs / 2), call.from?.runId)
+          const isWholeTo = made?.early?.isWholeTo ?? null
+          if (isWholeTo !== null && !answer.more && (answer.used?.documents ?? Infinity) > isWholeTo) {
+            isPlain = true
+            continue
+          }
           // who asked in plain language wants to know what it took, also from a database that says nothing about it
           const used = answer.used ?? (made && { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - began) })
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
@@ -284,6 +291,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
           if (error.kind === 'not_sent' || error.code === 'too_expensive') delete sent.asked
           // whoever puts the rows together has some of them, and they cannot be taken back
           if (attempt === TRIES || hasGiven) throw error
+          // the faster way needs more memory than the database gives to one step, or goes through very many rows before it finds enough of them
+          if (made?.early && (error.code === 'too_much' || (made.question && error.code === 'timeout'))) {
+            isPlain = true
+            continue
+          }
           // a column has another name or another sort since the database was asked what the table is like
           if (made?.isKept && GONE.has(error.code)) {
             found.tables.forget(asks!.tables)
@@ -367,7 +379,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         try {
           const found = await session.inspect(signal)
           const report = { ...found, refusal: refusalOf(settings, found) }
-          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, 'The connection is not encrypted ("tls: off"). This is only for a database on the same machine.'] } : report }
+          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, CHECK_SAYS.notEncrypted] } : report }
         } finally {
           session.destroy()
         }

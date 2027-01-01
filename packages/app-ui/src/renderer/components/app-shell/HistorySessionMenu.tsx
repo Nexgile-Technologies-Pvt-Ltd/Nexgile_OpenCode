@@ -10,6 +10,7 @@
  * Renders items only — the caller wraps it in a DropdownMenu or ContextMenu (useMenuComponents).
  */
 
+import { latinOf } from '@nexgile/ui/letter-key'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
@@ -18,6 +19,7 @@ import { useMenuComponents } from '@/components/ui/menu-context'
 import { filesAreHere } from '@/lib/file-place'
 import { getFileManagerName } from '@/lib/platform'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
+import { useMayChangeChat, useRoleAllows } from '@/host'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
@@ -62,8 +64,8 @@ function useMenuLetterShortcuts() {
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      const key = e.key.toLowerCase()
-      if (!SHORTCUT_KEYS.has(key)) return
+      const key = latinOf(e)
+      if (key === null || !SHORTCUT_KEYS.has(key)) return
       const menu = (document.activeElement as HTMLElement | null)?.closest('[role="menu"]')
       if (!menu) return
       const target = menu.querySelector<HTMLElement>(`[data-menu-shortcut="${key}"]:not([data-disabled])`)
@@ -112,6 +114,11 @@ export function HistorySessionMenu({
   const isUnread = hasUnreadMeta(item)
   const hasMessages = hasMessagesMeta(item)
   const currentStatus = getSessionStatus(item)
+  // Whoever only looks at the workspace keeps what reads the chat: the rest would be refused
+  const mayChange = useMayChangeChat()
+  const mayMark = useRoleAllows('sessions:command', [undefined, { type: 'markUnread' }])
+  const mayDelete = useRoleAllows('sessions:delete')
+  const mayMove = useRoleAllows('threads:moveChatToThread')
 
   return (
     <>
@@ -139,22 +146,30 @@ export function HistorySessionMenu({
         </SubContent>
       </Sub>
 
-      <MenuItem data-menu-shortcut="p" onClick={isFlagged ? onUnflag : onFlag}>
-        <span className="flex-1">{isFlagged ? t('historyMenu.unpin') : t('historyMenu.pin')}</span>
-        <DropdownMenuShortcut>P</DropdownMenuShortcut>
-      </MenuItem>
+      {mayChange && (
+        <>
+          <MenuItem data-menu-shortcut="p" onClick={isFlagged ? onUnflag : onFlag}>
+            <span className="flex-1">{isFlagged ? t('historyMenu.unpin') : t('historyMenu.pin')}</span>
+            <DropdownMenuShortcut>P</DropdownMenuShortcut>
+          </MenuItem>
+        </>
+      )}
 
-      {(isUnread || hasMessages) && (
+      {mayMark && (isUnread || hasMessages) && (
         <MenuItem data-menu-shortcut="u" onClick={isUnread ? onMarkRead : onMarkUnread}>
           <span className="flex-1">{isUnread ? t('historyMenu.markAsRead') : t('historyMenu.markAsUnread')}</span>
           <DropdownMenuShortcut>U</DropdownMenuShortcut>
         </MenuItem>
       )}
 
-      <MenuItem data-menu-shortcut="r" onClick={onRename}>
-        <span className="flex-1">{t('common.rename')}</span>
-        <DropdownMenuShortcut>R</DropdownMenuShortcut>
-      </MenuItem>
+      {mayChange && (
+        <>
+          <MenuItem data-menu-shortcut="r" onClick={onRename}>
+            <span className="flex-1">{t('common.rename')}</span>
+            <DropdownMenuShortcut>R</DropdownMenuShortcut>
+          </MenuItem>
+        </>
+      )}
 
       <Separator />
 
@@ -166,61 +181,65 @@ export function HistorySessionMenu({
         menu={{ MenuItem }}
       />
 
-      <Separator />
+      {mayChange && (
+        <>
+          <Separator />
 
-      <Sub>
-        <SubTrigger className="pr-2">
-          <span className="flex-1">{t('sessionMenu.status')}</span>
-        </SubTrigger>
-        <SubContent>
-          <StatusMenuItems
-            sessionStatuses={sessionStatuses}
-            activeStateId={currentStatus}
-            onSelect={onSessionStatusChange}
-            menu={{ MenuItem }}
-          />
-        </SubContent>
-      </Sub>
+          <Sub>
+            <SubTrigger className="pr-2">
+              <span className="flex-1">{t('sessionMenu.status')}</span>
+            </SubTrigger>
+            <SubContent>
+              <StatusMenuItems
+                sessionStatuses={sessionStatuses}
+                activeStateId={currentStatus}
+                onSelect={onSessionStatusChange}
+                menu={{ MenuItem }}
+              />
+            </SubContent>
+          </Sub>
 
-      {labels.length > 0 && (
-        <Sub>
-          <SubTrigger className="pr-2">
-            <span className="flex-1">{t('sessionMenu.labels')}</span>
-          </SubTrigger>
-          <SubContent>
-            <LabelMenuItems
-              labels={labels}
-              appliedLabelIds={actions.appliedLabelIds}
-              onToggle={actions.toggleLabel}
-              menu={{ MenuItem, Separator, Sub, SubTrigger, SubContent }}
-            />
-          </SubContent>
-        </Sub>
-      )}
+          {labels.length > 0 && (
+            <Sub>
+              <SubTrigger className="pr-2">
+                <span className="flex-1">{t('sessionMenu.labels')}</span>
+              </SubTrigger>
+              <SubContent>
+                <LabelMenuItems
+                  labels={labels}
+                  appliedLabelIds={actions.appliedLabelIds}
+                  onToggle={actions.toggleLabel}
+                  menu={{ MenuItem, Separator, Sub, SubTrigger, SubContent }}
+                />
+              </SubContent>
+            </Sub>
+          )}
 
-      {projects.length > 0 && onSetProjectId && (
-        <Sub>
-          <SubTrigger className="pr-2">
-            <span className="flex-1">{t('sessionMenu.projects')}</span>
-          </SubTrigger>
-          <SubContent>
-            <MenuItem onClick={() => onSetProjectId(null)}>
-              <span className="flex-1">{t('sessionMenu.noProject')}</span>
-              {!item.projectId && <Check className="h-3.5 w-3.5" />}
-            </MenuItem>
-            <Separator />
-            {projects.map((p) => (
-              <MenuItem key={p.id} onClick={() => onSetProjectId(p.id)}>
-                <span className="flex-1">{p.name}</span>
-                {item.projectId === p.id && <Check className="h-3.5 w-3.5" />}
-              </MenuItem>
-            ))}
-          </SubContent>
-        </Sub>
+          {projects.length > 0 && onSetProjectId && (
+            <Sub>
+              <SubTrigger className="pr-2">
+                <span className="flex-1">{t('sessionMenu.projects')}</span>
+              </SubTrigger>
+              <SubContent>
+                <MenuItem onClick={() => onSetProjectId(null)}>
+                  <span className="flex-1">{t('sessionMenu.noProject')}</span>
+                  {!item.projectId && <Check className="h-3.5 w-3.5" />}
+                </MenuItem>
+                <Separator />
+                {projects.map((p) => (
+                  <MenuItem key={p.id} onClick={() => onSetProjectId(p.id)}>
+                    <span className="flex-1">{p.name}</span>
+                    {item.projectId === p.id && <Check className="h-3.5 w-3.5" />}
+                  </MenuItem>
+                ))}
+              </SubContent>
+            </Sub>
+          )}
+        </>
       )}
 
       {/* THR-11 / THR-24: Move to a Thread… and Continue as project… (not for a sub-task) */}
-      {threadsEnabled && !item.parentSessionId && (
+      {threadsEnabled && mayMove && !item.parentSessionId && (
         <>
           <MenuItem onClick={() => requestMove({ sessionId: item.id })} data-testid="history-menu-move-to-thread">
             <span className="flex-1">{t('threads.move.menu')}</span>
@@ -244,27 +263,35 @@ export function HistorySessionMenu({
         </MenuItem>
       )}
 
-      {/* Memory on/off for this session (CW-44) */}
-      <MenuItem
-        onClick={() => { void actions.toggleMemory() }}
-        role="menuitemcheckbox"
-        aria-checked={actions.memoryEnabled}
-      >
-        <span className="flex-1">{t('sessionMenu.memory')}</span>
-        {actions.memoryEnabled && <Check className="h-3.5 w-3.5" />}
-      </MenuItem>
+      {mayChange && (
+        <>
+          {/* Memory on/off for this session (CW-44) */}
+          <MenuItem
+            onClick={() => { void actions.toggleMemory() }}
+            role="menuitemcheckbox"
+            aria-checked={actions.memoryEnabled}
+          >
+            <span className="flex-1">{t('sessionMenu.memory')}</span>
+            {actions.memoryEnabled && <Check className="h-3.5 w-3.5" />}
+          </MenuItem>
+        </>
+      )}
 
-      <Separator />
+      {(mayChange || mayDelete) && <Separator />}
 
-      <MenuItem data-menu-shortcut="a" onClick={isArchived ? onUnarchive : onArchive}>
-        <span className="flex-1">{isArchived ? t('sessionMenu.unarchive') : t('sessionMenu.archive')}</span>
-        <DropdownMenuShortcut>A</DropdownMenuShortcut>
-      </MenuItem>
+      {mayChange && (
+        <MenuItem data-menu-shortcut="a" onClick={isArchived ? onUnarchive : onArchive}>
+          <span className="flex-1">{isArchived ? t('sessionMenu.unarchive') : t('sessionMenu.archive')}</span>
+          <DropdownMenuShortcut>A</DropdownMenuShortcut>
+        </MenuItem>
+      )}
 
-      <MenuItem data-menu-shortcut="d" onClick={onDelete} variant="destructive">
-        <span className="flex-1">{t('common.delete')}</span>
-        <DropdownMenuShortcut className="text-destructive/70">D</DropdownMenuShortcut>
-      </MenuItem>
+      {mayDelete && (
+        <MenuItem data-menu-shortcut="d" onClick={onDelete} variant="destructive">
+          <span className="flex-1">{t('common.delete')}</span>
+          <DropdownMenuShortcut className="text-destructive/70">D</DropdownMenuShortcut>
+        </MenuItem>
+      )}
     </>
   )
 }

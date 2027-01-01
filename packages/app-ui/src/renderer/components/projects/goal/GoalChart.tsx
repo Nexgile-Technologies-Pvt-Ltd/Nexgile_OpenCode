@@ -62,7 +62,7 @@ export function GoalChart({ goal, points, steps }: { goal: Goal; points: readonl
       aria-label={t('projectGoal.chart.name', { count: points.length, title: goal.title })}
       aria-describedby={`${id}-now`}
       tabIndex={0}
-      className="relative w-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-solid"
+      className="relative w-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
       style={{ height: HEIGHT }}
       onPointerMove={event => setActive(nearestPoint(plot.points, event.clientX - event.currentTarget.getBoundingClientRect().left))}
       onPointerLeave={() => setActive(null)}

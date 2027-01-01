@@ -14,7 +14,7 @@
  * artifacts are turned off (Settings, or the organisation's policy). A row change makes no version.
  */
 
-import { i18n } from '@nexgile/shared/i18n'
+import { i18n } from '@nexgile/shared/i18n/instance'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { readThreadsIndex, updateThreadsIndex } from '@nexgile/shared/threads'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'

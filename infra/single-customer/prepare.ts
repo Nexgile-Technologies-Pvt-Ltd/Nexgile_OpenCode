@@ -4,7 +4,7 @@
  *
  * | File | From | What it is |
  * | --- | --- | --- |
- * | `site.pem`, `site.key` | the company | the certificate for the three names, with everything between it and the authority, and its key |
+ * | `site.pem`, `site.key` | the company | the certificate for the names of `.env`, with everything between it and the authority, and its key |
  * | `company.pem` | the company, where it has an authority of its own | the certificates of that authority |
  * | `authorities.pem` | made again each time | whom the platform trusts besides the public authorities: `company.pem` and the one of the database |
  * | all others | made once | passwords and keys inside this machine, which nobody types anywhere |
@@ -52,7 +52,9 @@ export function certificateProblems(pem: string, key: string, names: SiteNames, 
   } catch {
     problems.push('secrets/site.key holds no key that can be read (PEM, without a password)')
   }
-  for (const [what, name] of Object.entries(names)) if (!own.checkHost(name)) problems.push(`the certificate in secrets/site.pem is not for ${name} (the ${what === 'storage' ? 'files' : what})`)
+  const { previews, ...one } = names
+  for (const [what, name] of Object.entries(one)) if (!own.checkHost(name)) problems.push(`the certificate in secrets/site.pem is not for ${name} (the ${what === 'storage' ? 'files' : what})`)
+  if (previews !== null && !own.checkHost(`brave-otter-41.${previews}`)) problems.push(`the certificate in secrets/site.pem is not for *.${previews} (each preview has a name of its own there)`)
   const [from, to] = [Date.parse(own.validFrom), Date.parse(own.validTo)]
   if (from > now) problems.push(`the certificate in secrets/site.pem begins on ${new Date(from).toISOString()}, and by the clock of this machine it is ${new Date(now).toISOString()}`)
   else if (to <= now) problems.push(`the certificate in secrets/site.pem ended on ${new Date(to).toISOString()}; by the clock of this machine it is ${new Date(now).toISOString()}`)
@@ -110,7 +112,7 @@ export function prepare(folder: string, names: SiteNames, o: { now?: number; own
   write('authorities.pem', `${readFileSync(at('database-authority.pem'), 'utf8').trim()}\n${isCompany ? `${company.trim()}\n` : ''}`, PLATFORM, PUBLIC)
 
   const missing = ['site.pem', 'site.key'].filter((name) => !existsSync(at(name)))
-  if (missing.length > 0) done.problems.push(`secrets/${missing.join(' and secrets/')} ${missing.length === 1 ? 'is' : 'are'} missing: the certificate for ${names.app}, ${names.frames} and ${names.storage}, and its key`)
+  if (missing.length > 0) done.problems.push(`secrets/${missing.join(' and secrets/')} ${missing.length === 1 ? 'is' : 'are'} missing: the certificate for ${[names.app, names.frames, ...(names.previews === null ? [] : [`*.${names.previews}`])].join(', ')} and ${names.storage}, and its key`)
   else {
     const said = certificateProblems(readFileSync(at('site.pem'), 'utf8'), readFileSync(at('site.key'), 'utf8'), names, now)
     done.problems.push(...said.problems)

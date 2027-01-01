@@ -6,12 +6,13 @@
  * Every text that a person wrote goes to the server as a prepared statement, of which there is one for each text. Only the lines of this file
  * go in the other way, several at once.
  */
+import type { Socket } from 'node:net'
 import { changingGrants, MYSQL_TIMEOUT, mysqlBegin, mysqlFailure, mysqlVersion, SqlFailed, wrongMysql } from '@nexgile/agent-ontology/from-sql'
 import type { Connection, ConnectionOptions, FieldPacket } from 'mysql2'
 import { MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
-import { connectionLost, guarded, openedInTime, Rows, tooSlow, untilRoom } from './guard.ts'
+import { connectionLost, guarded, MOST_IN_ONE, openedInTime, Rows, speaksOtherwise, tooLarge, tooSlow, untilRoom } from './guard.ts'
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type Place, type TableColumn } from './plain.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SettingsOf } from './settings.ts'
@@ -37,8 +38,12 @@ const sameLetters = (own: string, other: () => string): string =>
   `${['upper', 'lower'].map((made) => `${made}(convert(${own} using utf8mb4)) collate utf8mb4_bin = ${made}(convert(${other()} using utf8mb4)) collate utf8mb4_bin`).join(' and ')}`
 
 const isUnicode = ({ charset }: TableColumn): boolean => charset === undefined || charset === 'utf8mb4'
-/** The value in the signs of the column, so that its index is used. What it loses on the way there is found by the look at the letters. */
-const inSignsOf = (column: TableColumn, place: string): string => (isUnicode(column) || !/^\w+$/.test(column.charset!) ? place : `convert(${place} using ${column.charset})`)
+/**
+ * The value in the signs of the column, so that its index is used. What it loses on the way there is found by the look at the letters. Without `cast`, MySQL takes the value itself as one in these signs
+ * and refuses what they do not have. Without the order of letters of the column, both refuse every value as soon as it is not the usual one of its signs, such as `utf8mb3_unicode_ci`.
+ */
+const inSignsOf = ({ charset, collation, ...column }: TableColumn, place: string): string =>
+  isUnicode({ ...column, charset }) || !/^\w+$/.test(charset!) ? place : `convert(cast(${place} as char) using ${charset})${/^\w+$/.test(collation ?? '') ? ` collate ${collation}` : ''}`
 const asText = ({ kind }: TableColumn, name: string): string => (kind === 'json' ? `cast(${name} as char)` : name)
 
 const number = (text: string, place: Place): string => {
@@ -137,12 +142,32 @@ export async function connect(settings: Omit<Settings, 'system' | 'sign_in'>, { 
     bigNumberStrings: true,
     dateStrings: true,
     jsonStrings: true,
+    maxAllowedPacket: MOST_IN_ONE,
     ...more,
   } as Parameters<typeof mysql.createConnection>[0])
   // an error of a connection that nobody uses at the moment must not end the program
   connection.on('error', () => {})
-  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => close(connection), connectFailure)
+  onlyMysql(connection)
+  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => close(connection), connectFailure, () => (connection as unknown as { stream?: Socket }).stream)
   return connection
+}
+
+/** The first word of MySQL: the version of its way to speak, which has been 10 since 1998, or an error. */
+const FIRST_WORDS = [10, 0xff]
+
+/**
+ * The server speaks first. What begins in another way is another program: the driver would take its words for packets, wait for the end of them, and write a
+ * line into the log for each one.
+ */
+function onlyMysql(connection: Connection): void {
+  const line = connection as unknown as { stream: Socket; handlePacket(packet?: { length(): number; peekByte(): number }): void }
+  const handle = line.handlePacket
+  let isKnown = false
+  line.handlePacket = (packet) => {
+    isKnown ||= packet !== undefined && packet.length() > 4 && FIRST_WORDS.includes(packet.peekByte())
+    if (packet === undefined || isKnown) handle.call(connection, packet)
+    else line.stream.destroy(speaksOtherwise())
+  }
 }
 
 export function close(connection: Connection): void {
@@ -157,6 +182,7 @@ export async function openMysql(settings: Settings, secret: DatabaseSecret, sign
 
 class MysqlSession implements Session {
   usable = true
+  isOver: Promise<boolean> | null = null
   private readonly isMariaDb: boolean
 
   constructor(
@@ -321,7 +347,7 @@ class MysqlSession implements Session {
   private guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
     const stop = () => {
       this.usable = false
-      void this.cancel()
+      this.isOver ??= this.cancel()
     }
     // a new session on the same connection: a query can set a variable of the session, or take a lock of a name
     const undo = () => new Promise<void>((resolve, reject) => (this.connection as unknown as { reset(done: (error: Error | null) => void): void }).reset((error) => (error ? reject(error) : resolve())))
@@ -372,7 +398,7 @@ class MysqlSession implements Session {
       /** There can be millions of rows behind those that were asked for. */
       const leave = (error?: unknown) => {
         this.usable = false
-        void this.cancel()
+        this.isOver ??= this.cancel()
         end(error)
       }
       const asked = this.connection.execute(text, values.map((value) => value.text)) as unknown as { on(event: string, listener: (given: never) => void): void }
@@ -401,17 +427,19 @@ class MysqlSession implements Session {
   }
 
   /** Asks the server over another connection to end what this session does. When that fails, the time limit of the statement ends it. */
-  private async cancel(): Promise<void> {
+  private async cancel(): Promise<boolean> {
     const id = (this.connection as unknown as { threadId: number | null }).threadId
-    if (id === null) return
+    if (id === null) return true
     try {
       const helper = await this.another(AbortSignal.timeout(CANCEL_MS))
       const timer = setTimeout(() => close(helper), CANCEL_MS)
-      await new Promise<void>((resolve) => helper.query(`kill ${Number(id)}`, () => resolve()))
+      const isTold = await new Promise<boolean>((resolve) => helper.query(`kill ${Number(id)}`, (error) => resolve(!error)))
       clearTimeout(timer)
       close(helper)
+      return isTold
     } catch {
       // the time limit of the statement is still there
+      return false
     } finally {
       close(this.connection)
     }
@@ -427,6 +455,7 @@ function columnOfTable([name, type, whole, nullable, charset, collation, fractio
     type: base,
     canBeEmpty: String(nullable).toUpperCase() !== 'NO',
     ...(charset !== null && { charset: String(charset) }),
+    ...(collation !== null && { collation: String(collation) }),
     ...(kind === 'text' && collation !== null && { compared: comparedBy(String(collation)) }),
     ...((kind === 'moment' || kind === 'local_moment') && { fraction: Number(fraction ?? 0) }),
   }
@@ -513,6 +542,7 @@ const isLost = (error: unknown): boolean => [1053, 1077, 1079, 1080, 1152, 1153,
 
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
 export function connectFailure(error: unknown): Error {
+  if (error instanceof SqlFailure) return error
   const [number, code, message] = [numberOf(error), codeOf(error), (error as { message?: string } | null)?.message ?? '']
   const own = ownCertificateFailure(`${code} ${codeOf((error as { cause?: unknown } | null)?.cause)} ${message}`)
   if (own) return own
@@ -551,6 +581,8 @@ function failureOf(error: unknown): Error {
     case 1292: case 1366: case 1411: case 3988: return refused('bad_input', 'A value does not fit the column that it is compared with.')
     case 1205: case 1213: case 3572: return new SqlFailure('not_known', 'conflict', 'The database ended the read because of another one.', true)
   }
+  // it comes from the driver, and not from the server, which gives each of its errors a state
+  if (number === 1153 && (error as { sqlState?: string }).sqlState === undefined) return tooLarge(MOST_IN_ONE)
   if (isLost(error)) return connectionLost()
   if (ABOUT_THE_TEXT.has(number)) return refused('bad_query', `The database cannot run this read: ${message}.`)
   // other errors can hold values in their words

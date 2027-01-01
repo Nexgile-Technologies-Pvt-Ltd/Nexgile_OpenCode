@@ -349,7 +349,8 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
 
   beforeEach(() => {
     asked = [];
-    repo = mkdtempSync(join(tmpdir(), 'guard-thread-repo-'));
+    // as an agent writes a path in Git Bash, where "\" takes the meaning of the next sign away
+    repo = mkdtempSync(join(tmpdir(), 'guard-thread-repo-')).replaceAll('\\', '/');
     git('init', '-q', '-b', 'main');
     git('config', 'alias.p', 'push');
     git('config', 'alias.st', 'status');

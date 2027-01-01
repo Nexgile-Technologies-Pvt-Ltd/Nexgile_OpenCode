@@ -9,8 +9,8 @@ beforeAll(async () => { w = await orgsWorld() })
 afterAll(() => w?.close())
 
 /** On for everybody, for these organisations only, or off. */
-async function flag(on: 'all' | 'off' | string[]): Promise<void> {
-  const rules = on === 'off' ? { enabled: false } : on === 'all' ? { enabled: true, percent: 100 } : { enabled: true, allowOrgs: on }
+async function flag(on: 'all' | 'off' | string[], not: string[] = []): Promise<void> {
+  const rules = on === 'off' ? { enabled: false } : on === 'all' ? { enabled: true, percent: 100, ...(not.length > 0 && { denyOrgs: not }) } : { enabled: true, allowOrgs: on }
   await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.languages', ${rules}, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
   await w.deps.flags.refresh()
 }
@@ -140,5 +140,19 @@ describe('the switch', () => {
     const nobody = await w.signIn(uniqueEmail('lang-outside'))
     expect(await languages(nobody)).toBeUndefined()
     expect((await choose(nobody, { language: 'de' })).status).toBe(403)
+  })
+
+  test('on for everybody and off for one organisation: who is only in that one reads English, who is in another one as well, or in none yet, chooses', async () => {
+    const { owner, viewer, org } = await company()
+    await choose(viewer, { language: 'de' })
+    await flag('all', [org.id])
+    expect(await languages(viewer)).toBeUndefined()
+    expect((await choose(viewer, { language: 'fr' })).status).toBe(403)
+    const other = await createOrg(w, owner, 'Other', `lang-other-${++made}-${Date.now().toString(36)}`)
+    expect((await languages(owner)).orgs).toEqual({ [other.id]: null })
+    expect((await choose(owner, { language: 'es' })).status).toBe(200)
+    expect((await languages(await w.signIn(uniqueEmail('lang-outside')))).orgs).toEqual({})
+    await flag('all')
+    expect((await languages(viewer)).mine).toBe('de')
   })
 })

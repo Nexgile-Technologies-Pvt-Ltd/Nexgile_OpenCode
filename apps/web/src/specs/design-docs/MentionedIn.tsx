@@ -77,7 +77,8 @@ export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemR
   const id = `mentioned-in-${kind}`
   if (fold) {
     const failed = state.status === 'error'
-    if (state.status === 'loading' || (state.status === 'ready' && state.items.length === 0)) return null
+    if (state.status === 'loading') return <div data-answer-waits="" />
+    if (state.status === 'ready' && state.items.length === 0) return null
     return (
       <ItemFold name="mentions" key={state.status} isOpen={failed} title={t('specs.mentions.mentionedIn.title')} count={failed ? null : state.items.length}>
         <div className="flex min-w-0 flex-col items-start gap-2" data-mentioned-in-section={kind}>

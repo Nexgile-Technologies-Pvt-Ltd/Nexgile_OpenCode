@@ -14,6 +14,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 import { localeChunk } from '@nexgile/shared/i18n/vite'
+import { firstFiles } from '@nexgile/ui/first-files'
 import { editionViteDefine } from '../../scripts/build/edition'
 import { keepDiffStyles } from '../../scripts/build/keep-diff-styles'
 import { watchPackages } from '../../scripts/build/watch-packages'
@@ -27,6 +28,7 @@ import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { shortPreloadLists } from './build/preload-lists'
 import { webRouteParts } from './build/route-parts'
 import { SHELL_SCHEMAS_GROUP } from './build/schema-chunk'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
@@ -51,9 +53,13 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     testModules(),
     // PRF: a page of Specs loads the schemas of the routes it calls, not of all
     webRouteParts(),
+    // PRF: no `import()` names the files that the start of the app has already
+    shortPreloadLists(),
     watchPackages(ROOT),
     keepDiffStyles(),
-    react({
+    // The two plugins are for the development server only. The second one writes a line into every file, which then counts as
+    // one that does something when it is loaded: a build loaded files at the start that nobody uses there (build/guards.ts)
+    react(command === 'build' ? {} : {
       babel: {
         plugins: [
           // As the desktop renderer (apps/electron/vite.config.ts): stable atoms across HMR
@@ -77,6 +83,8 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     tailwindcss(),
     colorMixAlways(),
     webBuildGuards(),
+    // The first files can get lost on the way: the page asks for them again. English, as the other sentence in index.html
+    firstFiles({ box: '#_unsupported', says: [{ lang: 'en', words: 'The connection was lost while Nexgile Code was loading. The page tries again by itself.', button: 'Reload' }] }),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
     // BTN-2: the script of the feedback button for customers' own pages, every released version, at /button/
@@ -136,8 +144,9 @@ export default defineConfig(({ command, mode }): UserConfig => ({
       // Asked for by the reader of Outlook's messages alone, and made for Node (FIL-3)
       'iconv-lite': resolve(__dirname, 'src/studio/documents/iconv-lite.ts'),
     },
-    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10)
-    dedupe: ['react', 'react-dom', 'zod'],
+    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10).
+    // One copy of the three small files that every part of Radix brings along: 19 of each differ by one patch version from the root one
+    dedupe: ['react', 'react-dom', 'zod', '@radix-ui/react-slot', '@radix-ui/react-primitive', '@radix-ui/react-context'],
   },
   optimizeDeps: {
     // Unlike the desktop renderer, packages/ui is not excluded: Vite then reads its source while it

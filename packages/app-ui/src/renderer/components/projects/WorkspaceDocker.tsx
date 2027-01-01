@@ -8,6 +8,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useMarkdownLinks } from '@nexgile/ui'
 import { hasContainers, RPC_CHANNELS, type ContainersState, type SystemPackagesState, type WorkspaceMachineState } from '@nexgile/shared/protocol'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
@@ -299,7 +300,7 @@ function RegistrySignIns({ workspaceId, project }: { workspaceId: string; projec
                 type={name === 'token' ? 'password' : 'text'}
                 autoComplete="off"
                 autoCapitalize="none"
-                spellCheck={false}
+                spellCheck={false} {...(name === 'token' && KEY_FIELD)}
                 autoFocus={name === 'registry' && index === lines.length - 1}
                 onChange={(event) => change(line.key, { [name]: event.target.value })}
                 placeholder={placeholder}

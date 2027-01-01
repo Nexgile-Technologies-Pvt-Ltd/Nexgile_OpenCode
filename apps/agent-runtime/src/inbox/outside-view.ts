@@ -1,6 +1,7 @@
 /** People outside the company who were asked (FLW-9): how far each of them is, for the pages of the approval and of the question, and what they are called in the story of a run. */
 import { type AskedOutside, type Json, NOT_ASKED } from '@nexgile/agent-runtime/contracts'
 import { kindOf, mayRenew, personAt, standsOf, type Waiting } from '@nexgile/agent-runtime/people'
+import { isLostValue } from '@nexgile/agent-runtime/record'
 import { MAIL_LANGUAGES } from '@nexgile/agent-spec/mails'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { getApproval, getOutside, getQuestion, listOutside, listOutsideMails, listOutsideWords, namesOfIds, outsideIdOf, outsidePerson } from '@nexgile/agent-runtime/store'
@@ -149,7 +150,13 @@ export async function namesOutside({ store }: Pick<Runtime, 'store'>, area: stri
   const requests = new Map<string, AskedOutside | undefined>()
   for (const { id, one, request } of found) {
     const which = JSON.stringify(request)
-    if (!requests.has(which)) requests.set(which, ((await store.load(area, request)) as { outside?: AskedOutside } | null)?.outside)
+    if (!requests.has(which)) {
+      const read = await store.load(area, request).catch((err: unknown) => {
+        if (isLostValue(err)) return null
+        throw err
+      })
+      requests.set(which, (read as { outside?: AskedOutside } | null)?.outside)
+    }
     const asked = requests.get(which)
     if (!asked) continue
     const { name, email } = personAt(asked, one)

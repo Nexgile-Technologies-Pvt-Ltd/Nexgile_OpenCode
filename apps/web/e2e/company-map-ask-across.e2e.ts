@@ -6,7 +6,7 @@
  * - In the chat of Cowork without a workspace it is the same card.
  */
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { answersWith, ask, asked, call, ended, openAsk, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { answersWith, ask, asked, call, ended, keptInBrowser, openAsk, plantInBrowser, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { setDatabases } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
@@ -47,14 +47,17 @@ test('a question over two sources gets one number, says how it was worked out, a
   await ended(one, 'card')
   await expect(one.locator('[data-answer-number]')).toContainText(new Intl.NumberFormat('en', { minimumFractionDigits: 2 }).format(turnover))
   await expect(one.locator('[data-asked-source]')).toHaveText('Support, ERP')
-  // such an answer is no page yet, and nobody is sent to one source to say what is wrong
-  await expect(one.locator('[data-keep-page], [data-this-is-wrong], [data-answer-outside-map]')).toHaveCount(0)
+  // it can be kept as a page (company-map-kept-answers.e2e.ts), and what is wrong with it can be said
+  await expect(one.locator('[data-answer-outside-map]')).toHaveCount(0)
+  await expect(one.locator('[data-keep-page], [data-this-is-wrong]')).toHaveCount(2)
   const button = one.locator('[data-worked-out-of]')
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   await button.click()
   await expect(button).toHaveAttribute('aria-expanded', 'true')
   const plan = one.locator('[data-worked-out]')
   await expect(plan.locator('[data-plan="ok"]')).toBeVisible()
+  // it opens below the button, and whoever pressed there sees that it did
+  await expect(plan.locator('[data-step]').first()).toBeInViewport()
   await expect(plan.locator('[data-step]').first()).toContainText('Support')
   await expect(plan).toContainText('ERP')
   await expect(plan.locator('[data-step]').last()).toContainText(en('web.data.plan.nothingKept'))
@@ -67,6 +70,13 @@ test('a question over two sources gets one number, says how it was worked out, a
   await page.setViewportSize(WIDE)
   await button.press('Enter')
   await expect(plan).toHaveCount(0)
+
+  // the answer is on the page and in nothing that the browser keeps, and the way there keeps it neither
+  expect((await page.request.get(`/api/v1/orgs/${org.id}/company-map/ask/questions`)).headers()['cache-control']).toContain('no-store')
+  const kept = await keptInBrowser(page)
+  for (const value of [String(turnover), turnover.toFixed(2), new Intl.NumberFormat('en', { minimumFractionDigits: 2 }).format(turnover), QUESTION]) expect(kept).not.toContain(value)
+  await plantInBrowser(page, 'found-again')
+  expect((await keptInBrowser(page)).match(/found-again(?:-session|-cache)?/g)?.sort()).toEqual(['found-again', 'found-again-cache', 'found-again-session'])
 
   const past = await ask(page, 'How many invoices are there?')
   await ended(past, 'card')

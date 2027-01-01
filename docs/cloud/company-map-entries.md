@@ -8,11 +8,11 @@ The page is **Map**, **Entries**. It is there when the switch `cloud.company_map
 
 ## Find an entry
 
-Type a word into **Find a thing, a number or a word**: "turnover", "takings", the name of a table or of a column. The list shows what has it in its name, in its description or in the other words that people say for it.
+Type a word into **Find a thing, a number or a word**, such as "turnover", or "takings" when somebody wrote that down as another word for it. The list shows what has it in its name, in its description or in the other words that people say for it. Do you know the table and not the word? Open **Sources**, or **Filter** and choose the source.
 
-Below the field are the filters that most people need, with how many each of them finds: what waits for a decision, things, links, numbers and words. **Filter** has the rest: the state, the kind, the source, who is responsible, the area and the risk. They work together, and they stand in the address, so a link shows somebody else the same list.
+Below the field are the filters that most people need, with how many each of them finds: what waits for a decision, things, links, numbers and words. One of which there is nothing is left out. **Filter** has the rest: the state, the kind, the source, who is responsible, the area and the risk. They work together, and they stand in the address, so a link shows somebody else the same list.
 
-What waits for a decision comes first, the highest risk before the others. Then comes what counts.
+What can do the most harm comes first: numbers of money and guesses before the names of tables. Press **To decide** to see only what waits for a decision.
 
 You only find what you may see: what was approved, over the sources that you may ask. Whoever may write or approve sees the drafts too.
 
@@ -23,7 +23,7 @@ The page of an entry says, from the top:
 1. **What it means**, in the words of a person, and below it how it is counted, with the names that people use and not with those of the tables.
 2. Who is responsible, the area, the source with its table, and in how many places it is used.
 3. **What it builds on:** the other entries that it names. Each one opens with a press.
-4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. A number over a table that nobody has approved says so here, because nobody gets an answer out of it until then.
+4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. A draft shows it under **What it builds on**, with the state of each. Programs hold an entry against the whole map too, and warn of two things: another entry has the same name and means something else, or a thing or a link finds its rows by a column that may not bring tables together, so every question that goes this way would be refused.
 5. **Everything it says, field by field**, and where somebody proposed a change, what stood there before. **As a file** has the same as text, for people who want to copy it or put it in Git.
 6. **Where it comes from**, with the [notes and terms](company-map-notes.md#when-two-say-something-else) that people wrote about it and the number of those that say something else, what it was tried against and when (**Automatic checks**), **Who uses it**, and **What was decided**.
 
@@ -42,11 +42,13 @@ Whoever may approve has these buttons below an entry. After each of them the nex
 | **Not right any more** | With a reason. It stays readable, and no answer uses it any more |
 | **Take out** | With a reason. It can be brought back, as a draft |
 
+Whoever may write and not approve has three of them: **Change**, **Give to somebody else**, and **Propose to take it out** with a reason, which waits for somebody who may approve. Their own draft, which never counted, they take out themselves with **Take out**.
+
 In a personal space nobody else is there, so **Give to somebody else** is called **Change who is responsible**. Escape closes the field for a reason while nothing is written in it.
 
 You cannot approve what you wrote yourself, unless you are alone in the organisation. The page says so, and who can. It also says when an action needs two people.
 
-**Several at once.** Choose up to 50 of the list, or press the line above the list that chooses all that can be approved together. You see each of them in plain words, and take out the ones that you are not sure of, before you approve the rest with one press. Actions, numbers and rules about money, guesses and whatever has a high risk have no box: they are read one by one. When somebody else decided one of them meanwhile, nothing is approved, and the page says which one it was.
+**Several at once**, for whoever may approve: each entry of the list has a box. Choose up to 50, or press the line above the list that chooses all that can be approved together. You see each of them in plain words, and take out the ones that you are not sure of, before you approve the rest with one press. Some have no box, because they are read one by one: actions, numbers and rules about money, whatever has a high risk, what something speaks against, what has a question, and guesses that are not sure. When somebody else decided one of them meanwhile, nothing is approved, and the page says which one it was.
 
 ## Write an entry
 
@@ -68,7 +70,7 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 - **What it says now** stands below the form and changes while you type: the sentence that everybody will read, what is still missing, and what the checks say. Of a mistake in a formula it also says at which place. Nothing is saved for that.
 - **Save as a draft** works too when something is missing. It can be approved when nothing is.
 - **Write all of it as text** shows the same as a file. You never need it.
-- A name that is taken is said, with a link to the entry that has it.
+- A name that is taken is said while you type. Press **Save as a draft** all the same, and a link leads to the entry that has it.
 
 ## What you typed stays
 

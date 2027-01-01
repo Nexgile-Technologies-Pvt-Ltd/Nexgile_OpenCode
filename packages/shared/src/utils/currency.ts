@@ -58,15 +58,33 @@ export function currencyFormatCode(currency: unknown, { whole = false }: { whole
   return `"${currencyPrefix(currency)}"#,##0${digits > 0 ? `.${'0'.repeat(digits)}` : ''}`
 }
 
+/** As people write them where the currency is at home, beside what stands in our own files (`currencyPrefix`). */
+const CODE_OF_WORD: ReadonlyMap<string, string> = new Map(Object.entries({ ...CODE_OF_SIGN, US$: 'USD', C$: 'CAD', AU$: 'AUD', S$: 'SGD', zł: 'PLN', Kč: 'CZK', Ft: 'HUF', '₺': 'TRY' }))
+/** Several countries write `$`, `¥` or `kr`. Then the country says which one it is: `[$$-1009]` are Canadian dollars. */
+const CODE_IN_COUNTRY: ReadonlyMap<string, string> = new Map(Object.entries({
+  '$ 1009': 'CAD', '$ C0C': 'CAD', '$ C09': 'AUD', '$ 1409': 'NZD', '$ 80A': 'MXN', '$ C04': 'HKD', '$ 404': 'TWD', '$ 1004': 'SGD',
+  '¥ 804': 'CNY', 'kr 41D': 'SEK', 'kr 406': 'DKK', 'kr 414': 'NOK', 'kr 814': 'NOK',
+}))
+let prefixes: ReadonlyMap<string, string> | undefined
+/** What `currencyPrefix` writes before an amount, such as `R$` and `CN¥`, by what it is. No two currencies have the same. */
+const codeOfPrefix = (sign: string): string | undefined =>
+  (prefixes ??= new Map(Intl.supportedValuesOf('currency').map((code) => [currencyPrefix(code).trim(), code]))).get(sign)
+
 /**
- * The currency that a spreadsheet file's number format shows (`"€"#,##0.00`, `[$€-407]`, `[$CHF]`), undefined when it
- * shows none. `[$-409]` names only a language.
+ * The currency that a spreadsheet file's number format shows (`"€"#,##0.00`, `"R$"#,##0.00`, `[$€-407]`, `[$CHF]`), undefined when
+ * it shows none. `[$-409]` names only a language.
  */
 export function currencyOfFormatCode(formatCode: string): string | undefined {
   const code = formatCode.replace(/\[\$-[^\]]*\]/g, '')
   const named = /\[\$([A-Z]{3})\b/.exec(code) ?? /"\s?([A-Z]{3})\s?"/.exec(code)
   if (named) return named[1]
-  const sign = /[$€£¥₹]/.exec(code.replace(/\[\$(?=[^\]])/g, '['))
+  for (const [, ofCountry, country = '', quoted] of code.matchAll(/\[\$([^\]-]+)(?:-0*([0-9A-Fa-f]+))?\]|"([^"]*)"/g)) {
+    const sign = (ofCountry ?? quoted ?? '').trim()
+    const known = CODE_IN_COUNTRY.get(`${sign} ${country.toUpperCase()}`) ?? CODE_OF_WORD.get(sign) ?? codeOfPrefix(sign)
+    if (known !== undefined) return known
+  }
+  // one behind letters belongs to a currency that is not known here, and is no dollar of the United States
+  const sign = /(?<!\p{L})[$€£¥₹]/u.exec(code.replace(/\[\$(?=[^\]])/g, '['))
   return sign ? CODE_OF_SIGN[sign[0]] : undefined
 }
 

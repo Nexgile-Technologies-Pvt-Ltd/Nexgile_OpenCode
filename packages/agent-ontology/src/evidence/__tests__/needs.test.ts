@@ -25,14 +25,29 @@ test('leaves out what no look can see: people, code, tools, and a source that is
   expect(needsOf({ ...packageOf({ rules: { r: { source: { kind: 'database', ref: 'erp', place: 'a.b' } } } }), connections: undefined } as never)).toEqual([])
 })
 
-test('a number over a thing rests on each table that it adds up in, and on the rates with which it changes amounts', async () => {
+const oneCustomer = (): AgentPackage => {
   const folder = join(import.meta.dir, '../../../../agent-spec/fixtures/v1/one-customer')
-  const { package: { model } } = readPackage(new Map([...new Bun.Glob('**/*.yaml').scanSync(folder)].map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, path)))])))
-  const needs = needsOf(model as AgentPackage)
+  return readPackage(new Map([...new Bun.Glob('**/*.yaml').scanSync(folder)].map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, path)))]))).package.model as AgentPackage
+}
+
+test('a number over a thing rests on each table that it adds up in, and on the rates with which it changes amounts', async () => {
+  const needs = needsOf(oneCustomer())
   const of = (id: string) => Object.fromEntries((needs.find((one) => one.part === 'numbers' && one.id === id)?.needs ?? []).flatMap((need) => (need.kind === 'database' ? need.tables.map(({ table: name, columns }) => [`${need.ref} ${name}`, columns.map((one) => one.name).sort()]) : [])))
   expect(of('freight-cost')).toEqual({ 'freight parcels': ['cost', 'currency', 'sent_on'], 'erp dbo.TCURR': ['FCURR', 'GDATU', 'KURST', 'UKURS'] })
   // with those of the numbers in its formula
   expect(Object.keys(of('freight-share')).sort()).toEqual(['erp dbo.INVOICES', 'erp dbo.TCURR', 'freight parcels'])
+})
+
+test('the ways between the tables of a map are read once for all of its numbers, so that a large one does not take longer with each of them', () => {
+  const linksRead = (numbers: number): number => {
+    const pkg = oneCustomer()
+    let count = 0
+    const more = Object.fromEntries(Array.from({ length: numbers }, (_, n) => [`freight-${n}`, { ...pkg.numbers['freight-cost']!, id: `freight-${n}` }]))
+    needsOf({ ...pkg, numbers: { ...pkg.numbers, ...more }, links: new Proxy({ ...pkg.links }, { ownKeys: (links) => { count++; return Reflect.ownKeys(links) } }) })
+    expect(count).toBeGreaterThan(0)
+    return count
+  }
+  expect(linksRead(100)).toBe(linksRead(0))
 })
 
 test('an entry can rest on several sources, and the same operation is not named twice', () => {

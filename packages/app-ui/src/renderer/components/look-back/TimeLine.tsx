@@ -37,7 +37,7 @@ export function TimeLine({ line, sums, says }: Pick<LookBackNumbers, 'line' | 's
           tabIndex={0}
           aria-label={t('lookBack.lineName', { sums: kinds.map(kind => `${stretchName(kind, t)} ${says.duration(sums[kind])}`).join(', ') })}
           aria-describedby={`${id}-now`}
-          className="flex h-6 w-full items-stretch gap-0.5 rounded-sm outline-none [forced-color-adjust:none] focus-visible:ring-2 focus-visible:ring-accent-solid focus-visible:ring-offset-2 focus-visible:ring-offset-raised"
+          className="flex h-6 w-full items-stretch gap-0.5 rounded-sm outline-none [forced-color-adjust:none] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-raised"
           onPointerMove={event => {
             const index = (event.target as HTMLElement).closest<HTMLElement>('[data-part]')?.dataset.part
             if (index !== undefined) setAt(Number(index))

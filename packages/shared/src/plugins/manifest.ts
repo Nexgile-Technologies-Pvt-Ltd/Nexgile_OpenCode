@@ -8,7 +8,9 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
+import { readInside } from '../utils/read-inside.ts';
+import { isFileInPackage } from '../security-scan/package-links.ts';
 import type {
   PluginActivationMode,
   PluginAuthor,
@@ -96,7 +98,7 @@ export function readPluginManifest(pluginRoot: string): ReadManifestResult {
 
   for (const candidate of PLUGIN_MANIFEST_FILES) {
     const path = join(pluginRoot, candidate);
-    if (!existsSync(path)) continue;
+    if (!isFileInPackage(pluginRoot, candidate)) continue;
     manifestFile = candidate;
     try {
       const parsed = JSON.parse(readFileSync(path, 'utf-8'));
@@ -114,7 +116,8 @@ export function readPluginManifest(pluginRoot: string): ReadManifestResult {
   // Kiro Powers: POWER.md frontmatter supplies name/description/keywords, its body is the instructions
   let instructions: string | undefined;
   const powerPath = join(pluginRoot, PLUGIN_POWER_FILE);
-  if (existsSync(powerPath)) {
+  const hasPower = isFileInPackage(pluginRoot, PLUGIN_POWER_FILE);
+  if (hasPower) {
     try {
       const parsed = matter(readFileSync(powerPath, 'utf-8'));
       const fm = parsed.data as Record<string, unknown>;
@@ -127,7 +130,7 @@ export function readPluginManifest(pluginRoot: string): ReadManifestResult {
     }
   }
 
-  if (!manifestFile && !existsSync(powerPath)) {
+  if (!manifestFile && !hasPower) {
     issues.push({ severity: 'warning', file: PLUGIN_MANIFEST_FILES[0], message: 'No plugin.json found; using the folder name as the plugin name' });
   }
 
@@ -287,17 +290,13 @@ export interface PluginMarkdownFile {
   body: string;
 }
 
-export function readPluginMarkdownFile(path: string): PluginMarkdownFile | null {
-  let text: string;
-  try {
-    text = readFileSync(path, 'utf-8');
-  } catch {
-    return null;
-  }
+/** `isOutside` for a file of a repository: one that is a link out of it is not read. */
+export function readPluginMarkdownFile(path: string, isOutside: (place: string) => boolean = () => false): PluginMarkdownFile | null {
+  const text = readInside(path, isOutside, Infinity);
+  if (text === null) return null;
   const name = basename(path, extname(path));
   try {
-    // Options turn off gray-matter's cache, which keeps a half-parsed entry after a YAML error
-    const parsed = matter(text, {});
+    const parsed = matter(text);
     return { name, frontmatter: (parsed.data ?? {}) as Record<string, unknown>, body: parsed.content.trim() };
   } catch {
     // Many published agents put unquoted text with ": " in their description, which strict

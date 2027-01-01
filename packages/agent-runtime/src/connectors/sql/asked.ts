@@ -4,7 +4,7 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type KeyEngine, type QuestionTable } from '@nexgile/agent-ontology/questions'
+import { NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
 import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
@@ -92,9 +92,11 @@ export type MadeQuestion = Made & {
   lines(rows: ReadonlyArray<ReadonlyArray<string | null>>): Array<Array<string | null>>
   /** How many lines the answer has at the most. */
   limit: number
+  /** It can be written in a plainer way too, for when this one does not get through or not to the end. */
+  early?: WrittenPipeline['early'] | undefined
 }
 
-export function madeFor({ asks, tables, asker, limit: usual, part }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings): MadeQuestion {
+export function madeFor({ asks, tables, asker, limit: usual, part }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings, isPlain = false): MadeQuestion {
   if (settings.system === 'dynamodb') throw onlyFixedReads('DynamoDB')
   const limit = Math.min(asks.limit, settings.most_rows ?? Infinity)
   const byAlias = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
@@ -108,25 +110,27 @@ export function madeFor({ asks, tables, asker, limit: usual, part }: AskedOperat
   const asking = { ...usually, ...(among && { among: { ...among, engine: settings.system as KeyEngine } }) }
   try {
     if (isOfDocuments(settings)) {
-      const made = writePipeline({ ...asks, limit }, byAlias, asking)
-      const { collection, stages, first, others, names, read, nothing } = made
-      const { stages: shown, values, brief, way } = among ? writePipeline({ ...asks, limit }, byAlias, usually) : made
+      const made = writePipeline({ ...asks, limit }, byAlias, asking, { isPlain })
+      const { collection, stages, first, others, names, read, nothing, early } = made
+      const { stages: shown, values, brief, way } = among ? writePipeline({ ...asks, limit }, byAlias, usually, { isPlain }) : made
       return {
         pipeline: { collection, stages, first, others, names },
         asked: { system: settings.system, sql: `${pipelineText(collection, shown)}${among ? `\n${keysInWords(among)}` : ''}`, values, mostBytes, brief, way },
         allowed: { mostBytes: mostBytes! },
         lines: (rows) => (rows.length === 0 ? [nothing()] : rows.map((cells) => read(cells))).filter((line) => line !== null),
         limit,
+        early,
       }
     }
     const sql = QUESTION_SQL[settings.system]
-    const { parts, values, read, shown = { parts, values } } = writeQuestion(sql, { ...asks, limit }, byAlias, asking)
+    const { parts, values, read, shown = { parts, values }, early } = writeQuestion(sql, { ...asks, limit }, byAlias, asking, { isPlain })
     return {
       question: { kind: 'query', parts: parts.map((part) => (typeof part === 'number' ? { parameter: String(part) } : part)), values: new Map(values.map((value, at) => [String(at), value])) },
       asked: { system: settings.system, sql: shown.parts.map((part) => (typeof part === 'number' ? sql.place(part + 1) : part)).join(''), values: shown.values, mostBytes },
       allowed: mostBytes === null ? null : { mostBytes, tables: new Map([...byAlias].map(([as, { table }]) => [as, { schema: table.schema, name: table.name }])) },
-      lines: (rows) => rows.map((cells) => read(cells)),
+      lines: (rows) => (early?.isOne && rows.length === 0 ? [[null]] : rows).map((cells) => read(cells)),
       limit,
+      early: early && { isWholeTo: early.isWhole ? null : 0 },
     }
   } catch (error) {
     if (error instanceof NotWritten) throw new SqlFailure('refused', 'bad_query', `This cannot be asked in this database. ${error.message}`)

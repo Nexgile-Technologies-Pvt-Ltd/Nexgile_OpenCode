@@ -138,7 +138,7 @@ function OneRound({ area, known, page, asked, onGone, onLeave }: OneRoundProps) 
               {/* as in a book: why, and what somebody makes of it, beside each other where there is room */}
               <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_17rem]">
                 <RoundReasons area={area} page={page} moment={moment} zone={zone} asked={asked.get('reason')} pathOf={(reason) => pathOf(reason === null ? {} : { reason })} />
-                {round.judged > 0 && isOver && <TestsOfRound area={area} round={round} low={round.low} />}
+                {round.judged > 0 && isOver && maySee({ needs: 'case_sets.list' }, area.roles) && <TestsOfRound area={area} round={round} low={round.low} />}
               </div>
             </div>
             <RoundRuns area={area} round={round} moment={moment} zone={zone} asked={asked} pathOf={pathOf} mayMakeTests={isHere({ feature: 'quality' }, area) && maySee({ needs: 'case_tests.make' }, area.roles)} />

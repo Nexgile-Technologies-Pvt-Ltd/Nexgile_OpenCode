@@ -8,8 +8,10 @@
  * - An answer goes on as a spec, and as a routine where Studio is on: its words are in the box there.
  */
 import type { Page } from '@playwright/test'
+import { offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
+import { freshOwner } from './support/notifications.ts'
 import { signInAs } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
@@ -34,56 +36,93 @@ const note = (name: string, text: string) => ({ name, mimeType: 'text/plain', bu
 const attach = (page: Page, ...files: ReturnType<typeof note>[]) => chat(page).locator('input[type=file]').setInputFiles(files)
 const trust = (page: Page) => page.getByTestId('repository-trust')
 
-test('one box: files, a repository and what is set for the chat, by keyboard and on a phone', async ({ page, org, fakeGithub }) => {
+// A person of its own: what other tests do beside it in Olivia's organisations is told to her here too, over the files of the box
+test.describe('the box', () => {
+  test.use({ orgOwner: freshOwner('box') })
+  test('one box: files, a repository and what is set for the chat, by keyboard and on a phone', async ({ page, org, fakeGithub }) => {
+    const { account } = await fakeGithub.installApp(org, { repositories: ['hello-world', 'specs-demo'] })
+    await page.goto(`/o/${org.slug}/agents/open`)
+    await expect(words(page)).toBeFocused()
+    await expect(send(page)).toBeDisabled()
+    await words(page).fill('Why does the greeting test fail?')
+
+    // Files: a second one with the same name takes the place of nothing, an empty one says why it is not there
+    await attach(page, note('greeting.log', 'expected "Hello"'), note('nothing.txt', ''))
+    await expect(page.locator('[data-chat-file]')).toHaveCount(1)
+    await expect(page.locator('.chat-files-problem')).toHaveText(en('cloud.start.files.empty', { name: 'nothing.txt' }))
+    await page.getByRole('button', { name: en('cloud.start.files.remove', { name: 'greeting.log' }) }).click()
+    await expect(page.locator('[data-chat-file]')).toHaveCount(0)
+    await attach(page, note('greeting.log', 'expected "Hello"'))
+
+    // "Where is the code?" opens in place; a search narrows the list, and Enter in it does not start the chat
+    const code = repository(page)
+    await code.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-code-picker]')).toBeVisible()
+    await expect(page.getByRole('radio', { name: en('cloud.start.code.without') })).toBeChecked()
+    const search = page.getByRole('searchbox', { name: en('cloud.start.code.search') })
+    await search.fill('hello')
+    await search.press('Enter')
+    await expect(page.locator('[data-code-choice]')).toHaveCount(2)
+    await choice(page, `${account}/hello-world`).check()
+    await expect(choice(page, `${account}/hello-world`)).toBeChecked()
+
+    // What is set, and how it is changed; the limit is remembered for the next chat
+    const set = page.locator('[data-chat-set]')
+    await expect(set.locator('[data-set="limit"] dd')).toHaveText('$5.00')
+    await set.getByRole('button', { name: en('cloud.start.set.change') }).click()
+    await set.getByLabel(en('cloud.start.set.limit')).selectOption('1')
+    await set.getByRole('button', { name: en('cloud.start.set.done') }).click()
+    await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
+    await expectNoSeriousViolations(page)
+    await shot(page, 'start-code')
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expectNoSidewaysScroll(page, `the start page at ${width} px`)
+      // The page ends where the bar of the phone begins: nothing of its last row lies behind the bar
+      const [chatBox, barBox] = [await chat(page).boundingBox(), await page.locator('nav.product-nav').boundingBox()]
+      expect(chatBox!.y + chatBox!.height).toBeLessThanOrEqual(barBox!.y)
+      await expectNoSeriousViolations(page)
+      await shot(page, `start-code-${width}`)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expectNoSeriousViolations(page)
+    await shot(page, 'start-code-dark')
+    await page.reload()
+    await repository(page).click()
+    await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
+  })
+})
+
+test('in a low window the choice of a repository keeps below the title of the chat, however much stands in the box', async ({ page, org, fakeGithub }) => {
   const { account } = await fakeGithub.installApp(org, { repositories: ['hello-world', 'specs-demo'] })
   await page.goto(`/o/${org.slug}/agents/open`)
-  await expect(words(page)).toBeFocused()
-  await expect(send(page)).toBeDisabled()
-  await words(page).fill('Why does the greeting test fail?')
-
-  // Files: a second one with the same name takes the place of nothing, an empty one says why it is not there
-  await attach(page, note('greeting.log', 'expected "Hello"'), note('nothing.txt', ''))
-  await expect(page.locator('[data-chat-file]')).toHaveCount(1)
-  await expect(page.locator('.chat-files-problem')).toHaveText(en('cloud.start.files.empty', { name: 'nothing.txt' }))
-  await page.getByRole('button', { name: en('cloud.start.files.remove', { name: 'greeting.log' }) }).click()
-  await expect(page.locator('[data-chat-file]')).toHaveCount(0)
-  await attach(page, note('greeting.log', 'expected "Hello"'))
-
-  // "Where is the code?" opens in place; a search narrows the list, and Enter in it does not start the chat
-  const code = repository(page)
-  await code.focus()
-  await page.keyboard.press('Enter')
-  await expect(page.locator('[data-code-picker]')).toBeVisible()
-  await expect(page.getByRole('radio', { name: en('cloud.start.code.without') })).toBeChecked()
-  const search = page.getByRole('searchbox', { name: en('cloud.start.code.search') })
-  await search.fill('hello')
-  await search.press('Enter')
-  await expect(page.locator('[data-code-choice]')).toHaveCount(2)
-  await choice(page, `${account}/hello-world`).check()
-  await expect(choice(page, `${account}/hello-world`)).toBeChecked()
-
-  // What is set, and how it is changed; the limit is remembered for the next chat
-  const set = page.locator('[data-chat-set]')
-  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$5.00')
-  await set.getByRole('button', { name: en('cloud.start.set.change') }).click()
-  await set.getByLabel(en('cloud.start.set.limit')).selectOption('1')
-  await set.getByRole('button', { name: en('cloud.start.set.done') }).click()
-  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
-  await expectNoSeriousViolations(page)
-  await shot(page, 'start-code')
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 800 })
-    await expectNoSidewaysScroll(page, `the start page at ${width} px`)
-    await expectNoSeriousViolations(page)
-    await shot(page, `start-code-${width}`)
+  await words(page).fill(Array.from({ length: 14 }, (_, n) => `Line ${n + 1} of the task`).join('\n'))
+  await attach(page, note('one.log', '1'), note('two.log', '2'), note('three.log', '3'))
+  await expect(page.locator('[data-chat-file]')).toHaveCount(3)
+  const panel = page.getByRole('dialog', { name: en('cloud.cowork.direct.repository'), exact: true })
+  const close = panel.getByRole('button', { name: en('common.close'), exact: true })
+  const ready = panel.getByRole('button', { name: en('common.done'), exact: true })
+  /** What a mouse would meet in the middle of it is the thing itself, and not something that lies over it. */
+  const lies = (part: typeof close) => part.evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    const met = document.elementFromPoint(x + width / 2, y + height / 2)
+    return !!met && (el === met || el.contains(met))
+  })
+  for (const height of [1000, 800, 720, 640, 560, 480, 400]) {
+    await page.setViewportSize({ width: 1280, height })
+    await repository(page).click()
+    await expect(panel.getByRole('radio')).toHaveCount(3)
+    for (const part of [panel.getByRole('heading').first(), close, ready]) await expect.poll(() => lies(part), `${height} px: in sight`).toBe(true)
+    const code = choice(page, `${account}/hello-world`)
+    await code.scrollIntoViewIfNeeded()
+    await code.check()
+    if (height === 720 || height === 560) await shot(page, `start-low-${height}`)
+    await close.click()
+    await expect(panel).toHaveCount(0)
+    await chat(page).getByRole('button', { name: en('cloud.cowork.direct.clearRepo') }).click()
   }
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await expectNoSeriousViolations(page)
-  await shot(page, 'start-code-dark')
-  await page.reload()
-  await repository(page).click()
-  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
 })
 
 test('nobody connected a repository or an AI model: the page says who can, and a viewer reads why there is no box', async ({ page, org, addMember, signInAs, browser }) => {
@@ -343,6 +382,43 @@ test.describe('from the box to the answer', () => {
     await steps.getByRole('button', { name: en('cloud.answer.toSpec') }).click()
     await expect(page.getByText(`${en('cloud.answer.file')}.md`)).toBeVisible()
     await expect(page.getByRole('textbox', { name: en('specs.start.title') })).toHaveValue('')
+  })
+
+  test('the question stands beside each command that waits: allowed there, only the command that waits still needs an answer', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(300_000)
+    const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+    const commands = ['echo one > one.txt', 'echo two > two.txt', 'echo three > three.txt']
+    const model = await scriptedModel(body => {
+      const bash = offeredToolName(body, /(^|_)bash$/i)
+      const next = commands.find(command => !JSON.stringify(body).includes(command))
+      return bash && next ? { toolCalls: [{ name: bash, arguments: { command: next } }] } : { text: 'All three are written.' }
+    })
+    await shareModel(org, model)
+    await page.goto(`/o/${org.slug}/agents/open`)
+    await words(page).fill('Write three files')
+    await repository(page).click()
+    await choice(page, installed.repositories[0]!.fullName).check()
+    await done(page).click()
+    await send(page).click()
+    await expect(chat(page)).toContainText(en('cloud.cowork.direct.approval'), { timeout: 180_000 })
+    await openTask(page)
+
+    const yes = page.getByRole('button', { name: en('chat.permissionYes'), exact: true })
+    const waits = (command: string) => page.locator('[data-message-box]').filter({ hasText: command })
+    await expect(waits(commands[0]!)).toBeVisible({ timeout: 60_000 })
+    await expect(trust(page)).toBeVisible()
+    await expectNoSeriousViolations(page)
+    await shot(page, 'trust-beside-command')
+    await yes.click()
+    await expect(waits(commands[1]!)).toBeVisible({ timeout: 60_000 })
+    await expect(trust(page)).toBeVisible()
+    await trust(page).getByRole('button', { name: en('chat.repositoryTrust.allow'), exact: true }).click()
+    await expect(trust(page)).toHaveCount(0, { timeout: 30_000 })
+    // the command that was asked about before still waits for its own answer, and the one after it asks no more
+    await expect(waits(commands[1]!)).toBeVisible()
+    await yes.click()
+    await expect(page.getByText('All three are written.').first()).toBeVisible({ timeout: 60_000 })
+    await expect(yes).toHaveCount(0)
   })
 
   test('put off, the question stays away in this chat and the agent works without the commands', async ({ page, org, fakeGithub, fakeModel }) => {

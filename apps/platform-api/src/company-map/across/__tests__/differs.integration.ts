@@ -117,6 +117,25 @@ test('the card of an answer on a page says it too, and a page that is kept does 
   expect(JSON.stringify(keptOf(card))).not.toContain('9999')
 })
 
+test('a card with a list of records: what each one is, its amount, and what the systems say differently', async () => {
+  const look = { question: 'What are the credit limits?', unit: null, period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'all' as const, checkColumn: null, checkedHow: null, because: 'There is one way.' }
+  const cardOf = async (query: string, more: object = {}) => {
+    const answered = await askMapForAnswer(a.x.env, { orgId: a.x.A, userId: a.editor.userId, manages: false }, { title: 'Credit limits', query, checkQuery: null, look: { ...look, ...more }, noteIds: [], isAgain: false }, new AbortController().signal)
+    return 'card' in answered ? answered.card : answered
+  }
+  const of = (two: string) => `select ${two} from firm where no in ('${no(1)}', '${no(2)}') order by no`
+  const expected = { value: null, unit: 'EUR', points: { labels: ['Nordwerk GmbH', 'Lind AG'], series: [{ values: ['1000', '250.5'] }] } }
+  expect(await cardOf(of('name, credit'))).toMatchObject({ ...expected, differs: [expect.stringContaining('CRM says "Lind AG"'), expect.stringContaining('ERP says "250.5 EUR"')] })
+  // named, as a model may, and with the country as the colour
+  expect(await cardOf(of('name, credit'), { valueColumn: 'credit_limit' })).toMatchObject(expected)
+  expect(await cardOf(of('name, country, credit'))).toMatchObject({ points: { labels: ['Nordwerk GmbH', 'Lind AG'] } })
+  // two amounts of which nobody reads whose they are are no answer, and one record is one
+  expect(await cardOf(of('credit'))).toMatchObject({ no: { message: expect.stringContaining('what each of them is') }, isForModel: true })
+  expect(await cardOf(about(2, 'credit'))).toMatchObject({ unit: 'EUR', differs: [expect.stringContaining('ERP says "250.5 EUR"')] })
+  // nothing in it is a number
+  expect(await cardOf(of('name, country'))).toEqual({ no: { why: 'other', message: 'No column of the question has numbers.' }, isForModel: true })
+}, 60_000)
+
 describe('who hears it', () => {
   test('whoever may not ask the other system hears whose value they have, and neither what the other one says nor that it says something', async () => {
     await a.set(a.erp, { audience: { of: 'people', people: [a.admin.userId] } })
@@ -125,6 +144,26 @@ describe('who hears it', () => {
     expect(answer!.notes).toEqual(['"Country" of Firm is the one of "crm" here.'])
     expect(JSON.stringify([answer, question])).not.toMatch(/ERP|erp|Söhne/)
     expect((await a.ask(about(2, 'name, country'), { who: a.admin })).answer!.rows).toEqual([['Lind AG', 'DE']])
+  })
+  test('whoever gets only some rows of the other system hears nothing of the one that is not theirs, also not that there is one', async () => {
+    const table = { schema: 'sales', name: 'debtors_of_firms', sees: 'own' as const, column: 'country', is: 'field' as const, field: 'country' }
+    await a.fields(a.editor, { country: ['IE'] })
+    await a.fields(a.admin, { country: ['IE', 'DE'] })
+    await a.set(a.erp, { rows: { by: 'column', tables: [table] } })
+    try {
+      // the one of Ireland is theirs, and the two systems disagree about it
+      expect((await a.ask(about(4, 'name'))).answer!.differs).toEqual([expect.stringContaining("O'Hara Ltd")])
+      // of a record that is hidden in the ERP, and of one that the ERP never had, every word is the same
+      const words = async (n: number, name: string) => { const { answer } = await a.ask(about(n)); return [answer!.rows, [answer!.notes, answer!.differs, answer!.facts, answer!.plan].map((all) => JSON.stringify(all).replaceAll(name, 'x'))] as const }
+      const [[hidden, ofHidden], [none, ofNone]] = [await words(2, 'Lind AG'), await words(5, 'Nobody else')]
+      expect([hidden, none]).toEqual([[['Lind AG', 'FR', 'Lind']], [['Nobody else', 'AT', 'Berg']]])
+      expect(ofHidden).toEqual(ofNone)
+      expect(ofHidden.join(' ')).not.toMatch(/Söhne|Kern|DE"/)
+      expect((await a.ask(about(2), { who: a.admin })).answer!.differs!.join(' ')).toContain('Söhne')
+    } finally {
+      await a.fields(a.editor, {})
+      await a.fields(a.admin, {})
+    }
   })
   test('a hidden column of the other system is not asked for', async () => {
     await a.set(a.erp, { hidden: [{ schema: null, table: 'debtors_of_firms', column: 'name1', shown: 'nothing' }] })

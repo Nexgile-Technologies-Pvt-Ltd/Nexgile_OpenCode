@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { certificateFor, newAuthority } from '../../dev/authority.ts'
 import { prepare } from '../prepare.ts'
 
-const NAMES = { app: 'cowork.acme.test', frames: 'cowork.acme-frames.test', storage: 'files.acme.test' }
-const ALL = Object.values(NAMES) as [string, ...string[]]
+const NAMES = { app: 'cowork.acme.test', frames: 'cowork.acme-frames.test', storage: 'files.acme.test', previews: null as string | null }
+const ALL = [NAMES.app, NAMES.frames, NAMES.storage] as [string, ...string[]]
 const DAY = 86_400_000
 const company = newAuthority('Example company')
 const site = certificateFor(company, ALL)
@@ -124,5 +124,22 @@ describe('prepare', () => {
     put('site.key', wild.key)
     expect(run().problems).toEqual([])
     expect(existsSync(join(folder, 'secrets', 'authorities.pem'))).toBe(true)
+  })
+
+  test('with previews the certificate is for every name below theirs too', () => {
+    const names = { ...NAMES, previews: 'acme-previews.test' }
+    expect(run(undefined, names).problems).toEqual(['the certificate in secrets/site.pem is not for *.acme-previews.test (each preview has a name of its own there)'])
+    // the domain alone is not enough
+    const certified = (more: string) => {
+      const { cert, key } = certificateFor(company, [...ALL, more])
+      put('site.pem', cert)
+      put('site.key', key)
+    }
+    certified('acme-previews.test')
+    expect(run(undefined, names).problems).toHaveLength(1)
+    certified('*.acme-previews.test')
+    expect(run(undefined, names).problems).toEqual([])
+    rmSync(join(folder, 'secrets', 'site.key'))
+    expect(run(undefined, names).problems.join()).toContain('the certificate for cowork.acme.test, cowork.acme-frames.test, *.acme-previews.test and files.acme.test')
   })
 })

@@ -47,12 +47,16 @@ export async function watchTrials(env: TrialEnv): Promise<{ looked: number; stra
 
 /** Codes and passes that are over; and calls of models that nobody heard of any more, which count as if they had cost the most. */
 async function settleCalls(db: Db, at: Date): Promise<void> {
+  await db.system('studio.trials', (tx) => tx.named('studio.trials.old_passes')`delete from studio_trial_passes where expires_at < ${at}`, { name: 'studio.trials.old_passes' })
+  const before = new Date(at.getTime() - CALL_MS)
   await db.system(
     'studio.trials',
     async (tx) => {
-      await tx.named('studio.trials.old_passes')`delete from studio_trial_passes where expires_at < ${at}`
+      // the trials come before their calls, as where one ends
+      await tx.named('studio.trials.hold_for_old_calls')`
+        select 1 from studio_trials t where exists (select 1 from studio_trial_calls c where c.org_id = t.org_id and c.trial_id = t.id and c.at < ${before}) order by t.org_id, t.id for no key update`
       await tx.named('studio.trials.old_calls')`
-        with gone as (delete from studio_trial_calls where at < ${new Date(at.getTime() - CALL_MS)} returning org_id, trial_id, usd),
+        with gone as (delete from studio_trial_calls where at < ${before} returning org_id, trial_id, usd),
           sums as (select org_id, trial_id, sum(usd) as usd from gone group by org_id, trial_id)
         update studio_trials t set spent_usd = t.spent_usd + s.usd from sums s where t.org_id = s.org_id and t.id = s.trial_id`
     },

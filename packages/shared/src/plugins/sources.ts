@@ -170,7 +170,7 @@ export function syncPluginSources(
     const now = Date.now();
     const target = getSourcePath(workspaceRoot, slug);
     try {
-      cpSync(join(pluginRoot, 'sources', folder), target, { recursive: true });
+      cpSync(join(pluginRoot, 'sources', folder), target, { recursive: true, verbatimSymlinks: true });
       saveSourceConfig(workspaceRoot, {
         ...config,
         id: `${slug}_${randomUUID().slice(0, 8)}`,

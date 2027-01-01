@@ -19,6 +19,7 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import {
   asText, CONDITIONS, type Condition, DATA_RULES, type DataRule, FIRST_DRAFT, HARM_RULES, type HarmRule, isHidden, MAPS, type MapKept, NEW_ALLOWED, NEW_OWN, NEW_TOOL, NEW_TOPIC, NEW_WORDED, openDraft, type PolicyDraft, type Problems, TOOL_RULES, type ToolRule, TOPIC_RULES,
   type TopicRule, type Unit, UNITS, valueOf,
@@ -71,6 +72,8 @@ export function PolicyForm({ of, me, setting, settings, proposals, at, refresh, 
   const toWrong = (): void => focusOn(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] :is(input, select, textarea)'))
   const nameOf = (): string => (isNew ? settingOf(draft.name.trim()) : setting.name)
   const waits = setting && proposals.some(({ name }) => name === setting.name)
+  // of the one with this name: a new one may be there by now
+  const saw = useSaw(settings.find((one) => one.name === nameOf())?.change?.number ?? null)
   return (
     <div ref={box} className="min-w-0 space-y-6">
       {isBehind && <Notice kind="bad" title={t('guard.form.behind')}>{t('guard.form.behind.more')}</Notice>}
@@ -99,12 +102,12 @@ export function PolicyForm({ of, me, setting, settings, proposals, at, refresh, 
             if (!ready) toWrong()
             return ready
           }}
+          onOpen={saw.open}
           send={async (reason) => {
             const read = valueOf(draft, { isNew, taken })
             const name = nameOf()
-            const replaces = settings.find((one) => one.name === name)?.change?.number ?? null
             sent.current = { name, state: 'changed' }
-            sent.current.state = (await client('settings.set', { params: { area: of.id, name }, body: { value: (read as { value: Record<string, unknown> }).value as never, replaces, reason } })).state
+            sent.current.state = (await saw.send((replaces) => client('settings.set', { params: { area: of.id, name }, body: { value: (read as { value: Record<string, unknown> }).value as never, replaces, reason } }))).state
           }}
           failed={(failure) => <Refused failure={failure} />}
           refresh={refresh}

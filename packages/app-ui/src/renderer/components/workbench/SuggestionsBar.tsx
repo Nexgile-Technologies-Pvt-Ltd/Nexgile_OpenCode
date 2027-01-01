@@ -19,6 +19,7 @@ import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { changeOwnChoice, CODE_COMPLETION_FEATURE, isSuggestedIn, readSuggestions, useSuggestions } from '@/code-completion/store'
 import type { monaco } from './monaco'
 import { suggestIn, SUGGESTION_KEYS } from './suggest-as-you-type'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 type Editor = monaco.editor.IStandaloneCodeEditor
 
@@ -99,7 +100,7 @@ export function SuggestionKeys({ editorRef, path, languageId, isVisible }: { edi
   if (!isSuggestedIn(languageId, now) || now.hidden.has(path)) return null
   const keys = [
     { key: 'Tab', words: t('workbench.suggest.take'), command: SUGGESTION_KEYS.take },
-    { key: isMac ? '⌘ →' : 'Ctrl →', words: t('workbench.suggest.oneWord'), command: SUGGESTION_KEYS.word },
+    { key: isMac ? '⌘ →' : `${ctrlKeyName()} →`, words: t('workbench.suggest.oneWord'), command: SUGGESTION_KEYS.word },
     { key: 'Esc', words: t('workbench.suggest.drop'), command: SUGGESTION_KEYS.drop },
   ]
   return (

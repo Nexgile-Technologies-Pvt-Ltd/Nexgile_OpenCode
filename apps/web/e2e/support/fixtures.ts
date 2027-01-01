@@ -29,11 +29,16 @@
  * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page, type Request } from '@playwright/test'
-import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
-import { contrastAtEnd } from '@nexgile/ui/contrast-at-end'
+import { isPlatformApiError, type FlagKey, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
+import { composedTyping, withComposedTyping } from '@nexgile/ui/composed-typing'
+import { withJumps } from '@nexgile/ui/jumps'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
+import { withKeptFiles } from '@nexgile/ui/keep-files'
+import { withLooksAtEnd } from '@nexgile/ui/looks-at-end'
+import { lowWindow, withLowWindow } from '@nexgile/ui/low-window'
 import { withWideText } from '@nexgile/ui/wide-text'
+import { withWritingOn } from '@nexgile/ui/writes-on'
 import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -47,13 +52,16 @@ import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
-import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
-import { rescueCutLoads } from './load.ts'
+import { ConsoleGuard, CspGuard, defaultAllowedOrigins, isOnlyLookedAt, RequestGuard } from './guards.ts'
+import { leaveWhenLoaded, rescueCutLoads } from './load.ts'
+import { leaveToTheTest } from './parts.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
-import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
+import { orgsOfOtherTests, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
+import { withSeenAfter } from './seen-after.ts'
 import { withStandsOut } from './stands-out.ts'
+import { withBarInReach } from './visitors-bar.ts'
 import { withSizeShown } from './window-size.ts'
 
 export { expect }
@@ -100,7 +108,7 @@ export interface FakeGithubHelpers {
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null>; author?: string }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
-  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'beside' | 'resolve' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
+  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'beside' | 'resolve' | 'close' | 'comment' | 'synchronize', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
@@ -225,6 +233,8 @@ interface Fixtures {
   signInAs: typeof signInAs
   signInNew: typeof signInNew
   orgOwner: string
+  /** Parts that have to be off for this test also while every other one is on (support/parts.ts): it says how something is without them. */
+  partsOff: readonly FlagKey[]
   org: TestOrg
   addMember: AddMember
   fakeGithub: FakeGithubHelpers
@@ -519,14 +529,13 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
  * by itself now and then, and such an answer that was on its way when the page closed failed a test that had passed.
  */
 export async function pageEnds(page: Page): Promise<void> {
-  await contrastAtEnd([page], base.info().title)
   await page.goto('about:blank').catch(() => {})
   await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
 }
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
-  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_WRONG_CLOCK: the computer of the person has a wrong clock (wrong-clock). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts). NEXGILE_E2E_WIDE_TEXT: what gets lost with wider spaces (wide-text)
-  browser: [async ({ browser }, use) => use(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), { scope: 'worker' }],
+  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_WRONG_CLOCK: the computer of the person has a wrong clock (wrong-clock). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts). NEXGILE_E2E_WIDE_TEXT: what gets lost with wider spaces (wide-text). NEXGILE_E2E_JUMPS: what moves by itself (jumps). NEXGILE_E2E_SEEN_AFTER: what is different in the window after a press (seen-after.ts). NEXGILE_E2E_INPUT_METHOD: words come through an input method (composed-typing). NEXGILE_E2E_KEEP_FILES: each file that a page gives (keep-files). NEXGILE_E2E_WRITES_ON: somebody goes on writing while a page saves (writes-on). NEXGILE_E2E_LOW_WINDOW: no window is higher than that (low-window)
+  browser: [async ({ browser }, use) => use(withSeenAfter(withBarInReach(withLowWindow(withWritingOn(withKeptFiles(withLooksAtEnd(withComposedTyping(withJumps(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), composedTyping()), () => base.info().title, isOnlyLookedAt), () => base.info().title)), lowWindow())))), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({ hasForItself }, use) => {
@@ -539,7 +548,8 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   hasForItself: [null, { option: true }],
 
   consoleGuard: [async ({ page }, use) => {
-    const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
+    const guard = new ConsoleGuard(orgsGoneElsewhere, orgsOfOtherTests).attach(page)
+    leaveWhenLoaded(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
     const stops = [rescueCutLoads(page, { guard })]
     // and so does a tab that the page opens
@@ -573,8 +583,9 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   signInNew: async ({}, use) => use(signInNew),
 
   orgOwner: ['owner@acme.test', { option: true }],
+  partsOff: [[], { option: true }],
 
-  org: async ({ page, orgOwner }, use, testInfo) => {
+  org: async ({ page, orgOwner, partsOff }, use, testInfo) => {
     // Sign in to a page that asks nothing of any organisation: the run shares one cached session per person, so "/"
     // would open the organisation that session last used, which may be another worker's test organisation; its
     // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test. Neither /account:
@@ -586,6 +597,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     const { org } = await platformClient(page.request).call('orgs.create', { body: { name, slug } })
     const created: TestOrg = { id: org.id, slug: org.slug, name: org.name, owner: { email: owner.email, userId: owner.id } }
     recordOrg(created)
+    const asBefore = await leaveToTheTest(page.request, created, testInfo.file, partsOff)
     await use(created)
     if (STAGING_DIR()) {
       console.log(`[web-e2e] staging: organisation ${created.id} (${created.slug}) is kept; delete it by hand`)
@@ -594,6 +606,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     // Leave the organisation's pages first: their polls (the workspace list, the unread count) would get 404 for the
     // deleted organisation while the other fixtures close, and consoleGuard, checked last, would fail the test on them
     await pageEnds(page)
+    await asBefore()
     await deleteOrg(created)
   },
 

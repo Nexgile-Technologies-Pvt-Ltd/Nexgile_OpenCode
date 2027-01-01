@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import type { PullRequestExplanation, PullRequestFile, PullRequestPlace } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { latinOf } from '@nexgile/ui/letter-key'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -32,7 +33,7 @@ import { About } from './About'
 import { listPath, pullRequestPath, spotOf, type Spot } from './address'
 import type { Differences } from './differences'
 import { bringTo, type Beside, type Lines } from './DifferenceView'
-import { Explanation, isEmpty, type Places } from './Explanation'
+import { Explanation, isEmpty, isGone, type Places } from './Explanation'
 import { FileCard } from './FileCard'
 import { useFindings } from './findings'
 import { ChecksPill, NotRead, ReviewPill, StatePill } from './parts'
@@ -134,9 +135,9 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   const kept = explanationRead.isOther ? null : explanationRead.value
   const explanation = kept?.state === 'none' && isEmpty(kept) && notKept?.head === head ? notKept.explanation : kept
   const mayExplain = page?.may.explain ?? false
-  // the first person who may have one written does so by opening the page; one that failed is asked for by a press alone
+  // the first person who may have one written does so by opening the page, also when nothing is left of the one before; one that failed is asked for by a press alone
   const askedFor = useRef<string | null>(null)
-  const isWanted = mayExplain && kept?.state === 'none' && isEmpty(kept) && page?.head === head
+  const isWanted = mayExplain && kept?.state === 'none' && (isEmpty(kept) || isGone(kept, head)) && page?.head === head
   useEffect(() => {
     if (!isWanted || askedFor.current === head) return
     askedFor.current = head
@@ -288,9 +289,10 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
     }
     if (target.closest(WRITES)) return
     const card = target.closest<HTMLElement>('[data-file]')
-    switch (key.toLowerCase()) {
-      case 'j': case 'k': marking.goToFile(key.toLowerCase() === 'j' ? 1 : -1); break
-      case 'n': case 'p': marking.goToChange(key.toLowerCase() === 'n' ? 1 : -1); break
+    const letter = latinOf(event)
+    switch (letter ?? key.toLowerCase()) {
+      case 'j': case 'k': marking.goToFile(letter === 'j' ? 1 : -1); break
+      case 'n': case 'p': marking.goToChange(letter === 'n' ? 1 : -1); break
       case 'r': {
         if (!card) return
         // its lines fold: the focus stays at its name
@@ -441,7 +443,7 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
         <WritingPanel isBeside={hasPanel} open={sheet} onClose={() => setSheet(null)}>
           {writing.mayAsk && <Ask client={client} at={at} head={head} places={places} host={host} about={about} onAbout={setAbout} fieldId={PANEL.ask} titleId={PANEL.askTitle} />}
           <Decide
-            client={client} at={at} store={writing.store} own={writing.own} page={page} head={head} host={host} places={places} ways={writing.talk.isOther ? null : writing.talk.value?.ways ?? null} stray={writing.stray} name={writing.name} startRepair={writing.startRepair}
+            client={client} at={at} store={writing.store} own={writing.own} page={page} head={head} host={host} places={places} ways={writing.talk.isOther ? null : writing.talk.value?.ways ?? null} stray={writing.stray} mustBeFixed={found.open.filter((finding) => finding.severity === 'must').length} name={writing.name} startRepair={writing.startRepair}
             onChanged={pageAgain} onGo={goToComment} fieldId={PANEL.decide} titleId={PANEL.decideTitle}
           />
         </WritingPanel>

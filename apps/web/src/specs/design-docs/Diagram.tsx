@@ -75,7 +75,7 @@ export function Diagram({ source, withText = true, draw = drawDiagram }: Diagram
             type="button"
             aria-label={t('specs.designDocs.mermaid.openLarge')}
             aria-haspopup="dialog"
-            onClick={() => openLargeDiagram({ svg, source }, t)}
+            onClick={(event) => openLargeDiagram({ svg, source }, t, event.currentTarget)}
             className="absolute inset-0 cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent print:hidden"
             data-diagram-open=""
           >

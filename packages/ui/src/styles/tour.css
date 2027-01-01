@@ -1,6 +1,6 @@
 /* The mark around the place that a tour shows (components/tour). The mark is a line of the place itself: it moves with it and covers nothing. */
 [data-tour-place] {
-  outline: 2px solid var(--accent-solid) !important;
+  outline: 2px solid var(--focus-ring) !important;
   outline-offset: 3px !important;
   scroll-margin: 8px;
 }

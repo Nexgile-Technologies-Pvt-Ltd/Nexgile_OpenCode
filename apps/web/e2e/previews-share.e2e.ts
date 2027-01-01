@@ -23,7 +23,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
-import { barSays, openTerminal, pressInBar, run } from './support/previews.ts'
+import { barSays, commentAt, openTerminal, pressInBar, run } from './support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
@@ -179,14 +179,7 @@ test.describe('in a workspace', () => {
     await victor.getByRole('button', { name: en('web.preview.first.open') }).click()
     const pay = victor.getByRole('button', { name: 'Pay now' })
     await expect(pay).toBeVisible({ timeout: 30_000 })
-    await pressInBar(victor, 'Leave a comment here')
-    const place = (await pay.boundingBox())!
-    await victor.mouse.click(place.x + place.width / 2, place.y + place.height / 2)
-    // The card lies in a frame of an address of its own, below the same closed shadow tree
-    const written = async () => { for (const frame of victor.frames()) if (await frame.locator('#text').count() > 0) return frame; return null }
-    await expect.poll(async () => (await written()) !== null, { timeout: 15_000, message: 'the card for the comment' }).toBe(true)
-    const frame = (await written())!
-    await frame.locator('#text').fill('Say <b>Order and pay</b> here, please')
+    const frame = await commentAt(victor, pay, 'Say <b>Order and pay</b> here, please')
     await expect(frame.locator('#shot')).toBeVisible()
     await shot(victor, 'comment')
     await frame.getByRole('button', { name: 'Send to the chat' }).click()
@@ -388,7 +381,7 @@ test.describe('Settings, Previews', () => {
       }
       return taken
     })
-    const p95 = percentile(times, 95)
+    const p95 = percentile(times, 0.95)
     test.info().annotations.push({ type: 'the page with 1,000 previews (p95)', description: `${Math.round(p95)} ms` })
     if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   })
@@ -461,7 +454,8 @@ test.describe('Settings, Previews', () => {
     await other.goto(settingsPage(org))
     await expect(rule(other)).toBeVisible()
     let puts = 0
-    page.on('request', (request) => { if (request.method() === 'PUT') puts += 1 })
+    // the app itself writes down in which organisation somebody is
+    page.on('request', (request) => { if (request.method() === 'PUT' && request.url().includes('/preview-rules')) puts += 1 })
     // Further: nothing ends by it, so nothing is asked
     await rule(page).selectOption('public')
     await save(page).dblclick()

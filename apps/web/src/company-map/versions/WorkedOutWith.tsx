@@ -7,8 +7,8 @@ import { mapPath } from '../paths'
 import { THUMB, versionsQuery } from './place'
 import { versionInText } from './words'
 
-/** `isShort`: one of a list, where the version alone says enough. */
-export default function WorkedOutWith({ slug, version, isShort = false }: { slug: string; version: CompanyMapVersionMark | undefined; isShort?: boolean }) {
+/** `isShort`: one of a list, where the version alone says enough. `asksTheMap`: asked again, it counts as the map says it then, and not as on the day when it was kept. */
+export default function WorkedOutWith({ slug, version, isShort = false, asksTheMap = false }: { slug: string; version: CompanyMapVersionMark | undefined; isShort?: boolean; asksTheMap?: boolean }) {
   const { t } = useTranslation()
   if (!version) return null
   const name = versionInText(t, version)
@@ -16,7 +16,7 @@ export default function WorkedOutWith({ slug, version, isShort = false }: { slug
   if (isShort) return <span className="text-secondary" data-map-version={version.number ?? version.at}>{t('companyMap.versions.with')} <ShellLink href={href} className={LINK}>{name}</ShellLink></span>
   return (
     <p className="flex flex-wrap items-center gap-x-3 text-label-sm text-secondary" data-map-version={version.number ?? version.at}>
-      <span className="wrap-anywhere">{t('companyMap.versions.workedOut', { version: name })}</span><ShellLink href={href} className={`${LINK} ${THUMB}`}>{t('companyMap.versions.then')}</ShellLink>
+      <span className="wrap-anywhere">{t(asksTheMap ? 'companyMap.versions.keptWith' : 'companyMap.versions.workedOut', { version: name })}</span><ShellLink href={href} className={`${LINK} ${THUMB}`}>{t('companyMap.versions.then')}</ShellLink>
     </p>
   )
 }

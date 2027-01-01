@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { RepositoryEventType, RepositoryFilter, ShownTaskTrigger } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { HostRateLimitError, HostRequestError } from '../../../specs/repo-sync/host-error-types.ts'
 import { triggersWorld, type TriggersWorld } from '../../task-triggers/__tests__/triggers-world.ts'
 import { newsEnvOf, type NewsEnv } from '../env.ts'
@@ -245,6 +246,7 @@ describe('a server that dies', () => {
   /** One look at pull requests by a server that dies at this place: before the first thing that it says to the database, after it, before the second … */
   const diesAt = async (place: number): Promise<boolean> => {
     W.later(20 * MINUTE)
+    await whileShut(W.w.t.admin, W.A, async () => expect(await sweepLooks(env)).toBe(0))
     await sweepLooks(env)
     await W.w.t.admin`update jobs set run_at = ${now()} where kind = ${LOOK_JOB} and status = 'queued'`
     let [left, isDead] = [place, false]

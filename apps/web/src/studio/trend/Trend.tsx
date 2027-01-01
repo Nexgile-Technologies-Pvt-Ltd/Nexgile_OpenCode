@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ChartLine, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioTrendFormat, StudioTrendReport } from '@nexgile/platform-client'
-import { formatDateTime, formatNumber } from '../../format'
+import { browserTimeZone, formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -61,7 +61,7 @@ export function Trend({ client, params, place, hrefOf, onMove, version }: TrendP
   const versions = useMemo(() => pointsOf(reports, null).length, [reports])
   const points = useMemo(() => pointsOf(reports, place.span), [reports, place.span])
   const save = (format: StudioTrendFormat) => void file.run(format, async () => {
-    const res = await platform.download('studio.testReports.file', { params, query: { format, ...(format === 'csv' && spreadsheetQuery()) } })
+    const res = await platform.download('studio.testReports.file', { params, query: { format, ...(format === 'csv' && { timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() }) } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `test-reports.${format}`))
   })
   const turn = (to: Partial<TestsPlace>) => navigateShell(hrefOf({ ...place, ...to }), { replace: true })

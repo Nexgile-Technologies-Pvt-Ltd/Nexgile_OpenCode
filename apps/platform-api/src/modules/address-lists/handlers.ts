@@ -17,7 +17,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { languageToWrite, speaksFor } from '../../languages/index.ts'
-import { errorText } from '../../notifications/email/provider.ts'
+import { errorText, sendForPage } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { randomToken } from '../identity/tokens.ts'
@@ -114,7 +114,8 @@ export function addressListHandlers(deps: AppDeps): Handlers<typeof ADDRESS_LIST
           throw new ApiError('conflict', 'Emails to your address come back, so the link cannot go there. Ask another owner to add your address to the list.', { details: { reason: 'mail_comes_back' } })
         }
         try {
-          await deps.emailProvider.send(
+          await sendForPage(
+            deps.emailProvider,
             wayBackMessage({ to: way.to, token, language: languageToWrite(speaksFor(deps.flags), { orgId, userId: actor.userId }, way.languages, way.standard), organisation: way.organisation, isPersonal: way.isPersonal, address: ctx.clientIp === 'unknown' ? null : ctx.clientIp, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: way.id }),
             AbortSignal.timeout(SEND_TIMEOUT_MS),
           )

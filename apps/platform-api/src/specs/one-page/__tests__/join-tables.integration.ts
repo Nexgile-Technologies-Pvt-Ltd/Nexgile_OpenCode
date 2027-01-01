@@ -51,7 +51,8 @@ const STAYS: Record<string, string> = {
   'worked out from the text, again for the page of the feature': `
     depth_check_requirements.document_id depth_checks.document_id design_standard_checks.document_id design_standard_results.document_id feature_rules.document_id
     feature_rules.live_spec_id feature_rules.retired_spec_id spec_design_components.document_id spec_document_link_checks.document_id spec_document_link_repository_checks.document_id
-    spec_document_links.document_id spec_document_mentions.document_id spec_impact_marks.spec_id spec_impact_reports.spec_id spec_overlaps.spec_a spec_overlaps.spec_b`,
+    spec_document_links.document_id spec_document_mentions.document_id spec_impact_marks.spec_id spec_impact_reports.spec_id spec_map_reads.document_id spec_overlaps.spec_a
+    spec_overlaps.spec_b`,
   'the live text of the document, which is deleted with it': `
     automation_debounce.document_id spec_collab_tickets.document_id spec_doc_clients.document_id spec_document_snapshots.document_id spec_document_updates.document_id
     value_change_looks.document_id`,

@@ -46,7 +46,7 @@ export function UsageLists({ lists, mayImport, said, onImport, onRemove }: Usage
         </div>
         {mayImport && <SecondaryButton onClick={onImport} data-usage-import="">{t('specs.unusedCode.lists.import')}</SecondaryButton>}
       </div>
-      <p role="status" className="text-label-sm empty:hidden" data-usage-imported={said ?? undefined}>{said && t('specs.unusedCode.lists.imported', { list: said })}</p>
+      <p role="status" data-press-result="" className="text-label-sm empty:hidden" data-usage-imported={said ?? undefined}>{said && t('specs.unusedCode.lists.imported', { list: said })}</p>
       {lists.length === 0 ? (
         <p className="text-label-sm" data-usage-none="">{t(mayImport ? 'specs.unusedCode.lists.none' : 'specs.unusedCode.lists.noneReader')}</p>
       ) : (

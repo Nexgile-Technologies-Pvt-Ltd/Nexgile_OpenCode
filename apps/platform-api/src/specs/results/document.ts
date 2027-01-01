@@ -8,6 +8,7 @@ import type { JSONContent } from '@tiptap/core'
 import { RESULT_NUMBERS, type OrgResultsProject, type ProjectResults, type RESULT_PAPERS } from '@nexgile/platform-client'
 import { resultPeriodWords, resultValue, sayResult, type ResultWords, type SaidNumber } from '@nexgile/shared/specs/project-results'
 import { N } from '@nexgile/spec-editor'
+import { onPaper } from '../../languages/in-place.ts'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
 import { fileWords, languageTag } from '../doc-files/words.ts'
 
@@ -53,7 +54,9 @@ export interface ResultsFile {
 
 const wordsOf = (node: JSONContent): string[] => [...(node.text === undefined ? [] : [node.text]), ...(node.content ?? []).flatMap(wordsOf)]
 
-export function resultsFile(of: ResultsOf, paper: (typeof RESULT_PAPERS)[number], words: ResultWords, projectsOnPage = PROJECTS_ON_PAGE): ResultsFile {
+export const resultsFile = (of: ResultsOf, paper: (typeof RESULT_PAPERS)[number], words: ResultWords, projectsOnPage = PROJECTS_ON_PAGE): ResultsFile => onPaper(of, (held) => fileOf(held, paper, words, projectsOnPage))
+
+function fileOf(of: ResultsOf, paper: (typeof RESULT_PAPERS)[number], words: ResultWords, projectsOnPage: number): ResultsFile {
   const { t, locale } = words
   const { period, madeAt, numbers } = of.results
   const when = resultPeriodWords(period.kind, period.from, words)

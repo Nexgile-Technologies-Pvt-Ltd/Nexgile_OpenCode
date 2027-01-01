@@ -49,7 +49,7 @@ test('Ctrl+C ends it, and nothing starts after that', async () => {
   const stop = new AbortController()
   const running = node('setInterval(() => {}, 1000)', { signal: stop.signal })
   setTimeout(() => stop.abort(new Error('Stopped.')), 100)
-  expect(running).rejects.toThrow('Stopped.')
+  await expect(running).rejects.toThrow('Stopped.')
   await running.catch(() => {})
   const begun = join(folder, 'begun')
   expect(() => node(`require('node:fs').writeFileSync(${JSON.stringify(begun)}, '')`, { signal: stop.signal })).toThrow('Stopped.')
@@ -57,8 +57,8 @@ test('Ctrl+C ends it, and nothing starts after that', async () => {
   expect(existsSync(begun)).toBe(false)
 })
 
-test('a program that is not there is an error, and no run', () => {
-  expect(runProgram([join(folder, 'nothing')], { cwd: folder, env, seconds: 5 })).rejects.toThrow('ENOENT')
+test('a program that is not there is an error, and no run', async () => {
+  await expect(runProgram([join(folder, 'nothing')], { cwd: folder, env, seconds: 5 })).rejects.toThrow('ENOENT')
 })
 
 test('the money of a coding agent is what it says at its end', () => {

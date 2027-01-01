@@ -39,7 +39,7 @@ export async function searchedRepository(tx: OrgTx, repositoryId: string): Promi
 
 /** Why no search can begin, or null. */
 export async function notReady(env: Pick<SearchEnv, 'hasRunners'>, tx: OrgTx, repository: Pick<RepositoryRow, 'defaultBranch'>): Promise<RepositoryCodeSearches['notReady']> {
-  if (!env.hasRunners) return 'no_runners'
+  if (!env.hasRunners(tx.orgId)) return 'no_runners'
   const { usesAi } = await readAiPolicy(tx)
   // the workspace is not there before the first search, so a connection that is shared with some workspaces only does not reach it
   const connection = usesAi ? await defaultConnectionFacts(tx, null) : null
@@ -100,7 +100,7 @@ export async function continueSearch(env: SearchEnv, tx: OrgTx, actor: FindingAc
   await searchedRepository(tx, row.repositoryId)
   const numbers = (await numbersOf(tx, [row.id])).get(row.id)!
   if (row.status === 'stopping' || !canGoOn(row, numbers)) throw new ApiError('conflict', 'This search cannot go on. Start a new one.', { details: { reason: 'search_over' } })
-  if (!env.hasRunners) throw runnerProviderNotConfigured()
+  if (!env.hasRunners(tx.orgId)) throw runnerProviderNotConfigured()
   await requireBudget(tx, { userId: actor.userId, work: 'scan' })
   const limitUsd = limit ?? row.limitUsd
   if (limitUsd <= row.costUsd || (row.reason === 'limit_reached' && limitUsd <= row.limitUsd)) {

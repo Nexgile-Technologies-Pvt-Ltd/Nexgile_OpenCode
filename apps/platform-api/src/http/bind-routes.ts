@@ -258,6 +258,8 @@ export interface BindOptions {
 const ROUTE_ID = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9_]*)+$/
 const PATH = /^\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z][a-zA-Z0-9]*)(?:\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z][a-zA-Z0-9]*))*$|^\/$/
 const MAX_REASON = 300
+/** Bun takes no more. */
+const MOST_SILENCE_SECONDS = 255
 
 function isReason(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_REASON
@@ -1249,6 +1251,8 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.set('abort', abort)
         c.set('signal', AbortSignal.any([abort.signal, c.req.raw.signal]))
         c.set('responseHeaders', new Headers())
+        // the server closes a connection that says nothing some seconds after the usual limit (`idleTimeoutSeconds` in server.ts). A route with more time than that would lose its answer
+        if (ownLimit !== undefined && timeoutMs > config.requestTimeoutMs) c.env?.allowSilence?.(Math.min(MOST_SILENCE_SECONDS, ownLimit + 10))
         // half of its time at most is waiting for connections of the database: so it answers before whoever asked gives up
         await asOneRequest(timeoutMs / 2, next)
         if (deprecation) {

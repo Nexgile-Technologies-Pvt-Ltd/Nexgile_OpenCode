@@ -16,6 +16,9 @@ const isMarked = (page: Page) => page.evaluate(() => 'marked' in window)
 
 const statusOf = (page: Page) => saidByFrame(page).first()
 
+/** To another page, also when the page has asked something by itself just now and its dialog lies over the link already. */
+const goOn = (page: Page) => page.getByRole('link', { name: 'People and keys', includeHidden: true }).evaluate((link: HTMLElement) => link.click())
+
 test('sign in at the sign-in service, back to the wanted page, and sign out', async ({ page, bench }) => {
   await page.goto(`${bench.address}/areas/finance/access?from=mail`)
   await expect(page.getByRole('heading', { level: 1, name: 'Nexgile Console' })).toBeVisible()
@@ -39,7 +42,7 @@ test('a session that ends in the middle: the page stays, and goes on after the s
   const { id } = await me(context, bench)
   await mark(page)
   await bench.tell('endSessions', { id })
-  await page.getByRole('link', { name: 'People and keys' }).click()
+  await goOn(page)
   const dialog = page.getByRole('dialog', { name: 'You are signed out' })
   await expect(dialog).toBeVisible()
   await expectAccessible(page)
@@ -60,7 +63,7 @@ test('another person signs in there: nothing of the first one stays', async ({ p
   const { id } = await me(context, bench)
   await mark(page)
   await bench.tell('endSessions', { id })
-  await page.getByRole('link', { name: 'People and keys' }).click()
+  await goOn(page)
   const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Sign in again' }).click()])
   await pick(other, 'Nora Nobody')
   await expect(other.getByRole('heading', { level: 1, name: 'You are signed in again' })).toBeVisible()
@@ -91,6 +94,38 @@ test('while the Runtime is away, the page says since when, keeps what it shows w
   await expect(page.getByText(/^This is from/)).toHaveCount(0)
   await expect(page.getByRole('main').getByText('Ada', { exact: true })).toBeVisible()
   expect(await isMarked(page)).toBe(true)
+})
+
+test('what gets lost for a moment is not said over the page, which would only move it down and up again under the hand', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Lia Lost', { finance: ['administrator'], sales: ['auditor'] })
+  await page.clock.install()
+  await page.goto(`${bench.address}/areas/finance/access`)
+  // the name stands below the line of a page that says how old everything is
+  const name = page.getByRole('main').getByText('Lia Lost', { exact: true })
+  await expect(name).toBeVisible()
+  let [lost, answered] = [0, 0]
+  let lose: (() => void) | undefined
+  const held = new Promise<void>((done) => (lose = done))
+  await page.route(`${bench.address}/api/**`, async (route) => {
+    if (!lose) return void (answered++, await route.continue())
+    lost++
+    await held
+    await route.abort()
+  })
+  // half a minute later the page asks again
+  await page.clock.fastForward(31_000)
+  await expect.poll(() => lost).toBeGreaterThan(0)
+  const stood = name.evaluate(async (at) => {
+    const places = new Set<number>()
+    for (const end = performance.now() + 4_000; performance.now() < end; await new Promise((drawn) => requestAnimationFrame(drawn))) places.add(at.getBoundingClientRect().top)
+    return places.size
+  })
+  lose!()
+  lose = undefined
+  expect(await stood).toBe(1)
+  // and the page went on by itself
+  expect(answered).toBeGreaterThan(0)
+  await expect(statusOf(page)).toHaveCount(0)
 })
 
 test('a sign-in of the company\'s network answers in place of the Runtime: the page says what to do, and goes on after the sign-in in another tab', async ({ page, context, bench }) => {
@@ -148,7 +183,8 @@ test('a page that the Runtime makes a mistake about says so, and "Try again" ask
   await bench.signInAs(context, 'Ada', { finance: ['administrator'], sales: ['auditor'] })
   let next: { status: number; code: string } | null = { status: 500, code: 'internal' }
   let asked = 0
-  await page.route('**/api/v1/areas/finance/people**', (route) => {
+  // the list itself, and not who has left
+  await page.route(/\/areas\/finance\/people(\?|$)/, (route) => {
     asked++
     return next ? route.fulfill({ status: next.status, json: { error: { code: next.code, message: 'x', requestId: `r-${asked}` } } }) : route.continue()
   })

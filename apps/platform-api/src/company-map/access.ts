@@ -44,6 +44,10 @@ export const seesDrafts = (viewer: Viewer): boolean => viewer.isPerson && (mayWr
 
 export const askerOf = ({ userId, standing, readers }: Pick<Viewer, 'userId' | 'standing' | 'readers'>): Asker => (readers ? { userId, manages: false, readers } : { userId, manages: memberAllows(standing, 'data.manage') })
 
+/** What another part of the product shows beside an entry: whether the map opens for them, and whether they may ask for a number. */
+export const opensMap = ({ standing }: Pick<Viewer, 'standing'>): boolean => memberAllows(standing, 'company_map.read')
+export const asksSources = ({ standing }: Pick<Viewer, 'standing'>): boolean => memberAllows(standing, 'data.ask')
+
 /** Every source that this person may ask, by all the keys that lead to it (CMP-3). Whoever looks after the databases may ask all of them. */
 export async function openSources(tx: OrgTx, viewer: Pick<Viewer, 'userId' | 'standing' | 'readers'> & { isPerson?: boolean }): Promise<OpenSources> {
   const asker = askerOf(viewer)
@@ -78,6 +82,11 @@ export const closedNeeds = (tx: OrgTx, open: OpenSources, table: MapTable): SqlF
 /** The same for the few rows of one entry. */
 export const isVisibleHere = (tx: OrgTx, open: OpenSources, needs: SqlFragment): SqlFragment =>
   open.all ? tx.fragment`true` : tx.fragment`not exists (select 1 from unnest(${needs}) condition where not (string_to_array(condition, '|') && ${textList(tx, [...open.keys])}))`
+
+/** The condition that a place of the product (versions/uses.ts) goes by no entry of today that is closed for this person. `target`: the place, as a text. */
+export const isUseOpen = (tx: OrgTx, open: OpenSources, part: string, target: SqlFragment): SqlFragment => (open.all ? tx.fragment`true` : tx.fragment`not exists (
+  select 1 from company_map_uses u join company_map_texts x on x.org_id = u.org_id and x.kind = u.kind and x.entry_id = u.entry_id and x.to_version is null
+  where u.org_id = ${tx.orgId} and u.part = ${part} and u.target_id = ${target} and not ${isVisibleHere(tx, open, tx.fragment`x.needs`)})`)
 
 /** `database erp`, `document prices.pdf`: a source of an entry by the name that the list and its filter have for it. */
 export const DATABASE = 'database '
