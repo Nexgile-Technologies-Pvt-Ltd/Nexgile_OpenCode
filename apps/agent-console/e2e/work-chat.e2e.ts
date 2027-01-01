@@ -583,6 +583,51 @@ test('a thousand conversations: the page is there within a second, and older one
   await expect(talks.nth(79)).toBeVisible()
 })
 
+test('whoever goes on from an older message and goes back is at that message again, after a reload too; a new visit begins at the end', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-five', name: 'Long' })
+  await say(page, 'The first one')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await bench.tell('longTalk', { area: 'desk-five', conversation: page.url().split('/').at(-1), turns: 200 })
+  await page.reload()
+  const newest = messages(page).getByText('Answer 200.')
+  await expect(newest).toBeInViewport()
+  const older = page.getByRole('button', { name: 'Show earlier messages' })
+  const questions = messages(page).getByText(/^Question \d+ about/)
+  for (const _ of [1, 2]) {
+    const count = await questions.count()
+    await older.click()
+    await expect.poll(() => questions.count()).toBeGreaterThan(count)
+  }
+  const shown = await questions.count()
+  const read = questions.nth(4)
+  const words = await read.innerText()
+  await read.evaluate((one) => scrollBy(0, one.getBoundingClientRect().top - 200))
+  const isThere = async (): Promise<void> => {
+    await expect.poll(async () => Math.round((await messages(page).getByText(words, { exact: true }).boundingBox())?.y ?? -9999)).toBeGreaterThan(190)
+    expect((await messages(page).getByText(words, { exact: true }).boundingBox())!.y).toBeLessThan(210)
+    await expect(questions).toHaveCount(shown)
+  }
+  await isThere()
+  // the page writes down what is read there once it stands still
+  await page.waitForTimeout(400)
+  const talk = page.url()
+  await page.getByRole('link', { name: 'My cases', exact: true }).click()
+  await expect(page).not.toHaveURL(talk)
+  await page.goBack()
+  await expect(page).toHaveURL(talk)
+  await isThere()
+  await page.reload()
+  await isThere()
+  // what the person does then counts, and nothing takes them back
+  await page.mouse.move(600, 400)
+  await page.mouse.wheel(0, 100_000)
+  await expect(newest).toBeInViewport()
+  await page.waitForTimeout(400)
+  await page.reload()
+  await expect(newest).toBeInViewport()
+  await expect.poll(() => questions.count()).toBeLessThan(shown)
+})
+
 test('a conversation with 500 messages: it opens at its end, the older ones come above without moving what is read, and it scrolls smoothly', async ({ bench, context, browserName }) => {
   const { page } = await atWork(bench, context, { area: 'desk-six', name: 'Long' })
   await say(page, 'The first one')

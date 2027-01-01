@@ -143,6 +143,19 @@ describe.skipIf(typeof browser === 'string')('whoever goes back', () => {
     expect(await focused(page)).toBe('two')
   })
 
+  on('stands as far down as before, though the page gets its length only later', ['<div style="height:900px">First</div>', fold('Slow'), LINKS, '<div style="height:2000px">Last</div>'], async (page) => {
+    await page.evaluate(() => scrollTo(0, 1500))
+    await thereAndBack(page, 0, 4)
+    expect(await page.evaluate(() => scrollY)).toBe(1500)
+    // and whoever goes up meanwhile is not taken down again
+    await page.evaluate(() => (window as never as { go(to: string): void }).go('other'))
+    await page.getByText('Other', { exact: true }).waitFor()
+    await page.goBack()
+    await page.mouse.wheel(0, -10)
+    await page.waitForTimeout(400)
+    expect(await page.evaluate(() => scrollY)).toBeLessThan(1500)
+  })
+
   on('and goes on at once: nothing takes the keyboard from them or opens something that they have just closed', ['<button id="own">Own</button>', fold('Slow'), LINKS], async (page) => {
     await press(page, 0)
     await page.evaluate(() => (window as never as { go(to: string): void }).go('other'))

@@ -32,15 +32,20 @@ async function compose(field: Filled, text: string): Promise<void> {
   try {
     // the page hears of each key, and that it is not for the page
     const key = () => keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', windowsVirtualKeyCode: 229 })
-    const letters = [...text]
-    for (const end of new Set([1, Math.ceil(letters.length / 2), letters.length])) {
-      const word = letters.slice(0, end).join('')
-      await key()
-      await keyboard.send('Input.imeSetComposition', { text: word, selectionStart: word.length, selectionEnd: word.length })
+    // a word never goes over the end of a line: that one is made between two words
+    for (const [at, line] of text.split('\n').entries()) {
+      if (at > 0) await keyboard.send('Input.insertText', { text: '\n' })
+      if (line === '') continue
+      const letters = [...line]
+      for (const end of new Set([1, Math.ceil(letters.length / 2), letters.length])) {
+        const word = letters.slice(0, end).join('')
+        await key()
+        await keyboard.send('Input.imeSetComposition', { text: word, selectionStart: word.length, selectionEnd: word.length })
+      }
+      // the Enter that chooses it
+      await keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 })
+      await keyboard.send('Input.insertText', { text: line })
     }
-    // the Enter that chooses it
-    await keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 })
-    await keyboard.send('Input.insertText', { text })
   } finally {
     await keyboard.detach().catch(() => {})
   }

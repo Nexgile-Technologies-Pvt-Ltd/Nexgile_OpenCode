@@ -44,7 +44,9 @@ describe.skipIf(typeof browser === 'string')('a run with an input method', () =>
     }
     const composed = (id: string) => [`${id} compositionstart`, `${id} Enter true 229`, `${id} compositionend`]
     expect(await fill('title', '返品 of today')).toEqual(['返品 of today', composed('title')])
-    expect(await fill('note', 'two\nlines')).toEqual(['two\nlines', composed('note')])
+    expect(await fill('note', 'two\nlines')).toEqual(['two\nlines', [...composed('note'), ...composed('note')]])
+    // no word goes over the end of a line: half of this one would end with it
+    expect((await fill('note', 'North\nSouth\n'))[0]).toBe('North\nSouth\n')
     expect(await fill('title', '')).toEqual(['', []])
     expect(await fill('count', '12')).toEqual(['12', []])
     expect(await fill('key', 'a secret')).toEqual(['a secret', []])

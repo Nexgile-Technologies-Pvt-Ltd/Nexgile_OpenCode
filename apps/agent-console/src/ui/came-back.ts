@@ -1,7 +1,7 @@
 /**
  * Whoever opens something and goes back finds the page as they left it. The browser brings them to the place where they were, and the lists know how long they
- * were (`state/use-opened.ts`). Here: what was unfolded is so again, after a reload too, and the keyboard goes on at the link that was pressed, also when it
- * comes late, or when both are the same page with another question.
+ * were (`state/use-opened.ts`). Here: what was unfolded is so again, after a reload too, a part that comes late is waited for, and the keyboard goes on at the
+ * link that was pressed, also when it comes late too, or when both are the same page with another question.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import type { Address } from '../state/address.ts'
@@ -50,6 +50,8 @@ export function watchComingBack(address: Address): void {
     end()
     const wanted = new Map(Object.entries((address.kept(NAME) ?? {}) as Record<string, boolean>))
     const { cameBackFrom: href, cameBackBy: nth } = address
+    // a conversation knows better: what was read there (chat/pages/TalkView.tsx)
+    let down = href === null || address.kept('reading') ? 0 : Number(address.kept('down') ?? 0)
     if (wanted.size === 0 && href === null) return
     const put = (): void => {
       if (wanted.size > 0) {
@@ -60,6 +62,11 @@ export function watchComingBack(address: Address): void {
           names.set(fold, name)
           fold.open = isOpen
         }
+      }
+      if (down > 0) {
+        const most = document.documentElement.scrollHeight - innerHeight
+        if (scrollY < Math.min(down, most) - 1) scrollTo(0, Math.min(down, most))
+        if (most >= down) down = 0
       }
       // A page that comes gives the focus to its heading, and a part that is read again loses it, also a second time
       if (href !== null && (isFocusLost() || document.activeElement?.matches('main h1'))) {

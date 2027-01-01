@@ -74,7 +74,7 @@ const withoutQuestion = (path: string): string => path.replace(/\?.*$/s, '')
 export interface AddressOptions {
   /** The path of the Runtime with a slash at its end. */
   base: string
-  window?: Pick<Window, 'location' | 'history' | 'addEventListener' | 'removeEventListener'>
+  window?: Pick<Window, 'location' | 'history' | 'scrollY' | 'addEventListener' | 'removeEventListener'>
 }
 
 export class Address {
@@ -158,6 +158,8 @@ export class Address {
     }
     if (url !== this.full()) {
       this.wentTo.set(this.full(), { url, nth })
+      // the browser knows it too, but gives up when the page is not that long yet as it comes back (ui/came-back.ts)
+      this.keep('down', Math.round(this.window.scrollY))
       this.window.history.pushState(null, '', url)
     }
     this.moved()

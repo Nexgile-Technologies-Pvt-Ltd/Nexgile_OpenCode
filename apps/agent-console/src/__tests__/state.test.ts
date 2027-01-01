@@ -29,6 +29,7 @@ function windowAt(url: string) {
     get location() {
       return steps[at]! as unknown as Location
     },
+    scrollY: 0,
     history: {
       get state() {
         return states[at]
