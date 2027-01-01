@@ -44,9 +44,10 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
   return (await sqlOf(tx)`update areas set closed_at = ${at} where id = ${areaId} and closed_at is null returning id`).length > 0
 }
 
+/** Without those that were deleted (`closed-areas.ts`). */
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
-    select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+    select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas where deleted_at is null order by id`).map(toArea)
 }
 
 /** The parts that each area began with when it was made. Those that began with none are not named. */

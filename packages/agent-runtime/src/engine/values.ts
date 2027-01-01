@@ -54,6 +54,9 @@ export class Values {
 
   /** Deletes what a run kept here. */
   forget(runId: string): Promise<number> {
-    return this.objects.deleteUnder(`${folderOf(runId)}/`)
+    return forgetValuesOfRun(this.objects, runId)
   }
 }
+
+/** The same without the engine: for a command that deletes a whole area. */
+export const forgetValuesOfRun = (objects: Pick<ObjectStore, 'deleteUnder'>, runId: string): Promise<number> => objects.deleteUnder(`${folderOf(runId)}/`)

@@ -47,7 +47,7 @@ import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-r
 import { Installation, isNotOurs, OwnObjects, workedElsewhere } from '@nexgile/agent-runtime/recovery'
 import { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { whyNotThisCloud, whyNotThisMemory, whyNotThisModel, whyNotThisPlace } from '@nexgile/agent-runtime/organization-rules'
-import { closeArea, countTables, isDown, isFull, listAccessKeys, listAreas, loadFile, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, countTables, isDown, isFull, listAccessKeys, listAreas, listDeletedAreas, loadFile, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { partsFromStart } from '@nexgile/agent-spec/parts'
 import { LIBRARY_RELEASES } from '@nexgile/agent-spec/program-libraries'
 import { takeAwayLeft } from '@nexgile/file-readers/folders'
@@ -91,7 +91,8 @@ import { indexesPart } from './indexes-part.ts'
 import { connectInterpreter } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
 import { keysPart } from './keys-part.ts'
-import { cleaning } from './cleaning.ts'
+import { cleaning, type Cleans } from './cleaning.ts'
+import { type DaysOfArea, daysOfClosed, daysToNote } from './closed-areas.ts'
 import { linksOfAreas } from './linked-files.ts'
 import { createFiles } from './files-part.ts'
 import { pricesOfRole } from './judging-prices.ts'
@@ -374,6 +375,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'classes' | 'areaSettings' | 
   personRequests: Part
   knowledge: Part
   documentRecords: Part
+  cleans: Cleans
   /** Which of several programs with one database this is. */
   programId: string
 }
@@ -512,9 +514,11 @@ const sayWorkedElsewhere = ({ address, until }: { address: string; until: Date }
  * The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. While it has
  * open cases the program does not start: nobody could see them or answer for them, and what they need stood in the settings that are gone.
  */
-async function putAreas(settings: Settings, fromStart: (area: string) => readonly string[], store: Store, log: Log, clock: Clock): Promise<void> {
+async function putAreas(settings: Settings, fromStart: (area: string) => readonly string[], store: Store, log: Log, clock: Clock): Promise<ReadonlyMap<string, DaysOfArea>> {
   const at = clock.now()
-  const { closed, made } = await store.asAdministrator(async (tx) => {
+  const { closed, made, last } = await store.asAdministrator(async (tx) => {
+    const deleted = (await listDeletedAreas(tx)).filter(({ id }) => settings.areas.some((area) => area.id === id))
+    if (deleted.length > 0) throw new SettingsError(deleted.map(({ id, at: when, by }) => ({ field: `areas.${id}`, message: `was deleted on ${when.toISOString().slice(0, 10)} by ${by}. Copies of its record and systems outside know it by this name, so no other area gets it: take another one` })))
     const there = await listAreas(tx)
     if (!settings.development && there.some((area) => isDevelopment(area.settings))) throw new SettingsError([{ field: 'database', message: 'belongs to a Runtime in development, with made-up people and runs. Take another one' }])
     const gone = there.filter((area) => area.closedAt === null && !settings.areas.some(({ id }) => id === area.id))
@@ -523,15 +527,16 @@ async function putAreas(settings: Settings, fromStart: (area: string) => readonl
     if (held.length > 0) throw new SettingsError(held)
     // where the settings file lets no page turn a part, it alone says whether the area has it
     const begins = new Map(settings.areas.map(({ id, locked }) => [id, fromStart(id).filter((part) => !hasName(locked, `parts.${part}`))]))
-    for (const { id, name, timeZone, recordDays, observationDays } of settings.areas) await putArea(tx, { id, name, timeZone, partsFromStart: begins.get(id)!, settings: { ...(recordDays === null ? {} : { recordDays }), observationDays, ...(settings.development ? { development: true } : {}) }, at })
+    for (const area of settings.areas) await putArea(tx, { id: area.id, name: area.name, timeZone: area.timeZone, partsFromStart: begins.get(area.id)!, settings: { ...daysToNote(area), observationDays: area.observationDays, ...(settings.development ? { development: true } : {}) }, at })
     for (const { id } of gone) await closeArea(tx, id, at)
-    return { closed: gone.map(({ id }) => id), made: [...begins].filter(([id, parts]) => parts.length > 0 && !there.some((area) => area.id === id)) }
+    return { last: daysOfClosed(await listAreas(tx)), closed: gone.map(({ id }) => id), made: [...begins].filter(([id, parts]) => parts.length > 0 && !there.some((area) => area.id === id)) }
   }, 'areas')
   for (const [area, parts] of made) log.info('area_made', { area, parts_from_start: parts.join(', ') })
   if (closed.length > 0) log.warn('areas_closed', { areas: closed.join(', ') })
   for (const { id, recordDays } of settings.areas) {
     if (await setRecordDays({ store, clock }, id, recordDays)) log.info('record_days_set', { area: id, days: recordDays ?? 'for ever' })
   }
+  return last
 }
 
 const sayStillOpen = (count: number): string =>
@@ -598,7 +603,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     await checkOwnObjects(settings, store, clock)
     // whoever gives it its address knows that it moves, and a developer has one of each
     if (!settings.development && !options.mayMove) await checkOwnAddress(settings, store)
-    await putAreas(settings, options.partsFromStart ?? (() => partsFromStart()), store, log, clock)
+    const closedAreas = await putAreas(settings, options.partsFromStart ?? (() => partsFromStart()), store, log, clock)
     // what stands in for the way out in a test (`callsWith`) knows the made-up hosts, as a company's proxy does; what lies inside is refused all the same
     const rules = serverRules(settings, undefined, (host) => options.callsWith !== undefined || network.proxyOf(host) !== null)
     const { studioRules, part: studioRulesPart } = (await createStudioRules({ settings, store, clock, log })) ?? { studioRules: undefined, part: null }
@@ -771,7 +776,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     })
     const signs = new SignsOfLife({ store, clock, models: beside.of(models, 'signs'), stops, content, releasesOf: (area) => releases.activeReleases(area), log })
     const { quality, rounds: qualityRounds, part: qualityPart } = createQuality({ settings, areaSettings, store, record, releases, stops, content, classes, models: beside.of(models, 'quality'), code, files, programId, clock, log }, options.qualityTimes)
-    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, room: whole ?? undefined, outside: memoryServices.talks, log, runtime: () => runtime })
+    const { conversations, part: conversationsPart } = createConversations({ settings, closedAreas, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, room: whole ?? undefined, outside: memoryServices.talks, log, runtime: () => runtime })
     const { part: channelsPart, channels, setAsking } = createChannels({ settings, areaSettings, newParts, store, secrets, network, talks: talksIn(settings, conversations, files), asks: (there) => asksIn(() => runtime, there), classes, clock, machineClock, log }, options.channels)
     const callsOver = options.callsWith ? { ...network, fetch: options.callsWith, isOverProxy: () => true } : network
     const { part: programsPart, programs } = createPrograms({ settings, areaSettings, newParts, store, record, secrets, network: callsOver, clock, log, runtime: () => runtime })
@@ -805,7 +810,11 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     })
     // looks for people and deletes what somebody has said, wherever the Runtime keeps something
     const personRequests = createPersonRequests({ settings, areaSettings, connectionsNow, store, clock, content, kept, bases: knowledge.bases, engine, log })
-    const parts = [...(options.parts ?? partsOf)({ settings, env, classes, classesPart, areaSettings, areaSettingsPart, workbenches, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, connectionChecks: connectionChecksPart, connectionProofs: connectionProofsPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, guard: guardPart, usage: usagePart, quality: qualityPart, caseSets: caseSetsPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, publicAgents: publicAgentsPart, alerts: alertsPart, reports: reportsPart, runQuestions: runQuestionsPart, runFiles: runFilesPart, pageReading: pageReadingPart, readingTests: readingTests.part, files: filesPart, search: search.part, memoryServices: memoryServices.part, outsidePlaces: outsidePlacesPart, memoryHealth: memoryHealth.part, personRequests: personRequests.part, knowledge: knowledge.part, documentRecords: documentRecords.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), namesGone, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : []), ...(whole ? [whole.part] : []), ...(settings.database.ownerUrl !== null && search.part ? [indexesPart({ ownerUrl: settings.database.ownerUrl, log, clock: machineClock })] : [])]
+    const cleans: Cleans = {
+      alerts: (area) => alerts.clean(area), reports: (area) => reportSender.clean(area), budgets: (area) => budgets.clean(area), programs: (area) => programs.news.clean(area), channels: (area) => channels.clean(area),
+      run_questions: (area) => runQuestions.clean(area), models: (area) => modelTests.clean(area), person_access: (area) => personAccess.round(area),
+    }
+    const parts = [...(options.parts ?? partsOf)({ settings, env, classes, classesPart, areaSettings, areaSettingsPart, workbenches, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, connectionChecks: connectionChecksPart, connectionProofs: connectionProofsPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, guard: guardPart, usage: usagePart, quality: qualityPart, caseSets: caseSetsPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, publicAgents: publicAgentsPart, alerts: alertsPart, reports: reportsPart, runQuestions: runQuestionsPart, runFiles: runFilesPart, pageReading: pageReadingPart, readingTests: readingTests.part, files: filesPart, search: search.part, memoryServices: memoryServices.part, outsidePlaces: outsidePlacesPart, memoryHealth: memoryHealth.part, personRequests: personRequests.part, knowledge: knowledge.part, documentRecords: documentRecords.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), namesGone, clock, log }), cleans, programId, log, clock }), ...(signIn ? [signIn.checks] : []), ...(whole ? [whole.part] : []), ...(settings.database.ownerUrl !== null && search.part ? [indexesPart({ ownerUrl: settings.database.ownerUrl, log, clock: machineClock })] : [])]
     const keptSecrets = new KeptSecrets({
       store, clock, keys: settings.encryptionKeys,
       async look(connection, value) {

@@ -353,4 +353,4 @@ Both ways were tried on 29 December 2026 from 16 to 18 and to 19, with the two l
 helm uninstall agents
 ```
 
-This ends the Runtime and takes away everything the chart has made. Your Secrets, your database and your bucket stay. When nobody needs the record of the runs any more: `kubectl delete namespace nexgile-agents`, drop the database `nexgile_agents` and the three roles, and delete the bucket.
+First [take back what it has in other systems](close-an-area.md#the-end-of-a-whole-runtime), as long as it still has the keys. The command ends the Runtime and takes away everything the chart has made. Your Secrets, your database and your bucket stay. When nobody needs the record of the runs any more: `kubectl delete namespace nexgile-agents`, drop the database `nexgile_agents` and the three roles, and delete the bucket.

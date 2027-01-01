@@ -370,16 +370,22 @@ export class ChannelDesk {
     return sendNextMessage(this.deps, areaId, (kind) => this.of(areaId, kind)?.channel ?? null, (area, personId, ref) => this.deps.talks.file(area, personId, ref), signal)
   }
 
-  /** What was refused since the last word about it, links of people who have left, and rows that are old. */
+  /** Links of people who have left, and rows that are old. Also in an area that has no bot any more. */
+  async clean(areaId: string): Promise<number> {
+    await this.links.round(areaId)
+    const before = new Date(this.deps.clock.now().getTime() - KEEP_MS)
+    return await this.deps.store.inArea(areaId, (tx) => deleteOldChannelRows(tx, before), 'channels.clean')
+  }
+
+  /** What was refused since the last word about it, and what has no use any more. */
   private async keepOrder(areaId: string): Promise<void> {
     const now = this.deps.clock.now().getTime()
     try {
       for (const [name, { toldAt }] of this.refused) if ((JSON.parse(name) as string[])[0] === areaId && now - toldAt >= TELL_REFUSED_MS) await this.tellRefused(areaId, name)
       for (const [id, { seenAt }] of this.grown) if (now - seenAt > FORGET_MS) this.grown.delete(id)
       if (now - (this.cleanedAt.get(areaId) ?? -Infinity) < HOUR) return
-      await this.links.round(areaId)
       await this.tellRolesEnd(areaId)
-      await this.deps.store.inArea(areaId, (tx) => deleteOldChannelRows(tx, new Date(now - KEEP_MS)), 'channels.clean')
+      await this.clean(areaId)
       this.cleanedAt.set(areaId, now)
     } catch (error) {
       this.deps.log.warn('channels.not_cleaned', { area: areaId, error: nameOf(error) })

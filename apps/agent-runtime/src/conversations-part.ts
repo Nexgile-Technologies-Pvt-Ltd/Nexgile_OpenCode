@@ -8,6 +8,7 @@ import { Conversations, type ConversationsOptions, LiveTalks, type TalksElsewher
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store, WholeRoom } from '@nexgile/agent-runtime/store'
 import { choicesNow } from './area-settings/connection-choices.ts'
+import type { DaysOfArea } from './closed-areas.ts'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
@@ -51,17 +52,18 @@ export interface ConversationsBase {
   budgets: BudgetDesk
   room?: WholeRoom | undefined
   outside: TalksElsewhere
+  closedAreas: ReadonlyMap<string, DaysOfArea>
   /** There as soon as somebody asks for an answer once more. */
   runtime(): Runtime
 }
 
-export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, room, outside, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, closedAreas, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, room, outside, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
     store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, room, outside, ...line,
     passesOn: headersPassedOn(connectionsNow), choices: choicesNow(settings, areaSettings), looksAtWork: (id) => hasFeature(settings, id, 'quality'),
-    // an area that was closed keeps what it has until its time is over
-    settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
+    // an area that was closed keeps what it has until its time is over, by the days that it had last
+    settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: closedAreas.get(id)?.messageDays ?? null, summaryDays: closedAreas.get(id)?.summaryDays ?? null }), recordDays: (areas.get(id) ?? closedAreas.get(id))?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),
     async goOn(area, runId, { person, reason }) {
       const { kind } = await letGoOn(runtime(), area, { runId, by: person, reason })

@@ -13,6 +13,8 @@ export { INLINE_BYTES, inRow, loadFile, type Kept, type Owner, toColumns, type V
 export { getArea, getTraceContent, setTraceContent, type AreaRow, type TraceContent } from './areas.ts'
 export * from './admin.ts'
 export * from './apart.ts'
+export * from './closed-areas.ts'
+export * from './delete-area.ts'
 export { asRuntime, asViewer, hiddenClasses, hiddenNow, hiding, ownFiles, type Viewer } from './viewer.ts'
 export * from './agent-memory.ts'
 export * from './memory-proposals.ts'

@@ -81,7 +81,7 @@ An area is a part of the company with its own agents, people, connections and li
 
 | Table | Holds | Written by | How long rows stay |
 | --- | --- | --- | --- |
-| `areas` | Name, time zone, settings, the end of the area's record, and the digest of the settings file at the last start with the numbers of it that a rule can ask for (`settings_file`) | Program, from its settings file | Always. An area that left the settings is closed, not deleted |
+| `areas` | Name, time zone, settings, the end of the area's record, and the digest of the settings file at the last start with the numbers of it that a rule can ask for (`settings_file`) | Program, from its settings file | Always. An area that left the settings is [closed](close-an-area.md), and then deleted with everything in it only by somebody with the login of the owner (`deleted_at`). Its name stays |
 | `people` | Who signed in: the id at the sign-in service, name, email address, and the number in the directory of the company, when the service is Microsoft Entra | Sign-in | Always, because the record names them. Whose account the sign-in service has closed is deactivated until their next sign-in (`closed_by_service`) |
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
 | `person_tours` | Which [short tours](tours.md) of the Console a person was offered, the step at which they left one with the address of its page, and whether they want none to come by itself. For all areas | The person | Always, one row for each tour |
