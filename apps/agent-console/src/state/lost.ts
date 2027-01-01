@@ -3,12 +3,13 @@
  * by itself and leaves nobody alone with "not known". Either it was done, and the page goes on as after an answer, or it was not, and the page says so (`NoAnswer`).
  * Whoever sends something asks for what holds at once afterwards (`refresh`), so an answer that comes later than `since` belongs to a question that was asked later.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useRef } from 'react'
 import { ApiError } from '../api/client.ts'
 
 /** No answer came. `since`: when that was. */
 export class Lost {
-  readonly since = Date.now()
+  readonly since = serverNow()
 }
 
 /** Why something failed: the Runtime said no, or nobody knows. */
@@ -55,7 +56,7 @@ export function useLostRemoval<T extends { id: string }>(question: string, at: n
       onGone(one)
     },
     (one) => {
-      lost.current = { one, since: Date.now(), question }
+      lost.current = { one, since: serverNow(), question }
     },
   ]
 }

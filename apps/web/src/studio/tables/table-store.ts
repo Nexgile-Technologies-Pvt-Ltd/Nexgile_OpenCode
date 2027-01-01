@@ -13,6 +13,7 @@ import { createIdempotencyKey, type StudioSave, type StudioSaveConflict } from '
 import { renameInRule } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { columnsOf, draftOf, hasNewNames, joinDrafts, newNames, readDraft, sidesOf, type BothChanged, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
+import { serverNow } from '../../server-clock'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import type { DraftKeeper, KeptDraft } from '../code/kept-drafts'
 import type { StudioClient } from '../home-store'
@@ -365,7 +366,7 @@ export class TableStore {
     if (!this.keeping) return
     const { isChanged, base, draft } = this.snapshot
     const { unanswered } = this
-    const { keeper, now = Date.now } = this.deps
+    const { keeper, now = serverNow } = this.deps
     const written = isChanged ? keeper.keep({ id: this.keeping.id, base: base.version, changes: [], table: { rule: base.rule.id, text: base.text, draft, ...(isNew(base) && { head: base.rule }), ...(unanswered && { sent: { text: unanswered.next.text, draft: unanswered.draft } }) }, at: now() }) : keeper.forget(this.keeping.id)
     this.writing = written.then(
       () => { if (!this.snapshot.keeps) this.set({ keeps: true }) },

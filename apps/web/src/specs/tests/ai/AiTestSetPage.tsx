@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AI_TEST_LIMITS, type AiTestResult, type AiTestSetDetail, type PlatformClient, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Download } from 'lucide-react'
+import { serverNow } from '../../../server-clock'
 import { unlessGone } from '../../specs-errors'
 import { activeLanguage, dateTimeFormat, formatDate, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
@@ -297,7 +298,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           setName={set.name}
           versions={set.versions}
           model={last?.model ?? ''}
-          today={localDay(new Date())}
+          today={localDay(new Date(serverNow()))}
           onClose={close}
           onImported={(answer) => {
             close()

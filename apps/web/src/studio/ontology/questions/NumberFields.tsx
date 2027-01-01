@@ -1,6 +1,7 @@
 /** The form of a number with one meaning (DAT-4): out of which rows it is worked out and how, what people call it, and an answer that is known to be right. */
 import { useState, type ReactNode } from 'react'
 import type { StudioAsked } from '@nexgile/platform-client'
+import { serverNow } from '../../../server-clock'
 import { useMapText } from '../map-text'
 import { FIELD } from '../parts'
 import { formulaText, SIMPLE_FORMULAS, simpleFormula, type SimpleFormula } from './conditions'
@@ -107,7 +108,7 @@ export function NumberFields({ content, disabled, onChange, asked, fields, table
 
 /** Of a time that is over: the last whole year, where the number knows on which day a row counts. */
 function lastYear(hasDay: boolean): { from?: string; to?: string } {
-  const year = new Date().getFullYear() - 1
+  const year = new Date(serverNow()).getFullYear() - 1
   return hasDay ? { from: `${year}-01-01`, to: `${year}-12-31` } : {}
 }
 

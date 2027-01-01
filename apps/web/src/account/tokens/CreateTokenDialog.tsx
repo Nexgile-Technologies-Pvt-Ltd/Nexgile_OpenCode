@@ -18,6 +18,7 @@ import { API_TOKEN_SCOPES, ASK_NUMBERS_SCOPE, type ApiTokenNumberChoice, type Ap
 import { KeyRound, LockKeyhole } from 'lucide-react'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
 import { useSetFlag } from '../../shell/flags'
@@ -116,7 +117,7 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
   const [busy, setBusy] = useState(false)
   const nameInput = useRef<HTMLInputElement>(null)
   const sending = useRef(false)
-  const bounds = expiryDateBounds(new Date())
+  const bounds = expiryDateBounds(new Date(serverNow()))
 
   useEffect(() => {
     nameInput.current?.focus()
@@ -126,7 +127,7 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
 
   async function submit() {
     if (sending.current) return
-    const now = new Date()
+    const now = new Date(serverNow())
     const found = tokenFormProblems(values, who, now)
     setChecks(found)
     setProblem(null)
@@ -286,7 +287,7 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
                           checked={allowed && values.scopes.includes(info.scope)}
                           aria-labelledby={`${box}-name`}
                           aria-describedby={allowed ? `${box}-description` : `${box}-description ${box}-locked`}
-                          onChange={event => change(withScopes(values, event.target.checked ? [...values.scopes, info.scope] : values.scopes.filter(s => s !== info.scope), new Date()))}
+                          onChange={event => change(withScopes(values, event.target.checked ? [...values.scopes, info.scope] : values.scopes.filter(s => s !== info.scope), new Date(serverNow())))}
                         />
                         <span className="min-w-0 flex-1 wrap-anywhere">
                           <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

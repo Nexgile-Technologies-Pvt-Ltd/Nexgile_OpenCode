@@ -1,4 +1,5 @@
 /** The word of the owner: a new version waits, and nobody finds anything of it before they have said yes. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useState } from 'react'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -99,7 +100,7 @@ export function Approve({ area, base, version, label, more, at, hasArrived, refr
       confirm={t('bases.approve.go')}
       reasonLabel={null}
       isForm
-      onOpen={() => setUntil(yearFrom(Date.now(), base.timeZone))}
+      onOpen={() => setUntil(yearFrom(serverNow(), base.timeZone))}
       send={() => client('knowledge_bases.approve', { params: { area, base: base.id }, body: { version, ...(until !== '' && { until }) } })}
       failed={(failure) => <Refused failure={failure} />}
       refresh={refresh}

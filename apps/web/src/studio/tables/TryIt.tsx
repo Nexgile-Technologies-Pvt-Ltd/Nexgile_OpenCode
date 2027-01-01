@@ -9,6 +9,7 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { givesList, type ObjectData } from '@nexgile/agent-spec/schema'
 import { choiceOf, sameChoice, sidesOf, type RuleResult, type TableDraft } from '@nexgile/agent-spec/tables'
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
 import { FieldMissing, FOCUS, LINK, MoreButton, Problem, SaidHere } from '../changes/parts'
@@ -126,7 +127,7 @@ function Typed({ rule, draft, part, fields, gives, onDecided, onShow, isWide }: 
   const { input, wrong } = useMemo(() => caseOf(fields.shape, fields.input, typed), [fields, typed])
   // the variant alone is no case yet, where the table asks for more
   const isAsked = fields.input.some(({ id: name }) => (name !== by || fields.input.length === 1) && (typed[name] ?? '').trim() !== '')
-  const cases = useMemo(() => (isAsked && wrong.size === 0 ? [{ input: input as Json, at: new Date().toISOString() }] : NO_CASES), [isAsked, input, wrong])
+  const cases = useMemo(() => (isAsked && wrong.size === 0 ? [{ input: input as Json, at: new Date(serverNow()).toISOString() }] : NO_CASES), [isAsked, input, wrong])
   const question = useQuestion(rule, draft, cases)
   const answered = useTableAnswer(question)
   const result = question ? answered?.answer.results?.[0] : undefined
@@ -207,7 +208,7 @@ function Together({ result, words, gives, numbers, onShow }: { result: Extract<R
   )
 }
 
-const atOf = ({ day }: StudioTestCase): string => (day ? `${day}T12:00:00Z` : new Date().toISOString())
+const atOf = ({ day }: StudioTestCase): string => (day ? `${day}T12:00:00Z` : new Date(serverNow()).toISOString())
 
 /** The cases of a set that are ready, each with what people decided and what the table on the page says. */
 function Settled({ client, params, set, rule, draft, fields, gives, onDecided, onShow }: Shared & Pick<TryItProps, 'client' | 'params'> & { set: StudioTestSet }) {

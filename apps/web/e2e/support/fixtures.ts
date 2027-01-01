@@ -32,6 +32,7 @@ import { test as base, expect, type APIRequestContext, type Browser, type Page, 
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
+import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -521,8 +522,8 @@ export async function pageEnds(page: Page): Promise<void> {
 }
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
-  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts)
-  browser: [async ({ browser }, use) => use(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers())))))), pressAgain()))), { scope: 'worker' }],
+  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_WRONG_CLOCK: the computer of the person has a wrong clock (wrong-clock). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts)
+  browser: [async ({ browser }, use) => use(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain()))), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({ hasForItself }, use) => {

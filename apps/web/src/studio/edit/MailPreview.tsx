@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { sampleMail, type MailLanguage } from '@nexgile/agent-spec/mails'
 import { partOfPath, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { serverNow } from '../../server-clock'
 import { FOCUS } from '../changes/parts'
 import { formatLanguageName, formatList } from '../../format'
 
@@ -22,7 +23,7 @@ export function MailPreview({ model, file, path }: MailPreviewProps) {
   const { t } = useTranslation()
   const [wanted, setWanted] = useState<MailLanguage | null>(null)
   /** The days in it stay the same while somebody writes. */
-  const [at] = useState(() => ({ now: new Date(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
+  const [at] = useState(() => ({ now: new Date(serverNow()), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
   const { part, id = '' } = partOfPath(file)!
   const place = path.join('.')
   // The path is a new list each time the page is drawn

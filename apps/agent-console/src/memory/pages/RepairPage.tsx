@@ -2,6 +2,7 @@
  * What the nightly look has found in the memory of the area (docs/agents/memory.md, "What is wrong in the memory"): entries that say the same or contradict each other, old
  * ones, those that nobody keeps up to date, and those about people who have left. Nothing changes by itself: an operator says it with one press for each.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useRef } from 'react'
 import type { Answer, ApiError } from '../../api/client.ts'
 import { isBlocked, useSend } from '../../inbox/use-send.ts'
@@ -41,7 +42,7 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
   const mayRepair = maySee({ needs: 'memory.repair' }, ofPerson.roles)
   const query = address.query()
   const [asked, after] = [query.get('what'), query.get('after') ?? '']
-  const health = useAnswer('memory.health', { params: { area } }, { every: (last) => (last && isAtIt(last, Date.now()) ? SOON_MS : 30_000) })
+  const health = useAnswer('memory.health', { params: { area } }, { every: (last) => (last && isAtIt(last, serverNow()) ? SOON_MS : 30_000) })
   const { data: now } = health
   /** Without a word in the address, the first kind of which there is something. It stays when its last one is repaired. */
   const first = useRef<What | null>(null)
@@ -61,7 +62,7 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
     if (before?.what === what && (before.lookedAt !== lookedAt || before.open !== open)) void known.refresh()
     seen.current = { what, lookedAt, open }
   }, [what, lookedAt, open])
-  const left = now ? [undecidedText(texts, now), notReadText(texts, now, Date.now())].filter((text) => text !== null) : []
+  const left = now ? [undecidedText(texts, now), notReadText(texts, now, serverNow())].filter((text) => text !== null) : []
   return (
     <Page title={t('memory.title')}>
       <MemoryTabs area={ofPerson} shown="repair" />
@@ -71,7 +72,7 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
           {now && (
             <>
               <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <p className="text-label">{lookText(texts, now, Date.now())}</p>
+                <p className="text-label">{lookText(texts, now, serverNow())}</p>
                 {mayRepair && now.rules !== null && <LookNow area={area} at={health.at} health={now} refresh={health.refresh} />}
               </div>
               {left.map((text) => (
@@ -146,7 +147,7 @@ function LookNow({ area, at, health, refresh }: { area: string; at: number | nul
   const { t } = useTexts()
   const { client, voice } = useConsole()
   const { state, send } = useSend(refresh)
-  const isLooking = isAtIt(health, Date.now())
+  const isLooking = isAtIt(health, serverNow())
   /** When somebody had looked last as the person pressed. Undefined: nobody has pressed, or they know that it is over. */
   const before = useRef<string | null>()
   const look = () => {

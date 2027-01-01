@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MAP_MATCH_ROUTES, MapMatch, MapMatchAnswered, MapMatchAnswers, MapMatchPairs, PlatformClient } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import type { LookCalls } from './looking'
 
 export type MatchClient = Pick<PlatformClient<typeof MAP_MATCH_ROUTES>, 'call'>
@@ -80,7 +81,7 @@ export function useMatch(client: MatchClient, orgId: string, entryId: string, re
   useEffect(() => void read(), [read, orgId, entryId, revision])
 
   useEffect(() => {
-    const again = readAgainIn(match, Date.now())
+    const again = readAgainIn(match, serverNow())
     if (again === null) return
     const timer = setTimeout(() => { if (document.visibilityState === 'visible') void read() }, again)
     const onVisible = () => { if (document.visibilityState === 'visible') void read() }

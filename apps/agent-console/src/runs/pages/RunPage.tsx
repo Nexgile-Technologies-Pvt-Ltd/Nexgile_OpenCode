@@ -1,4 +1,5 @@
 /** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { StopButton } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
@@ -172,7 +173,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
-          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
+          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, serverNow()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} atWork={isAtWork ? { stop, isHeld: holding.length > 0 } : null} />}
           {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} name={visible(nameOfRun(run))} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
           {!isPicture && <Proof area={area.id} run={id} isPrint={isPrint} />}

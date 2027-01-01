@@ -1,4 +1,5 @@
 /** Below what agents remember: what the nightly look has found, by what it is, each one press away from the page where somebody repairs it. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useId } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
@@ -19,7 +20,7 @@ export function RepairCard({ area }: { area: AreaOfMe }) {
   const id = useId()
   const known = useAnswer('memory.health', { params: { area: area.id } })
   const { data } = known
-  const notRead = data && notReadText(texts, data, Date.now())
+  const notRead = data && notReadText(texts, data, serverNow())
   const mayRepair = maySee({ needs: 'memory.repair' }, area.roles)
   return (
     <section aria-labelledby={id} className={CARD}>
@@ -46,7 +47,7 @@ export function RepairCard({ area }: { area: AreaOfMe }) {
                 ))}
               </ul>
             )}
-            <p className="mt-2 text-label text-secondary">{lookText(texts, data, Date.now())}</p>
+            <p className="mt-2 text-label text-secondary">{lookText(texts, data, serverNow())}</p>
             {notRead && <p className="mt-2 text-label text-secondary">{notRead}</p>}
           </>
         )}

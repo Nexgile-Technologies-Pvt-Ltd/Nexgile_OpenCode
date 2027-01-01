@@ -7,6 +7,7 @@ import { Refused } from '../../cloud/data/parts'
 import { useStep } from '../../cloud/use-step'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { apart } from '../../shell/display'
 import { DecideDialog, type DecideDialogProps } from './DecideDialog'
 import { aboutWords, noteProblem, stateWords, type NotesClient } from './words'
@@ -25,7 +26,7 @@ export function NoteState({ note }: { note: CompanyNote }) {
 const isToDecide = (note: CompanyNote): note is DecideDialogProps['note'] => (note.state === 'differs' || note.decided !== null) && note.may.decide && note.id !== null && note.version !== null && note.entry !== null
 /** Somebody is asked about the same once a day. */
 const ASK_AGAIN_MS = 24 * 3_600_000
-const wasJustAsked = ({ asked }: CompanyNote): boolean => asked !== null && Date.now() - Date.parse(asked.at) < ASK_AGAIN_MS
+const wasJustAsked = ({ asked }: CompanyNote): boolean => asked !== null && serverNow() - Date.parse(asked.at) < ASK_AGAIN_MS
 
 export interface NoteActionsProps {
   note: CompanyNote

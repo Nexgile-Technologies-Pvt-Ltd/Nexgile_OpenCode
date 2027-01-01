@@ -2,6 +2,7 @@
  * `problems/failed`: the runs that failed, put together by what failed. After an outage an operator lets all of one cause go on at once, with one
  * reason, and takes out those that somebody has done by hand in the meantime. The Runtime says of each what became of it (docs/agents/console.md).
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
@@ -78,7 +79,7 @@ export function FailedTogether({ area }: { area: AreaOfMe }) {
         <BecameOf area={area.id} became={became} />
         {data && groups.length === 0 && <Notice kind="good">{t('problems.together.none')}</Notice>}
         {groups.map((group) => (
-          <OneGroup key={keyOf(group)} area={area} group={group} known={known} times={times} onDone={setBecame} onLost={(sent) => setLost({ sent, since: Date.now() })} />
+          <OneGroup key={keyOf(group)} area={area} group={group} known={known} times={times} onDone={setBecame} onLost={(sent) => setLost({ sent, since: serverNow() })} />
         ))}
         {data?.more && <p>{t('problems.together.more')}</p>}
         {data !== undefined && data.cannot > 0 && (

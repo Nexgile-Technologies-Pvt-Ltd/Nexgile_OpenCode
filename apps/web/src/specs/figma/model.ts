@@ -3,6 +3,7 @@
  * what each file is doing, why it is not read, and the sentence of a failed call. The server decides every request.
  */
 import { FIGMA_LIMITS, figmaPlaceOf, type FigmaFile, type FigmaFileState } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import type { StatusTone } from '../knowledge/model'
@@ -64,7 +65,7 @@ export function figmaProblem(error: unknown, when: (iso: string) => string): Spe
   if (code === 'conflict') {
     const reason = detailString(error, 'reason') ?? ''
     if (Object.hasOwn(CONFLICTS, reason)) return { key: CONFLICTS[reason]! }
-    if (reason === 'wait') return { key: 'specs.figma.errors.wait', values: { when: when(detailString(error, 'until') ?? new Date().toISOString()) } }
+    if (reason === 'wait') return { key: 'specs.figma.errors.wait', values: { when: when(detailString(error, 'until') ?? new Date(serverNow()).toISOString()) } }
     if (reason === 'connection_failed') {
       const problem = detailString(error, 'problem')
       return problem === 'disconnected' ? { key: 'specs.figma.hint.disconnected' } : { key: problemKey(problem), retryable: true }

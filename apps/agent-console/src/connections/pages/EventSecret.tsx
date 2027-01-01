@@ -2,6 +2,7 @@
  * The secret that shows that an event comes from a ready system. It is another one than that with which the Runtime signs in there. Somebody copies it from a
  * page of the system, or this page makes it, where the Runtime gives it to the system by itself.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 import type { ApiError } from '../../api/client.ts'
 import { Kept, NewSecretTimes, SecretFields } from '../../http-services/pages/Secret.tsx'
@@ -75,12 +76,12 @@ export function EventSecret({ area, name, held, mayChange, at, refresh }: EventS
     const problems = new Map<string, ReactNode>()
     if (value === '') problems.set(PLACE, t('connect.problem.missing'))
     if (named !== null && reason.trim() === '') problems.set('reason', t('reason.missing'))
-    if (endsOn !== '' && (end ?? 0) <= Date.now()) problems.set('endsAt', t('connect.problem.isOver'))
+    if (endsOn !== '' && (end ?? 0) <= serverNow()) problems.set('endsAt', t('connect.problem.isOver'))
     show(problems)
     if (problems.size > 0) return
     setState('sends')
     try {
-      const oldUntil = eventSecret.state === 'kept' && goesOn !== '0' ? new Date(Date.now() + Number(goesOn) * 86_400_000).toISOString() : null
+      const oldUntil = eventSecret.state === 'kept' && goesOn !== '0' ? new Date(serverNow() + Number(goesOn) * 86_400_000).toISOString() : null
       const [params, parts, endsAt] = [{ area: area.id, connection: name }, { [EVENTS]: value }, end === null ? null : new Date(end).toISOString()]
       // that it has one of its own again is a change of the connection
       if (named === null) await client('connections.put_secret', { params, body: { parts, endsAt, oldUntil } })

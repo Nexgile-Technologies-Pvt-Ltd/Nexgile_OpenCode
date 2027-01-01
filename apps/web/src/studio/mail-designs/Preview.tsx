@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { drawMail, hasDarkColours, type MailDesign, onScreen as asOnScreen, sampleToDesign, turnColours, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
 import { MAIL_LANGUAGES, type MailLanguage } from '@nexgile/agent-spec/schema'
 import { formatLanguageName } from '../../format'
+import { serverNow } from '../../server-clock'
 import { Card } from '../content-rules/parts'
 import { Segments } from '../judges/parts'
 import { addressOfPicture } from './pictures'
@@ -32,7 +33,7 @@ function useScale(width: number | null): [at: React.RefObject<HTMLDivElement>, s
 export function Preview({ design, screen, onScreen }: { /** The last one that can be drawn. */ design: MailDesign; screen: Screen; onScreen(screen: Screen): void }) {
   const { t } = useTranslation()
   const [language, setLanguage] = useState<MailLanguage>('en')
-  const [at] = useState(() => ({ now: new Date(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
+  const [at] = useState(() => ({ now: new Date(serverNow()), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
   const isDark = screen === 'dark'
   const html = useMemo(() => drawMail(design, wordsToDesign(sampleToDesign(language, at), design.front ?? null), (_, picture) => addressOfPicture(picture)), [design, language, at])
   /** Without colours of its own for a dark screen, some mail programs turn the colours around. */

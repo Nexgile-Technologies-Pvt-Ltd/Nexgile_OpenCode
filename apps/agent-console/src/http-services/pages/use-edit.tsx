@@ -3,6 +3,7 @@
  * for a service over HTTP, the one for an agent of another platform (`../../other-agents`) and the one for a database (`../../databases`) work with it.
  * What nobody has saved yet stays while the person looks at another page, except a secret.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer, CallInput } from '../../api/client.ts'
 import { useTyped } from '../../connections/typed.ts'
@@ -186,7 +187,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     const problems = new Map<string, ReactNode>()
     for (const [at, problem] of problemsOf(form, draft)) problems.set(at, problemWords(t, problem))
     if (asksSecret && chosen === null) for (const part of parts) if (part.isRequired && (given[part.name] ?? '').trim() === '') problems.set(`secret.${part.name}`, t('connect.problem.missing'))
-    if (hasSecret && endsOn !== '' && (endOfDay(endsOn, timeZone) ?? 0) <= Date.now()) problems.set('endsAt', t('connect.problem.isOver'))
+    if (hasSecret && endsOn !== '' && (endOfDay(endsOn, timeZone) ?? 0) <= serverNow()) problems.set('endsAt', t('connect.problem.isOver'))
     return problems
   }
   const isReady = (): boolean => {
@@ -232,7 +233,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     const params = { area: area.id, connection: name }
     try {
       if (isOnlySecret) {
-        const oldUntil = goesOnFor > 0 ? new Date(Date.now() + goesOnFor * 86_400_000).toISOString() : null
+        const oldUntil = goesOnFor > 0 ? new Date(serverNow() + goesOnFor * 86_400_000).toISOString() : null
         await client('connections.put_secret', { params, body: { parts: own, ...(knowsTimes && { endsAt, oldUntil }) } })
         done.current = { state: 'changed', number: null, proposal: null, secret: 'kept' }
       } else done.current = await save(params, { ...toSave, ...(knowsTimes && hasSecret && { secretEndsAt: endsAt }), reason })

@@ -2,6 +2,7 @@
  * The only place of the Console that asks the Runtime for something (`src/__tests__/borders.test.ts` holds it). A page names a route and
  * gets its answer with its type. What went wrong is one of two: the Runtime said no (`ApiError`), or nobody knows (`Unreachable`).
  */
+import { noteServerDate } from '@nexgile/ui/server-clock'
 import { API_ROUTES, type ApiRoutes, type RouteId } from './routes.ts'
 
 export type Answer<Id extends RouteId> = ApiRoutes[Id]['answer']
@@ -143,6 +144,7 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
     }).catch(() => {
       throw lost()
     })
+    noteServerDate(response.headers.get('date'))
     const build = response.headers.get('x-runtime-build')
     if (response.ok && response.body && response.headers.get('content-type')?.startsWith('text/event-stream')) {
       onAnswer({ reached: true, signedOut: false, build })
@@ -171,6 +173,7 @@ export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000,
     const response = await send(new URL(addressOf(id, params, query), base).href, { method: 'GET', headers: ofPage(options), credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }).catch(() => {
       throw lost()
     })
+    noteServerDate(response.headers.get('date'))
     const build = response.headers.get('x-runtime-build')
     // what something in between has sent is no file of the Runtime
     if (response.ok && response.headers.get('content-disposition')?.startsWith('attachment')) {
@@ -218,6 +221,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
         cache: 'no-store',
         signal: signal ? AbortSignal.any([signal, time]) : time,
       })
+      noteServerDate(response.headers.get('date'))
       text = response.status === 204 ? '' : await response.text()
     } catch {
       throw lost()

@@ -5,6 +5,7 @@
  *
  * The file is read again with the import and is not kept.
  */
+import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -41,7 +42,7 @@ interface Read {
 export function ImportListDialog({ orgId, projectId, client, onImported, onClose }: ImportListDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [today] = useState(() => todayOf(new Date()))
+  const [today] = useState(() => todayOf(new Date(serverNow())))
   const input = useRef<HTMLInputElement>(null)
   const [read, setRead] = useState<Read | null>(null)
   const [form, setForm] = useState<ListForm>({ name: '', kind: '', from: '', to: '' })

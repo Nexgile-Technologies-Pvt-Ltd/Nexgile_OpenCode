@@ -11,6 +11,7 @@
 import { createIdempotencyKey, type StudioFileProblem, type StudioSave, type StudioSaveConflict } from '@nexgile/platform-client'
 import { bytesOfWords, decode, encode, isNoText, type PackageFiles, type TextFile, unreadableBecause, wordsOf } from '@nexgile/agent-spec/files'
 import { joinOrAsk, type Undecided } from '@nexgile/agent-spec/merge'
+import { serverNow } from '../../server-clock'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
 import { isRefused } from '../once'
@@ -381,7 +382,7 @@ export class CodeStore {
     clearTimeout(this.timer)
     this.timer = null
     const { base, changes, toDecide, unanswered } = this.snapshot
-    const { keeper, now = Date.now } = this.deps
+    const { keeper, now = serverNow } = this.deps
     const { draft } = this
     if (!draft) return
     const written = changes.size === 0 ? keeper.forget(draft.id) : keeper.keep({ id: draft.id, base: base.version, changes: [...changes], ...(toDecide.size > 0 && { toDecide: [...toDecide] }), ...(unanswered && { sent: { key: unanswered.key, body: unanswered.body, changes: [...unanswered.changes] } }), at: now() })

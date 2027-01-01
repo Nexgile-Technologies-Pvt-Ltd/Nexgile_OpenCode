@@ -1,4 +1,5 @@
 /** What the pages of the memory share about one entry: its text, the way to put it right, and what stands there when that was not done. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useId, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
@@ -85,7 +86,7 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, wei
   const [seen, look] = useSeen<Version>(now)
   const failed = (failure: Failure): ReactNode => <NotDone failure={failure} />
   // it is only there for a legal case: no agent reads it any more
-  const isOver = isHeld && Date.parse(until) <= Date.now()
+  const isOver = isHeld && Date.parse(until) <= serverNow()
   return (
     <li aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-3">
       <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">

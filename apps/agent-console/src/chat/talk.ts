@@ -3,6 +3,7 @@
  * (`api/follow-talk.ts`). The words and the lines of the tools come in with their events. Everything else, such as who has to approve something,
  * only says that there is something new, and then the messages are read again: the page never decides by itself how something stands.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { ApiError, type Answer } from '../api/client.ts'
 import { answerAfter, followTalk, type FollowTimes, type TalkEvent } from '../api/follow-talk.ts'
 import { EVERY_MS, type Console } from '../state/console.tsx'
@@ -56,10 +57,10 @@ export function withPiece(answer: AnswerMessage, event: Piece): AnswerMessage {
   const before = partsOf(answer, 'tool').find((one) => one.call === call)
   if (event.type === 'tool.began') {
     if (before) return answer
-    return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date().toISOString(), ms: null, ofTables: false }] }
+    return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date(serverNow()).toISOString(), ms: null, ofTables: false }] }
   }
   const state = event.state !== 'done' ? event.state : tool.kind === 'action' ? 'done' : 'read'
-  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date().toISOString(), ms: event.ms ?? null, ofTables: event.ofTables ?? false, ...(event.sheet && { sheet: event.sheet }) }
+  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date(serverNow()).toISOString(), ms: event.ms ?? null, ofTables: event.ofTables ?? false, ...(event.sheet && { sheet: event.sheet }) }
   return { ...answer, parts: before ? answer.parts.map((part) => (part === before ? after : part)) : [...answer.parts, after] }
 }
 
@@ -175,7 +176,7 @@ export class Talk {
   }
 
   async #read(): Promise<void> {
-    const at = (this.options.now ?? Date.now)()
+    const at = (this.options.now ?? serverNow)()
     const { messages: before, at: last } = this.#state
     try {
       if (last === null) return await this.#readNewest(at, false)
