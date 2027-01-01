@@ -120,7 +120,7 @@ Six walks ask whether a company can use the [company map](company-map.md) from t
 | Walk | As | What has to come out |
 | --- | --- | --- |
 | From nothing to the first answer | Olivia, owner | She connects a CRM and an ERP, lets [the agent draft](company-map-drafts.md), answers what it asks, approves and asks. The number over both systems is the one that the test counted by itself. |
-| The same question in every place | Mia, editor | One question over two systems gives the same value under Ask, in a chat of Cowork, in Slack, at a requirement of Specs, through the API and over MCP, and none of them has one when she may not ask one of the systems. 20 more questions give the same value in a Runtime too. |
+| The same question in every place | Mia, editor | One question over two systems gives the same value under Ask, in a chat of Cowork, in Slack, at a requirement of Specs, through the API and over MCP, and none of them has one when she may not ask one of the systems. 20 more questions give the same value in every place, also in Teams, in the terminal, in a kept answer and in a Runtime. |
 | Turnover gets another meaning | Eddie, Adam, Mia, Olivia | Nobody gets another number before it is approved. Then every place says the new one, whoever uses it hears of it, and one press [goes back](company-map-versions.md#go-back). |
 | Something breaks | Adam, Mia | [A column gets another name](company-map-changes.md), the ERP is away, [an answer is wrong](company-map-wrong-answers.md). Nobody gets a wrong number, and each of them is repaired. |
 | Somebody without rights | Mia, Victor, Grace | Nothing is seen, and nothing is hinted at ([what each person sees](company-map-privacy.md)). |
