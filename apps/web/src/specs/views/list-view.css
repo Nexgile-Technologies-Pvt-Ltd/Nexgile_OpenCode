@@ -277,7 +277,10 @@
     min-width: 0;
     height: 2rem;
     flex: 1 1 auto;
-    outline: none;
+    padding-inline: .375rem;
+    border: 1px solid var(--border-control);
+    border-radius: .375rem;
+    outline-offset: -2px; /* the line itself: index.css, a field without a look of its own */
     background: none;
   }
 }
