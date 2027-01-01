@@ -1334,6 +1334,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setArtifactWebHost` | not installed | The person's Chrome and the desktop's artifact web host are not offered. |
 | `setComputerUseHost` | installed | The workspace's own screen (MCH-7): `screen/computer-use-host.ts`, set by index.ts once the switch `cloud.desktop_screen` gives the workspace one. |
+| `setPhoneToolHost` | installed | The phones of the workspace (MCH-8): `phone/tool.ts`, set by index.ts; `phone_tool` is offered while the switch `cloud.phone_emulator` and the machine give the workspace one. The desktop has none. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |
 | `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |

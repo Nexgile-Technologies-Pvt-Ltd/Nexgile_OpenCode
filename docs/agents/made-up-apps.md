@@ -182,6 +182,7 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | `POST /_dev/slack/join` | `{ person, channel, leave? }` a person goes into a channel, or leaves it |
 | `POST /_dev/slack/rename` | `{ channel, name }` a channel gets another name |
 | `POST /_dev/slack/archive` | `{ channel, undo? }` a channel is put away, or comes back |
+| `POST /_dev/slack/open` | `{ channel, undo? }` a private channel becomes a public one, or private again. No event tells it: the next answer about the channel does |
 | `POST /_dev/slack/share` | `{ channel, undo? }` a channel is shared with another company, or no longer |
 | `POST /_dev/slack/shortcut` | `{ person, ts, callback_id, channel? }` a person chooses an entry of the app in the menu of a message |
 | `POST /_dev/slack/uninstall` | nothing: an administrator of the workspace takes the app out of it |
