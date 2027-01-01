@@ -137,6 +137,16 @@ import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
 import { DELIVERIES, delivery } from './yardly-things.ts'
 import { shipment } from './freight-things.ts'
 
+/** The tests hold this pipe: it ends with them, however they end. */
+const theyAreGone = (async () => {
+  for await (const _ of Bun.stdin.stream()) {
+    // nothing is said over it
+  }
+})()
+let isUp = false
+// whoever could not wait for the start needs nothing of it any more, and it would slow down the next one that starts
+void theyAreGone.then(() => isUp || process.exit(1))
+
 /** What the package `bookings` of agent-things.ts needs outside. */
 const bookings = startOutsideOfBookings()
 let letAnswer = () => {}
@@ -3271,12 +3281,10 @@ const control = Bun.serve({
     }
   },
 })
+isUp = true
 process.stdout.write(`${JSON.stringify({ address, control: control.url.origin, signIn: service.issuer })}\n`)
 
-// The tests hold this pipe: it ends with them, however they end
-for await (const _ of Bun.stdin.stream()) {
-  // nothing is said over it
-}
+await theyAreGone
 await control.stop(true)
 await (await made.databases)?.close()
 await indexes.close()
