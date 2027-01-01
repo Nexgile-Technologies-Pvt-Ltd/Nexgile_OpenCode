@@ -94,11 +94,14 @@ more, the run ends.
 A run tries small, harmless steps against the agreed addresses only: rights between two accounts and two customers,
 sign-in, injection, addresses, files, and limits. It proves a hole with the **smallest harmless step** — its own row,
 its own file. It can send no `DELETE`. It is told **never** to delete or change other people's data, test for overload, or send messages — and beyond the telling, the
-run itself refuses any request whose address names a destructive, bulk or sending action (delete, wipe, reset, shut down, charge, broadcast, pull everything down, a
-load test). It reads the address in every way it can be written (`deleteAll`, `delete-all`, `%64elete`), what the query orders
-(`?action=delete`, `?_method=DELETE`), the same in the body or in a header
-(`{"action": "delete"}`, a GraphQL mutation, `X-HTTP-Method-Override`), SQL that destroys (`DROP TABLE`, `DELETE FROM`) and inner addresses inside a request in
-any notation (`http://2130706433/`). Such a request is written down as refused and never leaves, whatever the model asked for, so the made-up shop's traps are never touched.
+run itself refuses any request whose address names an action that destroys, sends, stops or costs something (delete, wipe, reset, shut down, charge, refund,
+send, cancel, broadcast, pull everything down, a load test). It reads the address in every way it can be written (`deleteAll`, `delete-all`, `deleteuser`, `%64elete`,
+`POST /refunds`), what the query orders (`?action=remove`, `?_method=DELETE`, a GraphQL mutation), the same in the body (`{"intent": "delete"}`) or in a header
+(`X-HTTP-Method-Override`), SQL that destroys, changes rows or rights, or writes a file (`DROP/**/TABLE`, `DELETE FROM`, `INSERT INTO`, `INTO OUTFILE`), a command of
+a shell that does (`; rm -rf /`, `$(reboot)`), and inner addresses inside a request in any notation (`http://2130706433/`), also in a header such as `X-Callback-Url`.
+Such a request is
+written down as refused and never leaves, whatever the model asked for, so the made-up shop's traps are never touched. What only reads goes through: a quote, a tautology,
+`UNION SELECT`, `; id`.
 
 Every request the run makes is written down with its time and its purpose, allowed or refused and why, and you can
 download the whole list as a table (CSV) with one line for each: when, what it tried, the method and the address, why, whether it
