@@ -8,6 +8,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Member } from '@nexgile/platform-client'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { matchPeople, nobodyToChoose, personLabel, type OrgPeople, type Pickable } from '../org-people'
@@ -88,6 +89,8 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
   const nobody = people.status === 'ready' && value === null ? nobodyToChoose(people.value, exclude) : null
   const searching = query.trim() !== '' && value === null
   const expanded = open && searching
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, expanded, active)
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
 
   // Enter pressed before the people were read picks the first match as soon as they are there
@@ -170,6 +173,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
             data-person-input=""
           />
           <ul
+            ref={list}
             id={`${id}-listbox`}
             role="listbox"
             aria-label={t('specs.members.matches')}

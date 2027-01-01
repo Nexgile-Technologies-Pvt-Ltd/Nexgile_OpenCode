@@ -1,7 +1,8 @@
 /** SHW-4: finds a person or a group of the organisation by a part of the name while somebody types (`sharedChats.whom`), as a combobox with a list box. */
-import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SHARED_CHAT_LIMITS, type SharedChatWhom } from '@nexgile/platform-client'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { useSettled } from '../../settings/components/use-settled'
 import { Face } from './Face'
 import { idOfTo } from './panel-model'
@@ -55,6 +56,8 @@ export function WhomInput({ chatId, orgName, store, value, exclude, problem, inp
   const isKnown = isList && answer !== null && answer.words === typed
   const matches = isKnown ? (answer.found?.found ?? []).filter(({ to }) => !exclude.has(idOfTo(to))) : []
   const at = Math.min(active, matches.length - 1)
+  const list = useRef<HTMLDivElement>(null)
+  useListRoom(list, isList, at)
   const pick = (whom: Whom) => {
     setOpen(false)
     setText(whoWords(whom, t))
@@ -112,7 +115,7 @@ export function WhomInput({ chatId, orgName, store, value, exclude, problem, inp
         data-share-whom=""
       />
       {isList && (
-        <div className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-modal-small">
+        <div ref={list} className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-modal-small">
           <ul id={`${id}-list`} role="listbox" aria-label={t('cloud.sharedChat.share.whom.label')}>
             {matches.map((whom, index) => (
               // The field keeps the focus: the press is taken before it would go

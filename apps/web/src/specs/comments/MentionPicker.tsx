@@ -10,6 +10,7 @@ import { Sparkles } from 'lucide-react'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useChoiceInSight } from '@nexgile/ui/use-list-room'
 import { COMMENT_LIMITS } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { pasteMarkdown } from '../markdown-paste'
@@ -30,6 +31,8 @@ export interface MentionPickerProps {
 /** The list of people to mention (a listbox the text box points at with `aria-activedescendant`). */
 export function MentionPicker({ id, candidates, active, hasMore = false, onPick }: MentionPickerProps) {
   const { t } = useTranslation()
+  const box = useRef<HTMLUListElement>(null)
+  useChoiceInSight(box, active)
   if (candidates.length === 0)
     return (
       <p id={id} className="rounded-md border border-border bg-background px-2 py-1 text-label-sm text-foreground/70" data-mention-picker="empty">
@@ -37,7 +40,7 @@ export function MentionPicker({ id, candidates, active, hasMore = false, onPick 
       </p>
     )
   const list = (
-    <ul id={id} role="listbox" aria-label={t('specs.comments.mentions.label')} className="max-h-48 overflow-y-auto rounded-md border border-border bg-background py-1 text-label-sm shadow-minimal" data-mention-picker="">
+    <ul ref={box} id={id} role="listbox" aria-label={t('specs.comments.mentions.label')} className="max-h-48 overflow-y-auto rounded-md border border-border bg-background py-1 text-label-sm shadow-minimal" data-mention-picker="">
       {candidates.map((p, i) => (
         <li
           key={p.userId}

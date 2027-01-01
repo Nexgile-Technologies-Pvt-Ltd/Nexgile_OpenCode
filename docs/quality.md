@@ -386,6 +386,17 @@ Conventions for web pages, on top of the desktop's above:
   1.4.12), **or in a contrast theme of the system**: `every-page.e2e.ts` of
   Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and
   320 px. Every other test can ask too (`apps/web/e2e/README.md`).
+- **Nothing is lost in a low window**: an office laptop that draws everything at
+  125 % leaves some 1,093 × 500 px for a page, a telephone on its side 844 × 390.
+  The same two tests ask each page whether each button and field can be reached
+  and whether what stays in its place leaves room (`packages/ui/src/lib/low-window.ts`),
+  and every other test can run in such a window (`apps/web/e2e/README.md`). A
+  window with a long text begins with its first sentence, also when its field
+  stands below it. A list that a field or a filter opens itself takes
+  `useListRoom(list, isOpen, active)` of `@nexgile/ui/use-list-room`: near the lower
+  edge it opens upwards, it is never higher than its room, and the choice at which
+  the arrow keys are stays in sight, for which the browser does nothing where the
+  focus stays in the field (`scripts/__tests__/choice-in-sight.test.ts`).
 - **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
   box to tick, a switch, the sign on a button, a bar, a dot and the line of the
   focus. axe looks only at words, so the same two tests ask each page, and
