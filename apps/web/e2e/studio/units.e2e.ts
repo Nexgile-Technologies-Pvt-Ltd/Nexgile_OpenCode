@@ -6,6 +6,7 @@
  * - What comes from above: the unit below chooses only among it, and the service says no to more.
  * - Moving and closing: the page says before what changes, two people at once, and a project, a text and a Runtime that belong to a unit.
  * - The last administrator leaves, and whoever is above hears it.
+ * - Answers that get lost, and somebody who was faster while the page has read itself again.
  * - Names of any kind at every width; slow answers, errors, a lost line and a sign-in that ends; 1,000 units and 500 projects; the whole way
  *   with the keyboard.
  * - With the switch off none of it shows, and what belongs to a unit stays its own.
@@ -21,6 +22,7 @@ import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { Hands } from './support/hands.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -596,6 +598,106 @@ test('slow answers, errors and a lost line are said, nothing happens twice, and 
     await theirs.locator('[data-unit-new]').click()
     await expect(theirs.locator('[data-unit-name]')).toHaveValue('')
   })
+})
+
+test('answers get lost: the page reads that it is done and goes on, and nobody is asked about a change of their own', async ({ page, org, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/ERR_FAILED|status of 404/)
+  const [europe, asia] = [await makeUnit(page.request, org, 'Europe'), await makeUnit(page.request, org, 'Asia')]
+  const finance = await makeUnit(page.request, org, 'Finance', europe.id)
+  const open = page.locator('dialog[open]')
+  // the browser asks twice more by itself
+  const line = await loseAnswers(page, new RegExp(`/studio/units/${finance.id}(?:/|$)`))
+  await openUnit(page, org, finance.id)
+
+  await page.locator('[data-rule-change="monthUsd"]').click()
+  await page.locator('[data-rule-budget]').fill('4,000.50')
+  await page.locator('[data-rule-save]').click()
+  await expect(page.locator('[data-rule-said="monthUsd"]')).toBeVisible()
+  await expect(page.locator('[data-unit-rule="monthUsd"] [data-rule-here]')).toContainText('4,000.50')
+  await expect(open).toHaveCount(0)
+
+  await page.locator('[data-limit-new]').click()
+  await page.locator('[data-limit-amount]').fill('20')
+  await page.locator('[data-rule-save]').click()
+  await expect(page.locator('[data-limit-said="new"]')).toBeVisible()
+  await expect(page.locator('[data-unit-limits="1"]')).toBeVisible()
+  await expect(open).toHaveCount(0)
+
+  await page.locator('[data-unit-rename]').click()
+  await page.locator('[data-unit-name]').fill('Books')
+  await page.locator('[data-unit-name]').press('Enter')
+  await expect(said(page)).toHaveText(en('studio.unit.said.renamed'))
+  await expect(page.locator('[data-unit-title]')).toHaveText('Books')
+  await expect(open).toHaveCount(0)
+
+  await page.locator('[data-unit-move]').click()
+  await page.locator('[data-unit-select-to]').selectOption({ label: 'Asia' })
+  await page.locator('[data-unit-move-send]').click()
+  await expect(said(page)).toHaveText(say('studio.unit.said.moved', { name: 'Books' }))
+  await expect(page.locator('[data-unit-above]')).toHaveText('Asia')
+  await expect(open).toHaveCount(0)
+
+  await page.locator('[data-unit-close]').click()
+  await page.locator('[data-unit-close-send]').click()
+  await expect(said(page)).toHaveText(say('studio.unit.said.closed', { name: 'Books' }))
+  await expect(page).toHaveURL(new RegExp(`${unitsPath(org, asia.id)}$`))
+  await expect(open).toHaveCount(0)
+  expect(line.lost()).toBe(5 * 3)
+})
+
+test('the page reads itself again while somebody changes a unit: whoever was faster keeps what they wrote until the second one was told', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  await addMember(org, ADMIN, 'admin')
+  const [europe, asia] = [await makeUnit(page.request, org, 'Europe'), await makeUnit(page.request, org, 'Asia')]
+  const finance = await makeUnit(page.request, org, 'Finance', europe.id)
+  const at = { orgId: org.id, unitId: finance.id }
+  const budget = async () => (await platformClient(page.request).call('studio.units.rules', { params: { orgId: org.id, place: finance.id } })).sets.find(({ layer }) => layer === 'given')!.rules.monthUsd
+  const comesBack = async () => {
+    const read = page.waitForEvent('requestfinished', (request) => request.method() === 'GET' && request.url().endsWith(`/units/${finance.id}/rules`))
+    await page.evaluate(() => void window.dispatchEvent(new Event('focus')))
+    await read
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  await openUnit(page, org, finance.id)
+  await page.locator('[data-rule-change="monthUsd"]').click()
+  await page.locator('[data-rule-budget]').fill('4,000')
+  await as(browser, ADMIN, (theirs) => rule(theirs.request, org, finance.id, { monthUsd: '900' }))
+  await comesBack()
+  await page.locator('[data-rule-save]').click()
+  await expect(refused(page, 'meanwhile')).toBeVisible()
+  await expect(page.locator('[data-rule-budget]')).toHaveValue('4,000')
+  expect(await budget()).toBe('900')
+  await page.locator('[data-rule-save]').click()
+  await expect(page.locator('[data-rule-said="monthUsd"]')).toBeVisible()
+  expect(await budget()).toBe('4000')
+
+  // a name: the first answer is lost, and it was a no
+  await page.locator('[data-unit-rename]').click()
+  await page.locator('[data-unit-name]').fill('Books')
+  await as(browser, ADMIN, (theirs) => platformClient(theirs.request).call('studio.units.rename', { params: at, body: { name: 'Money', was: 'Finance' } }))
+  consoleGuard.allow(/ERR_FAILED/)
+  await loseAnswers(page, new RegExp(`/studio/units/${finance.id}(?:/move)?$`), 3)
+  await page.locator('[data-unit-name]').press('Enter')
+  await expect(dialog(page, 'rename').getByText(en('cloud.common.offline'))).toBeVisible()
+  await expect(page.locator('[data-unit-title]')).toHaveText('Money')
+  await page.locator('[data-unit-name]').press('Enter')
+  await expect(refused(page, 'meanwhile')).toBeVisible()
+  await expect(page.locator('[data-unit-title]')).toHaveText('Money')
+  await page.locator('[data-unit-name]').press('Enter')
+  await expect(page.locator('[data-unit-title]')).toHaveText('Books')
+
+  // a place: who loses sight of it is asked for again
+  await page.locator('[data-unit-move]').click()
+  await page.locator('[data-unit-select-to]').selectOption({ label: 'Asia' })
+  await expect(page.locator('[data-unit-changes=""]')).toBeVisible()
+  await as(browser, ADMIN, (theirs) => platformClient(theirs.request).call('studio.units.move', { params: at, body: { to: null, was: europe.id } }))
+  await page.locator('[data-unit-move-send]').click()
+  await expect(refused(page, 'meanwhile')).toBeVisible()
+  await expect(page.locator('[data-unit-above]')).toHaveCount(0)
+  await page.locator('[data-unit-move-send]').click()
+  await expect(page.locator('[data-unit-above]')).toHaveText('Asia')
+  expect((await platformClient(page.request).call('studio.units.get', { params: at })).unit.parentId).toBe(asia.id)
 })
 
 test('when the units cannot be read, each place that needs them says so, and one press brings them back', async ({ page, org, consoleGuard }) => {

@@ -1,25 +1,37 @@
 /** The dialog around one part of a set of rules (ORG-3, docs/agents/units.md#rules-from-above): it sends the whole set with that part changed, names the set that the person saw, and asks why. */
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_UNIT_RULE_LIMITS as L, type StudioUnitRules, type StudioUnitRuleSet } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { StudioClient } from '../home-store'
+import { isRefused } from '../once'
 import { useStep, WordsField } from '../release/parts'
+import { useSeen } from '../seen'
 import { isTyped, keepUnsent, unsentOf } from '../unsent'
 import { Refused } from './parts'
-import { ruleProblem, setOf } from './rules-words'
+import { isSaidIn, ruleProblem, setOf } from './rules-words'
 import { placeOf } from './store'
 
 export interface RuleDialogProps {
   client: StudioClient
   orgId: string
   orgName: string
+  /** What the person saw when they began. The page reads itself again meanwhile, and whoever was faster must not lose what they wrote. */
   now: StudioUnitRules
+  newest: StudioUnitRules
+  /** Goes around the call: once the person was told that somebody was faster, they go on with the newest. */
+  orTold: <T>(answer: Promise<T>) => Promise<T>
   onClose(): void
   onDone(next: StudioUnitRules): void
   onRefused(): void
+}
+
+/** For a card whose dialog is about a set of rules. */
+export function useSeenRules(newest: StudioUnitRules, isOpen: boolean): Pick<RuleDialogProps, 'now' | 'newest' | 'orTold'> {
+  const [now, orTold] = useSeen(newest, (rules) => setOf(rules).number, isOpen)
+  return { now, newest, orTold }
 }
 
 export interface Typed<T extends { why: string }> {
@@ -57,7 +69,7 @@ export interface FrameProps extends RuleDialogProps {
 /** The place of a set of rules, as a person calls it. */
 export const placeName = ({ unit }: Pick<StudioUnitRules, 'unit'>, orgName: string): string => written(unit?.name ?? orgName)
 
-export function Frame({ client, orgId, orgName, now, name, title, action, needsWhy, part, children, typed, wide = 'lg', onClose, onDone, onRefused }: FrameProps) {
+export function Frame({ client, orgId, orgName, now, newest, orTold, name, title, action, needsWhy, part, children, typed, wide = 'lg', onClose, onDone, onRefused }: FrameProps) {
   const { t } = useTranslation()
   const { busy, error, run } = useStep(onRefused, ruleProblem)
   const { rules, number } = setOf(now)
@@ -66,6 +78,13 @@ export function Frame({ client, orgId, orgName, now, name, title, action, needsW
   const close = () => { typed?.forget(); onClose() }
   const [isMissing, setIsMissing] = useState(false)
   const done = (next: StudioUnitRules) => { typed?.forget(); onDone(next) }
+  /** What went out and has no answer. */
+  const [sent, setSent] = useState<Partial<StudioUnitRuleSet> | null>(null)
+  const isThere = sent !== null && setOf(newest).number !== number && isSaidIn(setOf(newest).rules, sent)
+  useEffect(() => {
+    if (isThere && busy === null) done(newest)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page has read that it is there
+  }, [isThere, busy])
   return (
     <SettingsDialog
       name={`studio-unit-rule-${name}`} title={title} description={<p>{t(now.unit ? 'studio.unit.rule.below' : 'studio.unit.rule.everywhere', { name: placeName(now, orgName) })}</p>} wide={wide} busy={busy !== null} onClose={close}
@@ -74,7 +93,15 @@ export function Frame({ client, orgId, orgName, now, name, title, action, needsW
         const hasNone = needsWhy === true && why.trim() === ''
         setIsMissing(hasNone)
         if (!changed || hasNone) return
-        void run('rule', async () => done(await client.call('studio.units.setRules', { params: { orgId, place: placeOf(now.unit?.id ?? null) }, body: { rules: { ...rules, ...changed }, was: number, ...(why.trim() && { reason: why.trim() }) } })))
+        setSent(null)
+        void run('rule', async () => {
+          try {
+            done(await orTold(client.call('studio.units.setRules', { params: { orgId, place: placeOf(now.unit?.id ?? null) }, body: { rules: { ...rules, ...changed }, was: number, ...(why.trim() && { reason: why.trim() }) } })))
+          } catch (error) {
+            if (!isRefused(error)) setSent(changed)
+            throw error
+          }
+        })
       }}
       actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null} data-rule-save="">{action ?? t('studio.unit.save')}</PrimaryButton></>}
     >

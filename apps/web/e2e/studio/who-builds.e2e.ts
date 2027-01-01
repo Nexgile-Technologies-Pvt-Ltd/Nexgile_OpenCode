@@ -21,6 +21,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { Hands } from './support/hands.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -133,7 +134,7 @@ test('what two people changed, by person and by project: columns, both files, on
   await context.close()
 })
 
-test('the whole way with the keyboard, and from one report to the other', async ({ page, org }) => {
+test('the whole way with the keyboard, and from one report to the other', async ({ page, org, consoleGuard }) => {
   await project(page.request, org, 'Refunds', [agent('refund-desk')])
   const hands = new Hands(page, false)
   await open(page, org)
@@ -152,6 +153,16 @@ test('the whole way with the keyboard, and from one report to the other', async 
   await expect(turn).toBeEnabled()
   await page.keyboard.press('Space')
   await expect(turn).toHaveAttribute('aria-checked', 'true')
+  // the answer gets lost, also those of the two times that the browser asks by itself: the page reads that it is done
+  consoleGuard.allow(/ERR_FAILED/)
+  const line = await loseAnswers(page, /\/builders\/people$/)
+  await expect(turn).toBeEnabled()
+  await page.keyboard.press('Space')
+  await expect(turn).toHaveAttribute('aria-checked', 'false')
+  await expect(page.locator('[data-people-said]')).toHaveText(en('studio.builders.people.isOff'))
+  await expect(page.getByText(en('cloud.common.offline'))).toHaveCount(0)
+  expect(line.lost()).toBe(3)
+  await line.arrive()
   const [saved] = await Promise.all([page.waitForEvent('download'), hands.press(page.locator('[data-use-file="csv"]'))])
   expect(saved.suggestedFilename()).toMatch(/\.csv$/)
 })

@@ -73,6 +73,14 @@ export const untilGone = (deleting: Promise<unknown>, read?: () => Promise<unkno
     if (codeOf(error) !== 'not_found') throw error
   })
 
+/** For what deletes in one of several ways: what somebody else has deleted meanwhile may have gone another way, so only an answer that got lost is looked after. */
+export const untilGoneIfLost = <T>(deleting: Promise<T>, read: () => Promise<unknown>): Promise<T | undefined> =>
+  deleting.catch(async (error: unknown) => {
+    const isGone = isUnanswered(error) && (await read().then(() => false, (one: unknown) => codeOf(one) === 'not_found'))
+    if (!isGone) throw error
+    return undefined
+  })
+
 /**
  * For a step with which somebody gives up the right that it needs. Pressed again after an answer that got lost, it is refused, because the first press
  * was done. `isSo` looks whether it is.

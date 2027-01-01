@@ -12,7 +12,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { Problem } from '../changes/parts'
 import { makeOnce } from '../once'
 import { Problem as MapProblem } from '../ontology/parts'
-import { studioProblem, untilGone } from '../studio-errors'
+import { studioProblem, untilGone, untilGoneIfLost } from '../studio-errors'
 
 setupI18n()
 const lost = { code: 'network', message: 'fetch failed' }
@@ -127,6 +127,15 @@ test('what is not there any more is deleted, and nothing else counts as that', a
   expect(await untilGone(Promise.reject(lost), () => Promise.reject(gone))).toBeUndefined()
   await expect(untilGone(Promise.reject(lost), () => Promise.resolve('there'))).rejects.toBe(lost)
   await expect(untilGone(Promise.reject({ code: 'forbidden', status: 403 }), () => Promise.reject(gone))).rejects.toEqual({ code: 'forbidden', status: 403 })
+})
+
+test('deleted in one of several ways: what somebody else has deleted is no answer to the press, and a lost answer is looked after', async () => {
+  const gone = { code: 'not_found', status: 404 }
+  expect(await untilGoneIfLost(Promise.resolve(3), () => Promise.reject(gone))).toBe(3)
+  expect(await untilGoneIfLost(Promise.reject(lost), () => Promise.reject(gone))).toBeUndefined()
+  await expect(untilGoneIfLost(Promise.reject(lost), () => Promise.resolve({}))).rejects.toBe(lost)
+  await expect(untilGoneIfLost(Promise.reject(lost), () => Promise.reject(lost))).rejects.toBe(lost)
+  await expect(untilGoneIfLost(Promise.reject(gone), () => Promise.reject(gone))).rejects.toBe(gone)
 })
 
 /** The text between the bracket before `at` and the one that closes it. */
