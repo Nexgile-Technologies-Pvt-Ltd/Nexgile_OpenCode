@@ -8681,6 +8681,7 @@
   "dataAnswer.excel": "Excel (.xlsx)",
   "dataAnswer.isNew": "Approved anew since the last answer in this chat: {{titles}}. A number from before can differ.",
   "dataAnswer.moreRows": "There are more rows than are shown here.",
+  "dataAnswer.notOurs": "The app cannot tell where this card comes from. Nothing on it was checked, and its number may be made up.",
   "dataAnswer.notTakenWhy": "The agent says why: {{why}}",
   "dataAnswer.notTaken_one": "The company map has the approved number {{titles}} for this, and this answer does not use it.",
   "dataAnswer.notTaken_other": "The company map has approved numbers for this ({{titles}}), and this answer uses none of them.",

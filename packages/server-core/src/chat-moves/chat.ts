@@ -14,6 +14,7 @@ import type { KeyDecision, MoveKeyFinding, PackedChat } from '@nexgile/shared/ch
 import { assertSafePath } from './git-apply'
 import { inFolder } from './git-look'
 import type { PackReader, PackWriter } from './pack-file'
+import { isCardOnItsWay, takenOver, vouchedFor } from '../sessions/own-answers'
 
 /** What a chat's folder holds that belongs to the chat. Restore points, caches and logs are of this computer and stay. */
 const FOLDERS = ['attachments', 'plans', 'data', 'downloads', 'long_responses', 'shots'] as const
@@ -32,6 +33,8 @@ export interface ChatSource {
   /** Its folder on this side. */
   folder: string
   messages: readonly StoredMessage[]
+  /** When it began. */
+  createdAt?: number
   /** What the other side takes over of its settings. */
   settings: PackedChat['settings']
   /** Its moves before this one. */
@@ -116,9 +119,11 @@ export async function packChat(writer: PackWriter, chat: ChatSource, answers: Re
     const entry = `chat/file/${files.length}`
     const text = !file.ofPerson && file.bytes <= TEXT_BYTES ? await readFile(at) : null
     const isText = text !== null && looksLikeText(text)
-    if (isText) await writer.add(entry, withoutKeys(text.toString('utf8')))
+    // each place signs the cards of answers about data with a key of its own, so this one says which of them are its own
+    const own = isText ? vouchedFor(file.path, text.toString('utf8'), () => chat.createdAt) : null
+    if (isText) await writer.add(entry, withoutKeys(own ?? text.toString('utf8')))
     else await writer.addFile(entry, at)
-    files.push({ path: file.path, entry, ...(isText ? { isText } : {}) })
+    files.push({ path: file.path, entry, ...(isText ? { isText } : {}), ...(own !== null ? { isOwnAnswer: true as const } : {}) })
   }
   // The other half of a chat that went on here came as a chat of its own: that was no move of this one
   const moves = (chat.moves ?? []).filter(move => move.cameAs === undefined).slice(-MOVES_NAMED).map(({ id, lastMessageId }) => ({ id, lastMessageId }))
@@ -153,7 +158,10 @@ export async function placeChat(reader: PackReader, chat: PackedChat, { folder, 
     if (!FOLDERS.some(name => file.path.startsWith(`${name}/`)) && file.path !== ANCHORS) continue
     const at = inFolder(folder, file.path)
     await mkdir(dirname(at), { recursive: true })
-    if (file.isText) await writeFile(at, turn(await reader.text(file.entry)))
+    if (file.isText) {
+      const text = turn(await reader.text(file.entry))
+      await writeFile(at, file.isOwnAnswer && isCardOnItsWay(file.path) ? takenOver(file.path, text) : text)
+    }
     else await pipeline(reader.stream(file.entry), createWriteStream(at))
   }
   let record = ''

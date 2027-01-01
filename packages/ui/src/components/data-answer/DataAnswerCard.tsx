@@ -68,9 +68,10 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             {said}
             {card.checkedNumber !== undefined && <span className="inline-flex items-center gap-1 rounded-full bg-success-tint px-2.5 py-0.5 text-caption font-medium text-success" data-answer-checked-number={card.checkedNumber}><BadgeCheck aria-hidden className="size-3.5" />{t('dataAnswer.checkedNumber')}</span>}
-            {kind !== 'nothing' && !(card.checkedNumber !== undefined && check.state === 'none') && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
+            {kind !== 'nothing' && !card.notOurs && !(card.checkedNumber !== undefined && check.state === 'none') && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
           </span>
         </div>
+        {card.notOurs && <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-ours="">{t('dataAnswer.notOurs')}</div>}
         {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
         {card.notTaken && <NotTaken notTaken={card.notTaken} />}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}

@@ -116,6 +116,11 @@ describe('the card', () => {
       expect([checked, plain].map((text) => [text.includes('dataAnswer.checkedNumber'), text.includes('data-answer-check="none"')])).toEqual([[true, false], [false, true]])
       expect(html({ ...made(), checkedNumber: 'turnover' })).toContain('data-answer-check="same"')
     })
+    it('a card that the app did not write says so, and nothing about how it was counted', () => {
+      const text = html({ ...made(), notOurs: true })
+      expect(['data-answer-not-ours', 'dataAnswer.notOurs', 'data-answer-check='].map((part) => text.includes(part))).toEqual([true, true, false])
+      expect(html(made())).not.toContain('dataAnswer.notOurs')
+    })
     it('says that an approved number was not taken, with the reason of the agent as text', () => {
       const text = html({ ...made(), outsideMap: true, notTaken: { numbers: [{ id: 'turnover', title: 'Turnover' }], why: '<i>It is without tax</i>' } })
       for (const part of ['data-answer-outside-map', 'data-answer-not-taken="turnover"', 'dataAnswer.notTakenWhy']) expect(text).toContain(part)

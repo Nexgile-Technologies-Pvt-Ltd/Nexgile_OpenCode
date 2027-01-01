@@ -28,6 +28,7 @@ import {
 } from '@nexgile/shared/databases'
 import { isCompanyMapOffered } from '@nexgile/shared/databases/offered'
 import { getSessionDataPath } from '@nexgile/shared/sessions'
+import { signed, whoWrote } from '../own-answers'
 import type { ManagedSession } from './managed-session'
 import { type AskPerson, isBeside, lastSaid, type MapWordsHost, settleWords } from './map-words'
 import { sessionLog } from './runtime'
@@ -256,16 +257,19 @@ const askedFile = (managed: ManagedSession, id: string): string => join(getSessi
 async function keepAsked(managed: ManagedSession, { rows, ...asked }: Omit<KeptQuestion, 'isTooMuch'>): Promise<void> {
   const isTooMuch = rows.rows.length > CARD_ROWS || rows.rows.reduce((sum, row) => sum + row.reduce((all, value) => all + (value?.length ?? 0), 0), 0) > CARD_CHARS
   const kept: KeptQuestion = { ...asked, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes ?? [], ...(rows.differs && { differs: rows.differs }) } }
-  await keep(managed, askedFile(managed, asked.id), kept)
+  await keep(managed, askedFile(managed, asked.id), signed('asked', kept))
 }
+const noSuch = (id: string): string => `There is no answer to a question ${shortId(id)} in this chat. Ask it with database_ask or data_ask, and take the id that stands at the beginning of the answer.`
 async function questionOf(managed: ManagedSession, id: string): Promise<KeptQuestion | string> {
   if (!/^[0-9a-f]{12}$/.test(shortId(id))) return `"${id.slice(0, 60)}" is no id of a question. Each answer of database_ask or data_ask begins with its own.`
   let kept: KeptQuestion
   try {
     kept = JSON.parse(await readFile(askedFile(managed, id), 'utf8')) as KeptQuestion
   } catch {
-    return `There is no answer to a question ${shortId(id)} in this chat. Ask it with database_ask or data_ask, and take the id that stands at the beginning of the answer.`
+    return noSuch(id)
   }
+  // a command can write into this folder: what it says a database gave is no answer of a database
+  if (whoWrote('asked', kept, () => managed.createdAt) === 'unknown') return noSuch(id)
   return kept.isTooMuch ? `The question ${shortId(id)} gave more rows than a card can show. Ask for the count or the sum, so that few rows come back.` : kept
 }
 
@@ -378,7 +382,7 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
     await keep(managed, usedFile(managed), { ...used, ...Object.fromEntries(card.counted!.flatMap((one) => (one.approvedAt === undefined ? [] : [[nameOf(one), one.approvedAt]]))) })
   }
   const file = join(getSessionDataPath(managed.workspace.rootPath, managed.id), `answer-${shortId(asked?.id ?? randomUUID())}.json`)
-  if (!(await keep(managed, file, card))) return `The card could not be kept, because the disk of the workspace is full. Answer in words: ${card.value ?? card.why ?? 'see the rows'}${card.unit ? ` ${card.unit}` : ''}; ${words}. Show the statement too.`
+  if (!(await keep(managed, file, signed('card', card)))) return `The card could not be kept, because the disk of the workspace is full. Answer in words: ${card.value ?? card.why ?? 'see the rows'}${card.unit ? ` ${card.unit}` : ''}; ${words}. Show the statement too.`
   return [
     `The card is ready${card.value === null ? '' : `: ${card.value}${card.unit ? ` ${card.unit}` : ''}`}; ${words}. It shows the number, how it was counted, the statement and the notes, so do not repeat them.`,
     ...(card.outsideMap || card.notTaken ? ['It says that the number is not an approved one of the company map. Never say that it is.'] : []),

@@ -142,6 +142,8 @@ export interface AnswerCard {
   checkedNumber?: string;
   /** Approved numbers that the question names and that were not taken. `why`: what the agent says about it. */
   notTaken?: { numbers: Array<{ id: string; title: string }>; why: string | null };
+  /** The app did not write this card, or it cannot tell: nothing on it was checked. Whoever reads the file through the app gets this, and nobody writes it. */
+  notOurs?: true;
 }
 
 const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d{1,3})?$/;
@@ -382,7 +384,7 @@ export function cardOf(value: unknown): AnswerCard | null {
   if (value.look !== null && !isLook(value.look)) return null;
   if (value.ownRows !== undefined && value.ownRows !== true) return null;
   if (value.differs !== undefined && !(Array.isArray(value.differs) && value.differs.every(isText))) return null;
-  if (value.outsideMap !== undefined && value.outsideMap !== true) return null;
+  if ((value.outsideMap !== undefined && value.outsideMap !== true) || (value.notOurs !== undefined && value.notOurs !== true)) return null;
   if ((value.checkedNumber !== undefined && !isText(value.checkedNumber)) || (value.mapAt !== undefined && !isText(value.mapAt))) return null;
   if (value.counted !== undefined && !(Array.isArray(value.counted) && value.counted.every((one) => isObject(one) && isText(one.kind) && isText(one.id) && isText(one.title) && (one.approvedAt === undefined || isText(one.approvedAt)) && (one.sources === undefined || typeof one.sources === 'number') && (one.isNew === undefined || one.isNew === true)))) return null;
   if (value.notTaken !== undefined && !(isObject(value.notTaken) && isTextOrNull(value.notTaken.why) && Array.isArray(value.notTaken.numbers) && value.notTaken.numbers.every((one) => isObject(one) && isText(one.id) && isText(one.title)))) return null;

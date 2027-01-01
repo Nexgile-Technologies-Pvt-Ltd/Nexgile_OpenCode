@@ -44,6 +44,11 @@ With a [company map](company-map.md) the agent looks there first and asks with i
 
 All of this comes from what was asked, and never from what the agent says about it. A draft counts for nobody, and the agent does not get to see one.
 
+**A card that somebody else wrote** is no card of the app. A card lies as a file in the folder of its chat, where a command of an agent can write as well. So the app signs each card and each answer that
+a card is made of, with a key that no command of an agent can read (`answer-key.json` in the settings folder of the workspace). A card without this signature, or one that was changed by a single sign,
+says "The app cannot tell where this card comes from", has no "Checked number", no "Counted in two ways" and nothing of the map, and cannot be kept or asked again. Cards of chats that
+began before the app signed stay as they were. When a chat [goes on at your computer](../desktop/nexgile-cloud.md#a-chat-that-goes-on-in-the-cloud) or comes back, its cards go along: the app that it leaves says which of them are its own, and the other one signs these anew.
+
 **Type `@`, and the chat offers the numbers and the things of the map**, by the words that people say for them, and only those that you may ask about. In the mode Data they stand first. What you
 take stands in your question as you would have written it. Where two things have the same name, the one that you took is named with it ("Turnover (turnover_south)"), and nobody asks back.
 
@@ -98,7 +103,7 @@ Each person orders this for themselves, and only they see and change it. The ans
 
 | Where | What |
 |---|---|
-| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. |
+| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. An answer over several sources has **How it was worked out** in their place. |
 | Beside the chat, "Databases" | The database that the chat asks, what was asked before, the notes on its tables with **Add**, and with the company map what your words mean. |
 | Cowork, **Kept answers** (`/o/<organisation>/agents/data`) | All pages of the databases that you may ask, the newest answer first, with a search over titles. |
 | The page of an answer (`/o/<organisation>/agents/data/<page>`) | The answer of now, the statement, your schedules, and for whoever kept it **Change** and **Delete**. |
@@ -109,7 +114,7 @@ Each person orders this for themselves, and only they see and change it. The ans
   they may see of the page, and nothing of it when they may not ask the database. The small picture of the creation asks nothing. The desktop app says that the page is
   opened in the web app.
 - **Ask again** in a chat shows the answer of now in the card of whoever pressed it. The chat of the others is not changed by it.
-- Somebody with view-only access sees the cards of a chat, and has none of the three buttons.
+- Somebody with view-only access sees the cards of a chat, and has none of these buttons.
 
 ## Notes on tables and words
 
