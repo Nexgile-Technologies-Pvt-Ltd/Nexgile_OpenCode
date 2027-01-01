@@ -13,6 +13,7 @@ import { formatNumber } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
 import { LoadFailed } from '../settings/components/LoadFailed'
+import { SettingsGuide } from '../settings/components/SettingsGuide'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
@@ -107,7 +108,7 @@ function Loaded() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.settings.ruleSets.title')}>{t('web.settings.ruleSets.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.settings.ruleSets.title')}>{t('web.settings.ruleSets.description')} <SettingsGuide guide="company-control" section="rule-sets" /></SettingsPageHeading>
         {list && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={isFull} aria-describedby={isFull ? `${id}-full` : undefined} onClick={() => setOpen({ kind: 'new', from: '' })} data-rule-set-new="">
             <Plus aria-hidden="true" className="size-4" />{t('web.settings.ruleSets.new.open')}

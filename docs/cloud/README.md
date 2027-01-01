@@ -7,6 +7,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Home: the first page of an organisation](home.md)
 - [Setting an organisation up](setup.md)
 - [Organisations, members and roles](organisations-and-roles.md)
+- [Who may do what, and what it may cost](company-control.md): the guide that the app shows for budgets, roles, groups, rule sets, and everybody's own pages
 - [Roles and rights](roles.md)
 - [Who sees which repository](repository-rights.md)
 - [Organisation settings](organisation-settings.md)

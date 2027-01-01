@@ -44,6 +44,8 @@ cd integrations/terraform-provider-nexgile
 go run ./cmd/release --version 1.0.0 --out dist --mirror ~/providers
 ```
 
+That makes the files for each system. `--only linux_amd64` (or `darwin_arm64`, `windows_amd64`) makes those of one computer, which is much faster.
+
 The run [Settings as code](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/workflows/settings-as-code.yml) builds the same zips on GitHub
 and keeps them for two weeks. Say in `~/.tofurc` (OpenTofu), `~/.terraformrc` (Terraform) or, on Windows, `%APPDATA%\tofu.rc` or `%APPDATA%\terraform.rc` where the folder is:
 
@@ -176,7 +178,7 @@ because the platform does not say when their secret was changed: raise the versi
 
 ## What the pages show
 
-A setting that the files have changed says **Kept in code** on its page, with the name of the token, and whoever changes it there is told that the next run may take it back.
+A setting that the files have changed says **Managed by code** on its page, with the name of the token, and whoever changes it there is told that the next run may take it back.
 After an import that sign comes with the first change. Whoever changes it all the same makes a difference that the next `plan` shows: put it into the files, or let `apply` take it back.
 
 ## When something fails

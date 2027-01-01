@@ -11,6 +11,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-part
 import { platform } from '../../../shell/platform'
 import { isChangedMeanwhile, lastDayOf, THUMB } from '../../../account/own-secrets/model'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { SettingsGuide } from '../../components/SettingsGuide'
 import { Choice } from '../../components/form-fields'
 import { LoadFailed } from '../../components/LoadFailed'
 import { ProblemNotice } from '../../components/ProblemNotice'
@@ -38,7 +39,7 @@ export function PersonalSecretsCards({ orgId, mayChange }: { orgId: string; mayC
   return (
     <>
       <div className="min-w-0" data-personal-secret-rules={state.status}>
-        <SettingsCard id={`${id}-title`} icon={UserLock} title={t('web.settings.ownSecrets.title')} subtitle={t('web.settings.ownSecrets.intro')}>
+        <SettingsCard id={`${id}-title`} icon={UserLock} title={t('web.settings.ownSecrets.title')} subtitle={<>{t('web.settings.ownSecrets.intro')} <SettingsGuide guide="company-control" section="secrets-of-your-own" /></>}>
           {state.status === 'loading' && <SettingsTableSkeleton />}
           {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="personal-secret-rules" />}
           {state.status === 'ready' && <Rules orgId={orgId} rules={state.data} mayChange={mayChange} onRules={set} />}
