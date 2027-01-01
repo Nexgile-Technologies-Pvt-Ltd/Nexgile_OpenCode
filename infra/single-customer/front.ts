@@ -6,6 +6,7 @@
  * | --- | --- |
  * | the app, `cowork.acme.test` | the files of the web app, and platform-api below the paths that are its own (`isPlatformPath`) |
  * | the frames, `cowork.acme-frames.test` | the files of the frames, a site of its own (docs/cloud/security.md) |
+ * | a preview of an app, `brave-otter-41.acme-previews.test` | platform-api, which knows the workspace that the app runs in (docs/cloud/previews.md) |
  * | the files, `files.acme.test` | the object storage: browsers upload and read there with signed addresses |
  *
  * The web app is built once for all installations (`infra/deploy/web-env/installation.json`) with names that nobody has; `names.ts` puts the real ones in.
@@ -136,6 +137,10 @@ export async function startFront(o: FrontOptions): Promise<Front> {
   const storage = new Copies(o.storage, '/healthz', addressesOf, log)
   const site = (folder: string, spaFallback: boolean): StaticSite => loadSite(`${o.web}/${folder}`, spaFallback, placedTexts(`${o.web}/${folder}`, o.names))
   const sites = new Map([[o.names.app, site('app', true)], [o.names.frames, site('frames', false)]])
+  const { previews } = o.names
+  const isPreview = (host: string): boolean => previews !== null && host.endsWith(`.${previews}`)
+  /** Whether platform-api answers there. */
+  const isPlatforms = (host: string, path: string): boolean => isPreview(host) || (host === o.names.app && isPlatformPath(path))
   const packed = new Map<string, Uint8Array<ArrayBuffer>>()
   const open = new Set<Socket>()
 
@@ -189,7 +194,7 @@ export async function startFront(o: FrontOptions): Promise<Front> {
     const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase()
     const { pathname } = new URL(req.url ?? '/', 'https://x')
     if (host === o.names.storage) return void passOn(storage, 'object storage', req, res)
-    if (host === o.names.app && isPlatformPath(pathname)) return void passOn(platform, 'platform', req, res)
+    if (isPlatforms(host, pathname)) return void passOn(platform, 'platform', req, res)
     const from = sites.get(host)
     if (!from) return plain(res, 421, 'This machine does not answer for that name.')
     serve(from, req, res).catch((err) => {
@@ -203,7 +208,7 @@ export async function startFront(o: FrontOptions): Promise<Front> {
   server.on('upgrade', async (req: IncomingMessage, socket: Socket, rest: Buffer) => {
     socket.on('error', () => {})
     const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase()
-    const copy = host === o.names.app && isPlatformPath(new URL(req.url ?? '/', 'https://x').pathname) ? await platform.next() : null
+    const copy = isPlatforms(host, new URL(req.url ?? '/', 'https://x').pathname) ? await platform.next() : null
     if (!copy) return void socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
     if (socket.destroyed) return
     const onwards = connect(copy.port, copy.host, () => {
@@ -230,7 +235,7 @@ export async function startFront(o: FrontOptions): Promise<Front> {
   const port = await listen(server, o.port)
   const plainServer = o.plainPort === null ? null : createPlainServer((req, res) => {
     const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase()
-    const known = [o.names.app, o.names.frames, o.names.storage].includes(host) ? host : o.names.app
+    const known = [o.names.app, o.names.frames, o.names.storage].includes(host) || isPreview(host) ? host : o.names.app
     plain(res, 308, 'https', { location: `https://${known}${req.url?.startsWith('/') ? req.url : '/'}` })
   })
   const plainPort = plainServer ? await listen(plainServer, o.plainPort!) : null

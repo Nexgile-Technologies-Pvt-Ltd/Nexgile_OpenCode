@@ -349,8 +349,11 @@ bun infra/single-customer/pack.ts --to /srv/cowork --version 2027.1.0 --platform
 | `update.sh`, `database/`, `*.example` | the same for every version |
 | `.env`, `platform.env`, `secrets/`, `machine/` | yours. No version ever writes them |
 
-**2. Say what is yours.** Copy `.env.example` to `.env` (the three names) and `platform.env.example` to `platform.env` (key, sign-in, mail, Git host). Put the certificate with everything between it and
+**2. Say what is yours.** Copy `.env.example` to `.env` (the names) and `platform.env.example` to `platform.env` (key, sign-in, mail, Git host). Put the certificate with everything between it and
 its authority into `secrets/site.pem` and its key into `secrets/site.key`.
+
+For [previews of apps](previews.md) say a fourth name in `.env`, `PREVIEWS_HOST`: a domain that is registered for nothing else, because there runs the code of whoever wrote the app. Each preview has a
+name of its own below it, so `*.<the domain>` leads to this machine too and stands in the certificate. Without it there are no previews, and everything else works.
 
 **3. Start it.**
 
@@ -384,7 +387,7 @@ echo COMPOSE_PROFILES=machine >> .env && docker compose up -d --wait
 ### The web app
 
 It is built once for all installations, with three names that lead nowhere (`infra/deploy/web-env/installation.json`). Nobody builds it for a customer: on one machine the front door puts your names in
-their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …` writes the files for the bucket.
+their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …`, with `--previews …` where there are any, writes the files for the bucket.
 
 ### The walk
 

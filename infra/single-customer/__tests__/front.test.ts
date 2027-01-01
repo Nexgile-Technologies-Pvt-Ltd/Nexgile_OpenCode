@@ -11,7 +11,9 @@ import { certificateFor, newAuthority } from '../../dev/authority.ts'
 import { startFront, type Front } from '../front.ts'
 import { BUILT } from '../names.ts'
 
-const NAMES = { app: 'cowork.acme.test', frames: 'cowork.acme-frames.test', storage: 'files.acme.test' }
+const NAMES = { app: 'cowork.acme.test', frames: 'cowork.acme-frames.test', storage: 'files.acme.test', previews: 'acme-previews.test' }
+const PREVIEW = `brave-otter-41.${NAMES.previews}`
+const CERTIFIED = [...Object.values(NAMES), PREVIEW] as [string, ...string[]]
 const authority = newAuthority('Example company')
 const folder = mkdtempSync(join(tmpdir(), 'front-'))
 const LONG = `const app = "https://${BUILT.app}"; ${'// long enough to be packed\n'.repeat(80)}`
@@ -71,7 +73,7 @@ beforeAll(async () => {
     req.on('data', (part: Buffer) => { size += part.length }).on('end', () => void res.end(`${req.headers.host} ${req.method} ${req.url} ${size}`))
   })
   front = await startFront({
-    web: folder, names: NAMES, tls: certificateFor(authority, Object.values(NAMES) as [string, ...string[]]), platform: `localhost:${await listening(platform)}`, storage: `localhost:${await listening(storage)}`,
+    web: folder, names: NAMES, tls: certificateFor(authority, CERTIFIED), platform: `localhost:${await listening(platform)}`, storage: `localhost:${await listening(storage)}`,
     hostname: '127.0.0.1', port: 0, plainPort: 0,
   })
   for (let i = 0; i < 50 && (await ask(NAMES.app, '/api/v1/x')).status !== 418; i++) await Bun.sleep(50)
@@ -151,6 +153,18 @@ describe('the platform behind it', () => {
     expect(outcome).toBe('broken')
   })
 
+  test('gets everything that is asked of a preview, at every path, with the name that the visitor asked for', async () => {
+    for (const path of ['/', '/assets/long.js', '/api/v1/orgs', '/.nexgile/enter?code=1', '/readyz-of-the-app']) {
+      came.length = 0
+      expect((await ask(PREVIEW, path)).headers['x-from'], path).toBe('platform')
+      expect(came).toMatchObject([{ url: path, headers: { host: PREVIEW, 'x-forwarded-proto': 'https' } }])
+    }
+    came.length = 0
+    // the domain itself is nobody, and a name that only ends like it is another one
+    for (const other of [NAMES.previews, `x${NAMES.previews}`]) expect((await ask(other, '/').catch(() => ({ status: 421 }))).status, other).toBe(421)
+    expect(came).toEqual([])
+  })
+
   const handshake = (host: string, origin: string) => new Promise<{ head: string; line: ReturnType<typeof connectTls> }>((resolve, reject) => {
     const line = connectTls({ host: '127.0.0.1', port: front.port, servername: host, ca: authority.certificate }, () => void line.write(`GET /api/v1/ws HTTP/1.1\r\nHost: ${host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nOrigin: ${origin}\r\n\r\n`))
     line.once('data', (bytes: Buffer) => resolve({ head: bytes.toString(), line })).on('error', reject)
@@ -166,6 +180,10 @@ describe('the platform behind it', () => {
     const refused = await handshake(NAMES.app, 'https://elsewhere.test')
     expect(refused.head).toStartWith('HTTP/1.1 403')
     refused.line.destroy()
+    // an app's own line, which the platform looks at: the path says nothing
+    const app = await handshake(PREVIEW, `https://${NAMES.app}`)
+    expect(app.head).toStartWith('HTTP/1.1 101')
+    app.line.destroy()
     const frames = await handshake(NAMES.frames, `https://${NAMES.app}`)
     expect(frames.head).toStartWith('HTTP/1.1 404')
     frames.line.destroy()
@@ -183,7 +201,7 @@ test.skipIf(process.platform === 'darwin')('a copy that shuts its door for the n
   const port = await listening(stays)
   await new Promise<void>((done) => goes.listen(port, '127.0.0.2', () => done()))
   const door = await startFront({
-    web: folder, names: NAMES, tls: certificateFor(authority, Object.values(NAMES) as [string, ...string[]]), platform: `both:${port}`, storage: 'localhost:1', hostname: '127.0.0.1', port: 0, plainPort: null,
+    web: folder, names: NAMES, tls: certificateFor(authority, CERTIFIED), platform: `both:${port}`, storage: 'localhost:1', hostname: '127.0.0.1', port: 0, plainPort: null,
     addressesOf: async (name) => (name === 'both' ? ['127.0.0.1', '127.0.0.2'] : ['127.0.0.1']),
   })
   const body = 'x'.repeat(200_000)
@@ -206,6 +224,7 @@ test('who comes without TLS is sent to the same address with it, and never to an
   const plain = (host: string, path = '/o/acme?x=1') => fetch(`http://127.0.0.1:${front.plainPort}${path}`, { redirect: 'manual', headers: { host } }).then((answer) => [answer.status, answer.headers.get('location')])
   expect(await plain(NAMES.app)).toEqual([308, `https://${NAMES.app}/o/acme?x=1`])
   expect(await plain(NAMES.storage, '/a')).toEqual([308, `https://${NAMES.storage}/a`])
+  expect(await plain(PREVIEW, '/a')).toEqual([308, `https://${PREVIEW}/a`])
   expect(await plain('elsewhere.test', '/')).toEqual([308, `https://${NAMES.app}/`])
 })
 
