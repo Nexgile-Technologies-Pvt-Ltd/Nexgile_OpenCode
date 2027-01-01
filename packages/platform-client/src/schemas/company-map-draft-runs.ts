@@ -1,0 +1,216 @@
+/**
+ * DRF-1 (#2446): the agent that drafts the company map over several sources (docs/cloud/company-map-drafts.md). What it writes are entries of the map, as drafts, and people decide about
+ * them there. Here is the work itself: what somebody ordered, what it did, what it cost, what it asks a person, and what it could not find out.
+ *
+ * Under /api/v1/orgs/:orgId/company-map/draft-runs:
+ *
+ * GET  /                 companyMap.draftRuns.list     company_map.read            the newest first, and what a new one can begin with
+ * POST /                 companyMap.draftRuns.start    company_map.write, data.ask
+ * GET  /:runId           companyMap.draftRuns.get      company_map.read
+ * POST /:runId/stop      companyMap.draftRuns.stop     company_map.write           ends it. What it wrote stays
+ * POST /:runId/answers   companyMap.draftRuns.answer   company_map.write, data.ask
+ *
+ * Every source is asked with the rights of the person who started it, as they are at that moment. A run is there only for people who may write or approve in the map and may ask each of its
+ * sources: everybody else gets 404, and no hint. Only people start, stop and answer: no token does, and no agent. While `cloud.company_map` is off every route answers 403.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS } from './company-map.ts'
+import { StudioPerson } from './studio-projects.ts'
+
+export const MAP_DRAFT_LIMITS = {
+  /** Sources of one run, and areas that somebody names for it. */
+  sources: 8,
+  areas: 10,
+  /** US dollars. */
+  mostUsd: 100,
+  usualUsd: 10,
+  /** Runs on one page. */
+  page: 20,
+  /** Answers to choose from. "I do not know" is always one more. */
+  options: 4,
+  /** What a run did, left out and could not find out, in one answer. */
+  leftOut: 500,
+  openPoints: 200,
+  questions: 50,
+  entries: 2_000,
+  /** So long the run is kept after its end. Its drafts stay in the map. */
+  keptDays: 90,
+} as const
+const L = MAP_DRAFT_LIMITS
+const Count = z.number().int().min(0)
+
+/**
+ * What it did, one after the other. `isDone`: false as long as more can come.
+ * `read`: the catalogue of each source. `found`: things, and those of them that several sources know. `tried`: links against the data. `named`: tables that got a name and a meaning
+ * from a model. `rest`: what it could not find out, written down.
+ */
+export const CompanyMapDraftStep = z.discriminatedUnion('do', [
+  z.strictObject({ do: z.literal('read'), isDone: z.boolean(), sources: Count, tables: Count, columns: Count }),
+  z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count }),
+  z.strictObject({ do: z.literal('tried'), isDone: z.boolean(), links: Count, hold: Count, dropped: Count }),
+  z.strictObject({ do: z.literal('named'), isDone: z.boolean(), tables: Count, of: Count }),
+  z.strictObject({ do: z.literal('rest'), isDone: z.boolean(), points: Count }),
+])
+export type CompanyMapDraftStep = z.infer<typeof CompanyMapDraftStep>
+
+/**
+ * Why it ended, or why its agent ended before the programs did. `money`: the most that it may cost. `budget`: a budget of the organisation. `model`: the model gave no answer, or none that
+ * could be read. `rules`: a rule for messages kept something from the model. `no_model`: no model is connected, or not this one. `rounds`: the agent took too long. `no_right`: its person may
+ * not do this any more. `source`: a source did not answer. `day`: a source has a limit for each day, and it is reached. `full`: the map has room for no more. `lost`: it ended its program again
+ * and again. `off`: the company map or the databases were switched off.
+ */
+export const MAP_DRAFT_WHYS = ['money', 'budget', 'model', 'rules', 'no_model', 'rounds', 'no_right', 'source', 'day', 'full', 'lost', 'off', 'broken'] as const
+export type CompanyMapDraftWhy = (typeof MAP_DRAFT_WHYS)[number]
+
+/**
+ * Why a table is not proposed. `agent`: the agent left it out. `person`: somebody took it out of the map. `area`: it belongs to none of the areas. The others were decided by the programs,
+ * by its name, its columns or its rows.
+ */
+export const MAP_DRAFT_LEFT_OUT = [
+  'old', 'ready_made', 'rights', 'by_itself', 'same_as', 'technical', 'copy', 'throwaway', 'no_columns', 'odd_name', 'unreadable', 'no_right', 'too_slow', 'gone', 'failed', 'agent', 'person', 'area',
+] as const
+export const CompanyMapDraftLeftOut = z.strictObject({
+  source: z.string(), table: z.string(), why: z.enum(MAP_DRAFT_LEFT_OUT),
+  /** The table that says the same rightly. */
+  instead: z.string().nullable(),
+  /** What the agent wrote about it. */
+  said: z.string().nullable(),
+})
+export type CompanyMapDraftLeftOut = z.infer<typeof CompanyMapDraftLeftOut>
+
+/**
+ * What it could not find out. `no_key`: nothing makes the rows of a table different. `two_targets`: a column could lead to two tables. `not_unique`: a column leads to a table in which its
+ * value stands in several rows. `later`: tables that nobody looked at, because there were too many. `no_answer`: questions that the source did not answer in time. `said`: in words of the agent.
+ */
+export const MAP_DRAFT_POINTS = ['no_key', 'two_targets', 'not_unique', 'later', 'no_answer', 'said'] as const
+export const CompanyMapDraftPoint = z.strictObject({
+  why: z.enum(MAP_DRAFT_POINTS), source: z.string().nullable(),
+  /** A table or a column: `dbo.VBAK.VKGRP`. */
+  of: z.string().nullable(), count: Count.nullable(), said: z.string().nullable(),
+})
+export type CompanyMapDraftPoint = z.infer<typeof CompanyMapDraftPoint>
+
+export const CompanyMapDraftQuestion = z.strictObject({
+  id: Id,
+  /** `which_table`: two tables of one source hold the same things. The page has the sentence for it. `agent`: in words of the agent. */
+  asks: z.enum(['which_table', 'agent']),
+  text: z.string(),
+  /** Why the agent asks. Empty for `which_table`. */
+  because: z.string(),
+  /**
+   * For `which_table`, why the first option looks better: `named_by` so many `tables`, `most_keys` it has more of them, `most_fields` it says more about each, `looked_after` rows of it still
+   * change and those of the other one do not.
+   */
+  reasons: z.array(z.strictObject({ sign: z.enum(['named_by', 'most_keys', 'most_fields', 'looked_after', 'only_order']), tables: Count.optional() })),
+  source: z.string().nullable(),
+  /** "I do not know" is not among them. */
+  options: z.array(z.strictObject({ id: z.string(), text: z.string() })).min(2).max(L.options),
+  askedAt: Timestamp,
+  /** The id of an option, or `unknown`. Null: nobody has answered yet. */
+  answer: z.string().nullable(),
+  answeredBy: StudioPerson.nullable(),
+  answeredAt: Timestamp.nullable(),
+})
+export type CompanyMapDraftQuestion = z.infer<typeof CompanyMapDraftQuestion>
+export const MAP_DRAFT_UNKNOWN = 'unknown'
+
+/** One that it wrote, as it stands in the map now. One that is not there any more, or not for this person, is left out. */
+export const CompanyMapDraftEntry = z.strictObject({
+  kind: z.enum(COMPANY_MAP_KINDS), id: z.string(), title: z.string(),
+  /** Nobody has decided about it yet. */
+  isOpen: z.boolean(),
+})
+export type CompanyMapDraftEntry = z.infer<typeof CompanyMapDraftEntry>
+export const CompanyMapDraftGroup = z.strictObject({
+  /** `thing`: what several sources know, with its tables. `area`: what belongs to one part of the company. `source`: the rest of a source. In their order nothing waits for a later one. */
+  kind: z.enum(['thing', 'area', 'source']), title: z.string(), entries: z.array(CompanyMapDraftEntry),
+})
+export type CompanyMapDraftGroup = z.infer<typeof CompanyMapDraftGroup>
+
+const Summary = {
+  id: Id,
+  /** `waiting`: it works, or goes on in a moment. `asking`: everything that is possible without an answer is done. */
+  state: z.enum(['waiting', 'asking', 'done', 'failed', 'stopped']),
+  why: z.enum(MAP_DRAFT_WHYS).nullable(),
+  /** It waits for this source and goes on by itself at `next`. `source`: it does not answer. `day`: it has answered as much as it may for one day. */
+  pause: z.strictObject({ why: z.enum(['source', 'day']), source: z.string(), next: Timestamp }).nullable(),
+  /** In whose name every source is asked. Null for a person whose account was deleted. */
+  person: StudioPerson.nullable(),
+  sources: z.array(z.strictObject({ key: z.string(), name: z.string() })),
+  areas: z.array(z.string()),
+  /** Null: the programs alone. */
+  model: z.string().nullable(),
+  mostUsd: z.number().min(0),
+  /** Null: nobody knows the price of this model. */
+  usd: z.number().min(0).nullable(),
+  at: Timestamp,
+  endedAt: Timestamp.nullable(),
+  /** So long it has worked, without the time in which it waited for a person. */
+  seconds: z.number().min(0),
+  /** What it wrote, and how much of it nobody has decided about yet. */
+  drafts: Count,
+  openDrafts: Count,
+  openQuestions: Count,
+}
+export const CompanyMapDraftRunSummary = z.strictObject(Summary)
+export type CompanyMapDraftRunSummary = z.infer<typeof CompanyMapDraftRunSummary>
+export const CompanyMapDraftRun = z.strictObject({
+  ...Summary,
+  tokens: z.strictObject({ in: Count, out: Count }),
+  /** Questions to the sources and to the model. */
+  asked: z.strictObject({ sources: Count, model: Count }),
+  steps: z.array(CompanyMapDraftStep),
+  questions: z.array(CompanyMapDraftQuestion).max(L.questions),
+  groups: z.array(CompanyMapDraftGroup),
+  leftOut: z.array(CompanyMapDraftLeftOut).max(L.leftOut),
+  openPoints: z.array(CompanyMapDraftPoint).max(L.openPoints),
+  may: z.strictObject({ stop: z.boolean(), answer: z.boolean() }),
+})
+export type CompanyMapDraftRun = z.infer<typeof CompanyMapDraftRun>
+
+export const CompanyMapDraftRuns = z.strictObject({
+  runs: z.array(CompanyMapDraftRunSummary).max(L.page),
+  /** Where the next page begins, or null after the last one. */
+  next: Id.nullable(),
+  /** What a new one can begin with. Null for somebody who may not start one. */
+  start: z.strictObject({
+    /** Those that this person may ask. `isReady`: a question gets to it now. `isTaken`: another run works with it. `inMap`: tables that the map has already. */
+    sources: z.array(z.strictObject({ key: z.string(), name: z.string(), tables: Count, inMap: Count, isReady: z.boolean(), isTaken: z.boolean() })),
+    /** Those of the map. Somebody can name another one. */
+    areas: z.array(z.string()),
+    /** The models of the organisation, the usual one first. `isPriced`: its costs are known, so the run can stop at the most that it may cost. Empty: only the programs can draft. */
+    models: z.array(z.strictObject({ id: z.string(), isPriced: z.boolean() })),
+  }).nullable(),
+})
+export type CompanyMapDraftRuns = z.infer<typeof CompanyMapDraftRuns>
+
+const words = (chars: number) => z.string().trim().min(1).max(chars).refine((text) => !/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/.test(text), 'This text has a sign in it that nobody sees.')
+export const CompanyMapDraftStart = z.strictObject({
+  /** Made by whoever asks: a second request with it is the same run. */
+  id: z.uuid(),
+  sources: z.array(z.string().min(1).max(100)).min(1).max(L.sources).refine((keys) => new Set(keys).size === keys.length, 'Each source once.'),
+  areas: z.array(words(COMPANY_MAP_LIMITS.areaChars)).max(L.areas).default([]),
+  /** Null: the programs alone. */
+  model: z.string().min(1).max(200).nullable(),
+  mostUsd: z.number().min(0).max(L.mostUsd).default(L.usualUsd),
+  /** In which language the agent writes: `de`. */
+  language: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/).default('en'),
+})
+export type CompanyMapDraftStart = z.input<typeof CompanyMapDraftStart>
+
+const RUNS = '/api/v1/orgs/:orgId/company-map/draft-runs' as const
+const ofOrg = z.strictObject({ orgId: Id })
+const ofRun = z.strictObject({ orgId: Id, runId: Id })
+const people = { auth: 'session', scope: 'org' } as const
+
+export const MAP_DRAFT_ROUTES = {
+  'companyMap.draftRuns.list': defineRoute({ ...people, id: 'companyMap.draftRuns.list', method: 'GET', path: RUNS, params: ofOrg, query: z.strictObject({ before: Id.optional() }), response: CompanyMapDraftRuns }),
+  'companyMap.draftRuns.start': defineRoute({ ...people, id: 'companyMap.draftRuns.start', method: 'POST', path: RUNS, params: ofOrg, body: CompanyMapDraftStart, response: CompanyMapDraftRun }),
+  'companyMap.draftRuns.get': defineRoute({ ...people, id: 'companyMap.draftRuns.get', method: 'GET', path: `${RUNS}/:runId`, params: ofRun, response: CompanyMapDraftRun }),
+  'companyMap.draftRuns.stop': defineRoute({ ...people, id: 'companyMap.draftRuns.stop', method: 'POST', path: `${RUNS}/:runId/stop`, params: ofRun, body: z.strictObject({}), response: CompanyMapDraftRun }),
+  'companyMap.draftRuns.answer': defineRoute({
+    ...people, id: 'companyMap.draftRuns.answer', method: 'POST', path: `${RUNS}/:runId/answers`, params: ofRun, body: z.strictObject({ question: Id, answer: z.string().min(1).max(40) }), response: CompanyMapDraftRun,
+  }),
+} as const

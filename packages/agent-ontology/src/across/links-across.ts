@@ -7,7 +7,7 @@ import { columnOf, placeOf, type TableDescription } from '../from-sql/describe.t
 import { LEAST_SURE, WITH_A_WARNING, type Against } from './judge.ts'
 import type { Meeting } from './meet.ts'
 import { findKeyRule } from './meet.ts'
-import { holdsShortWords, inTurns, looksLikeKey, placeIn, type Profile, type ProfileLimits } from './profile.ts'
+import { holdsShortWords, inTurns, looksLikeKey, placeIn, type Profile, type ProfileLimits, type Source } from './profile.ts'
 import type { SideRule } from './rule.ts'
 import type { ModelSays } from './with-model.ts'
 import { pointsTo } from './words.ts'
@@ -40,7 +40,27 @@ const FEW = 20
 /** Columns that are tried for each two sources. */
 const MOST_LINKS = 60
 
-export async function linksAcross(profiles: readonly Profile[], targets: readonly Target[], { atOnce, until }: Pick<ProfileLimits, 'atOnce' | 'until'>): Promise<LinkProposal[]> {
+/** Where a column of another source leads: a table with its key. `isReal` false: the name of the table says that it is a copy or a test. */
+export interface LinkTarget { source: Source; table: TableDescription; key: readonly string[]; rule?: SideRule; isReal?: boolean }
+const asTarget = ({ profile, key, rule }: Target): LinkTarget => ({ source: profile.source, table: profile.table, key, isReal: profile.about.notReal === null, ...(rule && { rule }) })
+
+/** One link from some columns of a table to the key of a table in another source, tried against the values of both. Null: too few of them have a partner there. */
+export async function linkAcross(from: { source: Source; table: TableDescription }, columns: readonly string[], { source, table, key, rule, isReal = true }: LinkTarget): Promise<LinkProposal | null> {
+  const meeting = await findKeyRule({ ...placeIn(source, table, key), source: source.name, ask: source.ask, ...(rule ? { rule } : {}) }, { ...placeIn(from.source, from.table, columns), source: from.source.name, ask: from.source.ask })
+  if (!meeting.ok) return null
+  const { other, lead } = meeting.proof
+  const share = other.looked === 0 ? 0 : (other.one + other.several) / other.looked
+  const against: LinkProposal['against'] = [
+    ...(meeting.byChance >= MUCH_BY_CHANCE ? [{ sign: 'by_chance' as const, share: meeting.byChance }] : []), ...(other.one + other.several < FEW ? [{ sign: 'few_keys' as const, keys: other.one + other.several }] : []),
+    ...(share < 0.8 ? [{ sign: 'many_alone' as const, share: 1 - share }] : []), ...(lead.partOf === undefined ? [] : [{ sign: 'only_a_part' as const, side: 'right' as const }]),
+  ]
+  if (share < LEAST_SHARE) return null
+  const weight = 0.4 + 3.2 * Math.max(0, share - meeting.byChance) - (meeting.byChance >= MUCH_BY_CHANCE ? 0.8 * meeting.byChance : 0) - (against.some(({ sign }) => sign === 'few_keys') ? 1 : 0) - (share < 0.8 ? 0.8 : 0)
+  const sure = Math.round(100 * Math.min(isReal ? 1 : WITH_A_WARNING, 1 / (1 + Math.exp(-weight)))) / 100
+  return sure < LEAST_SURE ? null : { from: { source: from.source.name, table: from.table, columns: [...columns], rule: meeting.other }, to: { source: source.name, table, columns: [...key], rule: meeting.lead }, sure, share, against, meeting }
+}
+
+export async function linksAcross(profiles: readonly Profile[], targets: readonly Target[], { atOnce, until, counted = { links: 0 } }: Pick<ProfileLimits, 'atOnce' | 'until'> & { /** Columns that were tried. */ counted?: { links: number } }): Promise<LinkProposal[]> {
   const [main, others] = [Map.groupBy(targets, ({ profile }) => profile.about.things[0] ?? -1), Map.groupBy(targets, ({ profile }) => profile.about.things[1] ?? -1)]
   const tries = profiles.flatMap((from) => {
     const inside = new Set(from.table.foreignKeys.flatMap(({ columns }) => columns))
@@ -52,24 +72,11 @@ export async function linksAcross(profiles: readonly Profile[], targets: readonl
     })
   }).sort((a, b) => Number(looksLikeKey(b.column)) - Number(looksLikeKey(a.column)) || b.from.namedBy - a.from.namedBy || (b.from.table.rows.count ?? 0) - (a.from.table.rows.count ?? 0)).slice(0, MOST_LINKS)
 
-  const tried = async (from: Profile, column: string, { profile: to, key, rule }: Target): Promise<LinkProposal | null> => {
-    const meeting = await findKeyRule({ ...placeIn(to.source, to.table, key), source: to.source.name, ask: to.source.ask, ...(rule ? { rule } : {}) }, { ...placeIn(from.source, from.table, [column]), source: from.source.name, ask: from.source.ask })
-    if (!meeting.ok) return null
-    const { other, lead } = meeting.proof
-    const share = other.looked === 0 ? 0 : (other.one + other.several) / other.looked
-    const against: LinkProposal['against'] = [
-      ...(meeting.byChance >= MUCH_BY_CHANCE ? [{ sign: 'by_chance' as const, share: meeting.byChance }] : []), ...(other.one + other.several < FEW ? [{ sign: 'few_keys' as const, keys: other.one + other.several }] : []),
-      ...(share < 0.8 ? [{ sign: 'many_alone' as const, share: 1 - share }] : []), ...(lead.partOf === undefined ? [] : [{ sign: 'only_a_part' as const, side: 'right' as const }]),
-    ]
-    if (share < LEAST_SHARE) return null
-    const weight = 0.4 + 3.2 * Math.max(0, share - meeting.byChance) - (meeting.byChance >= MUCH_BY_CHANCE ? 0.8 * meeting.byChance : 0) - (against.some(({ sign }) => sign === 'few_keys') ? 1 : 0) - (share < 0.8 ? 0.8 : 0)
-    const sure = Math.round(100 * Math.min(to.about.notReal === null ? 1 : WITH_A_WARNING, 1 / (1 + Math.exp(-weight)))) / 100
-    return sure < LEAST_SURE ? null : { from: { source: from.source.name, table: from.table, columns: [column], rule: meeting.other }, to: { source: to.source.name, table: to.table, columns: [...key], rule: meeting.lead }, sure, share, against, meeting }
-  }
   const found = new Map<LinkProposal, { from: Profile; target: Target }>()
   await inTurns(tries, atOnce, async ({ from, column, target }) => {
     if (until() || columnOf(from.table, column.name) === undefined) return
-    const link = await tried(from, column.name, target)
+    counted.links++
+    const link = await linkAcross(from, [column.name], asTarget(target))
     if (link) found.set(link, { from, target })
   })
   const nameOf = ({ from }: LinkProposal) => `${from.source}\0${placeOf(from.table)}\0${from.columns.join()}`
@@ -83,7 +90,7 @@ export async function linksAcross(profiles: readonly Profile[], targets: readonl
   for (const link of chosen) if (!rules.has(targetOf(link))) rules.set(targetOf(link), link.to.rule)
   await inTurns(chosen.filter((link) => canonicalText(link.to.rule) !== canonicalText(rules.get(targetOf(link)))), atOnce, async (link) => {
     const { from, target } = found.get(link)!
-    same.set(link, until() ? null : await tried(from, link.from.columns[0]!, { ...target, rule: rules.get(targetOf(link))! }))
+    same.set(link, until() ? null : await linkAcross(from, link.from.columns, { ...asTarget(target), rule: rules.get(targetOf(link))! }))
   })
   return chosen.flatMap((link) => (same.has(link) ? same.get(link) ?? [] : link))
 }

@@ -171,6 +171,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what the lists of known weaknesses say of packages that anybody can get, and no knowledge file': `advisories advisory_ranges advisory_reads`,
   'which packages the code uses, in which files they are named, and who was told of a weakness, and no knowledge file': `security_packages security_package_files security_package_places security_package_notices`,
   'tests that attack a running copy of the product: its address, who agreed, and what got in, and no knowledge file': `attack_tests attack_test_targets attack_test_agreements attack_test_requests attack_test_findings`,
+  'what an agent that drafts the company map did, asked and left out, and no knowledge file': `company_draft_entries company_draft_questions company_draft_runs company_draft_sources company_draft_work`,
   'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
   'what became of a note or a term in the company map, and no knowledge file': `company_map_notes`,
   'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,

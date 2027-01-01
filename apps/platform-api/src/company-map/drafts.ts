@@ -178,7 +178,7 @@ async function responsible(tx: OrgTx, owner: string | undefined): Promise<string
 export const putDrafts = async (env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer, drafts: CompanyDrafts): Promise<CompanyMapDrafted> => (await putFinds(env, tx, act, viewer, drafts)).drafted
 
 /** `read`: what `readDrafts` gave after the map was locked. `placed`: for each place in `finds`, the entry that it belongs to now (`number/turnover`), or null. */
-export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer, drafts: CompanyDrafts, read?: ReadDrafts): Promise<{ drafted: CompanyMapDrafted; placed: (string | null)[] }> {
+export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer, drafts: CompanyDrafts, read?: ReadDrafts): Promise<{ drafted: CompanyMapDrafted; placed: (string | null)[]; /** What is new in the map, or waits beside what was there. */ news: ReadonlySet<string> }> {
   const { from, finds, documents, standing, only, writer, onto = new Map(), takes } = drafts
   const head = await lockMap(tx)
   const owner = await responsible(tx, standing?.owner)
@@ -245,5 +245,5 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
   const sameNames = report.sameNames.slice(0, 50).map(({ kind, name, ids }) => ({ kind: kind as CompanyMapKey['kind'], name, ids: ids.slice(0, 20) }))
   const placed = finds.map((): string | null => null)
   for (const [index, place] of taken.places.entries()) placed[place] = report.placed[index]!
-  return { drafted: { ...counts, withoutSource, notReadable: taken.notReadable, noSuchSource: taken.noSuchSource, sameNames }, placed }
+  return { drafted: { ...counts, withoutSource, notReadable: taken.notReadable, noSuchSource: taken.noSuchSource, sameNames }, placed, news: new Set([...added, ...updated, ...proposed]) }
 }

@@ -9032,6 +9032,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person had the questions with known answers asked again, with their rights and out of their money for AI. `model`: null when none is connected, and then what was counted before is counted again. Each question to a source is `data.asked`.',
     sample: { model: 'deepseek-flash', questions: 40 },
   },
+  // DRF-1: the agent that drafts the company map (docs/cloud/company-map-drafts.md)
+  'company_map.draft_started': {
+    targetType: 'company_map_draft',
+    details: z.strictObject({ sources: z.array(SourceKey).max(8), model: z.string().max(200).nullable(), most_usd: z.number().min(0) }),
+    description: 'A person let the agent draft the company map over these sources, in their name: what it asks there is `data.asked`, once for each question, and what it writes is `company_map.drafts_put`. `model` is null when only the programs draft. `most_usd`: where it stops.',
+    sample: { sources: ['crm', 'erp'], model: 'deepseek-chat', most_usd: 10 },
+  },
+  'company_map.draft_stopped': {
+    targetType: 'company_map_draft',
+    details: z.strictObject({}),
+    description: 'A person stopped the agent that drafts the company map. What it wrote before stays, as drafts.',
+    sample: {},
+  },
+  'company_map.draft_answered': {
+    targetType: 'company_map_draft',
+    details: z.strictObject({ question: Uuid, answer: z.string().max(40) }),
+    description: 'A person answered a question of the agent that drafts the company map. `answer`: the number of the answer that they chose, or `unknown`. The words of the question are with the draft.',
+    sample: { question: '01a2273d-97a2-7000-9e62-918f72541c9c', answer: '1' },
+  },
   // WIS-1: the code index of the platform (docs/cloud/code-index-on-the-platform.md). Builds after a push are no action of a person and are not here
   'code_index.scope_updated': {
     targetType: ORG,

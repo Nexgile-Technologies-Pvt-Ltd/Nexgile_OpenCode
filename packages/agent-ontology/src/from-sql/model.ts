@@ -157,7 +157,7 @@ export const commentForModel = (comment: string | undefined): string | undefined
 const withComment = (comment: string | undefined): { comment?: string } => { const said = commentForModel(comment); return said ? { comment: said } : {} }
 
 /** What the model sees of a table. Examples are there only when the reader was allowed to read them. */
-function shown(table: TableDescription, links: readonly TableLink[]): object {
+export function tableForModel(table: TableDescription, links: readonly TableLink[]): object {
   const own = links.filter((link) => link.from.schema === table.schema && link.from.name === table.name)
   return {
     table: placeOf(table),
@@ -197,7 +197,7 @@ export function modelParts(tables: readonly TableDescription[], links: readonly 
   let size = 0
   let columns = 0
   for (const table of tables) {
-    const one = { table, text: JSON.stringify(shown(table, links)) }
+    const one = { table, text: JSON.stringify(tableForModel(table, links)) }
     const group = groups.at(-1)
     const isFull = !group || group.length >= PART_TABLES || size + one.text.length > PART_CHARACTERS || (questions && columns + table.columns.length > PART_COLUMNS)
     if (isFull) { groups.push([one]); size = 0; columns = 0 } else group.push(one)

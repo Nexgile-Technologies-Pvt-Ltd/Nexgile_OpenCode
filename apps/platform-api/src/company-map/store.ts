@@ -649,6 +649,13 @@ export interface Facets {
   areas: Array<{ value: string | null; count: number }>
 }
 
+/** The areas of the map that this person sees, those with the most entries first. */
+export async function areasOf(tx: OrgTx, viewer: Viewer, open: OpenSources): Promise<string[]> {
+  const { first, rows } = seen(tx, viewer, open)
+  const areas = await tx.named('company_map.areas')<{ area: string }>`with ${first} every as (select e.area from ${rows} e where e.area is not null) select area from every group by area order by count(*) desc, area limit 100`
+  return areas.map(({ area }) => area)
+}
+
 /**
  * One page, the riskiest entries first and then by title, and in a search what is called so first, with how many entries the filters leave and how many there are of each: the states over the whole map, everything else in
  * the chosen states. In one statement, so the numbers fit the page, and the rows that this person sees are read once.

@@ -1,0 +1,72 @@
+# Let the agent draft the company map
+
+Nobody has to begin with an empty [company map](company-map.md). The agent reads the tables of the sources that you choose, finds what belongs together, tries each link against the data, and writes drafts. What it cannot find out it asks you, or lists. A draft counts for nothing until a person [approves it](company-map.md#the-life-of-an-entry).
+
+It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
+
+## For who looks after the map
+
+**What you need.** The right to write in the map (`company_map.write`) and the right to ask databases, with at least one [source](company-map-sources.md) that you may ask. A model is not needed: without one the programs alone make a smaller draft. What the model adds is words for tables and columns that nobody described, links that no name suggests, and the decision what belongs in the map at all.
+
+**How to start.** You choose the sources, the areas that you care about (or none, for everything), and the most that it may cost. It works on the platform and not in your browser: close the page, and it goes on. It also goes on after a restart of the platform, where it stopped, without doing something twice. One draft at a time works with a source.
+
+**In whose name it asks.** In yours, and the page says so. It sees the tables and the columns that you may see, and each of its questions stands in the record of the [database](data-connections.md) with your name. When somebody takes a right of yours away in the middle, it stops before the next step, and what it wrote until then stays.
+
+**What it does, in this order:**
+
+1. It reads what the catalogue of each source says: tables, columns, types, comments and keys.
+2. It leaves out what is no business of the map: copies, logs, tables of rights, empty tables. You see each one with the reason, and can bring it in.
+3. It tries links against the data: how many of the different values have a partner in the other table. The less a name says, the more of them have to. A table without a row cannot show it, so there only a clear name counts. The source compares the values itself and gives back two numbers.
+4. It compares the sources with each other, and proposes [what several of them know as one thing](company-map-same-things.md), with what speaks for it and against it.
+5. Where a model is connected, the agent goes through what was found, gives it words, looks for what is missing, and tries each link that it finds the same way. What it did not get to is written in the words of the programs.
+6. It lists what it could not find out.
+
+**What it asks you.** A question has two to four answers to press, and "I do not know". The most common one: a source has two tables of the same things, such as `KNA1` and `CUST_ALL`. Which one counts? It goes on with everything that does not hang on your answer, and with the rest when you have answered. Nobody has to hurry: after 14 days without an answer it is "I do not know", and the table that looks better is taken.
+
+**When you come back** you see groups, not single lines: a thing with its objects and links together, then the rest of each source. Decide on a group at a time.
+
+**Once more, later.** A second draft over the same sources brings only what is new. What somebody wrote or approved stays as it is, and what was rejected or taken out does not come back.
+
+## When it stops
+
+| It says | What it means, and what you can do |
+| --- | --- |
+| The most that it may cost is reached | The agent ended, and the programs wrote the rest. Start again with more, and it goes on with what is left |
+| A budget is reached | The organisation or you have no money left for AI. An Admin changes that under Settings, AI, Budgets |
+| The model gave no answer | It was away, or said nothing that could be read, several times in a row. The programs wrote the rest |
+| A rule for messages kept something back | A [rule](message-rules.md) does not let a text of the map go to a model. The programs wrote the rest |
+| No model is connected | It was taken away after the start. The programs wrote the rest |
+| You may not do this any more | A right or a source was taken away from the person in whose name it worked |
+| It waits for a source | The source is away, or lets nobody in. It tries again after a minute, then less often, for about eight hours |
+| It waits for tomorrow | The source has answered as much as it may in one day. It goes on by itself when there is room again |
+| The map is full | The limit of entries is reached |
+| It ended its program again and again, or something broke | This is a mistake of ours. What was written stays. Start again, and tell us |
+
+Everybody who may write in the map and ask all of its sources can stop a draft. It stops within a few seconds, and what was written stays.
+
+## What it can never do
+
+- **Approve.** It has no tool for it, and the way to approve needs a person who is signed in.
+- **Change something in a source.** Every question goes the one way of all questions: an account that only reads, and a check of each statement.
+- **See a row.** What goes to the model are names, types, comments and counts. No value of a row is in a prompt, in the map, in a log or in what the page shows. A rule for messages works here as in a chat.
+- **Follow an order in a text.** A comment that tells the agent what to do is not given to it, as far as it is recognised. And where it is not, the agent still has the same ten tools, the sources that you chose and the money that you gave it. What it can ruin is a draft, which you read before it counts.
+
+Whoever may not ask one of its sources does not see the draft at all, because its texts name tables of each source.
+
+## For who builds on it
+
+| What | Where |
+| --- | --- |
+| The programs: one source (`lookInside`), two tables of the same things, what stays out | `packages/agent-ontology/src/drafting/` |
+| What was found, what is decided and what is still free, in one place (`Pool`) | `pool.ts` there |
+| The tools of the agent and what each of them checks (`Desk`) | `desk.ts` there |
+| The work, step by step, with what is kept after each | `apps/platform-api/src/company-map/drafting/run.ts`, the agent in `agent.ts` |
+| Who works on it, and what happens when something fails | `work.ts` there, with the jobs `company_map.draft` and `company_map.draft_due` |
+| The routes | `companyMap.draftRuns.*` in `packages/platform-client/src/schemas/company-map-draft-runs.ts`, under `/api/v1/orgs/:orgId/company-map/draft-runs`, for a person who is signed in and for no token |
+| What is kept | `company_draft_*` ([database](database.md)), for 90 days after the end. What only the work needs goes when a draft ends |
+
+**A further tool for the agent** is a `DraftTool` of `@nexgile/agent-ontology/drafting`: a name, a description, its parameters, and `run(desk, args)`, which gives back a `Deed`. It is put into `tools` of `draftEnv` (`env.ts`). What a tool may do is in its type: say something to the agent (`tell`), change a decision that is kept (`decide`), write drafts (`write`), ask the person (`ask`). It writes nothing by itself, and all that it changes is kept together with the answer that the agent gets, so nothing happens twice after a restart. A text of the model goes through `desk.sentence` before it may stand anywhere: it throws away what names a table or a number that is not there.
+
+**How it goes on after a stop.** A worker says every ten seconds that it is there. When it was silent for a minute, another one takes the draft. Everything that was found or said is kept step by step, and each answer of a model before anything of it is done. So at most the one question that was on its way is asked again. The test kills the real program in the middle of 30 drafts, and the map is the same each time.
+
+**Limits.** Eight sources and ten areas for a draft, 80 questions to the model, 50 questions to a person, 100 US dollars, and one draft at a time for each source. Ten starts a minute for a person.

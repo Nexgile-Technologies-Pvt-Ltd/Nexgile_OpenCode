@@ -41,7 +41,7 @@ const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost
 const NO_LOGIN = '28000'
 
 /** Throws `not_found` for a source that is not there and for one that this person may not ask: nobody learns which of the two it is. */
-export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId: string, { title, signal, onAsked }: { title: string; signal: AbortSignal; onAsked?: () => void }): Promise<PersonSource> {
+export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId: string, { title, signal, onAsked, onRefused }: { title: string; signal: AbortSignal; onAsked?: () => void; /** There is no answer. `isAway`: the source is not reached now, and every further question would end the same. */ onRefused?: (why: DataReason | null, isAway: boolean) => void }): Promise<PersonSource> {
   if (!reader?.orgId || !reader.userId) throw new ApiError('forbidden', 'A source is asked in the name of a person. Nobody was named, so nothing was asked.')
   const found = await env.db.withOrg(reader.orgId, async (tx) => {
     const row = await store.connectionFor(tx, connectionId, reader)
@@ -61,7 +61,11 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
         throw error instanceof ApiError && error.code === 'not_found' ? new SqlFailed('no_right', 'This connection is not open for this person any more.') : error
       })
       signal.throwIfAborted()
-      if (answer === null) throw failureOf(question.reason, question.message)
+      if (answer === null) {
+        const failure = failureOf(question.reason, question.message)
+        onRefused?.(question.reason, isAway(failure))
+        throw failure
+      }
       // a part of an answer would be counted as if it were all of it
       if (answer.isCut) throw new SqlFailed('too_large', 'The answer has more rows than this connection gives.')
       return answer.rows.map((values) => Object.fromEntries(answer.columns.map(({ name }, at) => [name, values[at] ?? null])))
@@ -79,6 +83,9 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
     }),
   }
 }
+
+/** The source is not reached now, or lets nobody in. Every further question would end the same, until somebody has repaired it. */
+export const isAway = (error: unknown): boolean => error instanceof ConnectionLost || (error instanceof SqlFailed && error.code === NO_LOGIN)
 
 function failureOf(reason: DataReason | null, message: string | null): Error {
   if (reason === null || AWAY.has(reason)) return new ConnectionLost(message ?? 'The question was asked, and its answer was lost on the way.')

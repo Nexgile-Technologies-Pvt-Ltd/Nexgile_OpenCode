@@ -5574,6 +5574,28 @@ function mapMatchFixture(request: { query?: Record<string, string>; body?: unkno
   }
 }
 
+/** DRF-1: a draft of the company map of A over a database that only A has, with a question whose words only A knows. */
+function mapDraftFixture(make: (ids: { orgId: string; runId: string; questionId: string }) => FixtureRequest): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [{ id: connection, ids: ofDatabase }, { admin }, org, now] = [await aDatabase(ctx), ctx.world.t, A(ctx), new Date(ctx.world.clock.now)]
+      const [source, runId, questionId, key, words] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `secret-source-${++n}`, `a secret question of A ${n}`]
+      await admin`insert into company_sources (org_id, id, root_id, name, system, audience, created_at, updated_at) values (${org}, ${source}, ${source}, ${`Secret source ${n}`}, 'postgresql', 'everyone', ${now}, ${now})`
+      await admin`insert into company_source_keys (org_id, key, source_id) values (${org}, ${key}, ${source})`
+      await admin`insert into company_source_ways (org_id, id, source_id, kind, connection_id, name, created_at) values (${org}, ${Bun.randomUUIDv7()}, ${source}, 'cowork', ${connection}, ${key}, ${now})`
+      await admin`insert into company_draft_runs (org_id, id, person_id, about, most_usd, state, phase, created_at)
+        values (${org}, ${runId}, ${ctx.members.A.editor.userId}, ${JSON.stringify({ sources: [key], areas: [], language: 'en' })}::text::jsonb, 1, 'asking', 'look', ${now})`
+      await admin`insert into company_draft_sources (org_id, run_id, place, source_key, connection_id, is_open) values (${org}, ${runId}, 0, ${key}, ${connection}, true)`
+      await admin`insert into company_draft_questions (org_id, run_id, id, place, asks, question, asked_at)
+        values (${org}, ${runId}, ${questionId}, 0, 'agent', ${JSON.stringify({ text: words, because: words, options: [{ id: '1', text: 'yes' }, { id: '2', text: 'no' }] })}::text::jsonb, ${now})`
+      const to = (orgId: string) => make({ orgId, runId, questionId })
+      // the list names no draft: with B's organisation it is B's own list
+      const hasId = 'runId' in (to(org).params ?? {})
+      return { input: to(org), ids: [...ofDatabase, source, key, `Secret source ${n}`, runId, questionId, words], ...(hasId ? { mixed: to(B(ctx)) } : {}) }
+    },
+  }
+}
+
 /** CMP-7: a version of the company map of A, in which an entry of A began to count. */
 function companyMapVersionFixture(request: { query?: (name: string, at: string) => Record<string, string>; body?: (at: string) => unknown } = {}): IsolationFixture {
   return {
@@ -7974,6 +7996,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMap.ask': { setup: async (ctx) => { const { id, ids } = await aMapQuestion(ctx); return { input: { params: { orgId: A(ctx) }, body: { id: Bun.randomUUIDv7(), question: 'What does A have?' } }, ids, mixed: { params: { orgId: B(ctx) }, body: { id: Bun.randomUUIDv7(), question: 'What does A have?', follows: id } } } } },
   'companyMap.ask.questions': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMapQuestion(ctx)).ids }) },
   'companyMap.ask.forgetAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMapQuestion(ctx)).ids }) },
+  'companyMap.draftRuns.list': mapDraftFixture(({ orgId }) => ({ params: { orgId } })),
+  'companyMap.draftRuns.start': companySourcesFixture(({ key }) => ({ id: Bun.randomUUIDv7(), sources: [key], model: null })),
+  'companyMap.draftRuns.get': mapDraftFixture(({ orgId, runId }) => ({ params: { orgId, runId } })),
+  'companyMap.draftRuns.stop': mapDraftFixture(({ orgId, runId }) => ({ params: { orgId, runId }, body: {} })),
+  'companyMap.draftRuns.answer': mapDraftFixture(({ orgId, runId, questionId }) => ({ params: { orgId, runId }, body: { question: questionId, answer: '1' } })),
   'companyMap.match.get': mapMatchFixture(),
   'companyMap.match.run': mapMatchFixture({ body: {} }),
   'companyMap.match.stop': mapMatchFixture({ body: { run: '01a2ac83-0000-7000-8000-000000000000' } }),

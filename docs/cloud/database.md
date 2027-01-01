@@ -2800,6 +2800,10 @@ The base tables:
   of a source, and never a key that went from one source to the next. Kept for 180 days. `data_questions` gets `across_id` and `part`, for the questions that were a part of such a one; they
   go with it. Expand only: a new table, and two columns that are null.
 - `0810_questions_across_index.sql` (ACR-3) builds the partial index for that reference, without stopping writes.
+- `0811_company_map_draft_runs.sql` (DRF-1, [the agent that drafts](company-map-drafts.md)) adds five tables on the tenant convention with `guest_limit`. `company_draft_runs`: one piece of work, what
+  somebody ordered, how far it is, what it cost, what it left out and could not find out. `company_draft_sources`: its sources, each free for one draft at a time. `company_draft_questions`: what it
+  asked a person, and the answer. `company_draft_entries`: which entries it wrote, in groups. `company_draft_work`: what a worker that was stopped has found already; it is gone when the draft ends. No
+  row of a source is in any of them. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -186,6 +186,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.create` (POST /api/v1/orgs/:orgId/company-map/entries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.decide` (POST /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.decideMany` (POST /api/v1/orgs/:orgId/company-map/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.draftRuns.answer` (POST /api/v1/orgs/:orgId/company-map/draft-runs/:runId/answers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.draftRuns.get` (GET /api/v1/orgs/:orgId/company-map/draft-runs/:runId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.draftRuns.list` (GET /api/v1/orgs/:orgId/company-map/draft-runs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.draftRuns.start` (POST /api/v1/orgs/:orgId/company-map/draft-runs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.draftRuns.stop` (POST /api/v1/orgs/:orgId/company-map/draft-runs/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.drafts` (POST /api/v1/orgs/:orgId/company-map/drafts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.events` (GET /api/v1/orgs/:orgId/company-map/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.get` (GET /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |

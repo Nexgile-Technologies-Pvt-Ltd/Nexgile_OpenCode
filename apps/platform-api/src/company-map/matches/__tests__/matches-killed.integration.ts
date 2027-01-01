@@ -4,9 +4,9 @@
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type AddressInfo, connect, createServer, type Server, type Socket } from 'node:net'
 import { MATCH_PROCESS } from '@nexgile/data-across/match'
 import { MapMatch } from '@nexgile/platform-client'
+import { comesAbout, doorTo, numbersFrom } from '../../../../test/helpers/kills.ts'
 import { spawnOnDb } from '../../../../test/helpers/platform-db.ts'
 import type { PlatformProcess } from '../../../../test/helpers/process.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
@@ -22,29 +22,6 @@ const AWAY_MS = Number(process.env.AWAY_MS ?? 3_000)
 const ENTRY = 'clients'
 const LISTS = { seed: 30, left: 1_500, right: 1_500, both: 1_200 }
 
-/** The way of the two programs to the database of the platform, which a test can close. */
-function doorTo(url: string) {
-  const { hostname, port } = new URL(url)
-  const sockets = new Set<Socket>()
-  let server: Server | undefined
-  let at = 0
-  const open = () => new Promise<void>((done) => {
-    server = createServer((socket) => {
-      const database = connect(Number(port), hostname)
-      for (const [one, other] of [[socket, database], [database, socket]] as const) {
-        sockets.add(one)
-        one.pipe(other)
-        one.on('error', () => other.destroy()).on('close', () => { sockets.delete(one); other.destroy() })
-      }
-    }).listen(at, '127.0.0.1', () => { at = (server!.address() as AddressInfo).port; done() })
-  })
-  const close = () => new Promise<void>((done) => {
-    server?.close(() => done())
-    for (const socket of sockets) socket.destroy()
-  })
-  return { open, close, url: () => Object.assign(new URL(url), { hostname: '127.0.0.1', port: String(at) }).href }
-}
-
 let w: MatchWorld
 let door: ReturnType<typeof doorTo>
 let programs: Promise<PlatformProcess>[] = []
@@ -53,23 +30,9 @@ const start = async (): Promise<PlatformProcess> => {
   await program.waitForListening(60_000)
   return program
 }
-/** The same numbers in each run (mulberry32). */
-function numbers(seed: number): () => number {
-  let at = seed
-  return () => {
-    at = (at + 0x6d2b79f5) | 0
-    let t = Math.imul(at ^ (at >>> 15), 1 | at)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 interface RunOfNight { id: string; why: string; state: string; kind: string | null; reason: string | null; tries: number; news: { from: number | null; to: number | null; gone: number } | null }
 const runs = async () => (await w.x.w.t.admin`select id, why, state, kind, reason, tries, news from company_match_runs order by created_at, id`) as RunOfNight[]
 const isOver = async (count: number): Promise<boolean> => { const all = await runs(); return all.length === count && all.every(({ state }) => state !== 'waiting') }
-async function comesAbout(what: () => Promise<boolean>, ms: number): Promise<boolean> {
-  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) if (await what()) return true
-  return false
-}
 const look = () => w.x.w.t.admin`insert into jobs (id, kind, payload, max_attempts) values (gen_random_uuid(), ${MATCH_DUE_JOB}, '{}'::jsonb, 1)`
 const nightComes = async () => {
   await w.x.w.t.admin`update company_match_keeps set next_at = date_trunc('milliseconds', clock_timestamp()) where entry_id = ${ENTRY}`
@@ -121,7 +84,7 @@ afterAll(async () => {
 }, 60_000)
 
 test(`${KILLS} kills while lists are matched at night: each night is done once, and the other program goes on`, async () => {
-  const next = numbers(Number(process.env.KILLS_FROM ?? 2443))
+  const next = numbersFrom(Number(process.env.KILLS_FROM ?? 2443))
   await w.ok(w.call(w.x.P.admin, 'PUT', `/matches/${ENTRY}/kept`, { keep: true }))
   expect(await comesAbout(() => isOver(1), 60_000)).toBe(true)
   const first = MapMatch.parse(await w.ok(w.call(w.x.P.admin, 'GET', `/matches/${ENTRY}`)))

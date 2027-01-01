@@ -48,6 +48,7 @@ Up to 50 entries can be decided together: all of them or none, in one version. A
 They put in drafts, and nothing else. A file that says "approved" gives a draft.
 
 - New finds become drafts.
+- An agent [drafts the map over several sources](company-map-drafts.md), with the rights of the person who starts it. It asks what it cannot find out.
 - What several systems know, such as the customer of the CRM and of the ERP, is proposed [as one thing](company-map-same-things.md), with the rights of one person.
 - What dbt, Power BI, Snowflake or Databricks know already [comes in as drafts](company-map-models.md), out of the files of that model.
 - What people wrote in notes on databases and in terms of Specs [becomes drafts](company-map-notes.md), and two that say something else about one word are shown.

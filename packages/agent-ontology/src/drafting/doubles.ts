@@ -8,7 +8,10 @@ import type { Judged } from '../across/judge.ts'
 import { type LeadReason, proposeThings, type ProposeLimits } from '../across/propose.ts'
 import type { Source } from '../across/profile.ts'
 import { aboutOf } from '../across/words.ts'
-import { placeOf, type TableDescription } from '../from-sql/describe.ts'
+import { columnOf, placeOf, type TableDescription } from '../from-sql/describe.ts'
+import type { DatabaseDrafts } from '../from-sql/draft.ts'
+import { decideLinks, linkName, type LinkGuess, type TableLink } from '../from-sql/links.ts'
+import type { DraftSource } from './inside.ts'
 import { namedBy } from './worth.ts'
 
 export interface Double {
@@ -56,4 +59,27 @@ export async function doublesIn(source: Source, limits: ProposeLimits & { today:
     found.push({ first: lead.table, other: second.table, leads: thing.leads, judged: second.judged! })
   }
   return found
+}
+
+/**
+ * A person said that the other one of two tables counts. Everything that led to `gone` is tried against `instead`, whose key has the same values: what holds leads there. Of a column that could lead
+ * to both of them nothing has to be tried.
+ */
+export async function linksInstead({ reader }: Pick<DraftSource, 'reader'>, { tables, links, questions }: Pick<DatabaseDrafts, 'tables' | 'links' | 'questions'>, gone: string, instead: string): Promise<TableLink[]> {
+  const table = tables.find((one) => placeOf(one) === instead)
+  if (!table) return []
+  const doubtful = questions.flatMap(({ links: both = [] }) => both)
+  const has = new Set([...links, ...doubtful].map(linkName))
+  const moved: TableLink[] = []
+  for (const link of [...links, ...doubtful]) {
+    if (placeOf(link.to) !== gone || placeOf(link.from) === instead) continue
+    const same = link.to.columns.map((name) => columnOf(table, name)?.name ?? table.columns.find((column) => column.name.toLowerCase() === name.toLowerCase())?.name)
+    const key = same.every((name) => name !== undefined) ? (same as string[]) : table.primaryKey?.length === link.to.columns.length ? table.primaryKey : null
+    if (key === null) continue
+    const to = { schema: table.schema, name: table.name, columns: [...key] }
+    if (has.has(linkName({ from: link.from, to }))) continue
+    const guess: LinkGuess = { from: link.from, to, about: link.from.columns.join(', '), reason: link.reason ?? 'same', ...(link.when && { when: link.when }), ...(link.role && { role: link.role }) }
+    moved.push(...decideLinks(tables, [], [{ guess, matches: await reader.matches({ from: link.from, to, ...(link.when && { when: link.when }) }) }]).links)
+  }
+  return moved
 }

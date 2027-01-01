@@ -46,6 +46,7 @@ import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { mapAskHandlers } from './company-map/ask/handlers.ts'
+import { draftRunHandlers } from './company-map/drafting/handlers.ts'
 import { matchHandlers } from './company-map/matches/handlers.ts'
 import { companyModelHandlers } from './company-map/models/handlers.ts'
 import { qualityHandlers } from './company-map/quality/handlers.ts'
@@ -339,6 +340,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...allWorkHandlers(deps),
     ...talkHandlers(deps),
     ...mapAskHandlers(deps),
+    ...draftRunHandlers(deps),
     ...matchHandlers(deps),
     ...qualityHandlers(deps),
     ...sharedChatHandlers(deps),

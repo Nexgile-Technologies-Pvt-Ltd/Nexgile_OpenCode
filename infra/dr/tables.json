@@ -2768,6 +2768,21 @@
   "cowork_tasks": {
     "optional": true
   },
+  "company_draft_entries": {
+    "optional": true
+  },
+  "company_draft_questions": {
+    "optional": true
+  },
+  "company_draft_runs": {
+    "optional": true
+  },
+  "company_draft_sources": {
+    "optional": true
+  },
+  "company_draft_work": {
+    "optional": true
+  },
   "company_map_decisions": {
     "optional": true
   },
