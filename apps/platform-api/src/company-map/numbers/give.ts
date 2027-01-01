@@ -8,7 +8,7 @@
  */
 import type { CompanyMapNumbers, CompanyMapNumbersQuery, CompanyMapNumberValue, CompanyMapValueQuery, CompanyMapValueReason, ErrorCode } from '@nexgile/platform-client'
 import { API_TOKEN_NUMBER_LIMITS as L } from '@nexgile/platform-client'
-import { fold } from '@nexgile/agent-spec/asked'
+import { fold, sayWords } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
@@ -148,7 +148,7 @@ async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, 
     number: { id: offer.id, title: offer.title, unit: offer.unit }, from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by,
     value: size === 0 ? (answer.rows[0]?.[0] ?? null) : null,
     lines: size === 0 ? null : answer.rows.map((row) => ({ of: row.slice(0, size), value: row[size] ?? null })),
-    sources: [...new Set(asked.question.parts.map(({ name }) => name))], notes: [...answer.notes, ...unmatched(offer, wanted.by, answer.rows)], version, askedAt: askedAt.toISOString(),
+    sources: [...new Set(asked.question.parts.map(({ name }) => name))], notes: [...sayWords(answer.columns.slice(0, size), answer.rows), ...answer.notes, ...unmatched(offer, wanted.by, answer.rows)], version, askedAt: askedAt.toISOString(),
   }
 }
 

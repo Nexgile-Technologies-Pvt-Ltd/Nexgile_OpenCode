@@ -4,7 +4,7 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { type ChosenWords, queryName } from '@nexgile/agent-spec/asked'
+import { type ChosenWords, inWords, queryName } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
@@ -131,18 +131,13 @@ function noNumber({ question: { state, reason, message, parts } }: AskedAcross):
 /** "The five largest": whoever asks for five gets all that they asked for, also when there are more. */
 const isWhole = ({ question: { question }, answer }: AskedAcross): boolean => answer!.rows.length >= Number(/\blimit\s+(\d{1,6})\s*;?\s*$/i.exec(question)?.[1] ?? Infinity)
 
-/** The person reads what people call a value, and not how a system writes it: "web" for 10. Where only some of the values have a word, a list of both would be read as two kinds of things. */
-function inWords({ columns, rows }: Pick<AcrossAnswer, 'columns' | 'rows'>): AcrossAnswer['rows'] {
-  const words = columns.map((column, at) => (column.words && rows.every((row) => row[at] === null || Object.hasOwn(column.words!, row[at]!)) ? column.words : null))
-  return rows.map((row) => row.map((value, at) => (value === null ? null : (words[at]?.[value] ?? value))))
-}
 function sourceOf(asked: AskedAcross, { userId, manages, readers }: AskingMap, isCount: boolean): AnswerSource {
   const answer = answerFor(asked, { userId, manages: manages && !readers })
   const { rows: { rows: lines, isCut, ...rest } } = answer as typeof answer & { rows: NonNullable<typeof answer.rows> }
   return {
     id: answer.id, connection: sourcesOf(answer).join(', '), statement: asked.question.question, at: asked.question.at.toISOString(), tables: [], bytes: bytesOf(answer), usd: usdOf(answer), across: { id: answer.id },
     rows: isCount ? { ...rest, columns: [{ name: HOW_MANY, kind: 'integer', unit: null }], rows: [[String(lines.length)]], isCut: false }
-      : { ...rest, rows: inWords(asked.answer!), isCut: isCut && !isWhole(asked) },
+      : { ...rest, rows: inWords(asked.answer!.columns, asked.answer!.rows), isCut: isCut && !isWhole(asked) },
     uses: answer.uses, mapAt: answer.mapAt,
   }
 }

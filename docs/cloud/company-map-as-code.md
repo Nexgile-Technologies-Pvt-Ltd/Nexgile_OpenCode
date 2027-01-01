@@ -101,7 +101,8 @@ curl -H "Authorization: Bearer $TOKEN" "$MAP/numbers/turnover/value?from=2026-10
 - `from` and `to` are the first and the last day, by the clock of the source. Without both you get everything that the source has.
 - `by` is one unit of time, one or more of the fields of the number, or both: `by=month,customer.region`. At most three. The fields can lie in another source: the region stands in the CRM, and the turnover in the ERP.
 - `value` is a text, so that no program rounds it: a sum has all its digits. What was divided is rounded, money to two digits after the point and anything else to four. When the number is split, the values stand in `lines`, and `of` says what each line is for.
-- `notes` says what did not match, such as customers of the ERP that the CRM does not know. Their part is not lost: it stands in a line of its own whose `of` is `null`, so the lines still add up to the whole.
+- `notes` says what did not match, such as customers of the ERP that the CRM does not know. Their part is not lost: it stands in a line of its own whose `of` is `null`, so the lines still add up to the whole. It also says what people call the codes
+  of a system: `Channel: 10 is web, 20 is shop.` `of` holds the value as the system writes it.
 - `version` says with which version of the map it was worked out. Its number is there for people who may ask every source.
 - The source is asked at this moment. Nothing of the answer is kept.
 

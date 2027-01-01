@@ -4,6 +4,8 @@ import { factsOf, type AnswerLine } from '../index.ts'
 import { asked } from './world.ts'
 
 const facts = (query: string, lines: AnswerLine[], { isMore = false, today }: { isMore?: boolean; today?: string } = {}) => factsOf(asked(query, undefined, today), lines, isMore)
+/** The same with words for the values of the first column. */
+const inWords = (words: Record<string, string>, query: string, lines: AnswerLine[], isMore = false) => { const one = asked(query); return factsOf({ ...one, columns: one.columns.map((column, at) => (at === 0 ? { ...column, words } : column)) }, lines, isMore) }
 const months = (year: string, values: Array<string | null>): AnswerLine[] => values.map((value, at) => [`${year}-${String(at + 1).padStart(2, '0')}`, value])
 const BY_MONTH = (periods: string) => `select date_trunc('month', order_day), turnover from order where during(${periods}) group by 1 order by 1`
 
@@ -57,8 +59,9 @@ describe('one time beside another one', () => {
   test('goes by group, the largest change first', () => {
     const lines: AnswerLine[] = [['AT', '2025', '100.00'], ['AT', '2026', '90.00'], ['DE', '2025', '1000.00'], ['DE', '2026', '1100.00'], [null, '2026', '5.00']]
     expect(facts("select region, year(order_day), turnover from order where during('2025', '2026') group by 1, 2", lines).slice(2)).toEqual([
+      'Region: AT is Austria, DE is Germany.',
       'Turnover: 1195.00 EUR in "2026", 1100.00 EUR in "2025". That is 95.00 EUR more, which is 8.6 %.',
-      'Turnover by group, the largest changes first: DE 100.00 EUR more, which is 10 %; AT 10.00 EUR less, which is 10 %; (empty) 5.00 EUR more.',
+      'Turnover by group, the largest changes first: Germany 100.00 EUR more, which is 10 %; Austria 10.00 EUR less, which is 10 %; (empty) 5.00 EUR more.',
     ])
   })
   test('a year and a month in two columns name a month too, also when nobody wrote the two years in words', () => {
@@ -74,24 +77,25 @@ describe('one time beside another one', () => {
   test('a line that belongs to both times, or to none, makes no comparison', () => {
     const query = BY_MONTH("'last 30 days', 'last 30 days, 30 days before'")
     expect(facts(query, [['2027-04', '1.00'], ['2027-05', '2.00']]).filter((one) => one.includes('That is'))).toEqual([])
-    expect(facts("select region, turnover from order where during('2025', '2026') group by 1", [['DE', '1.00'], ['AT', '2.00']]).slice(2)).toEqual(['Turnover of all 2 lines together: 3.00 EUR.'])
+    expect(facts("select region, turnover from order where during('2025', '2026') group by 1", [['DE', '1.00'], ['AT', '2.00']]).slice(2)).toEqual(['Region: DE is Germany, AT is Austria.', 'Turnover of all 2 lines together: 3.00 EUR.'])
   })
 })
 
 describe('the lines of one answer', () => {
   test('are added up when they can be, and the largest is a part of all', () => {
     expect(facts('select region, turnover, count(*) from order group by 1', [['DE', '60.10', '3'], ['AT', '30.00', '1'], ['CH', '9.90', '4']])).toEqual([
+      'Region: DE is Germany, AT is Austria, CH is Switzerland.',
       'Turnover of all 3 lines together: 100.00 EUR.',
-      'Turnover is highest for DE (60.10 EUR, which is 60.1 % of all) and lowest for CH (9.90 EUR).',
+      'Turnover is highest for Germany (60.10 EUR, which is 60.1 % of all) and lowest for Switzerland (9.90 EUR).',
       'Orders of all 3 lines together: 8.',
-      'Orders is highest for CH (4, which is 50 % of all) and lowest for AT (1).',
+      'Orders is highest for Switzerland (4, which is 50 % of all) and lowest for Austria (1).',
     ])
-    expect(facts('select region, average_order, count(distinct customer) from order group by 1', [['DE', '60.10', '3'], ['AT', '30.00', '3'], ['CH', '9.90', '3']])).toEqual(['Average order is highest for DE (60.10 EUR) and lowest for CH (9.90 EUR).', 'Customer is the same in each line.'])
+    expect(facts('select region, average_order, count(distinct customer) from order group by 1', [['DE', '60.10', '3'], ['AT', '30.00', '3'], ['CH', '9.90', '3']])).toEqual(['Region: DE is Germany, AT is Austria, CH is Switzerland.', 'Average order is highest for Germany (60.10 EUR) and lowest for Switzerland (9.90 EUR).', 'Customer is the same in each line.'])
     // a credit is no part of what was sold
-    expect(facts('select region, turnover from order group by 1', [['DE', '60.10'], ['AT', '30.00'], ['CH', '-9.90']]).at(-1)).toBe('Turnover is highest for DE (60.10 EUR) and lowest for CH (-9.90 EUR).')
+    expect(facts('select region, turnover from order group by 1', [['DE', '60.10'], ['AT', '30.00'], ['CH', '-9.90']]).at(-1)).toBe('Turnover is highest for Germany (60.10 EUR) and lowest for Switzerland (-9.90 EUR).')
   })
   test('nothing is added up when lines are missing, when they are single rows, or when the amounts have several currencies', () => {
-    expect(facts('select region, turnover from order group by 1', [['DE', '1.00'], ['AT', '1.00']], { isMore: true })).toEqual(['There are more lines than these 2, so nothing is added up over them.'])
+    expect(facts('select region, turnover from order group by 1', [['DE', '1.00'], ['AT', '1.00']], { isMore: true })).toEqual(['Region: DE is Germany, AT is Austria.', 'There are more lines than these 2, so nothing is added up over them.'])
     expect(facts('select order_no, net_amount from order', [['1', '1.00'], ['2', '1.00'], ['3', '1.00']])).toEqual([])
     expect(facts('select currency, sum(amount) from invoice group by currency', [['EUR', '1.00'], ['CHF', '1.00']])).toEqual([])
     expect(facts('select currency, sum(amount) from invoice group by currency', [['EUR', '1.00'], ['CHF', '1.00'], [null, '3.00']])).toEqual([])
@@ -112,5 +116,28 @@ describe('the lines of one answer', () => {
     expect(performance.now() - began).toBeLessThan(200)
     expect(all[0]).toBe('Turnover of all 1000 lines together: 499750.00 EUR.')
     expect(all.length).toBeLessThanOrEqual(12)
+  })
+})
+
+describe('what people call a value', () => {
+  const WAYS = { 10: 'web', 20: 'shop', 30: 'phone', 40: 'fair' }
+  const query = 'select region, turnover from order group by 1'
+  test('stands there for each value in the lines, and in every other sentence in the place of the value', () => {
+    expect(inWords(WAYS, query, [['10', '60.00'], ['20', '30.00'], ['30', '10.00']])).toEqual([
+      'Region: 10 is web, 20 is shop, 30 is phone.', 'Turnover of all 3 lines together: 100.00 EUR.', 'Turnover is highest for web (60.00 EUR, which is 60 % of all) and lowest for phone (10.00 EUR).',
+    ])
+    expect(inWords(WAYS, query, [['10', '60.00'], [null, '30.00']])[0]).toBe('Region: 10 is web.')
+    expect(inWords(WAYS, query, [['20', '1.00']], true)).toEqual(['Region: 20 is shop.', 'There are more lines than these 1, so nothing is added up over them.'])
+    expect(inWords(WAYS, `select region, year(order_day), turnover from order where during('2025', '2026') group by 1, 2`, [['10', '2025', '100.00'], ['20', '2025', '50.00'], ['10', '2026', '110.00'], ['20', '2026', '20.00']]).at(-1))
+      .toBe('Turnover by group, the largest changes first: shop 30.00 EUR less, which is 60 %; web 10.00 EUR more, which is 10 %.')
+  })
+  test('is not said where a value has none, where it is the same, and where there are too many', () => {
+    const lines: AnswerLine[] = [['10', '60.00'], ['50', '30.00'], ['30', '10.00']]
+    expect(inWords(WAYS, query, lines)).toEqual(['Turnover of all 3 lines together: 100.00 EUR.', 'Turnover is highest for 10 (60.00 EUR, which is 60 % of all) and lowest for 30 (10.00 EUR).'])
+    expect(inWords(WAYS, query, [['10', '60.00'], ['constructor', '30.00']])).toEqual(['Turnover of all 2 lines together: 90.00 EUR.'])
+    expect(inWords({ DE: 'DE', AT: 'AT' }, query, [['DE', '1.00'], ['AT', '2.00']])).toEqual(['Turnover of all 2 lines together: 3.00 EUR.'])
+    const many = Object.fromEntries(Array.from({ length: 31 }, (_, at) => [String(at), `way ${at}`]))
+    expect(inWords(many, query, Object.keys(many).map((one): AnswerLine => [one, '1.00']))).toEqual(['Turnover of all 31 lines together: 31.00 EUR.', 'Turnover is the same in each line.'])
+    expect(inWords(WAYS, query, [])).toEqual(['No row fits this question.'])
   })
 })

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { CompanyMapDraftRun, type CompanyMapDraftRuns, DATA_NOTE_LIMITS, type DataTableEntry, MAP_DRAFT_UNKNOWN, MapAnswer, MapAskLine } from '@nexgile/platform-client'
 import { parse } from 'yaml'
 import { dataWorld, HERE } from '../../apps/platform-api/src/data-connections/__tests__/data-world.ts'
+import { acrossRunnerHandlers } from '../../apps/platform-api/src/company-map/across/runner-routes.ts'
 import { addPaper } from '../../apps/platform-api/src/company-map/drafting/__tests__/papers-world.ts'
 import { draftEnv } from '../../apps/platform-api/src/company-map/drafting/env.ts'
 import { workOnDraft } from '../../apps/platform-api/src/company-map/drafting/work.ts'
@@ -65,6 +66,8 @@ export interface MeasuredWorld {
   readerUrls: Readonly<Record<SystemName, string>>
   /** Lets the agent draft the map, as the first of its people, and answers what it asks (DRF-1, #2446). The map has to be empty for a fair count. */
   draft(order: DraftOrder): Promise<DraftCame>
+  /** What it is made of, for the other places in which the same people ask (`places.ts`). */
+  inside: { x: Awaited<ReturnType<typeof dataWorld>>; app: WorldApp; people: ReadonlyMap<string, Person> }
   /** Another AI tool that one of its people connected at `/mcp`, with what it may ask for of the company map (USE-8, #2472). It sends a message of the protocol and hears the answer. */
   otherTool(mail: (typeof ASKERS)[number]): Promise<(method: string, params?: object) => Promise<Record<string, any>>>
   /** Somebody writes this into a system: a row, a comment. */
@@ -130,7 +133,9 @@ export function mapEntries(): Array<{ kind: string; content: Record<string, unkn
   })))
 }
 
-export async function openMeasuredWorld({ way, model, seed, size = 'small', say = () => undefined }: { way: Way; model: RealModel | null; seed?: number; size?: 'small' | 'full'; say?: (line: string) => void }): Promise<MeasuredWorld> {
+/** `at`: what the clock says. Usually it is the evening on which the data of Lumina Lamps ends, for whoever asks what is open "at the moment".
+ * `everyRow`: each system gives everybody who may ask it all of its rows. Only then a program with a token gets a number: it is no person, so it has no rows of its own. */
+export async function openMeasuredWorld({ way, model, seed, size = 'small', everyRow = false, at = Date.parse('2026-12-31T19:00:00Z'), say = () => undefined }: { way: Way; model: RealModel | null; seed?: number; size?: 'small' | 'full'; everyRow?: boolean; at?: number; say?: (line: string) => void }): Promise<MeasuredWorld> {
   const adminUrl = process.env.TEST_DATABASE_URL
   if (!adminUrl) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL of this machine whose login may make databases, such as postgres://postgres@127.0.0.1:5433/postgres (docs/cloud/database.md)')
   const company = makeCompany({ size, ...(seed !== undefined && { seed }) })
@@ -146,10 +151,9 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
     const whole = await installInPostgres({ adminUrl, database: truth, company, withTruth: true })
     const scripted = model ? null : new ScriptedChat()
     if (scripted) closing.push(() => scripted.close())
-    const x = await dataWorld()
+    const x = await dataWorld({}, acrossRunnerHandlers)
     closing.push(() => x.close())
-    // the evening on which the data of Lumina Lamps ends, for whoever asks what is open "at the moment"
-    x.w.clock.now = Date.parse('2026-12-31T19:00:00Z')
+    x.w.clock.now = at
     await x.w.t.admin`
       insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.company_map', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'measure')
       on conflict (key) do update set rules = excluded.rules, updated_at = now()`
@@ -165,7 +169,7 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
     for (const system of SYSTEMS) {
       const closed = PEOPLE.filter(({ mail, mayNotAsk }) => isAsker(mail) && mayNotAsk.includes(system)).map(({ mail }) => mail)
       const open = [...people].filter(([mail]) => !closed.includes(mail as never)).map(([, { userId }]) => userId)
-      const byRegion = BY_REGION[system]
+      const byRegion = everyRow ? undefined : BY_REGION[system]
       const login = byRegion ? LOGINS.person : LOGINS.reader
       const { id } = await x.connected({
         name: NAMES[system], about: ABOUT[system], system: 'postgresql', way: 'password', settings: { host: url.hostname, port: Number(url.port || 5432), database: databases[system], user: login.name, tls: 'off' }, secret: { password: login.password },
@@ -200,7 +204,7 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
     })
     if (made.status !== 201) throw new Error(`The connection to the model was not made: ${made.status}`)
     return {
-      company, scripted, readerUrls, close, truthUrl: whole.url, addEntry,
+      company, scripted, readerUrls, close, truthUrl: whole.url, addEntry, inside: { x, app, people },
       inSource: (system, statement, values) => askSource(ownerUrls[system], statement, values),
       async otherTool(mail) {
         const registered = await app.fetch(`${BASE}/api/v1/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'A coding agent', redirect_uris: ['http://localhost:7777/callback'], token_endpoint_auth_method: 'none' }) })
