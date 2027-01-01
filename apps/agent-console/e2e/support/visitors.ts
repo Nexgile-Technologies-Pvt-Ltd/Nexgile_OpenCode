@@ -58,6 +58,8 @@ export const test = base.extend<{ fresh: void; quiet: { allows: RegExp | null } 
       const mistakes: string[] = []
       const quiet: { allows: RegExp | null } = { allows: null }
       const note = (text: string): void => {
+        // WebKit knows one word less about the keyboard of a telephone than the others, and says so
+        if (text === 'Viewport argument key "interactive-widget" not recognized and ignored.') return
         if (!/Failed to load resource|NetworkError|due to access control checks/.test(text) && !quiet.allows?.test(text)) mistakes.push(text)
       }
       context.on('weberror', (error) => note(String(error.error())))
