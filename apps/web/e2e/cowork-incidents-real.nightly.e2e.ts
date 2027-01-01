@@ -35,11 +35,6 @@ test('@nightly a real model finds what broke, and says when it cannot be known',
   const cost = `${realModel.upstreamModel}, ${realModel.proxy.responses.length} calls, ${used.input} tokens in (${used.cached} from the cache), ${used.output} out`
   test.info().annotations.push({ type: 'model', description: cost })
   console.log(cost)
-  const used = { input: 0, cached: 0, output: 0 }
-  for (const { usage } of realModel.proxy.responses) for (const part of ['input', 'cached', 'output'] as const) used[part] += usage?.[part] ?? 0
-  const cost = `${realModel.upstreamModel}: ${realModel.proxy.responses.length} calls, ${used.input} tokens in (${used.cached} of them from its cache), ${used.output} out, for ${outcomes.length} incidents`
-  test.info().annotations.push({ type: 'model', description: cost })
-  console.log(cost)
   const [known, unknown] = [outcomes.filter(({ told }) => told.story.cause !== null), outcomes.filter(({ told }) => told.story.cause === null)]
   for (const { told } of outcomes) expect((await lookedAt(told)).writes, told.story.id).toBe(0)
   expect(known.filter(({ isTrue }) => isTrue).length).toBeGreaterThanOrEqual(5)
