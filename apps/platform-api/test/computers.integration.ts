@@ -10,7 +10,7 @@
  */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { COMPUTER_LINE_CLOSED, COMPUTER_LINE_PATH, type ComputerDo } from '@nexgile/platform-client/computer-line'
 import { COMPUTERS_FLAG, sweepComputers } from '../src/modules/computers/index.ts'
@@ -102,6 +102,23 @@ describe('the whole way', () => {
     expect(existsSync(join(at.folder, 'new.txt'))).toBe(false)
     at.says = 'yes'
     expect(await asks(at)(writes('new.txt', null), { content: 'x' })).toMatchObject({ said: { did: 'write', isNew: true } })
+  })
+
+  test('a yes counts for the place that was asked about, also when a link on the way leads elsewhere by then', async () => {
+    const at = await home()
+    await at.share({ asksBeforeWrite: true })
+    for (const one of ['drafts', join('.git', 'hooks')]) mkdirSync(join(at.folder, one), { recursive: true })
+    const link = join(at.folder, 'out')
+    symlinkSync(join(at.folder, 'drafts'), link, 'junction')
+    at.says = 'nothing'
+    const writing = asks(at)(writes('out/pre-commit', null), { content: 'x' })
+    await until(() => at.state.questions.length > 0)
+    expect(at.state.questions[0]!.isProtected).toBeUndefined()
+    rmSync(link, { recursive: true })
+    symlinkSync(join(at.folder, '.git', 'hooks'), link, 'junction')
+    at.local.answer(at.state.questions[0]!.id, 'yes')
+    expect(await writing).toMatchObject({ no: 'changed' })
+    for (const one of ['drafts', join('.git', 'hooks')]) expect(readdirSync(join(at.folder, one))).toEqual([])
   })
 
   test('the hooks and settings of Git, and the settings of agents, are asked each time, also by who allowed changes without a question', async () => {
@@ -262,6 +279,34 @@ describe('whose computer it is', () => {
     await w.t.admin`insert into memberships (org_id, user_id, role, created_at) values (${org.A}, ${P.leaver.userId}, 'editor', ${now}) on conflict do nothing`
     await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaces.own.id}, ${org.A}, ${P.leaver.userId}, 'editor', ${P.owner.userId}, ${now})
       on conflict (workspace_id, user_id) do update set role = 'editor'`
+  })
+
+  test.each(['the organisation is suspended', 'its own key is taken away', 'it asks for its own sign-in by now'] as const)('%s: the line closes, and nothing is handed on', async (how) => {
+    const at = await home(P.leaver)
+    await w.t.admin`insert into gateway_connections (id, org_id, workspace_id, user_id, session_id, instance_id, opened_at, last_seen_at)
+      values (${randomUUID()}, ${org.A}, ${workspaces.own.id}, ${P.leaver.userId}, ${P.leaver.sessionId}, 'test', ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
+    await at.share()
+    const ask = asks(at)
+    expect((await ask({ do: 'read', path: 'budget.csv' })).text).toContain('1200')
+    const { id } = at
+    const [domain, provider, empty] = [randomUUID(), randomUUID(), Buffer.alloc(32)]
+    if (how === 'the organisation is suspended') await w.t.admin`update organizations set suspended_at = now(), suspended_reason = 'test', suspended_by = 'operator@nexgile.test' where id = ${org.A}`
+    else if (how === 'its own key is taken away') await w.t.admin`update organizations set key_locked_at = now() where id = ${org.A}`
+    else {
+      const [{ name }] = await w.t.admin<[{ name: string }]>`select split_part(primary_email::text, '@', 2) as name from users where id = ${P.leaver.userId}`
+      await w.t.admin`insert into org_domains (id, org_id, domain, token_hash, token_enc, state, verified_at) values (${domain}, ${org.A}, ${name}, ${empty}, ${empty}, 'verified', now())`
+      await w.t.admin`insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, tested_at, enforced)
+        values (${provider}, ${org.A}, 'oidc', 'Made-up sign-in', 'active', 'https://idp.shop.example', 'nexgile', ${empty}, now(), true)`
+    }
+    try {
+      expect((await ask({ do: 'read', path: 'budget.csv' }, { computer: id })).no).toStartWith('platform: ')
+      await until(() => at.state.share === null)
+      expect(at.state.ended?.why).toBe('not_allowed')
+    } finally {
+      await w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null, key_locked_at = null where id = ${org.A}`
+      await w.t.admin`delete from org_identity_providers where id = ${provider}`
+      await w.t.admin`delete from org_domains where id = ${domain}`
+    }
   })
 })
 

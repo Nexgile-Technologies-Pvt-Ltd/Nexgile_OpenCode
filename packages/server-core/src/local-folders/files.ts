@@ -356,10 +356,12 @@ export class LocalFiles {
 
   /**
    * The new content takes the place of the old one in one step, or nothing happens. `noted` keeps what is about to happen, so that the next start of the app can see
-   * whether it did when this one ends before its time (`whatBecame`). After `signal` nothing changes any more.
+   * whether it did when this one ends before its time (`whatBecame`). After `signal` nothing changes any more. `judged`: the place that the rules and the person were
+   * asked about. A link on the way may lead elsewhere by now.
    */
-  async write({ path, expects }: Asks<'write'>, content: Buffer, signal: AbortSignal, noted: (begun: BegunWrite) => void | Promise<void> = () => {}): Promise<Did<'write'>> {
+  async write({ path, expects }: Asks<'write'>, content: Buffer, signal: AbortSignal, noted: (begun: BegunWrite) => void | Promise<void> = () => {}, judged?: string): Promise<Did<'write'>> {
     const found = await this.find(path)
+    if (judged !== undefined && found.real !== judged) throw no('changed', 'The path leads to another place by now. Look at the folder again.')
     const before = await this.lookBeforeWrite(found, expects)
     const folder = dirname(found.real)
     signal.throwIfAborted()
