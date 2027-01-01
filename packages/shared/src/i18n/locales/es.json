@@ -9428,7 +9428,7 @@
   "companyMap.wrong.refused.words": "Esto no se puede enviar tal como está. Revisa una vez más lo que escribiste.",
   "companyMap.wrong.right": "el número correcto es {{number}}",
   "companyMap.wrong.rightOf": "el número correcto de {{row}} es {{number}}",
-  "companyMap.wrong.state.better": "Dijiste que esto estaba mal. El mapa de la empresa ya está mejor: vuelve a hacer tu pregunta.",
+  "companyMap.wrong.state.better": "Dijiste que esto estaba mal. El mapa de la empresa ya está mejor. Quien vuelva a preguntar recibe la respuesta del mapa mejor.",
   "companyMap.wrong.state.found": "Dijiste que esto está mal. El agente encontró por qué, y alguien que se encarga del mapa de la empresa decide.",
   "companyMap.wrong.state.found_personalSpace": "Dijiste que esto no es correcto. El agente encontró el motivo y tú decides.",
   "companyMap.wrong.state.in_map": "Dijiste que esto está mal. Un cambio del mapa de la empresa espera un sí.",

@@ -8544,7 +8544,7 @@
   "companyMap.wrong.refused.words": "この内容はそのままでは送信できません。書いた内容をもう一度確認してください。",
   "companyMap.wrong.right": "正しい数は {{number}} です",
   "companyMap.wrong.rightOf": "{{row}} の正しい数は {{number}} です",
-  "companyMap.wrong.state.better": "これは間違いだと伝えました。会社マップは改善されました。もう一度質問してください。",
+  "companyMap.wrong.state.better": "これは間違いだと伝えました。会社マップは改善されました。再度質問すると、改善されたマップから回答が得られます。",
   "companyMap.wrong.state.found": "これは間違いだと伝えました。エージェントが原因を見つけ、会社マップの担当者が判断します。",
   "companyMap.wrong.state.found_personalSpace": "これは違うと発言しました。エージェントが理由を見つけたので、判断してください。",
   "companyMap.wrong.state.in_map": "これは間違いだと伝えました。会社マップの変更は承認待ちです。",

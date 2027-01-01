@@ -8986,7 +8986,7 @@
   "companyMap.wrong.refused.words": "Das kann so nicht gesendet werden. Sieh dir noch einmal an, was du geschrieben hast.",
   "companyMap.wrong.right": "Die richtige Zahl ist {{number}}",
   "companyMap.wrong.rightOf": "Die richtige Zahl für {{row}} ist {{number}}",
-  "companyMap.wrong.state.better": "Du sagtest, dass das falsch war. Die Unternehmenskarte ist jetzt besser: Stell deine Frage noch einmal.",
+  "companyMap.wrong.state.better": "Du sagtest, dass das falsch war. Die Unternehmenskarte ist jetzt besser. Wer erneut fragt, bekommt die Antwort aus der besseren Karte.",
   "companyMap.wrong.state.found": "Du sagtest, dass das falsch ist. Der Agent hat gefunden, warum, und wer sich um die Unternehmenskarte kümmert, entscheidet.",
   "companyMap.wrong.state.found_personalSpace": "Du sagtest, dass das nicht stimmt. Der Agent hat herausgefunden, warum, und du entscheidest.",
   "companyMap.wrong.state.in_map": "Du sagtest, dass das falsch ist. Eine Änderung der Unternehmenskarte wartet auf ein Ja.",

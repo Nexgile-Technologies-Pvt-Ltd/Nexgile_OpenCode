@@ -9428,7 +9428,7 @@
   "companyMap.wrong.refused.words": "Cela ne peut pas être envoyé tel quel. Vérifiez une fois de plus ce que vous avez écrit.",
   "companyMap.wrong.right": "le bon nombre est {{number}}",
   "companyMap.wrong.rightOf": "le bon nombre de {{row}} est {{number}}",
-  "companyMap.wrong.state.better": "Vous avez dit que c’était faux. La carte de l’entreprise est meilleure maintenant : posez votre question à nouveau.",
+  "companyMap.wrong.state.better": "Vous avez dit que c’était faux. La carte de l’entreprise est meilleure maintenant. Toute personne qui pose la question à nouveau reçoit la réponse de la carte améliorée.",
   "companyMap.wrong.state.found": "Vous avez dit que c’était faux. L’agent a trouvé pourquoi, et une personne qui s’occupe de la carte de l’entreprise décide.",
   "companyMap.wrong.state.found_personalSpace": "Vous avez dit que c’est faux. L’agent a trouvé pourquoi, et vous décidez.",
   "companyMap.wrong.state.in_map": "Vous avez dit que c’était faux. Une modification de la carte de l’entreprise attend une approbation.",

@@ -9272,7 +9272,7 @@
   "companyMap.wrong.refused.words": "This cannot be sent as it is. Look at what you wrote once more.",
   "companyMap.wrong.right": "the right number is {{number}}",
   "companyMap.wrong.rightOf": "the right number of {{row}} is {{number}}",
-  "companyMap.wrong.state.better": "You said that this was wrong. The company map is better now: ask your question again.",
+  "companyMap.wrong.state.better": "You said that this was wrong. The company map is better now. Whoever asks again gets the answer from the better map.",
   "companyMap.wrong.state.found": "You said that this is wrong. The agent found why, and somebody who looks after the company map decides.",
   "companyMap.wrong.state.found_personalSpace": "You said that this is wrong. The agent found why, and you decide.",
   "companyMap.wrong.state.in_map": "You said that this is wrong. A change of the company map waits for a yes.",

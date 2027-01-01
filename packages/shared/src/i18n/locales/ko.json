@@ -8544,7 +8544,7 @@
   "companyMap.wrong.refused.words": "이 내용은 그대로 보낼 수 없습니다. 적은 내용을 다시 확인하세요.",
   "companyMap.wrong.right": "올바른 숫자는 {{number}}입니다",
   "companyMap.wrong.rightOf": "{{row}}의 올바른 숫자는 {{number}}입니다",
-  "companyMap.wrong.state.better": "이것이 잘못되었다고 하셨습니다. 이제 회사 지도가 더 정확합니다. 질문을 다시 해 주세요.",
+  "companyMap.wrong.state.better": "이것이 잘못되었다고 하셨습니다. 이제 회사 지도가 더 정확합니다. 다시 물어보면 개선된 지도에서 답을 받습니다.",
   "companyMap.wrong.state.found": "이것이 잘못되었다고 하셨습니다. 에이전트가 원인을 찾았고, 회사 지도를 관리하는 사람이 결정합니다.",
   "companyMap.wrong.state.found_personalSpace": "틀렸다고 말씀하셨습니다. 에이전트가 이유를 찾았고, 결정은 직접 하시면 됩니다.",
   "companyMap.wrong.state.in_map": "이것이 잘못되었다고 하셨습니다. 회사 지도 변경이 승인을 기다리고 있습니다.",

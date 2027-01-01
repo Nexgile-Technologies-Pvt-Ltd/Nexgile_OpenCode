@@ -8544,7 +8544,7 @@
   "companyMap.wrong.refused.words": "这无法按原样发送。请再看一次你写的内容。",
   "companyMap.wrong.right": "正确的数字是 {{number}}",
   "companyMap.wrong.rightOf": "{{row}} 的正确数字是 {{number}}",
-  "companyMap.wrong.state.better": "你说这是错的。公司地图现在更准确了：请重新提问。",
+  "companyMap.wrong.state.better": "你说这是错的。公司地图现在更好了。再次提问，就会得到来自改进后地图的答案。",
   "companyMap.wrong.state.found": "你说这是错的。智能体找到了原因，由负责公司地图的人决定。",
   "companyMap.wrong.state.found_personalSpace": "你说这不对。智能体找到了原因，由你决定。",
   "companyMap.wrong.state.in_map": "你说这是错的。公司地图的更改正在等待确认。",

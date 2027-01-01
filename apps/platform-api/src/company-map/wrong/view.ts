@@ -100,7 +100,7 @@ export async function say(env: WrongEnv, tx: OrgTx, looking: Looking, { id, abou
   const at = new Date(env.now())
   const questionKey = keyOf(question, null)
   const open = await store.openOne(tx, questionKey, needs)
-  const before = open ? await store.saidOf(tx, [open.id], 1_000) : []
+  const before = open ? await store.saidOf(tx, [open.id], store.ALL_VOICES) : []
   if (!before.some(({ person }) => person.id === userId) && (await store.openOfPerson(tx, userId)) >= L.ofPerson) throw full('company_wrong_answers_person', L.ofPerson, `You have said of ${L.ofPerson} answers that they are wrong, and nobody has looked at them yet. Take some back first.`)
   if (!open && (await store.openOfAll(tx)) >= L.open) throw full('company_wrong_answers', L.open, 'Too many answers wait for somebody to look at them. Say it again when some are done.')
   const wrongId = open?.id ?? Bun.randomUUIDv7()
@@ -195,7 +195,7 @@ async function wrongsJson(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, r
 /** One that somebody may see: whoever looks after the map and may ask its sources, and whoever said something of it. */
 async function seenRow(tx: OrgTx, { viewer, open }: Looking, id: string, lock = false): Promise<store.WrongRow> {
   const row = await store.wrongById(tx, id, { open, lock })
-  if (!row || (!seesDrafts(viewer) && !(await store.saidOf(tx, [id], 1_000)).some(({ person }) => person.id === viewer.userId))) throw notThere()
+  if (!row || (!seesDrafts(viewer) && !(await store.saidOf(tx, [id], store.ALL_VOICES)).some(({ person }) => person.id === viewer.userId))) throw notThere()
   return row
 }
 export const wrongView = async (env: WrongEnv, tx: OrgTx, looking: Looking, id: string): Promise<MapWrong> => (await wrongsJson(env, tx, looking, [await seenRow(tx, looking, id)]))[0]!
