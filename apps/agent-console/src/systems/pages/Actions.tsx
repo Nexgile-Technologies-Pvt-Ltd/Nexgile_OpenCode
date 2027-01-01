@@ -369,7 +369,7 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
   const first = inFull || rights.length <= MOST_RIGHTS ? rights : rights.filter((right, at) => at < MOST_RIGHTS - 1 || missing.has(right))
   const list = (all: readonly string[]) =>
     all.map((right) => (
-      <span key={right} title={inFull ? undefined : app.rights[right]?.title[language]} className="block">
+      <span key={right} title={inFull ? undefined : app.rights[right]?.title[language]} data-more-inside className="block">
         <Right name={right} />
         {inFull && app.rights[right] && <span> {app.rights[right].title[language]}</span>}
         {app.rights[right]?.by_administrator && <span className="text-muted-foreground"> {t('connections.actions.right.administrator')}</span>}

@@ -13342,7 +13342,7 @@
   "pieces.right.values.hint": "A row for each bar or point. Leave a value empty when nobody can read it, and a row empty to take it away.",
   "pieces.right.what": "What stands there?",
   "pieces.right.wrong": "Something in it cannot be saved. Write letters, digits and signs that can be seen.",
-  "pieces.show": "Show where it is on the page",
+  "pieces.show": "Press a part to see where it is on the page.",
   "pieces.signature.notThere": "not there",
   "pieces.signature.there": "there",
   "pieces.state.away": "Whoever reads the page gave no answer.",

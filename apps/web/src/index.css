@@ -27,6 +27,7 @@
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
 @import "../../../packages/ui/src/styles/finger-room.css";
+@import "../../../packages/ui/src/styles/copied.css";
 @import "./shell/select.css";
 @import "../../../packages/ui/src/styles/tour.css";
 /* The last of the shared styles, what a contrast theme of the system leaves out (forced-colors.css), comes behind this file: seldom-styles.ts */

@@ -5,6 +5,7 @@
 @import "tailwindcss" source(none);
 @import "@nexgile/ui/styles/tokens.css";
 @import "@nexgile/ui/styles/forced-colors.css";
+@import "@nexgile/ui/styles/copied.css";
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/agent-picture/src/page/*.{ts,tsx}";
 @source "../../../packages/agent-picture/src/sheets/*.tsx";

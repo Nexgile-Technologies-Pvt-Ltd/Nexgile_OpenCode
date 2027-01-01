@@ -74,12 +74,13 @@ export function FoundPart({ level: Title, area, file, view: page, at, sheet, rea
         everything.state === 'read' && <p className="text-label text-secondary">{t('pieces.none')}</p>
       ) : (
         <>
+          <p id={`where-${sheet}`} className="text-label text-secondary">{t('pieces.show')}</p>
           <Table label={t('pieces.title')} columns={columns} look="short" isInCard>
             {shown.map((piece) => (
               <Row key={piece.number} isOpen={piece.number === chosen || piece.number === open}>
                 <RowName>
                   <button
-                    type="button" aria-pressed={piece.number === chosen} title={t('pieces.show')} onClick={() => onChoose(piece.number === chosen ? null : piece.number)}
+                    type="button" aria-pressed={piece.number === chosen} aria-describedby={`where-${sheet}`} onClick={() => onChoose(piece.number === chosen ? null : piece.number)}
                     className={`piece-word piece-${piece.content.kind} inline-flex min-h-6 max-w-full items-center rounded-full px-2.5 py-0.5 text-start text-label font-medium break-words pointer-coarse:min-h-11`}
                   >
                     {t(piece.content.kind === 'handwriting' && piece.content.isCrossedOut ? 'pieces.kind.crossed' : `pieces.kind.${piece.content.kind}`)}

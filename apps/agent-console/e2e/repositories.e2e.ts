@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
@@ -68,6 +69,14 @@ test('a person sees beside the work what would go out, says yes there, and the a
   await expect(price.locator('[data-line="gone"]')).toHaveText(/^−removed: export const priceOf = \(net\) => Math\.round\(net \* 1\.9\)$/)
   await expect(price.locator('[data-line="new"]')).toHaveText(/^\+new: export const priceOf = \(net\) => Math\.round\(net \* 1\.19\)$/)
   await expect(price.locator('summary')).toContainText('1 new, 1 removed')
+  // whoever marks the lines and copies them gets the code, and not the words that stand there for whoever listens
+  await allowClipboard(others)
+  await price.evaluate((file) => {
+    const [gone, added] = [file.querySelector('[data-line="gone"]')!, file.querySelector('[data-line="new"]')!]
+    getSelection()!.setBaseAndExtent(gone, 0, added, added.childNodes.length)
+  })
+  await page.keyboard.press('ControlOrMeta+c')
+  expect((await pasted(page)).trim().split(/\r?\n/)).toEqual(['export const priceOf = (net) => Math.round(net * 1.9)', 'export const priceOf = (net) => Math.round(net * 1.19)'])
   await expect(question(page)).toContainText('1 commit, 2 files: 2 new and 1 removed lines.')
   await expect(question(page).locator('[data-tests]')).toHaveText('2 tests green in the last test of the agent.')
   await expect(question(page)).toContainText(`It goes to ${at.repository} on the branch agent/issue-214, never to main directly.`)

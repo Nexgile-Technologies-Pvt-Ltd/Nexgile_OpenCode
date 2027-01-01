@@ -13342,7 +13342,7 @@
   "pieces.right.values.hint": "Eine Zeile für jeden Balken oder Punkt. Ein Wert, den niemand lesen kann, bleibt leer. Eine leere Zeile fällt weg.",
   "pieces.right.what": "Was steht da?",
   "pieces.right.wrong": "Etwas darin lässt sich nicht speichern. Schreiben Sie Buchstaben, Ziffern und Zeichen, die man sieht.",
-  "pieces.show": "Zeigen, wo es auf der Seite ist",
+  "pieces.show": "Drücken Sie auf ein Teil, um zu sehen, wo es auf der Seite ist.",
   "pieces.signature.notThere": "nicht vorhanden",
   "pieces.signature.there": "vorhanden",
   "pieces.state.away": "Wer die Seite liest, hat nicht geantwortet.",

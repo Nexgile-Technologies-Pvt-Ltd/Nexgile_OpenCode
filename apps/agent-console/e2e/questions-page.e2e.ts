@@ -130,7 +130,7 @@ test('an administrator looks what is there, repairs the words of a draft, and ta
 
 test('a collection of documents: its lists as tables of their own, and what a draft has noticed in 1,000 of them', async ({ bench, context }) => {
   const page = await open(bench, context, { says: DOCUMENTS, query: '?table=shop.orders' })
-  await expect(main(page).getByRole('list', { name: 'Collections' }).getByRole('link')).toHaveText(['shop.customers', 'shop.orders'])
+  await expect(main(page).getByRole('list', { name: 'Collections' }).getByRole('link')).toHaveText(['shop.customers Customers', 'shop.orders Orders'])
   await expect(described(page).getByRole('table')).toBeVisible()
   expect(await rowsOf(described(page).getByRole('table'))).toEqual([
     'Field In words Note', 'no text Order number', 'customer.name text Customer personal never asked', 'shippedAt day and time Shipped on Empty while the goods are still here.', 'total amount Net amount, EUR',
@@ -378,7 +378,7 @@ test('1,000 collections, and a table with 200 fields: found by a word, at most 5
   const find = main(page).getByRole('searchbox', { name: 'Find a collection' }).first()
   const began = Date.now()
   await find.fill('words of c0777')
-  await expect(chips.getByRole('link')).toHaveText(['shop.c0777'])
+  await expect(chips.getByRole('link')).toHaveText(['shop.c0777 Words of c0777'])
   expect(Date.now() - began).toBeLessThan(1_000)
   await chips.getByRole('link').click()
   await expect(described(page).getByRole('heading', { name: 'shop.c0777' })).toBeVisible()
