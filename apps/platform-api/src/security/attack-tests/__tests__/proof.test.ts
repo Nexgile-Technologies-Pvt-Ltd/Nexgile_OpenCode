@@ -4,7 +4,7 @@ import type { DomainTxtResolver } from '../../../modules/sso/dns.ts'
 import type { TargetReach } from '../env.ts'
 import { classifyResolved, DNS_PREFIX, FILE_PATH, isTestAddress, makeProofToken, proveOwnership } from '../proof.ts'
 
-const TOKEN = 'nexgile-attack-test=abc123'
+const TOKEN = 'nexgile-attack-test=abc123' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 function reach(opts: {
   resolve?: (host: string) => Promise<readonly string[]>

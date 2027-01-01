@@ -632,6 +632,12 @@ a pull request fails only for findings it adds; the nightly issue lists the rest
 fixed or have an exception in `security/dependency-exceptions.json` (owner,
 reason, Aryan's approval, expiry at most 90 days ahead).
 
+**What neither of them sees.** A package that `bun.lock` names as a packed file in
+the repository has no entry in their lists. There are two: our own code graph
+engine, and the reader of old workbooks from SheetJS, whose maker publishes new
+versions on his own site only. `packages/server-core/vendor/README.md` says how to
+look for a newer one, once a month.
+
 **Pinned tools.** The versions are in the `env:` block of `security.yml`.
 gitleaks, OSV-Scanner and Trivy are downloaded from their GitHub releases by
 `scripts/security/install-tool.sh`, which refuses the download unless its

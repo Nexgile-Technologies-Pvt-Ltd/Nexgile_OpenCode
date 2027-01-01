@@ -11,6 +11,8 @@ dist-tests
 *.tgz
 # The packed CodeGraph engine (scripts/vendor-code-graph.ts)
 !packages/code-graph/vendor/*.tgz
+# SheetJS from its maker, who gives new versions on his own site only (packages/server-core/vendor/README.md)
+!packages/server-core/vendor/*.tgz
 .build
 apps/electron/release
 # Legacy build output of the removed session-mcp-server; never commit a stale local copy
