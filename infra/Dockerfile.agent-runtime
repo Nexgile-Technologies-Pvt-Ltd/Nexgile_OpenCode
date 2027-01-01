@@ -168,27 +168,30 @@ FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3
 # made to take LibreOffice over finds neither the database nor a secret beside it (docs/adr/0024-old-office-files.md)
 # FIL-4: it also prints files as PDFs, so it has letters as wide as those of Word's usual fonts (Calibri, Cambria, Arial, Times New Roman), for the same lines
 # and pages, and letters for the other scripts of the world. A company puts its own fonts into /usr/local/share/fonts
+# LibreOffice starts other programs (gpg) and ends before they do. They then belong to the first process of the container, and Bun never takes
+# away what is not its own: five dead ones stayed for each file, until no program could be started any more. tini takes them away
 ARG OFFICE=none
 RUN set -eu; \
     case "$OFFICE" in \
-      none) office=""; fonts="" ;; \
+      none) office=""; fonts=""; first="" ;; \
       libreoffice) office="libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-liberation"; \
-        fonts="fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core fonts-noto-cjk" ;; \
+        fonts="fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core fonts-noto-cjk"; first="tini" ;; \
       *) echo "OFFICE is none or libreoffice, not $OFFICE" >&2; exit 1 ;; \
     esac; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgssapi-krb5-2; \
-    if [ -n "$office" ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $office $fonts; fi; \
+    if [ -n "$office" ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $office $fonts $first; fi; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 # `nexgile-agent-runtime check` is the same in the container and in a pod. Bun reads no settings of its own from the folder that it is
 # started in. The folder /var/lib/nexgile-agents is for `objects.folder`, on one machine
+# OpenShift starts the program as a user with a number of its own, which is in the group 0: that one starts in this folder too
 RUN set -eu; \
     mkdir -p /app /etc/nexgile-agents; \
     : > /app/program.toml; \
-    printf '#!/bin/sh\nexec bun --no-env-file --config=/app/program.toml /app/apps/agent-runtime/src/main.ts "$@"\n' > /usr/local/bin/nexgile-agent-runtime; \
+    printf '#!/bin/sh\nset -- bun --no-env-file --config=/app/program.toml /app/apps/agent-runtime/src/main.ts "$@"\nif [ $$ -eq 1 ] && [ -x /usr/bin/tini ]; then exec /usr/bin/tini -- "$@"; fi\nexec "$@"\n' > /usr/local/bin/nexgile-agent-runtime; \
     chmod 755 /usr/local/bin/nexgile-agent-runtime; \
-    install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-agents
+    install -d -m 770 -o 10001 -g 0 /var/lib/nexgile-agents
 COPY --from=packages /app/node_modules /app/node_modules
 # Set by the builder: amd64 or arm64
 ARG TARGETARCH

@@ -78,8 +78,8 @@ export interface NetworkInput {
   env?: Record<string, string | undefined>
 }
 
-/** These never go to a proxy: the machine itself, and the address where a cloud machine asks for its own role. */
-const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal']
+/** These never go to a proxy: the machine itself, and the address where a cloud machine asks for its own role. The last two are those of a pod of Amazon EKS (EKS Pod Identity). */
+const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal', '169.254.170.23', 'fd00:ec2::23']
 
 export async function openNetwork(input: NetworkInput): Promise<OpenNetwork> {
   const network = await openToAll(input)

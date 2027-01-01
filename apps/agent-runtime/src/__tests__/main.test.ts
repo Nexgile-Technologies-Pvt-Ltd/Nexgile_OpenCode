@@ -175,6 +175,11 @@ describe('the program', () => {
     expect(err[0]).toContain('The variable NEXGILE_AGENTS_DATABASE_OWNER_URL can hold it too')
   })
 
+  test('migrate: says which machine does not answer and why, without a part of the login', async () => {
+    const { code, out, err } = await run(['migrate', '--settings', file(SOUND)], { ...ENV, DB_OWNER_URL: 'postgres://owner:hidden-word@127.0.0.1:1/agents' })
+    expect({ code, out, err }).toEqual({ code: 1, out: [], err: [expect.stringMatching(/^The database does not answer \(.+\)\. It is the one at 127\.0\.0\.1:1\. The machine is there, and nothing listens at this port\.$/)] })
+  })
+
   test('says the version that an image names', () => {
     const say = (version: string) => Bun.spawnSync([process.execPath, join(import.meta.dir, '../main.ts'), 'version'], { env: { ...process.env, NEXGILE_AGENTS_VERSION: version } }).stdout.toString().trim()
     expect([say('1.2.3'), say('')]).toEqual(['1.2.3', manifest.version])
