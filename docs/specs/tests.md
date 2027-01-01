@@ -124,8 +124,9 @@ last run of a test set is a completed test run here, with a test case for each t
   dialog says so and keeps what you typed; the fields you did not touch take the new values, so saving again does not
   undo the other change.
 - **End run** asks first, with the counts of each result and how many executions stay Untested; once ended, the run
-  is locked and the page shows only **Export CSV**. **Export CSV** downloads every execution whatever the page's
-  filters, named after the run.
+  is locked and the page shows only **Export CSV**. Somebody who was writing a result at that moment is told that it was
+  not recorded and keeps the words, to copy them or to **Log bug** with them. **Export CSV** downloads every execution
+  whatever the page's filters, named after the run.
 - The executions by case number, with a search, filters by result and tester, and **Group by** result or tester (in
   the address, so a reload or a copied link shows the same). The run's owner and admins tick executions and give
   them to a tester at once.
@@ -589,7 +590,8 @@ in the app). A mention in the bug's discussion tells the person mentioned (`spec
   `BUG-<n>: <the bug's title>`, whose description says which bug it was made from (with a link back), what went wrong, the case's steps and
   preconditions, the expected result and the actual one (the result and its comment); its acceptance criterion is that
   the case passes when it is run again. Making one needs the right to create work items (`specs.workItem.write`, Editor
-  and above) besides `tests.write`: 403 without it, and nothing is made.
+  and above) besides `tests.write`: 403 without it, and nothing is made. When two people press the button at one moment,
+  one item is made; the second person is told and sees it, and may press again if the bug needs another one.
 
 A bug is planned in at most 20 work items (422 `limit_reached`, `work_items_per_bug`). Removing the last link moves a
 Planned bug back to Unresolved. A deleted work item stays on the bug as a link to a deleted item. The work item's page
@@ -669,7 +671,7 @@ The page **Tests** has a third tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`)
 | `GET /test-bugs/:bugId` | `tests.read` | The bug with its work items, the caller's `allowed` actions and `mayCreateWorkItem` |
 | `PATCH /test-bugs/:bugId` | `tests.write` | `title`, `description`, `status`, `declinedReason` (required to decline), `assigneeId`, with `version` |
 | `DELETE /test-bugs/:bugId` | `tests.manage` | Delete (soft); session only |
-| `POST /test-bugs/:bugId/work-items` | `tests.write` (to make one: `specs.workItem.write` too) | Promote: `workItem` (a key or id) or `create: true` |
+| `POST /test-bugs/:bugId/work-items` | `tests.write` (to make one: `specs.workItem.write` too) | Promote: `workItem` (a key or id) or `create: true`. With `create`, `seen` may hold the ids of the bug's work items that you know: if somebody made or linked another one since, nothing is made and the answer is 409 `conflict` with `reason: made_meanwhile` |
 | `DELETE /test-bugs/:bugId/work-items/:workItemId` | `tests.write` | Remove a link |
 | `GET /test-bugs/:bugId/history` | `tests.read` | The history, oldest first (`limit`, `cursor`) |
 | `GET /test-bugs/:bugId/comments`, `POST` | `tests.read`; `tests.comment` to post | The discussion |

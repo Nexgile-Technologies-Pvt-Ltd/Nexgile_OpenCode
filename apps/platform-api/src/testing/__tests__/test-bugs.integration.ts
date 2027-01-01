@@ -576,6 +576,29 @@ describe('Promote to work item', () => {
     expect(full.body.error.details).toEqual({ limit: 'work_items_per_bug', max: 20 })
   })
 
+  test('two people press Create a work item at one moment: one item is made and the second is told; whoever sees it may make another one', async () => {
+    const p = await project()
+    const bug = await aBug(P.editor, p)
+    const both = await Promise.all([P.editor, P.owner].map((who) => promote(who, bug.id, { create: true, seen: [] })))
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409])
+    const refused = both.find((r) => r.status === 409)!
+    expect(errorOf(refused)).toEqual([409, 'conflict'])
+    expect(refused.body.error.details).toEqual({ reason: 'made_meanwhile' })
+    const { bug: now } = (await getBug(P.editor, bug.id)).body
+    expect([now.workItems.length, now.version, now.status]).toEqual([1, 2, 'planned'])
+    expect(await itemCount(p.id)).toBe(1)
+    // a page that is older than a linked item is told too; one that shows all of them makes the second item
+    const x = await anItem(p)
+    expect((await promote(P.editor, bug.id, { workItem: x.key })).status).toBe(201)
+    expect(errorOf(await promote(P.owner, bug.id, { create: true, seen: [now.workItems[0].id] }))).toEqual([409, 'conflict'])
+    const shown = (await getBug(P.owner, bug.id)).body.bug.workItems.map((i: { id: string }) => i.id)
+    expect((await promote(P.owner, bug.id, { create: true, seen: shown })).body.bug.workItems).toHaveLength(3)
+    // an item that was taken off since is no reason to refuse, and `seen` goes with `create` only
+    expect((await call(P.editor, 'DELETE', `/api/v1/orgs/${A}/test-bugs/${bug.id}/work-items/${x.id}`)).status).toBe(200)
+    expect((await promote(P.owner, bug.id, { create: true, seen: [...shown, (await getBug(P.owner, bug.id)).body.bug.workItems.at(-1).id] })).status).toBe(201)
+    expect(errorOf(await promote(P.owner, bug.id, { workItem: x.key, seen: [] }))).toEqual([400, 'validation_failed'])
+  })
+
   test('rights: a viewer or commenter gets 403 and nothing is made; making one without specs.workItem.write is refused (403) and makes nothing', async () => {
     const p = await project()
     const bug = await aBug(P.editor, p)

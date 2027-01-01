@@ -586,7 +586,7 @@ function Point({ org, project, number, client, first, takesFocus, onDetail, onGo
             busy={busy}
             onFileBug={rights.edit && (point.kind === 'oddity' ? odditiesOn : rulesOn) && bugsOn ? () => press((idempotencyKey) => client.call('specs.openPoints.fileBug', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.bugFiled')) : null}
             onPromote={bugsOn && mayMakeItems ? () => press(async () => {
-              await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId: point.fix!.bug!.id }, body: { create: true } })
+              await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId: point.fix!.bug!.id }, body: { create: true, seen: point.fix!.bug!.workItems.map((item) => item.id) } })
               return client.call('specs.openPoints.get', { params })
             }, t('specs.openPoints.said.promoted')) : null}
             onWording={on && rulesOn && project.allowed.includes('document.suggest') ? () => press(async (idempotencyKey) => (await client.call('specs.openPoints.suggestWording', { params }, { idempotencyKey })).point, t('specs.openPoints.said.wording')) : null}

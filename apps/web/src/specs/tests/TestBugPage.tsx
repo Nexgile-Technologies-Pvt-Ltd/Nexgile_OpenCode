@@ -481,7 +481,7 @@ export function TestBugView(props: TestBugViewProps) {
           {bug.workItems.map((w) => (
             <li key={w.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-label-sm" data-bug-work-item={w.key} data-bug-work-item-status={w.status ?? 'deleted'}>
               {w.deleted ? <span className="font-mono line-through">{w.key}</span> : <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono underline-offset-2 hover:underline">{w.key}</ShellLink>}
-              {w.title !== null && <span className="min-w-0 flex-1 break-words" {...nameProps(w.title, 200)} />}
+              {w.title !== null && <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(w.title, 200)} />}
               {w.deleted ? (
                 <span className="text-foreground/70" data-bug-work-item-deleted="">{t('specs.tests.bugs.itemDeleted')}</span>
               ) : (
@@ -545,7 +545,7 @@ export function TestBugView(props: TestBugViewProps) {
             return (
               <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-label-sm" data-bug-regression-case={c.key} data-bug-regression-origin={c.origin}>
                 {c.deleted || n === 0 ? <span className="font-mono line-through">{c.key}</span> : <ShellLink href={testCasePath(orgSlug, projectKey, n)} className="font-mono underline-offset-2 hover:underline">{c.key}</ShellLink>}
-                <span className="min-w-0 flex-1 break-words" {...nameProps(c.title, 200)} />
+                <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(c.title, 200)} />
                 {c.deleted ? <span className="text-foreground/70" data-bug-regression-deleted="">{t('specs.tests.bugs.itemDeleted')}</span> : <CaseStatusBadge status={c.status} />}
                 <span className="text-foreground/70">{c.origin === 'created' ? t('specs.tests.bugs.regression.made') : t('specs.tests.bugs.regression.byAgent')}</span>
               </li>
@@ -815,10 +815,8 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   /** A failed change: a bug deleted meanwhile is gone; a work item gone meanwhile reads the bug again. */
   const failed = (error: unknown, set: (p: TestsProblem) => void) => {
     const p = testsProblem(error)
-    if (p.gone) {
-      void load()
-      return
-    }
+    if (p.gone || p.madeMeanwhile) void load()
+    if (p.gone) return
     set(p.conflict ? { ...p, key: 'specs.tests.bugs.errors.versionConflict' } : p)
   }
 
@@ -865,7 +863,8 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     setFlash(null)
     try {
       const before = new Set(state.answer?.bug.workItems.map((w) => w.id) ?? [])
-      const answer = await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId }, body })
+      // somebody else may have pressed Create a work item meanwhile: one is enough, and this person is told
+      const answer = await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId }, body: 'create' in body ? { create: true, seen: [...before] } : body })
       if (!alive.current) return true
       settled(answer)
       const made = 'create' in body ? answer.bug.workItems.find((w) => !before.has(w.id)) : undefined

@@ -211,6 +211,17 @@ export async function themeToBuildFrom(ctx: RequestContext, tx: OrgTx, themeId: 
   return liveTheme(ctx, tx, themeId, true)
 }
 
+/**
+ * Two people who press **Create work item** (**Create spec**) of one theme at one moment make one: `seen` holds the links
+ * that stood beside the button, so the second is told that there is one now. Without `seen` a second one is made.
+ * The theme's row is locked before.
+ */
+async function nothingMadeSince(tx: OrgTx, themeId: string, kind: 'work_item' | 'spec', seen: readonly string[] | undefined): Promise<void> {
+  if (!seen) return
+  const isNew = (await linksOf(tx, 'theme', themeId)).some((l) => l.toKind === kind && !seen.includes(l.id))
+  if (isNew) throw new ApiError('conflict', 'Somebody has made or linked one for this theme in the meantime.', { details: { reason: 'made_meanwhile' } })
+}
+
 /** `CreateSpecBody.description`'s limit. */
 const SPEC_DESCRIPTION_CHARS = 10_000
 
@@ -519,10 +530,11 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackThemeResource },
       rateLimit: TRIAGE_WRITES,
       audit: { none: FEEDBACK_OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const person = personOf(ctx)
         const theme = await themeToBuildFrom(ctx, tx, params.themeId)
+        await nothingMadeSince(tx, theme.id, 'work_item', body?.seen)
         const actor = actorOf(ctx)
         await check(tx, actor, 'workItem.write', { projectId: theme.projectId })
         const place = await projectPlace(tx, theme.projectId)
@@ -551,6 +563,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const { tx } = orgScope(ctx)
         const person = personOf(ctx)
         const theme = await themeToBuildFrom(ctx, tx, params.themeId)
+        await nothingMadeSince(tx, theme.id, 'spec', body.seen)
         return specOfTheme(deps, ctx, tx, person, theme, body.type)
       },
     },

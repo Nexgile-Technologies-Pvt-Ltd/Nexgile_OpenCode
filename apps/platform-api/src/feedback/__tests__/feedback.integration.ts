@@ -809,6 +809,24 @@ describe('themes, work items, specs and links (A10)', () => {
     expect(JSON.stringify(audit)).not.toContain('Speed')
   })
 
+  test('a theme’s work item and spec: two people who press at one moment make one, and the second is told; whoever sees it may make another one', async () => {
+    const p = await project()
+    const theme = (await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/themes`, { title: 'At once' })).body.theme
+    const links = async (kind: string) => (await call(P.editor, 'GET', `${org()}/themes/${theme.id}`)).body.theme.links.filter((l: { toKind: string }) => l.toKind === kind).map((l: { id: string }) => l.id) as string[]
+    for (const [path, kind] of [['work-items', 'work_item'], ['specs', 'spec']] as const) {
+      const make = (who: typeof P.editor, body: Record<string, unknown>) => call(who, 'POST', `${org()}/themes/${theme.id}/${path}`, body)
+      const both = await Promise.all([P.editor, P.owner].map((who) => make(who, { seen: [] })))
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409])
+      expect(both.find((r) => r.status === 409)!.body.error).toMatchObject({ code: 'conflict', details: { reason: 'made_meanwhile' } })
+      const shown = await links(kind)
+      expect(shown).toHaveLength(1)
+      expect((await make(P.owner, { seen: shown })).status).toBe(201)
+      // without `seen` (a script of before) a further one is made, as always
+      expect((await make(P.owner, {})).status).toBe(201)
+      expect(await links(kind)).toHaveLength(3)
+    }
+  })
+
   test('links: an item to a work item once; another project’s work item 404; removing it', async () => {
     const p = await project()
     const other = await project()

@@ -528,7 +528,7 @@ export function TestCaseView(props: TestCaseViewProps) {
               {tc.workItems.map((w) => (
                 <li key={w.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-case-work-item={w.key}>
                   <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono text-accent underline-offset-2 hover:underline">{w.key}</ShellLink>
-                  <span className="min-w-0 flex-1 break-words" {...nameProps(w.title, 200)} />
+                  <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(w.title, 200)} />
                   {edit && (
                     <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.page.unlinkItem', { key: w.key })} onClick={() => props.onChange({ workItems: tc.workItems.filter((x) => x.id !== w.id).map((x) => x.key) })} data-case-unlink-item={w.key}>
                       {t('specs.tests.page.unlink')}
@@ -568,7 +568,7 @@ export function TestCaseView(props: TestCaseViewProps) {
               {tc.criteria.map((c) => (
                 <li key={c.ref} className="flex flex-wrap items-start gap-2 text-label-sm" data-case-criterion={c.ref}>
                   <ShellLink href={specPath(orgSlug, projectKey, c.specSlug, 'requirements')} className="font-mono text-accent underline-offset-2 hover:underline">{c.ref}</ShellLink>
-                  {c.text !== null ? <span className="min-w-0 flex-1 break-words" {...nameProps(c.text, 400)} /> : <span className="flex-1 text-foreground/70" data-case-criterion-gone="">{t('specs.tests.page.criterionGone')}</span>}
+                  {c.text !== null ? <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(c.text, 400)} /> : <span className="flex-1 text-foreground/70" data-case-criterion-gone="">{t('specs.tests.page.criterionGone')}</span>}
                   {edit && (
                     <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.page.unlinkCriterion', { ref: c.ref })} onClick={() => props.onChange({ criteria: tc.criteria.filter((x) => x.ref !== c.ref).map((x) => x.ref) })} data-case-unlink-criterion={c.ref}>
                       {t('specs.tests.page.unlink')}
@@ -659,7 +659,7 @@ export function TestCaseView(props: TestCaseViewProps) {
                   ) : (
                     <ShellLink href={testBugPath(orgSlug, projectKey, number)} className="font-mono underline-offset-2 hover:underline">{b.key}</ShellLink>
                   )}
-                  <span className="min-w-0 flex-1 break-words" {...nameProps(b.title || b.key, 200)} />
+                  <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(b.title || b.key, 200)} />
                   {b.deleted ? <span className="text-foreground/70">{t('specs.tests.bugs.itemDeleted')}</span> : <BugStatusBadge status={b.status} />}
                 </li>
               )

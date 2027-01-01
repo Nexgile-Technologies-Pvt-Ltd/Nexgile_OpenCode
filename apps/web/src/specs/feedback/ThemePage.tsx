@@ -275,15 +275,20 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
     try {
       await call()
     } catch (error) {
-      setProblem(feedbackProblem(error))
+      const found = feedbackProblem(error)
+      setProblem(found)
+      if (found.madeMeanwhile) void read()
     } finally {
       setBusy(null)
     }
   }
 
+  /** What stands beside the buttons that make something: one that somebody else made since is not made a second time. */
+  const seen = (kind: 'work_item' | 'spec') => theme.links.filter((l) => l.toKind === kind).map((l) => l.id)
+
   const createSpec = () =>
     void run('spec', async () => {
-      const answer = await client.call('specs.themes.createSpec', { params: { orgId: org.orgId, themeId: theme.id }, body: { type: 'feature' } }, { idempotencyKey: createIdempotencyKey() })
+      const answer = await client.call('specs.themes.createSpec', { params: { orgId: org.orgId, themeId: theme.id }, body: { type: 'feature', seen: seen('spec') } }, { idempotencyKey: createIdempotencyKey() })
       setMade({ kind: 'spec', slug: answer.spec.slug })
       withLinks([...theme.links, answer.link])
     })
@@ -387,7 +392,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
       }),
     onCreateWorkItem: () =>
       void run('work_item', async () => {
-        const answer = await client.call('specs.themes.createWorkItem', { params: { orgId: org.orgId, themeId: theme.id } }, { idempotencyKey: createIdempotencyKey() })
+        const answer = await client.call('specs.themes.createWorkItem', { params: { orgId: org.orgId, themeId: theme.id }, body: { seen: seen('work_item') } }, { idempotencyKey: createIdempotencyKey() })
         setMade({ kind: 'work_item', key: answer.workItem.key })
         withLinks([...theme.links, answer.link])
       }),
