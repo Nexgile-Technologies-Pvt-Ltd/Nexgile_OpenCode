@@ -237,6 +237,8 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await choose(page, list, older.chat.id, 'pin')
     await expect(row(group(list, 'pinned'), older.chat.id)).toBeVisible()
     expect(await list.locator('[data-chat-group]').first().getAttribute('data-chat-group')).toBe('pinned')
+    // it stands in another place, and whoever works with the keyboard goes along
+    await expect(menuButton(group(list, 'pinned'), older.chat.id)).toBeFocused()
     await expect(page.locator('[data-chat-history-said]')).toHaveText(en('specs.agent.chat.history.said.pinned', { title: 'What did the review say?' }))
     await expect(group(list, 'day')).toHaveCount(0)
 

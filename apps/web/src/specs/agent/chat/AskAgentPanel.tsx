@@ -1900,7 +1900,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         })
         return
       }
-      // the row of a chat archived out of the list goes away with its menu button: the focus goes to New chat
+      // a chat that is pinned stands elsewhere in the list, and its menu button is another one: the focus goes along. The row of a chat archived out
+      // of the list goes away with its button: the focus goes to New chat
       const view = document.activeElement instanceof Element ? document.activeElement.closest('[data-agent-chat]') : null
       void store.update(chat.id, CHAT_ACTION_CHANGES[action]).then((out) => {
         if (!out.ok) {
@@ -1908,7 +1909,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           return
         }
         setSaid(t(ACTION_SAID[action], { title }))
-        if (view?.isConnected && isFocusLost()) view.querySelector<HTMLElement>('[data-chat-new]')?.focus()
+        if (view?.isConnected && isFocusLost()) (view.querySelector<HTMLElement>(`[data-chat-row="${chat.id}"] [data-chat-menu-button]`) ?? view.querySelector<HTMLElement>('[data-chat-new]'))?.focus()
       })
     },
     [store, t, clearActionProblem, showActionProblem],
