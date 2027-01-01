@@ -2,12 +2,12 @@
 import { everyTableOf } from '@nexgile/agent-spec/asked'
 import { type DuckDBConnection, DuckDBInstance } from '@duckdb/node-api'
 import type { Columns } from '@nexgile/agent-spec/meanings'
-import { type QuestionTable, writeQuestion } from '@nexgile/agent-ontology/questions'
+import { type Portion, type QuestionTable, writeQuestion, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
 import { QUOTIENT } from '../../join/quotient.ts'
 import { duckdbSql, LETTERS } from '../../join/sql.ts'
 import type { Row } from '../../join/index.ts'
 import type { PlanPart, PlanTable } from '../../plan/index.ts'
-import type { AmongKeys, Source } from '../index.ts'
+import { type AmongKeys, inPortions, type Source } from '../index.ts'
 
 const typeOf = (fields: Columns, name: string): { kind: 'text' | 'decimal' | 'boolean' | 'date' | 'moment'; type: string } => {
   const field = fields[name]!
@@ -36,6 +36,10 @@ export class MadeUpSources {
     return new MadeUpSources(connection)
   }
 
+  /** What somebody does in the source meanwhile. */
+  async run(sql: string): Promise<void> {
+    await this.connection.run(sql)
+  }
   tableOf({ id, fields, zone, seen }: PlanTable, alias: string): QuestionTable {
     return {
       alias, seen: seen.where, clocks: { from: 'UTC', to: zone ?? 'UTC' }, fields,
@@ -43,15 +47,27 @@ export class MadeUpSources {
     }
   }
   async ask(part: PlanPart, among: AmongKeys | null): Promise<Row[]> {
+    const { written, cells } = await this.cellsOf(part, among)
+    return cells.map((row) => written.read(row))
+  }
+  async cellsOf(part: PlanPart, among: AmongKeys | null, portion?: Portion): Promise<{ written: WrittenQuestion; cells: Array<Array<string | null>> }> {
     const tables = new Map(everyTableOf(part.asks).map(({ as, id }) => [as, this.tableOf(part.tables.find((one) => one.id === id)!, as)]))
-    const written = writeQuestion(duckdbSql(LETTERS), part.asks, tables, { today: part.asks.today, person: { id: 'u-1', email: 'mia@acme.test' }, ...(among && { among: { ...among, engine: 'duckdb' } }) })
+    const written = writeQuestion(duckdbSql(LETTERS), part.asks, tables, { today: part.asks.today, person: { id: 'u-1', email: 'mia@acme.test' }, ...(among && { among: { ...among, engine: 'duckdb' } }), ...(portion && { portion }) })
     const values: string[] = []
     const sql = written.parts.map((one) => (typeof one === 'string' ? one : `$${values.push(written.values[one]!)}`)).join('')
     const statement = await this.connection.prepare(sql)
     for (const [at, value] of values.entries()) statement.bindVarchar(at + 1, value)
-    const rows = (await statement.runAndReadAll()).getRows().map((row) => written.read(row.map((value) => (value === null ? null : String(value)))))
-    this.asked.push({ part: part.id, connection: part.connection, sql, values, rows: rows.length, keys: among?.keys.length ?? null })
-    return rows
+    const cells = (await statement.runAndReadAll()).getRows().map((row) => row.map((value) => (value === null ? null : String(value))))
+    this.asked.push({ part: part.id, connection: part.connection, sql, values, rows: cells.length, keys: among?.keys.length ?? null })
+    return { written, cells }
+  }
+  /** A source that gives at most `lines` rows for one question. */
+  inPortions(lines: number, mostKeys = 7): Source {
+    const portionOf = async (part: PlanPart, asks: PlanPart['asks'], among: AmongKeys | null, portion: Portion | null) => {
+      const { written, cells } = await this.cellsOf({ ...part, asks }, among, portion ?? undefined)
+      return portion === null ? { written, cells, isCut: false } : { written, cells: cells.slice(0, lines), isCut: cells.length > lines }
+    }
+    return { mostKeys: () => mostKeys, ask: (part, among) => inPortions(part, lines, (asks, portion) => portionOf(part, asks, among, portion)) }
   }
   /** `mostKeys`: so few that they go in several portions. */
   source(mostKeys = 7): Source {

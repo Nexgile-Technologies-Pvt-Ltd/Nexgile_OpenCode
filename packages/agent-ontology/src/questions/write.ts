@@ -6,7 +6,7 @@
  * A part of a condition is true or not true. A column that is empty fits no comparison, except for "!=" and "not", also where a database would say
  * that it does not know.
  */
-import { FIRST_MONDAY, type DayPart } from '@nexgile/agent-spec/asked'
+import { FIRST_MONDAY, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
@@ -15,6 +15,7 @@ import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
 import { beginOf, dayAfter, shiftsOf, shiftsWithin, type Clocks } from './clock.ts'
 import { EVERY, type DaysLeft } from './days-left.ts'
 import { commonKeySql, type KeyEngine, keyIsOneOf } from './key-sql.ts'
+import { exactOf, written } from './exact.ts'
 import type { QuestionSql } from './sql.ts'
 
 /** Why nothing can be written, in a sentence for the owner of the entry. */
@@ -41,6 +42,8 @@ export interface Asking {
   most?: number
   /** Only rows that belong to one of these keys, which another source has given. More rows than that change nothing: whoever asks puts the two together again. */
   among?: Among
+  /** Only some of the lines, for a source that gives no more of them at once. */
+  portion?: Portion
   /** The days of a column that the whole query lets through. A row of another day is never in the answer, so nobody works out its time by another clock. */
   daysOf?(path: string): DaysLeft
 }
@@ -54,6 +57,17 @@ export interface Among {
   rule: KeyReading | null
   /** Each once. */
   keys: readonly string[]
+}
+
+/**
+ * A portion of the lines of a part. They come in the order of everything that tells them apart, and the next portion begins behind a line and not behind a number of lines: what is added to the
+ * source in between moves nobody into another portion.
+ */
+export interface Portion {
+  /** So many. One more is asked for, so that somebody notices that there are others. */
+  lines: number
+  /** What `mark` of the query before gave for its last line. */
+  behind?: ReadonlyArray<string | null>
 }
 
 /** The parts of a day as the trees of a question name them. */
@@ -340,6 +354,16 @@ export class RowsWriter {
     const { name: own, sort } = this.column(name)
     const text = this.sql.text(own, sort)
     return this.sql.exactly?.(text) ?? text
+  }
+
+  /** A value of a key as the database gave it, to be compared with the same key. */
+  valueOf(key: CheckedKey, cell: string): string {
+    if (key.kind === 'field' && this.isText(key.field)) return this.place(cell)
+    // some write a half as ".5"
+    const number = exactOf(cell)
+    if (!number) throw new NotWritten('The database gave no number where one was asked for.')
+    const digits = written(number, 38)
+    return digits.startsWith('-') ? `(${digits})` : digits
   }
 
   /** What stands in a column, for a line of an answer. An empty text is nothing. */

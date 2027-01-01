@@ -40,7 +40,8 @@ describe('a question over two and three sources', () => {
       const work = async (): Promise<void> => {
         for (let at = next++; at < found.length; at = next++) {
           const { text, question, plan } = found[at]!
-          const answer = await runPlan(plan, sources.source(), { asker }).catch((error: unknown) => ({ ok: false as const, why: 'thrown', message: String(error) }))
+          // every other one from sources that give few rows for one question
+          const answer = await runPlan(plan, at % 2 === 0 ? sources.source() : sources.inPortions(at % 4 === 1 ? 3 : 12), { asker }).catch((error: unknown) => ({ ok: false as const, why: 'thrown', message: String(error) }))
           const sorted = (lines: ReadonlyArray<ReadonlyArray<string | null>>): string[] => { const all = lines.map((line) => JSON.stringify(line)); return question.order.length > 0 ? all : all.sort() }
           const wanted = sorted(answers[at]!.rows)
           const got = answer.ok ? sorted(answer.answer.rows) : [answer.why, answer.message]

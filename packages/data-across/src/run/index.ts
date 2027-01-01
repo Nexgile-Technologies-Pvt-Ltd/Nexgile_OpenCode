@@ -9,6 +9,7 @@ import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { type ClosedProcess, type Letters, putTogether, type Row, type TogetherAnswer, type TogetherWhy } from '../join/index.ts'
 import type { Plan, PlanPart } from '../plan/types.ts'
+export { inPortions, type Portioned } from './portions.ts'
 
 /** Only the rows that belong to these keys, and each of them once. */
 export interface AmongKeys {

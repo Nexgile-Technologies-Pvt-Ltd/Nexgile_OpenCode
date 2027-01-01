@@ -152,6 +152,15 @@ const answer = await runPlan(made.plan, {
 }, { asker, signal })
 ```
 
+**`inPortions`** is for a source that gives only so many rows for one question, as every connection of Cowork does. It asks for the rows of a part in portions, one after the other, and each of them is a question with the limits of its source. A portion begins behind the last line of the one before and not behind a number of lines, so a row that stays as it is comes exactly once, whatever is written into the source in between. Rows that are the same come once, with how many there are of them.
+
+```ts
+ask: (part, among) => inPortions(part, 1_000, async (asks, portion) => {
+  const written = writeQuestion(sql, asks, tables, { …, among, portion })  // asks: what has to be asked, not always part.asks
+  return { written, cells, isCut }                                         // what the database gave, at most 1,000 lines
+})
+```
+
 The code is in `packages/data-across/src/join`, and `@nexgile/data-across/join` gives two layers.
 
 **`putTogether`** is the last step of a plan. What is asked is a `CheckedQuestion` of `@nexgile/agent-spec/asked`, whose tables are the parts:

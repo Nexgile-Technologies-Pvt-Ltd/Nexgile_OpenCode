@@ -6,12 +6,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
-import { QUESTION_SQL, type QuestionTable, writeQuestion } from '@nexgile/agent-ontology/questions'
+import { type Portion, QUESTION_SQL, type QuestionTable, writeQuestion, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
 import { askableOf, checkQuestion, type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY, threeSources } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
-import { type Plan, planQuestion } from '@nexgile/data-across/plan'
-import { runPlan, type Source } from '@nexgile/data-across/run'
+import { type Plan, type PlanPart, planQuestion } from '@nexgile/data-across/plan'
+import { type AmongKeys, inPortions, runPlan, type Source } from '@nexgile/data-across/run'
 import { openDatabase } from '../../connectors/sql/index.ts'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import { columnIn, tableStatements } from '../../testing/figures.ts'
@@ -63,24 +63,34 @@ export function partsTests(engine: SqlEngine, start: () => Promise<MeaningsServe
     await server?.close()
   }, 60_000)
 
-  const source: Source = {
+  /** `lines`: so many a question may have. Then a part is asked for in portions. */
+  const sourceWith = (lines: number | null): Source => ({
     mostKeys: () => MOST_KEYS,
     anyCapitals: () => isAny,
-    async *ask({ asks, tables }, among) {
-      const used = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
-        const { fields, zone, seen } = tables.find((one) => one.id === id)!
-        return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: 'UTC', to: zone ?? 'UTC' }, seen: seen.where }]
-      }))
-      const { parts, values, names, read } = writeQuestion(sql, asks, used, { today: asks.today, person: MIA, ...(among && { among: { ...among, engine } }) })
-      asked++
-      const text = parts.map((part) => (typeof part === 'string' ? part : sql.place(part + 1))).join('')
-      try {
-        const lines = await opened.connection.query(text, values)
-        yield lines.map((line) => read(names.map((name) => { const cell = line[name] ?? line[name.toUpperCase()]; return cell === null || cell === undefined ? null : String(cell) })))
-      } catch (error) {
-        throw new Error(`${(error as Error).message}\n${text}\n${values.join(' | ')}`, { cause: error })
-      }
-    },
+    ask: (part, among) => (lines === null ? whole(part, among) : inPortions(part, lines, async (asks, portion) => {
+      const { written, cells } = await askOne({ ...part, asks }, among, portion)
+      return portion === null ? { written, cells, isCut: false } : { written, cells: cells.slice(0, lines), isCut: cells.length > lines }
+    })),
+  })
+  async function* whole(part: PlanPart, among: AmongKeys | null) {
+    const { written, cells } = await askOne(part, among, null)
+    yield cells.map((row) => written.read(row))
+  }
+  async function askOne({ asks, tables }: PlanPart, among: AmongKeys | null, portion: Portion | null): Promise<{ written: WrittenQuestion; cells: Array<Array<string | null>> }> {
+    const used = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
+      const { fields, zone, seen } = tables.find((one) => one.id === id)!
+      return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: 'UTC', to: zone ?? 'UTC' }, seen: seen.where }]
+    }))
+    const written = writeQuestion(sql, asks, used, { today: asks.today, person: MIA, ...(among && { among: { ...among, engine } }), ...(portion && { portion }) })
+    const { parts, values, names } = written
+    asked++
+    const text = parts.map((part) => (typeof part === 'string' ? part : sql.place(part + 1))).join('')
+    try {
+      const lines = await opened.connection.query(text, values)
+      return { written, cells: lines.map((line) => names.map((name) => { const cell = line[name] ?? line[name.toUpperCase()]; return cell === null || cell === undefined ? null : String(cell) })) }
+    } catch (error) {
+      throw new Error(`${(error as Error).message}\n${text}\n${values.join(' | ')}`, { cause: error })
+    }
   }
 
   describe(`the parts of a question over several sources on ${engine}`, () => {
@@ -100,7 +110,8 @@ export function partsTests(engine: SqlEngine, start: () => Promise<MeaningsServe
         for (const [at, { text, question, plan }] of found.entries()) {
           const sorted = (lines: ReadonlyArray<ReadonlyArray<string | null>>): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return question.order.length > 0 ? all : all.sort() }
           const wanted = sorted(right.answers[at]!.rows)
-          const answer = await runPlan(plan, source, { asker: MIA }).catch((error: unknown) => ({ ok: false as const, why: 'thrown', message: String(error) }))
+          // every third one from a source that gives few rows for one question
+          const answer = await runPlan(plan, sourceWith(at % 3 === 2 ? 9 : null), { asker: MIA }).catch((error: unknown) => ({ ok: false as const, why: 'thrown', message: String(error) }))
           const got = answer.ok ? sorted(answer.answer.rows) : [answer.why, answer.message]
           if (right.answers[at]!.more && question.order.length === 0 ? got.length !== wanted.length : JSON.stringify(got) !== JSON.stringify(wanted)) wrong.push({ text, got: got.slice(0, 3), wanted: wanted.slice(0, 3), lines: [got.length, wanted.length] })
         }
