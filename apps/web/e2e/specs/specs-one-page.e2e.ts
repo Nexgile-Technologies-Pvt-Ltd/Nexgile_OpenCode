@@ -115,6 +115,37 @@ test('every kind of document has the bar, the tree, the four tabs and its first 
   }
 })
 
+test('the text comes where its placeholder stood: on a wide screen nothing slides to its place', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, TEAM)
+  const { paths } = await shop(team)
+  await page.setViewportSize({ ...DESK, width: 1920 })
+  // in each frame from the first one on: where the column of the text begins, and whether the placeholder is in it
+  await page.addInitScript(() => {
+    const seen = ((window as Window & { columnSeen?: { left: number; waits: boolean }[] }).columnSeen = [] as { left: number; waits: boolean }[])
+    const look = () => {
+      const column = document.querySelector('.frame-column')
+      if (column) seen.push({ left: Math.round(column.getBoundingClientRect().left), waits: column.querySelector(':scope > [data-specs-skeleton]') !== null })
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await page.route('**/api/v1/**', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await route.fallback()
+  })
+  for (const kind of ['spec', 'feature', 'empty', 'design', 'product', 'skill'] as const) {
+    await openShown(page, team, paths[kind], ready(page))
+    const seen = await page.evaluate(async () => {
+      // longer than the text takes to give way to a comment
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      return (window as Window & { columnSeen?: { left: number; waits: boolean }[] }).columnSeen!
+    })
+    expect(seen.some(({ waits }) => waits), `the placeholder of the ${kind} was there`).toBe(true)
+    expect([...new Set(seen.map(({ left }) => left))], `where the column of the ${kind} begins`).toHaveLength(1)
+  }
+})
+
 test('one of each is opened with the tree, Back and Forward lead through them, and a second tab shows the same', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, TEAM)
